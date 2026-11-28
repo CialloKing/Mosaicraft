@@ -322,6 +322,7 @@ add_library(mosaicraft_core STATIC
     core/NormalizeService.cpp
     core/CudaCropPipeline.cpp
     core/CudaCropTuning.cpp
+    core/CudaCropCache.cpp
     core/BuildService.cpp
     core/ColorOrder.cpp
     core/Database.cpp
