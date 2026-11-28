@@ -2994,8 +2994,55 @@ TEST_CASE("smart crop requests round-trip for build and normalize")
     CHECK((std::find(features.begin(), features.end(), "smart-crop-build") != features.end()) == smartCropAvailable());
     CHECK((std::find(features.begin(), features.end(), "smart-crop-device-auto") != features.end()) == smartCropAvailable());
     CHECK((std::find(features.begin(), features.end(), "smart-crop-cuda") != features.end()) == smartCropCudaAvailable());
+    CHECK((std::find(features.begin(), features.end(), "smart-crop-cuda-sessions") != features.end()) == smartCropCudaSessionsAvailable());
     constexpr bool vulkan = MOSAICRAFT_SMART_CROP_VULKAN;
     CHECK((std::find(features.begin(), features.end(), "smart-crop-vulkan") != features.end()) == vulkan);
     CHECK((std::find(features.begin(), features.end(), "smart-crop-cuda-vulkan") != features.end()) ==
           (vulkan && smartCropCudaAvailable()));
+}
+
+TEST_CASE("CUDA crop session options validate and round trip without changing old requests")
+{
+    using namespace mosaicraft;
+    using nlohmann::json;
+    const json base{{"inputDir", "photos"}, {"normalizeOnly", true}, {"cropMode", "smart-anime"}};
+    BuildRequest old;
+    RequestError error;
+    REQUIRE(parseBuildRequestJson(base.dump(), old, error));
+    CHECK_FALSE(buildRequestToJson(old).contains("cudaSessions"));
+    for (const json &value : {json("auto"), json(1), json(8)})
+    {
+        BuildRequest parsed;
+        RequestError detail;
+        auto request = base;
+        request["cudaSessions"] = value;
+        if (value == "auto")
+        {
+            request["cudaRetune"] = true;
+        }
+        CHECK(parseBuildRequestJson(request.dump(), parsed, detail) == smartCropCudaSessionsAvailable());
+        if (smartCropCudaSessionsAvailable())
+        {
+            const auto restored = buildRequestToJson(parsed);
+            CHECK(restored.at("cudaSessions") == value);
+            CHECK(restored.value("cudaRetune", false) == (value == "auto"));
+            BuildRequest replay;
+            REQUIRE(parseBuildRequestJson(restored.dump(), replay, detail));
+            CHECK(replay.cudaSessions == parsed.cudaSessions);
+        }
+    }
+    for (const json &value : {json(0), json(-1), json(9), json("2"), json(2.5), json(true), json(nullptr)})
+    {
+        auto request = base;
+        request["cudaSessions"] = value;
+        BuildRequest parsed;
+        RequestError detail;
+        CHECK_FALSE(parseBuildRequestJson(request.dump(), parsed, detail));
+        CHECK(detail.field == "cudaSessions");
+    }
+    auto request = base;
+    request["cudaSessions"] = 2;
+    request["cudaRetune"] = true;
+    CHECK_FALSE(parseBuildRequestJson(request.dump(), old, error));
+    CHECK(error.field == "cudaRetune");
 }

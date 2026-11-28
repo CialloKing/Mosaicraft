@@ -1,18 +1,27 @@
 #include "SmartCropCudaRecovery.h"
 #include "RuntimeContext.h"
 #include <array>
+#include <opencv2/core/cuda.hpp>
 
 namespace mosaicraft
 {
 SmartCropCudaRecovery::SmartCropCudaRecovery(const SmartCropModelPair &models, RuntimeContext &runtime,
-                                             bool reportFallback)
+                                             bool reportFallback, int &device)
     : SmartCropCudaRecovery([&]()
       {
           auto session = std::make_shared<std::unique_ptr<SmartCropInference>>();
           return Operations{
-              [session, &models]()
+              [session, &models, &device]()
               {
                   requireSmartCropDevice(CropDevice::Cuda);
+                  if (device >= 0)
+                  {
+                      cv::cuda::setDevice(device);
+                  }
+                  else
+                  {
+                      device = cv::cuda::getDevice();
+                  }
                   *session = std::make_unique<SmartCropInference>(models, CropDevice::Cuda);
                   (*session)->probe();
               },
@@ -124,7 +133,7 @@ void SmartCropCudaRecovery::fallback(const SmartCropError &error)
     }
 }
 
-std::optional<SmartCropAnalysis> SmartCropCudaRecovery::tryAnalyze(const cv::Mat &image)
+std::optional<SmartCropAnalysis> SmartCropCudaRecovery::tryAnalyze(const cv::Mat &image, bool deferDeviceFault)
 {
     if (m_probe.valid() && m_probe.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
     {
@@ -156,6 +165,13 @@ std::optional<SmartCropAnalysis> SmartCropCudaRecovery::tryAnalyze(const cv::Mat
     }
     catch (const SmartCropError &error)
     {
+        if (deferDeviceFault && (error.cudaFault() == SmartCropCudaFault::OutOfMemory ||
+                                 error.cudaFault() == SmartCropCudaFault::RestartRequired))
+        {
+            // The pool first sheds competing work, then retries with an isolated CUDA session.
+            m_gpuReady = false;
+            throw;
+        }
         fallback(error);
         return std::nullopt;
     }

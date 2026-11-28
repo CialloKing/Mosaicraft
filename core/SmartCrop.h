@@ -101,6 +101,7 @@ enum class SmartCropCudaFault
 {
     None,
     Retryable,
+    OutOfMemory,
     RestartRequired
 };
 
@@ -160,6 +161,7 @@ struct SmartCropStats
 SmartCropDecision chooseSmartCrop(cv::Size covered, cv::Size target, const SmartCropAnalysis &analysis);
 bool smartCropAvailable() noexcept;
 bool smartCropCudaAvailable() noexcept;
+bool smartCropCudaSessionsAvailable() noexcept;
 void requireSmartCropDevice(CropDevice device);
 SmartCropModelPair loadSmartCropModelPair(CropMode mode);
 

@@ -21,6 +21,8 @@ struct BuildRequest
     bool normalizeOnly = false;
     CropMode cropMode = CropMode::Center;
     std::optional<CropDevice> cropDevice;
+    std::optional<int> cudaSessions;
+    bool cudaRetune = false;
     bool forceMode = false;
     bool recursive = false;
     bool allowPrompt = false;

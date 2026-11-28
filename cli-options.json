@@ -153,6 +153,24 @@
     "advanced": false
   },
   {
+    "name": "crop-cuda-sessions",
+    "short": "",
+    "type": "string",
+    "field": "cudaSessions",
+    "commands": "normalize",
+    "help": "Same-device CUDA sessions for smart-anime auto: auto (default) or 1..8",
+    "advanced": false
+  },
+  {
+    "name": "crop-cuda-retune",
+    "short": "",
+    "type": "bool",
+    "field": "cudaRetune",
+    "commands": "normalize",
+    "help": "Start online CUDA session tuning without a cached candidate",
+    "advanced": true
+  },
+  {
     "name": "recursive",
     "short": "r",
     "type": "bool",

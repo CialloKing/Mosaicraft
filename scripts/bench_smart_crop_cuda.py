@@ -49,7 +49,7 @@ def run(args, name, parts, *, reuse_weights=None, executable=None, dual_max_pixe
         cuda_lanes=None, cuda_input=None):
     samples_path = args.work / f"{name}-vram.csv"
     hetero = args.study in {"heterogeneous", "dual", "dual-dispatch"}
-    trace = hetero or args.study in {"cutlass", "same-cuda", "cuda-input"}
+    trace = hetero or args.study in {"cutlass", "same-cuda", "cuda-input", "cuda-sessions"}
     has_cuda = any(device in {"cuda", "dual"} for device, *_ in parts)
     wddm_path = args.work / f"{name}-wddm.csv"
     baseline = None
@@ -93,10 +93,17 @@ def run(args, name, parts, *, reuse_weights=None, executable=None, dual_max_pixe
                 env["MOSAICRAFT_SMART_CROP_TRACE_ROI"] = "1"
                 # OpenCV graph fallback can happen below the app's CUDA session metrics.
                 env["OPENCV_LOG_LEVEL"] = "INFO"
+            threads = "1" if args.study == "devices" else "4" if hetero or cuda_lanes is not None else "3"
+            if args.study == "cuda-sessions":
+                threads = str(args.session_threads)
             command = [str(executable or args.exe), "library", "normalize", str(source), "--recursive",
                        "-o", str(prefix), "--size", args.size, "--threads",
-                       "1" if args.study == "devices" else "4" if hetero or cuda_lanes is not None else "3",
+                       threads,
                        "--crop", args.mode, "--crop-device", policy, "--json"]
+            if args.study == "cuda-sessions":
+                command += ["--crop-cuda-sessions", str(cuda_lanes)]
+                if cuda_lanes == "auto":
+                    command.append("--crop-cuda-retune")
             process = subprocess.Popen(command, cwd=args.work, stdout=stdout, stderr=stderr, env=env)
             stack.callback(stop, process, True)
             processes.append((process, device, pipeline, indices, prefix))
@@ -173,8 +180,9 @@ def run(args, name, parts, *, reuse_weights=None, executable=None, dual_max_pixe
         result["passed"] &= all(child["device"] == "cpu" or child["metrics"].get("smartCropCpuImages") == 0 for child in children)
     if cuda_lanes is not None:
         metrics = children[0]["metrics"]
-        result["passed"] &= (metrics.get("smartCropCudaLanes") == cuda_lanes
-                             and metrics.get("smartCropCudaImages") == len(result["cropRois"]))
+        actual_lanes = metrics.get("smartCropCudaLanes", 0)
+        result["passed"] &= (1 <= actual_lanes <= 8 if cuda_lanes == "auto" else actual_lanes == cuda_lanes)
+        result["passed"] &= metrics.get("smartCropCudaImages") == len(result["cropRois"])
         if cuda_input is not None:
             result["passed"] &= (metrics.get("smartCropOptimizedCudaInputs", 0) > 0) == (cuda_input != "legacy")
     if hetero:
@@ -257,13 +265,16 @@ def main():
         parser.add_argument(name, type=lambda path: Path(path).resolve())
     parser.add_argument("--mode", choices=("smart-real", "smart-anime"), required=True)
     parser.add_argument("--study", choices=("devices", "pipeline", "hybrid", "weights", "cutlass", "heterogeneous", "dual",
-                                           "dual-dispatch", "same-cuda", "cuda-input"),
+                                           "dual-dispatch", "same-cuda", "cuda-input", "cuda-sessions"),
                         default="devices")
     parser.add_argument("--candidate-exe", type=lambda path: Path(path).resolve(),
                         help="candidate CLI in a separate directory with its own runtime (cutlass or dual-dispatch)")
     parser.add_argument("--rounds", type=int, default=3)
     parser.add_argument("--cuda-input-variant", choices=("pinned", "fused"), help="compare one CUDA input candidate with legacy")
     parser.add_argument("--cuda-input-lanes", choices=(1, 2), type=int, default=2, help="fixed lane count for the CUDA input study")
+    parser.add_argument("--session-count", choices=("auto", *(str(n) for n in range(2, 9))), action="append",
+                        help="CUDA session candidate (repeatable, compares with one session)")
+    parser.add_argument("--session-threads", type=int, default=0, help="thread budget for the CUDA session study")
     parser.add_argument("--repeat-to", type=int, metavar="COUNT",
                         help="repeat the sorted source set to COUNT items for the dual-dispatch throughput study")
     parser.add_argument("--size", default="180x320")
@@ -298,8 +309,12 @@ def main():
         parser.error("--dual-max-pixels requires the dual study and values in [1024, 4194304]")
     if args.study == "dual-dispatch" and args.mode != "smart-real":
         parser.error("the dual-GPU experiment only supports smart-real")
-    if args.study in {"same-cuda", "cuda-input"} and (os.name != "nt" or args.mode != "smart-anime"):
+    if args.study in {"same-cuda", "cuda-input", "cuda-sessions"} and (os.name != "nt" or args.mode != "smart-anime"):
         parser.error(f"the {args.study} study requires Windows and smart-anime")
+    if (args.session_count or args.session_threads) and args.study != "cuda-sessions":
+        parser.error("--session-count and --session-threads require the cuda-sessions study")
+    if args.session_threads < 0:
+        parser.error("--session-threads must be nonnegative")
     original_input = args.input
     args.sources = input_files(original_input)
     if args.repeat_to is not None and (
@@ -339,6 +354,8 @@ def main():
     elif args.study == "cuda-input":
         candidates = (args.cuda_input_variant,) if args.cuda_input_variant else ("pinned", "fused")
         variants = {label: [("cuda", True, args.input, None)] for label in ("legacy", *candidates)}
+    elif args.study == "cuda-sessions":
+        variants = {label: [("cuda", True, args.input, None)] for label in ("1", *(args.session_count or ("2", "auto")))}
     elif args.study in {"cutlass", "dual-dispatch"}:
         report["candidateExecutableSha256"] = sha256(args.candidate_exe)
         report["opencvDnnSha256ByVariant"] = {
@@ -382,6 +399,8 @@ def main():
             cuda_lanes = {"single": 1, "same-cuda": 2}.get(label) if args.study == "same-cuda" else None
             if args.study == "cuda-input":
                 cuda_lanes = args.cuda_input_lanes
+            elif args.study == "cuda-sessions":
+                cuda_lanes = label if label == "auto" else int(label)
             result, outputs = run(args, name, variants[label], reuse_weights=reuse_weights,
                                   executable=args.candidate_exe if use_candidate else None,
                                   dual_max_pixels=dual_limits.get(label), cuda_lanes=cuda_lanes,
@@ -398,7 +417,7 @@ def main():
             result.update(variant=label, round=cycle + 1, identical=outputs == reference,
                           differingOutputs=sorted(k for k in reference.keys() | outputs.keys()
                                                   if reference.get(k) != outputs.get(k)))
-            if args.study in {"cutlass", "heterogeneous", "dual", "dual-dispatch", "same-cuda", "cuda-input"}:
+            if args.study in {"cutlass", "heterogeneous", "dual", "dual-dispatch", "same-cuda", "cuda-input", "cuda-sessions"}:
                 result["identicalCropRois"] = result["cropRois"] == reference_rois
                 result["identical"] &= result["identicalCropRois"]
                 result["differingOutputSha256"] = {key: outputs.get(key) for key in result["differingOutputs"]}
@@ -427,7 +446,9 @@ def main():
                                        for label, runs in grouped.items()}
     report["wallSavings"] = {label: 1 - medians[label] / medians[labels[0]] for label in labels[1:]}
     report["speedup"] = medians[labels[0]] / medians[labels[1]]
-    if args.study in {"same-cuda", "cuda-input"}:
+    if args.study == "cuda-sessions":
+        gates = True  # This study reports measured performance and tests correctness at each requested count.
+    elif args.study in {"same-cuda", "cuda-input"}:
         vram = {label: [((b["gpuSampledPeakMiB"] - b["gpuBaselineMiB"]) -
                          (a["gpuSampledPeakMiB"] - a["gpuBaselineMiB"]))
                         if a["gpuSampledPeakMiB"] is not None and b["gpuSampledPeakMiB"] is not None else None

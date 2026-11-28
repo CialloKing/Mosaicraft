@@ -245,7 +245,7 @@ TEST_CASE("same-device crop drains before a large image and retries CUDA faults 
     }
     SUBCASE("a failed secondary returns its decoded image")
     {
-        fault = SmartCropCudaFault::Retryable;
+        fault = SmartCropCudaFault::OutOfMemory;
     }
     SUBCASE("a shared device fault stops CUDA before replay")
     {
@@ -285,7 +285,7 @@ TEST_CASE("same-device crop drains before a large image and retries CUDA faults 
         }
         if (index == 2)
         {
-            drained = !secondaryActive && (!enoughMemory || released);
+            drained = !secondaryActive && (fault == SmartCropCudaFault::None || released);
         }
         return SmartCropAnalysis{};
     });
@@ -304,39 +304,285 @@ TEST_CASE("same-device crop drains before a large image and retries CUDA faults 
         secondaryActive = false;
         return SmartCropAnalysis{};
     });
-    const detail::SameCudaCropPolicy policy{
+    const detail::CudaCropPipelinePolicy policy{
+        [&]()
+        {
+            const auto free = enoughMemory ? 8ull * 1024 * 1024 * 1024 : 1ull * 1024 * 1024 * 1024;
+            return detail::CudaCropMemory{free, 8ull * 1024 * 1024 * 1024};
+        },
         [&]()
         {
             return !stoppedCuda;
         },
-        [&]()
-        {
-            return enoughMemory;
-        },
-        [](std::uint64_t)
-        {
-            return false;
-        },
-        [&]()
+        [&](std::size_t)
         {
             secondaryActive = false;
             released = true;
         },
+        [](bool)
+        {
+        },
+        []()
+        {
+        },
         [&](const SmartCropError &)
         {
             stoppedCuda = true;
+        },
+        []()
+        {
         }};
     std::vector<int> completed;
     ImageNormalizer::StandaloneTimings timings;
-    detail::runDualSmartCropPipeline(primary, secondary, 4, paths, [&](bool ok)
+    detail::CudaCropPipelineStats stats;
+    std::vector<ImageNormalizer> normalizers;
+    normalizers.push_back(std::move(primary));
+    normalizers.push_back(std::move(secondary));
+    detail::runCudaCropPipeline(normalizers, 4, paths, [&](bool ok)
     {
         completed.push_back(ok);
-    }, timings, 32 * 1024, 1024, &policy);
+    }, timings, policy, stats, nullptr, 12 * 1024);
     CHECK(drained);
     CHECK(retried == (!enoughMemory || fault != SmartCropCudaFault::None));
     CHECK(stoppedCuda == (fault == SmartCropCudaFault::RestartRequired));
     CHECK(completed == std::vector<int>{1, 1, 1, 1});
     CHECK((timings.dualOverlapMs > 0) == enoughMemory);
+    CHECK(stats.retries == (fault == SmartCropCudaFault::None ? 0 : 1));
+}
+
+TEST_CASE("CUDA crop tuning respects short budgets and selects the smallest near-best eligible lane count")
+{
+    using namespace detail;
+    constexpr std::uint64_t gib = 1024ull * 1024 * 1024;
+    CHECK(cudaCropSessionLimit(127, 0, 16, 128, true, {32 * gib, 32 * gib}) == 1);
+    CHECK(cudaCropSessionLimit(128, 0, 16, 128, true, {32 * gib, 32 * gib}) == 2);
+    CHECK(cudaCropSessionLimit(1024, 0, 16, 128, true, {32 * gib, 32 * gib}) == 8);
+    CHECK(cudaCropSessionLimit(1024, 0, 4, 128, true, {32 * gib, 32 * gib}) == 2);
+    CHECK(cudaCropSessionLimit(1024, 0, 16, 24, true, {32 * gib, 32 * gib}) == 3);
+    CHECK(cudaCropSessionLimit(1024, 0, 16, 128, false, {32 * gib, 32 * gib}) == 1);
+    CHECK_FALSE(cudaCropMemoryFits({3 * gib, 8 * gib}, gib, 1));
+
+    const std::array<double, 9> fps{0, 12.5, 19.8, 18.0, 27.6, 28.1, 27.8, 26.2, 24.3};
+    for (const auto total : {127u, 128u, 129u, 1023u, 1024u, 4096u})
+    {
+        CudaCropTuner tuner(total, 8, [](const CudaCropWorkload &)
+        {
+            return 6;
+        });
+        CudaCropTuner::Clock::time_point now;
+        int firstExtra = 0;
+        for (std::size_t written = 0; written < total;)
+        {
+            const auto phase = tuner.next();
+            REQUIRE(phase.images > 0);
+            CudaCropSample sample;
+            for (std::size_t i = 0; i < phase.images; ++i)
+            {
+                sample.workload.add(1'000'000, i % 2 == 0);
+            }
+            sample.saved = sample.eligible = sample.cudaImages = phase.images;
+            sample.seconds = phase.images / fps[phase.sessions];
+            sample.peak = phase.sessions;
+            if (!firstExtra && phase.tuning && phase.sessions > 1)
+            {
+                firstExtra = phase.sessions;
+            }
+            now += std::chrono::seconds(3);
+            tuner.complete(sample, now);
+            written += phase.images;
+        }
+        CHECK(tuner.positions() <= std::min<std::size_t>(2048, total / 4));
+        if (total == 127)
+        {
+            CHECK(tuner.selected() == 1);
+            CHECK(tuner.positions() == 0);
+        }
+        else if (total < 1024)
+        {
+            CHECK(tuner.selected() == 2);
+            CHECK(tuner.validTrials() == 1);
+            CHECK(tuner.positions() == 4 * std::min<std::size_t>(32, total / 16));
+        }
+        else
+        {
+            CHECK(tuner.cacheHit());
+            CHECK(firstExtra == 6);
+            if (total == 4096)
+            {
+                CHECK(tuner.validTrials() == 7);
+                CHECK(tuner.selected() == 4);
+            }
+        }
+    }
+    CudaCropTuner full(8192, 8);
+    for (std::size_t written = 0; written < 8192;)
+    {
+        const auto phase = full.next();
+        REQUIRE(phase.images > 0);
+        CudaCropSample sample;
+        for (std::size_t i = 0; i < phase.images; ++i)
+        {
+            sample.workload.add(1'000'000, false);
+        }
+        sample.saved = sample.eligible = sample.cudaImages = phase.images;
+        sample.seconds = phase.images / fps[phase.sessions];
+        sample.peak = phase.sessions;
+        full.complete(sample, {});
+        written += phase.images;
+    }
+    CHECK(full.validTrials() == 7);
+    CHECK(full.selected() == 4);
+    REQUIRE(full.result());
+    CHECK(full.result()->sessions == 4);
+}
+
+TEST_CASE("CUDA crop tuning drops a degraded lane count and preserves its cooldown")
+{
+    using namespace detail;
+    CudaCropTuner tuner(2048, 2);
+    CudaCropTuner::Clock::time_point now;
+    const auto record = [&](CudaCropTuner::Phase phase, double fps, std::uint64_t pixels)
+    {
+        CudaCropSample sample;
+        for (std::size_t i = 0; i < phase.images; ++i)
+        {
+            sample.workload.add(pixels, false);
+        }
+        sample.saved = sample.eligible = sample.cudaImages = phase.images;
+        sample.peak = phase.sessions;
+        sample.seconds = phase.images / fps;
+        now += std::chrono::seconds(1);
+        tuner.complete(sample, now);
+    };
+    auto phase = tuner.next();
+    while (phase.tuning)
+    {
+        record(phase, phase.sessions == 1 ? 10 : 15, 1'000'000);
+        phase = tuner.next();
+    }
+    REQUIRE(tuner.selected() == 2);
+    record(phase, 15, 1'000'000);
+    record(tuner.next(), 12, 1'000'000);
+    CHECK(tuner.selected() == 2);
+    record(tuner.next(), 12, 1'000'000);
+    CHECK(tuner.selected() == 1);
+    CHECK(tuner.slowdowns() == 1);
+    record(tuner.next(), 10, 1'000'000);
+    record(tuner.next(), 10, 3'000'000);
+    record(tuner.next(), 10, 3'000'000);
+    CHECK_FALSE(tuner.next().tuning);
+}
+
+TEST_CASE("eight CUDA crop workers preserve the published prefix after an out-of-order contract failure")
+{
+    if (!smartCropAvailable())
+    {
+        return;
+    }
+    TempWorkspace work;
+    for (int i = 0; i < 10; ++i)
+    {
+        requireWriteImage(work.inputDir() / (std::to_string(i) + ".png"), cv::Mat(24, 20, CV_8UC3, cv::Scalar(i, 12, 34)));
+    }
+    std::mutex mutex;
+    std::condition_variable changed;
+    int waiting = 0;
+    std::array<std::thread::id, 8> owners{};
+    std::atomic<bool> releasedOnOwner{true};
+    std::vector<ImageNormalizer> lanes;
+    for (std::size_t lane = 0; lane < owners.size(); ++lane)
+    {
+        lanes.emplace_back(16, 16, [&, lane](const cv::Mat &image)
+        {
+            owners[lane] = std::this_thread::get_id();
+            const auto index = image.at<cv::Vec3b>(0, 0)[0];
+            if (index < 8)
+            {
+                std::unique_lock lock(mutex);
+                if (++waiting == 8)
+                {
+                    changed.notify_all();
+                }
+                changed.wait_for(lock, std::chrono::seconds(2), [&]()
+                {
+                    return waiting == 8;
+                });
+            }
+            if (index == 3)
+            {
+                throw SmartCropError("test_crop_contract", "injected invalid tensor");
+            }
+            return SmartCropAnalysis{};
+        });
+    }
+    constexpr std::uint64_t gib = 1024ull * 1024 * 1024;
+    const detail::CudaCropPipelinePolicy policy{
+        [gib]()
+        {
+            return detail::CudaCropMemory{32 * gib, 32 * gib};
+        },
+        []()
+        {
+            return true;
+        },
+        [&](std::size_t lane)
+        {
+            if (owners[lane] != std::this_thread::get_id())
+            {
+                releasedOnOwner = false;
+            }
+        },
+        [](bool)
+        {
+        },
+        []()
+        {
+        },
+        [](const SmartCropError &)
+        {
+        },
+        []()
+        {
+        }};
+    const auto paths = [&](std::size_t index)
+    {
+        const auto name = std::to_string(index) + ".png";
+        return detail::NormalizePaths{utf8(work.inputDir() / name), utf8(work.outputDir() / name)};
+    };
+    detail::CudaCropPipelineStats stats;
+    ImageNormalizer::StandaloneTimings timings;
+    std::vector<int> saved;
+    const auto complete = [&](bool ok)
+    {
+        saved.push_back(ok);
+    };
+    CHECK_THROWS_AS(detail::runCudaCropPipeline(lanes, 10, paths, complete, timings, policy, stats), SmartCropError);
+    CHECK(stats.peak == 8);
+    CHECK(saved == std::vector<int>{1, 1, 1});
+    CHECK(fs::exists(work.outputDir() / "2.png"));
+    CHECK_FALSE(fs::exists(work.outputDir() / "3.png"));
+    CHECK_FALSE(fs::exists(work.outputDir() / "4.png"));
+    CHECK(releasedOnOwner);
+}
+
+TEST_CASE("CUDA crop cache matches the workload and behaves like a miss when unavailable")
+{
+    TempWorkspace workspace;
+    const auto path = workspace.root / "cache" / "tuning.sqlite3";
+    detail::CudaCropCache cache(path, "test-driver-and-model");
+    detail::CudaCropWorkload workload, larger;
+    for (int i = 0; i < 32; ++i)
+    {
+        workload.add(1'000'000, i % 2 != 0);
+        larger.add(4'000'000, i % 2 != 0);
+    }
+    CHECK(cache.hint(workload, 8) == 0);
+    CHECK_FALSE(fs::exists(path));
+    cache.save({workload, 4});
+    CHECK(cache.hint(workload, 8) == 4);
+    CHECK(cache.hint(workload, 3) == 0);
+    CHECK(cache.hint(larger, 8) == 0);
+    CHECK(detail::CudaCropCache(path, "updated-driver").hint(workload, 8) == 0);
 }
 
 TEST_CASE("library add drops only oversized PNG iTXt from the saved copy")

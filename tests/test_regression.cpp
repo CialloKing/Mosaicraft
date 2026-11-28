@@ -22,8 +22,12 @@
 #include "../core/PreviewCandidates.h"
 #include "../core/TileCompositor.h"
 #include "../core/WorkerPool.h"
+#include "../core/CudaCropCache.h"
+#include "../core/CudaCropPipeline.h"
 #include <deque>
+#include <condition_variable>
 #include <limits>
+#include <mutex>
 #define DOCTEST_CONFIG_IMPLEMENT
 #include "doctest.h"
 

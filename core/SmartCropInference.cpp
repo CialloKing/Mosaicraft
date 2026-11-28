@@ -50,6 +50,10 @@ SmartCropCudaFault cudaFault(const cv::Exception &error)
             return SmartCropCudaFault::RestartRequired;
         }
     }
+    if (message.find("out of memory") != std::string_view::npos || message.find("CUDA_ERROR_OUT_OF_MEMORY") != std::string_view::npos)
+    {
+        return SmartCropCudaFault::OutOfMemory;
+    }
     return SmartCropCudaFault::Retryable;
 }
 }
@@ -63,6 +67,15 @@ bool smartCropAvailable() noexcept
 bool smartCropCudaAvailable() noexcept
 {
     return MOSAICRAFT_SMART_CROP_CUDA;
+}
+
+bool smartCropCudaSessionsAvailable() noexcept
+{
+#if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
+    return true;
+#else
+    return false;
+#endif
 }
 
 void requireSmartCropDevice(CropDevice device)

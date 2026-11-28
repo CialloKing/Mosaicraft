@@ -2,6 +2,7 @@
 #include "core/ApiRequestParser.h"
 #include "core/CliOptions.h"
 #include "core/ConsoleGuard.h"
+#include "core/CudaCropTuning.h"
 #ifdef MOSAICRAFT_DESKTOP_WORKER
 #include "core/EditorSession.h"
 #endif
@@ -431,6 +432,15 @@ ServiceResult execute(const Arguments &args, json &data, RuntimeContext &runtime
                 throw std::invalid_argument("--crop-device requires auto, cpu, cuda, vulkan or cuda+vulkan");
             }
         }
+        if (args.has("crop-cuda-sessions"))
+        {
+            request.cudaSessions = detail::parseCudaCropSessions(args.get("crop-cuda-sessions"));
+            if (!request.cudaSessions)
+            {
+                throw std::invalid_argument("--crop-cuda-sessions requires auto or 1..8");
+            }
+        }
+        request.cudaRetune = args.has("crop-cuda-retune");
         if (args.has("jpg-quality"))
         {
             request.encoding.jpgQuality = integer(args.get("jpg-quality"));
