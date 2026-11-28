@@ -21,14 +21,14 @@ public:
         std::function<void()> release;
     };
 
-    SmartCropCudaRecovery(const SmartCropModelPair &models, RuntimeContext &runtime, bool reportFallback);
+    SmartCropCudaRecovery(const SmartCropModelPair &models, RuntimeContext &runtime, bool reportFallback, int &device);
     SmartCropCudaRecovery(Operations operations, RuntimeContext &runtime,
                           std::function<Clock::time_point()> now, bool reportFallback = true);
     ~SmartCropCudaRecovery();
     bool initialize();
     void finish();
     void stopForDeviceFault(const SmartCropError &error);
-    std::optional<SmartCropAnalysis> tryAnalyze(const cv::Mat &image);
+    std::optional<SmartCropAnalysis> tryAnalyze(const cv::Mat &image, bool deferDeviceFault = false);
 
 private:
     void startProbe();

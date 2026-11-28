@@ -370,6 +370,14 @@ nlohmann::json buildRequestToJson(const BuildRequest &request)
             value["webpQuality"] = *request.encoding.webpQuality;
         }
     }
+    if (request.cudaSessions)
+    {
+        value["cudaSessions"] = *request.cudaSessions ? nlohmann::json(*request.cudaSessions) : nlohmann::json("auto");
+    }
+    if (request.cudaRetune)
+    {
+        value["cudaRetune"] = true;
+    }
     return value;
 }
 

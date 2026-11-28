@@ -158,18 +158,20 @@ python scripts/bench_smart_crop_cuda.py <cli> <input> <new-work-dir> --mode smar
 
 同批 97 张再做三轮分工：纯 CUDA 流水线 16.29 s，CPU 分得 4.94% 像素（24 张）时为 22.54 s，分得 9.85% 像素（36 张）时为 34.91 s。两档结果均保持输出字节一致，但都因为总时间变长、工作集上界增加超过 512 MiB 而不采纳。
 
-### 同卡 CUDA 双会话
+### 同卡 CUDA 会话调优
 
-Windows x64 CUTLASS 构建可用 `MOSAICRAFT_SMART_CROP_CUDA_LANES=2` 试用同卡双会话。独立动漫归一化须选择 `--crop-device auto`，至少有 32 张输入、4 个应用线程，且 CUDA 报告的总显存至少为 7.5 GiB。两张图补齐到 32 的倍数后均不超过 400 万像素、可用显存至少为 3 GiB 时允许并发。大图独占推理，显存余量不足时先释放第二会话。`=1` 选择默认的单会话。
+Windows x64 CUTLASS 构建的独立动漫归一化在 `--crop-device auto` 下默认在线选档。`--crop-cuda-sessions auto|1…8` 也可手动指定目标，优先于 `MOSAICRAFT_SMART_CROP_CUDA_LANES`。`1` 选择原有单会话，旧的环境变量 `=2` 仍有效。`MOSAICRAFT_SMART_CROP_PIPELINE=0` 强制串行。搜索上限受 SM、应用线程和显存约束。补齐到 32 的倍数后超过 400 万像素的图独占推理。
 
-同卡调度沿用原始输出编号。第二会话遇到可恢复的 CUDA 故障时退出本批，由主会话重试该图。`smartCropCudaLanes` 和 `smartCropCudaSecondLaneImages` 记录实际使用情况。`smartCropCudaLaneOverlapMs` 计量两条推理工作线程重叠的时间。
+少于 128 张的自动任务直接使用单会话。128–1,023 张比较单、双会话，至少 1,024 张可逐档测试到上限。调优使用正常生产输入，最多占四分之一，且至多 2,048 张。较长任务选择达到最高有效写出吞吐 97% 的最小档。缓存位于 `%LOCALAPPDATA%/Mosaicraft/cuda-crop-tuning.sqlite3`，为相似负载提供优先试档。`--crop-cuda-retune` 跳过缓存读取，完成后仍可记录新的有效结果。
+
+同卡调度沿用原始输出编号。并发 OOM 会收束并降低会话上限，然后在主会话重试。`smartCropCudaMaxSessions`、`smartCropCudaOptimalSessions` 和 `smartCropCudaPeakActiveSessions` 分别记录搜索上限、选定档位和峰值实际并发。`smartCropCudaLaneOverlapMs` 计量至少两条推理线程重叠的时间。`smartCropCudaMemoryThrottles`、`smartCropCudaLaneRetries` 和 `smartCropCudaTuningImages` 用于检查限流、重试和调优消耗。
 
 ```text
-python scripts/bench_smart_crop_cuda.py <cli> <混合尺寸输入> <新报告目录> --mode smart-anime --study same-cuda --rounds 3
-python scripts/bench_smart_crop_cuda.py <cli> library/HighLikes <新全量报告目录> --mode smart-anime --study same-cuda --rounds 1 --timeout 5400
+python scripts/bench_smart_crop_cuda.py <cli> <混合尺寸输入> <新报告目录> --mode smart-anime --study cuda-sessions --session-count 2 --session-count 4 --session-count auto --rounds 3
+python scripts/bench_smart_crop_cuda.py <cli> library/HighLikes <新全量报告目录> --mode smart-anime --study cuda-sessions --session-count auto --rounds 1 --timeout 5400
 ```
 
-两路需逐图输出 SHA-256 和裁剪框一致，且零 CPU 回退。准入阈值为耗时至少缩短 10%、混合及全量的整卡采样显存增量不超过 512 MiB。默认开启还需第二种 CUDA 架构的 Windows 实卡验收。
+`cuda-sessions` 始终以单会话为基准，按变体记录墙钟、整卡采样显存、实际并发、裁剪框和输出 SHA-256。按机器的线程与显存条件选择固定档位。历史 `same-cuda` 仍可用于单、双会话对照。
 
 ### DeepGHS CUDA 输入试验
 

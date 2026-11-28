@@ -893,6 +893,28 @@ bool parseBuildRequestJson(const std::string &body, BuildRequest &request, Reque
         }
         request.cropDevice = *device;
     }
+    if (values.contains("cudaSessions") && error.empty())
+    {
+        const auto &value = values.at("cudaSessions");
+        if (value == "auto")
+        {
+            request.cudaSessions = 0;
+        }
+        else if (value.is_number_integer() && value >= 1 && value <= detail::kCudaCropMaxSessions)
+        {
+            request.cudaSessions = value.get<int>();
+        }
+        else
+        {
+            error.field = "cudaSessions";
+            error = "cudaSessions must be auto or an integer in [1, 8]";
+            return false;
+        }
+    }
+    if (getBoolField(values, keysFor("cudaRetune"), boolValue, error))
+    {
+        request.cudaRetune = boolValue;
+    }
     if (request.normalizeOnly && error.empty())
     {
         for (const auto *key : {"jpgQuality", "webpQuality", "pngLevel"})

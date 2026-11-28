@@ -3,6 +3,7 @@
 #include "ImageNormalizer.h"
 #include "SmartCrop.h"
 #include <atomic>
+#include <vector>
 
 namespace mosaicraft
 {
@@ -16,9 +17,18 @@ public:
     SmartCropSession(CropMode mode, CropDevice policy, RuntimeContext &runtime, bool standalone, std::optional<int> vulkan = {});
     ~SmartCropSession();
     ImageNormalizer normalizer(int width, int height);
-    ImageNormalizer secondCudaNormalizer(int width, int height);
+    std::vector<ImageNormalizer> cudaNormalizers(int count, int width, int height);
     bool primaryUsesCuda() const noexcept;
-    void releaseSecondCuda() noexcept;
+    int cudaDevice() const noexcept
+    {
+        return m_cudaDevice;
+    }
+    void releaseCuda(std::size_t lane) noexcept;
+    void deferPrimaryFault(bool defer) noexcept
+    {
+        m_deferPrimaryFault = defer;
+    }
+    void retryPrimaryCuda();
     void stopCudaForDeviceFault(const SmartCropError &error);
     CropDevice initialDevice() const;
     void finish();
@@ -35,16 +45,21 @@ private:
     std::optional<int> m_vulkan;
     SmartCropModelPair m_models{};
     std::unique_ptr<SmartCropInference> m_session;
+    int m_cudaDevice = -1;
 #if MOSAICRAFT_SMART_CROP_CUDA
     std::unique_ptr<SmartCropCudaRecovery> m_autoCuda;
 #endif
     CropDevice m_initial;
     SmartCropStats m_stats;
-    SmartCropStats m_secondCudaStats;
-    // The second inference worker owns this session, including its destruction.
-    std::unique_ptr<SmartCropInference> m_secondCuda;
+    struct CudaLane
+    {
+        SmartCropStats stats;
+        std::unique_ptr<SmartCropInference> session;
+        std::size_t images = 0;
+    };
+    std::vector<CudaLane> m_cudaLanes;
     std::atomic<bool> m_primaryCuda{false};
-    size_t m_secondCudaImages = 0;
+    bool m_deferPrimaryFault = false;
     size_t m_cpuImages = 0, m_cudaImages = 0, m_vulkanImages = 0;
 };
 }

@@ -21,7 +21,7 @@ SmartCropSession::SmartCropSession(CropMode mode, CropDevice policy, RuntimeCont
 #if MOSAICRAFT_SMART_CROP_CUDA
     if (!m_vulkan && m_policy == CropDevice::Auto)
     {
-        m_autoCuda = std::make_unique<SmartCropCudaRecovery>(m_models, m_runtime, standalone);
+        m_autoCuda = std::make_unique<SmartCropCudaRecovery>(m_models, m_runtime, standalone, m_cudaDevice);
         m_initial = m_autoCuda->initialize() ? CropDevice::Cuda : CropDevice::Cpu;
     }
     if (!m_autoCuda || m_initial == CropDevice::Cpu)
@@ -55,7 +55,7 @@ SmartCropAnalysis SmartCropSession::analyze(const cv::Mat &image)
 #if MOSAICRAFT_SMART_CROP_CUDA
     if (m_autoCuda)
     {
-        if (auto result = m_autoCuda->tryAnalyze(image))
+        if (auto result = m_autoCuda->tryAnalyze(image, m_deferPrimaryFault))
         {
             m_primaryCuda = true;
             m_runtime.metric("smartCropCudaImages", static_cast<double>(++m_cudaImages));
@@ -95,20 +95,29 @@ ImageNormalizer SmartCropSession::normalizer(int width, int height)
     }, &m_stats);
 }
 
-ImageNormalizer SmartCropSession::secondCudaNormalizer(int width, int height)
+std::vector<ImageNormalizer> SmartCropSession::cudaNormalizers(int count, int width, int height)
 {
-    return ImageNormalizer(width, height, [this](const cv::Mat &image)
+    std::vector<ImageNormalizer> result;
+    result.reserve(count);
+    result.push_back(normalizer(width, height));
+    m_cudaLanes.resize(count - 1);
+    for (auto &lane : m_cudaLanes)
     {
-        if (!m_secondCuda)
+        result.emplace_back(width, height, [this, &lane](const cv::Mat &image)
         {
-            auto session = std::make_unique<SmartCropInference>(m_models, CropDevice::Cuda);
-            session->probe();
-            m_secondCuda = std::move(session);
-        }
-        auto result = m_secondCuda->analyze(image);
-        ++m_secondCudaImages;
-        return result;
-    }, &m_secondCudaStats);
+            if (!lane.session)
+            {
+                // The pool's memory admission binds this worker to the primary CUDA device.
+                auto session = std::make_unique<SmartCropInference>(m_models, CropDevice::Cuda);
+                session->probe();
+                lane.session = std::move(session);
+            }
+            auto analysis = lane.session->analyze(image);
+            ++lane.images;
+            return analysis;
+        }, &lane.stats);
+    }
+    return result;
 }
 
 bool SmartCropSession::primaryUsesCuda() const noexcept
@@ -116,9 +125,16 @@ bool SmartCropSession::primaryUsesCuda() const noexcept
     return m_primaryCuda;
 }
 
-void SmartCropSession::releaseSecondCuda() noexcept
+void SmartCropSession::releaseCuda(std::size_t lane) noexcept
 {
-    m_secondCuda.reset();
+    m_cudaLanes[lane - 1].session.reset();
+}
+
+void SmartCropSession::retryPrimaryCuda()
+{
+#if MOSAICRAFT_SMART_CROP_CUDA
+    m_primaryCuda = m_autoCuda->initialize();
+#endif
 }
 
 void SmartCropSession::stopCudaForDeviceFault([[maybe_unused]] const SmartCropError &error)
@@ -150,10 +166,24 @@ void SmartCropSession::finish()
 void SmartCropSession::report(const SmartCropSession *secondary) const
 {
     m_runtime.metric("smartCropCpuImages", static_cast<double>(m_cpuImages));
-    const auto cudaImages = m_cudaImages + m_secondCudaImages;
+    auto cudaImages = m_cudaImages;
+    SmartCropStats other = secondary ? secondary->m_stats : SmartCropStats{};
+    for (const auto &lane : m_cudaLanes)
+    {
+        cudaImages += lane.images;
+        other.facesFound += lane.stats.facesFound;
+        other.moved += lane.stats.moved;
+        other.centered += lane.stats.centered;
+        other.mainFaceClipped += lane.stats.mainFaceClipped;
+        other.inferenceMs += lane.stats.inferenceMs;
+        other.saliencyMs += lane.stats.saliencyMs;
+        other.faceMs += lane.stats.faceMs;
+        other.optimizedCudaInputs += lane.stats.optimizedCudaInputs;
+    }
     m_runtime.metric("smartCropCudaImages", static_cast<double>(cudaImages));
-    m_runtime.metric("smartCropCudaLanes", m_secondCudaImages ? 2 : (cudaImages ? 1 : 0));
-    m_runtime.metric("smartCropCudaSecondLaneImages", static_cast<double>(m_secondCudaImages));
+    m_runtime.metric("smartCropCudaLanes", cudaImages ? 1 : 0);
+    m_runtime.metric("smartCropCudaPeakActiveSessions", cudaImages ? 1 : 0);
+    m_runtime.metric("smartCropCudaSecondLaneImages", m_cudaLanes.empty() ? 0 : static_cast<double>(m_cudaLanes.front().images));
     if (m_cpuImages && cudaImages)
     {
         reportDevice("mixed");
@@ -162,7 +192,6 @@ void SmartCropSession::report(const SmartCropSession *secondary) const
     {
         m_runtime.metric("smartCropVulkanImages", static_cast<double>(secondary ? secondary->m_vulkanImages : m_vulkanImages));
     }
-    const SmartCropStats &other = secondary ? secondary->m_stats : m_secondCudaStats;
     if (secondary)
     {
         m_runtime.metric("smartCropCudaSaliencyMs", m_stats.saliencyMs);

@@ -1,4 +1,6 @@
 #include "NormalizeService.h"
+#include "CudaCropCache.h"
+#include "CudaCropPipeline.h"
 #include "ExecutionScope.h"
 #include "MosaicService.h"
 #include "OutputPublication.h"
@@ -8,6 +10,10 @@
 #include "SmartCropVulkan.h"
 #endif
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
+#include "SmartCropModels.h"
+#include "Version.h"
+#include "json.hpp"
+#include "third_party/picosha2/picosha2.h"
 #include <cuda_runtime_api.h>
 #endif
 #include "UnicodeIO.h"
@@ -127,11 +133,10 @@ void detail::runSmartCropPipeline(ImageNormalizer &normalizer, std::size_t count
     waitForWriter();
 }
 
-void detail::runDualSmartCropPipeline(ImageNormalizer &cuda, ImageNormalizer &secondary, std::size_t count,
+void detail::runDualSmartCropPipeline(ImageNormalizer &cuda, ImageNormalizer &vulkan, std::size_t count,
                                       const std::function<NormalizePaths(std::size_t)> &paths,
                                       const std::function<void(bool)> &complete, ImageNormalizer::StandaloneTimings &timings,
-                                      std::size_t queueBytes, std::size_t secondaryMaxPixels,
-                                      const SameCudaCropPolicy *sameCuda)
+                                      std::size_t queueBytes, std::size_t vulkanMaxPixels)
 {
     if (!count)
     {
@@ -148,17 +153,14 @@ void detail::runDualSmartCropPipeline(ImageNormalizer &cuda, ImageNormalizer &se
         NormalizePaths paths;
         ImageNormalizer::PreparedImage image;
         std::exception_ptr failure;
-        std::optional<SmartCropError> restartRequired;
-        std::uint64_t paddedPixels = 0;
         State state = State::Waiting;
-        bool ok = false, exclusive = false, secondaryEligible = false;
+        bool ok = false, exclusive = false, vulkanEligible = false;
     };
     std::mutex mutex;
     std::condition_variable changed;
     std::deque<Item> queue;
     std::array<ImageNormalizer::StandaloneTimings, 2> laneTimes;
     std::array<bool, 2> active{};
-    bool primarySmall = false, secondaryResident = false, secondaryDisabled = false, releaseRequested = false;
     Clock::time_point overlapStart;
     std::size_t firstFailure = count, reserved = 0;
     std::exception_ptr failure;
@@ -201,8 +203,7 @@ void detail::runDualSmartCropPipeline(ImageNormalizer &cuda, ImageNormalizer &se
                     item.bytes = std::max(item.bytes, outputBytes);
                     const auto w = (static_cast<std::uint64_t>(item.image.pixels.cols) + 31) / 32 * 32;
                     const auto h = (static_cast<std::uint64_t>(item.image.pixels.rows) + 31) / 32 * 32;
-                    item.paddedPixels = w * h;
-                    item.secondaryEligible = item.paddedPixels <= secondaryMaxPixels && (sameCuda || count - index >= 4);
+                    item.vulkanEligible = count - index >= 4 && w * h <= vulkanMaxPixels;
                 }
                 item.exclusive = item.bytes > readLimit;
             }
@@ -238,81 +239,22 @@ void detail::runDualSmartCropPipeline(ImageNormalizer &cuda, ImageNormalizer &se
     };
     const auto infer = [&](std::size_t lane)
     {
-        auto &normalizer = lane == 0 ? cuda : secondary;
+        auto &normalizer = lane == 0 ? cuda : vulkan;
         const auto other = 1 - lane;
         std::unique_lock<std::mutex> lock(mutex);
         for (;;)
         {
-            auto waiting = queue.end();
             changed.wait(lock, [&]()
             {
-                if (stopped || (sameCuda && lane == 1 && releaseRequested))
-                {
-                    return true;
-                }
-                waiting = std::find_if(queue.begin(), queue.end(), [&](const Item &item)
-                {
-                    return item.state == State::Waiting && item.index < firstFailure;
-                });
-                if (waiting == queue.end())
-                {
-                    return firstFailure < count && !(sameCuda && lane == 0 && (active[1] || releaseRequested));
-                }
-                if (!sameCuda)
-                {
-                    return lane == 0 || (active[0] && waiting->secondaryEligible && !waiting->exclusive);
-                }
-                if (releaseRequested)
-                {
-                    return false;
-                }
-                const bool permitsOverlap = waiting->secondaryEligible && !waiting->exclusive;
-                if (lane == 1)
-                {
-                    return !secondaryDisabled && permitsOverlap && active[0] && primarySmall &&
-                           sameCuda->primaryUsesCuda() && sameCuda->canOverlap();
-                }
-                return !active[1] || (permitsOverlap && !secondaryDisabled && sameCuda->primaryUsesCuda() && sameCuda->canOverlap());
+                return stopped || firstFailure < count ||
+                       (!queue.empty() && queue.back().state == State::Waiting &&
+                        (lane == 0 || (active[0] && queue.back().vulkanEligible && !queue.back().exclusive)));
             });
-            if (stopped)
+            if (stopped || firstFailure < count)
             {
-                return;
+                return; // Items already claimed before the failure still finish.
             }
-            if (sameCuda && lane == 1 && releaseRequested)
-            {
-                lock.unlock();
-                sameCuda->releaseSecondary();
-                lock.lock();
-                secondaryResident = false;
-                releaseRequested = false;
-                changed.notify_all();
-                continue;
-            }
-            if (waiting == queue.end())
-            {
-                // Keep the second worker available to release its session until the writer exits.
-                if (sameCuda && lane == 1)
-                {
-                    changed.wait(lock, [&]()
-                    {
-                        return stopped || releaseRequested;
-                    });
-                    continue;
-                }
-                return;
-            }
-            auto &item = *waiting;
-            if (sameCuda && lane == 0)
-            {
-                primarySmall = item.secondaryEligible && !item.exclusive;
-                if (!primarySmall && secondaryResident && !sameCuda->keepSecondary(item.paddedPixels))
-                {
-                    // The secondary must free its graph on its own thread before a large allocation.
-                    releaseRequested = true;
-                    changed.notify_all();
-                    continue;
-                }
-            }
+            auto &item = queue.back();
             item.state = State::Running;
             active[lane] = true;
             if (active[other])
@@ -322,27 +264,9 @@ void detail::runDualSmartCropPipeline(ImageNormalizer &cuda, ImageNormalizer &se
             changed.notify_all();
             lock.unlock();
 
-            bool retry = false;
             try
             {
-                if (item.restartRequired)
-                {
-                    sameCuda->stopCuda(*item.restartRequired);
-                }
                 item.ok = normalizer.cropStandaloneImage(item.paths.first, item.paths.second, item.image, laneTimes[lane]);
-            }
-            catch (const SmartCropError &error)
-            {
-                retry = sameCuda && lane == 1 && error.cudaFault() != SmartCropCudaFault::None;
-                if (retry && error.cudaFault() == SmartCropCudaFault::RestartRequired)
-                {
-                    item.restartRequired = error;
-                }
-                if (!retry)
-                {
-                    item.failure = std::current_exception();
-                    item.ok = false;
-                }
             }
             catch (...)
             {
@@ -360,24 +284,6 @@ void detail::runDualSmartCropPipeline(ImageNormalizer &cuda, ImageNormalizer &se
                 timings.dualOverlapMs += std::chrono::duration<double, std::milli>(Clock::now() - overlapStart).count();
             }
             active[lane] = false;
-            if (retry)
-            {
-                // Keep the decoded original and its reservation until the primary retries it.
-                secondaryDisabled = true;
-                releaseRequested = true;
-                item.state = State::Waiting;
-                changed.notify_all();
-                continue;
-            }
-            if (sameCuda && lane == 1)
-            {
-                secondaryResident = true;
-            }
-            if (sameCuda && lane == 0 && !sameCuda->primaryUsesCuda())
-            {
-                secondaryDisabled = true;
-                releaseRequested = releaseRequested || secondaryResident || active[1];
-            }
             reserved -= item.bytes;
             item.bytes = item.image.bufferBytes();
             reserved += item.bytes;
@@ -450,10 +356,6 @@ void detail::runDualSmartCropPipeline(ImageNormalizer &cuda, ImageNormalizer &se
             stopped = true;
             changed.notify_all();
         }
-        if (sameCuda && role == 2)
-        {
-            sameCuda->releaseSecondary();
-        }
     });
     timings.cropMs += laneTimes[0].cropMs + laneTimes[1].cropMs;
     if (failure)
@@ -483,15 +385,43 @@ static int selectVulkanDevice(bool dual, bool legacyTrial)
 
 namespace
 {
-constexpr std::size_t kSameCudaMaxPixels = 4'000'000;
-
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
-constexpr std::uint64_t kGiB = 1024ull * 1024 * 1024;
-
-bool cudaMemoryAvailable(std::uint64_t requiredFree, std::uint64_t requiredTotal = 0)
+detail::CudaCropMemory cudaCropMemory(int device)
 {
+    int current = -1;
     std::size_t free = 0, total = 0;
-    return cudaMemGetInfo(&free, &total) == cudaSuccess && free >= requiredFree && total >= requiredTotal;
+    if (cudaGetDevice(&current) != cudaSuccess || (current != device && cudaSetDevice(device) != cudaSuccess) ||
+        cudaMemGetInfo(&free, &total) != cudaSuccess)
+    {
+        return {};
+    }
+    return {free, total};
+}
+
+std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &properties, int threads, const BuildRequest &request)
+{
+    int driver = 0, runtime = 0;
+    const auto size = GetEnvironmentVariableW(L"LOCALAPPDATA", nullptr, 0);
+    if (!size || cudaDriverGetVersion(&driver) != cudaSuccess || cudaRuntimeGetVersion(&runtime) != cudaSuccess)
+    {
+        return std::nullopt;
+    }
+    std::wstring local(size, L'\0');
+    const auto written = GetEnvironmentVariableW(L"LOCALAPPDATA", local.data(), size);
+    if (!written || written >= size)
+    {
+        return std::nullopt;
+    }
+    local.resize(written);
+    const auto *input = std::getenv("MOSAICRAFT_SMART_CROP_CUDA_INPUT");
+    const std::string_view mode = input ? input : "legacy";
+    static const auto backend = picosha2::hash256_hex_string(cv::getBuildInformation());
+    static const auto models = picosha2::hash256_hex_string(std::string(kSmartCropModelManifest));
+    const auto uuid = picosha2::bytes_to_hex_string(std::begin(properties.uuid.bytes), std::end(properties.uuid.bytes));
+    const auto key = nlohmann::json::array({uuid, properties.major, properties.minor, driver, runtime, backend, models,
+                                           kVersion, kApiVersion, threads, request.normalizeWidth, request.normalizeHeight,
+                                           mode == "pinned" || mode == "fused" ? mode : "legacy"}).dump();
+    return detail::CudaCropCache(std::filesystem::path(local) / L"Mosaicraft" / L"cuda-crop-tuning.sqlite3", key);
 }
 #endif
 }
@@ -661,7 +591,11 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
     else
     {
         bool pipeline = dual;
-        std::optional<detail::SameCudaCropPolicy> sameCuda;
+        bool cudaSessionPolicy = false;
+        int sessions = 1;
+        detail::CudaCropPipelineStats cudaStats;
+        std::optional<detail::CudaCropTuner> tuner;
+        std::optional<detail::CudaCropCache> cache;
 #if MOSAICRAFT_SMART_CROP_CUDA && defined(_WIN32) && (defined(_M_X64) || defined(__x86_64__))
         // 只为分别通过同后端字节一致性与性能门槛的模式默认开启。
         const bool defaultPipeline = request.cropMode == CropMode::SmartReal || request.cropMode == CropMode::SmartAnime;
@@ -673,33 +607,38 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
             pipeline = trial != "0" && files.size() >= 8 && normalizationWorkerCount(request.threads) >= 3;
         }
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
-        const auto *lanes = std::getenv("MOSAICRAFT_SMART_CROP_CUDA_LANES");
-        // Default enablement requires the mixed/full and second-architecture hardware checks.
-        if (lanes && std::string_view(lanes) == "2" && pipeline && !useVulkan && policy == CropDevice::Auto &&
-            request.cropMode == CropMode::SmartAnime && smartCrop->initialDevice() == CropDevice::Cuda &&
-            files.size() >= 32 && normalizationWorkerCount(request.threads) >= 4 && cudaMemoryAvailable(3 * kGiB, 15 * kGiB / 2))
+        if (pipeline && !useVulkan && policy == CropDevice::Auto && request.cropMode == CropMode::SmartAnime &&
+            smartCrop->initialDevice() == CropDevice::Cuda)
         {
-            sameCuda.emplace(detail::SameCudaCropPolicy{
-                [&]()
+            cudaSessionPolicy = true;
+            const auto *value = std::getenv("MOSAICRAFT_SMART_CROP_CUDA_LANES");
+            const int requested = request.cudaSessions.value_or(request.cudaRetune ? 0 :
+                                  detail::parseCudaCropSessions(value ? value : "").value_or(0));
+            const auto device = smartCrop->cudaDevice();
+            const auto threads = normalizationWorkerCount(request.threads);
+            cudaDeviceProp properties{};
+            if (requested != 1 && files.size() >= (requested ? 32u : 128u) && device >= 0 &&
+                cudaGetDeviceProperties(&properties, device) == cudaSuccess)
+            {
+                sessions = detail::cudaCropSessionLimit(files.size(), requested, threads,
+                                                        properties.multiProcessorCount, properties.concurrentKernels != 0,
+                                                        cudaCropMemory(device));
+            }
+            if (!requested && sessions > 1)
+            {
+                // Treat an unusable local profile just like a cache miss.
+                try
                 {
-                    return smartCrop->primaryUsesCuda();
-                },
-                []()
+                    cache = cudaCropCache(properties, threads, request);
+                }
+                catch (...)
                 {
-                    return cudaMemoryAvailable(3 * kGiB);
-                },
-                [](std::uint64_t pixels)
+                }
+                tuner.emplace(files.size(), sessions, [&](const detail::CudaCropWorkload &workload)
                 {
-                    return cudaMemoryAvailable(3 * kGiB / 2 + 128 * pixels);
-                },
-                [&]()
-                {
-                    smartCrop->releaseSecondCuda();
-                },
-                [&](const SmartCropError &error)
-                {
-                    smartCrop->stopCudaForDeviceFault(error);
-                }});
+                    return cache && !request.cudaRetune ? cache->hint(workload, sessions) : 0;
+                });
+            }
         }
 #endif
         const bool measure = pipeline || trial == "0" || trial == "1";
@@ -709,6 +648,11 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
         const auto emitStats = [&]()
         {
             smartCrop->report(secondary ? &*secondary : nullptr);
+            if (cudaSessionPolicy)
+            {
+                runtime.metric("smartCropCudaMaxSessions", cudaStats.limit);
+                runtime.metric("smartCropCudaOptimalSessions", tuner ? tuner->selected() : cudaStats.limit);
+            }
             if (measure)
             {
                 runtime.metric("smartCropPipeline", pipeline ? 1 : 0);
@@ -724,9 +668,21 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
                     runtime.metric("smartCropDualPendingPeak", static_cast<double>(timings.dualPendingPeak));
                     runtime.metric("smartCropDualQueuePeakBytes", static_cast<double>(timings.dualQueuePeakBytes));
                 }
-                if (sameCuda)
+                if (sessions > 1)
                 {
+                    runtime.metric("smartCropCudaLanes", cudaStats.peak);
                     runtime.metric("smartCropCudaLaneOverlapMs", timings.dualOverlapMs);
+                    runtime.metric("smartCropCudaPeakActiveSessions", cudaStats.peak);
+                    runtime.metric("smartCropCudaMemoryThrottles", static_cast<double>(cudaStats.memoryThrottles));
+                    runtime.metric("smartCropCudaLaneRetries", static_cast<double>(cudaStats.retries));
+                    runtime.metric("smartCropCudaDeviceFaults", static_cast<double>(cudaStats.deviceFaults));
+                    if (tuner)
+                    {
+                        runtime.metric("smartCropCudaTuningImages", static_cast<double>(tuner->positions()));
+                        runtime.metric("smartCropCudaTuningTrials", static_cast<double>(tuner->validTrials()));
+                        runtime.metric("smartCropCudaTuningDownshifts", static_cast<double>(tuner->slowdowns()));
+                        runtime.metric("smartCropCudaTuningCacheHit", tuner->cacheHit());
+                    }
                 }
             }
             const auto end = processingEnd == processStart ? std::chrono::steady_clock::now() : processingEnd;
@@ -743,12 +699,43 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
                                                  256ull * 1024 * 1024, vulkanMaxPixels);
                 secondary->finish();
             }
-            else if (sameCuda)
+#if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
+            else if (sessions > 1)
             {
-                auto other = smartCrop->secondCudaNormalizer(request.normalizeWidth, request.normalizeHeight);
-                detail::runDualSmartCropPipeline(normalizer, other, files.size(), paths, complete, timings,
-                                                 256ull * 1024 * 1024, kSameCudaMaxPixels, &*sameCuda);
+                auto normalizers = smartCrop->cudaNormalizers(sessions, request.normalizeWidth, request.normalizeHeight);
+                const detail::CudaCropPipelinePolicy limits{
+                    [device = smartCrop->cudaDevice()]()
+                    {
+                        return cudaCropMemory(device);
+                    },
+                    [&]()
+                    {
+                        return smartCrop->primaryUsesCuda();
+                    },
+                    [&](std::size_t lane)
+                    {
+                        smartCrop->releaseCuda(lane);
+                    },
+                    [&](bool defer)
+                    {
+                        smartCrop->deferPrimaryFault(defer);
+                    },
+                    [&]()
+                    {
+                        smartCrop->retryPrimaryCuda();
+                    },
+                    [&](const SmartCropError &error)
+                    {
+                        smartCrop->stopCudaForDeviceFault(error);
+                    },
+                    [&]()
+                    {
+                        runtime.checkCanceled();
+                    }};
+                detail::runCudaCropPipeline(normalizers, files.size(), paths, complete, timings, limits, cudaStats,
+                                            tuner ? &*tuner : nullptr);
             }
+#endif
             else if (pipeline)
             {
                 detail::runSmartCropPipeline(normalizer, files.size(), paths, complete, timings);
@@ -762,6 +749,13 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
             }
             processingEnd = std::chrono::steady_clock::now();
             smartCrop->finish();
+            if (tuner && cache && !failed && !cudaStats.retries && !cudaStats.deviceFaults && !cudaStats.memoryThrottles)
+            {
+                if (const auto result = tuner->result())
+                {
+                    cache->save(*result);
+                }
+            }
         }
         catch (const SmartCropError &problem)
         {
@@ -777,6 +771,10 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
                                   " completed outputs kept in " + pathToUtf8(output), problem.code(), diagnosticField);
         }
         emitStats();
+        if (cudaStats.memoryThrottles || cudaStats.retries)
+        {
+            runtime.emit("info", "smart_crop_cuda_sessions_limited", "CUDA session dispatch was reduced by memory pressure or a device retry", "cudaSessions");
+        }
     }
     if (failed)
     {
