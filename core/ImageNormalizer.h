@@ -78,6 +78,7 @@ public:
     bool saveStandaloneImage(const std::string& inputPath, const std::string& outputPath,
                              PreparedImage& image, StandaloneTimings& timings);
     std::size_t standaloneOutputPixelBytes() const;
+    bool requiresSmartCrop(cv::Size input) const noexcept;
 
     // 返回归一化后的 cv::Mat（不写磁盘），供流水线使用
     cv::Mat processToMat(const std::string& inputPath);
@@ -97,6 +98,7 @@ private:
     void saveImage(const std::string& outputPath, PreparedImage& image, const std::vector<int>& writeParams,
                    cv::Mat* storedPixels, bool compactPng, LibraryTimings* timings);
     cv::Mat normalize(const cv::Mat& src, std::optional<CropTrace> *deferredTrace = nullptr);
+    cv::Size2d coverDimensions(cv::Size input) const noexcept;
     int m_targetWidth;
     int m_targetHeight;
     SmartAnalysis m_smartCrop;

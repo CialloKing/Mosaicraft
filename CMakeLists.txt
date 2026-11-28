@@ -320,6 +320,7 @@ add_library(mosaicraft_core STATIC
     core/LibraryPng.cpp
     core/BatchProcessor.cpp
     core/NormalizeService.cpp
+    core/CudaCropPipeline.cpp
     core/CudaCropTuning.cpp
     core/BuildService.cpp
     core/ColorOrder.cpp
