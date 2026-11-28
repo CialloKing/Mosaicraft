@@ -1,0 +1,115 @@
+#pragma once
+
+#include <array>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <string_view>
+
+namespace mosaicraft::detail
+{
+inline constexpr int kCudaCropMaxSessions = 8;
+inline constexpr std::uint64_t kCudaCropConcurrentPixels = 4'000'000;
+inline constexpr std::uint64_t kCudaCropSessionBytes = 512ull * 1024 * 1024;
+
+struct CudaCropMemory
+{
+    std::uint64_t free = 0, total = 0;
+};
+
+// Zero means automatic. An empty optional means the spelling was invalid.
+std::optional<int> parseCudaCropSessions(std::string_view value);
+std::uint64_t cudaCropReserveBytes(std::uint64_t total);
+std::uint64_t cudaCropImageBytes(std::uint64_t pixels);
+bool cudaCropMemoryFits(CudaCropMemory memory, std::uint64_t reserved, std::uint64_t additional);
+int cudaCropSessionLimit(std::size_t images, int requested, int workers, int smCount, bool concurrent,
+                        CudaCropMemory memory);
+
+struct CudaCropWorkload
+{
+    std::array<std::size_t, 6> sizes{};
+    double pixels = 0;
+    std::size_t png = 0;
+
+    void add(std::uint64_t paddedPixels, bool isPng);
+    std::size_t count() const;
+    bool comparable(const CudaCropWorkload &other) const;
+};
+
+struct CudaCropSample
+{
+    CudaCropWorkload workload;
+    std::size_t saved = 0, cudaImages = 0, eligible = 0;
+    int peak = 0;
+    bool interrupted = false;
+    double seconds = 0;
+};
+
+class CudaCropTuner
+{
+public:
+    using Clock = std::chrono::steady_clock;
+    using Hint = std::function<int(const CudaCropWorkload &)>;
+    struct Phase
+    {
+        std::size_t images;
+        int sessions;
+        bool warmup = false;
+        bool tuning = false;
+    };
+    struct Result
+    {
+        CudaCropWorkload workload;
+        int sessions;
+    };
+
+    CudaCropTuner(std::size_t images, int limit, Hint hint = {});
+    Phase next();
+    void complete(const CudaCropSample &sample, Clock::time_point now);
+    void limitTo(int sessions);
+    int selected() const
+    {
+        return m_selected;
+    }
+    std::size_t positions() const
+    {
+        return m_positions;
+    }
+    std::size_t validTrials() const
+    {
+        return m_trials;
+    }
+    std::size_t slowdowns() const
+    {
+        return m_slowdowns;
+    }
+    bool cacheHit() const
+    {
+        return m_cacheHit;
+    }
+    std::optional<Result> result() const;
+
+private:
+    void chooseCandidate();
+    void chooseBest();
+    void restart();
+    void observe(const CudaCropSample &sample, Clock::time_point now);
+    bool valid(const CudaCropSample &sample, std::size_t images, int sessions) const;
+
+    std::size_t m_images, m_budget, m_window, m_completed = 0, m_positions = 0;
+    std::size_t m_trials = 0, m_slowdowns = 0, m_lastChange = 0;
+    int m_limit, m_selected = 1, m_candidate = 0, m_step = 0, m_warm = 0, m_enabled = 1;
+    unsigned m_slow = 0, m_changed = 0;
+    bool m_short, m_tuning, m_cacheHit = false, m_trialReady = false;
+    Phase m_phase{};
+    Clock::time_point m_changedAt{};
+    std::optional<CudaCropSample> m_reference;
+    std::optional<CudaCropWorkload> m_profile;
+    std::array<CudaCropSample, 4> m_pair{};
+    std::array<bool, kCudaCropMaxSessions + 1> m_attempted{};
+    std::array<double, kCudaCropMaxSessions + 1> m_scores{};
+    Hint m_hint;
+};
+}
