@@ -8,7 +8,7 @@ Mosaicraft 用图库里的照片拼出一张目标图，提供 Qt 桌面应用�
 
 ## 下载与运行
 
-在 GitHub Releases 的 **Assets** 中按平台选包。智能裁剪包提供 CLI 和 Web UI，Qt 包提供桌面客户端。v1.15.19 的文件名后缀见下表。[下载稳定版](https://github.com/CialloKing/Mosaicraft/releases/latest) · [版本历史](docs/releases.md)
+在 GitHub Releases 的 **Assets** 中按平台选包。智能裁剪包提供 CLI 和 Web UI，Qt 包提供桌面客户端。文件名后缀见下表。[下载稳定版](https://github.com/CialloKing/Mosaicraft/releases/latest) · [版本历史](docs/releases.md)
 
 | 平台 | 智能裁剪包 | Qt 客户端包 |
 | --- | --- | --- |

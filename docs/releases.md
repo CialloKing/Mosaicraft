@@ -4,6 +4,12 @@
 
 本页区分当前源码与公开安装包，详细历史记录见[历史档案](archive/README.md)。软件与数据版本的唯一来源是根目录 contracts.json；安装后的实际能力以该包 BUILD_INFO.txt、contracts.json 和 --help-all 为准。
 
+## v1.15.20
+
+- Windows x64 CUTLASS 构建的独立动漫归一化可自动选择同卡 CUDA 会话数。少于 128 张时直接使用单会话，较大批次根据实际写出吞吐试档，最多使用 8 个会话。可用 `--crop-cuda-sessions` 指定档位，或用 `--crop-cuda-retune` 跳过缓存读取。[会话调优](development/smart-crop.md#同卡-cuda-会话调优)
+- HTTP API 升至 1.11，新增 `cudaSessions` 和 `cudaRetune`。图库格式仍为 1。[API 参考](reference/api.md)
+- 自动选档、显存限流、重试和输出顺序经过模拟与回归测试。HighLikes 全量性能对照待测。
+
 ## v1.15.19
 
 - Windows/Linux x64 各提供 CUDA + Vulkan 智能裁剪包与 Qt 客户端包。macOS ARM64 提供 CPU 智能裁剪包与 Qt 客户端包。[选择下载包](guides/quick-start.md#下载与运行)
