@@ -433,20 +433,27 @@ cv::Mat ImageNormalizer::normalize(const cv::Mat& src, [[maybe_unused]] std::opt
     return centerCrop(covered);
 }
 
+bool ImageNormalizer::requiresSmartCrop(cv::Size input) const noexcept
+{
+    if (!m_smartCrop || input.empty())
+    {
+        return false;
+    }
+    const auto size = coverDimensions(input);
+    return size.width > m_targetWidth || size.height > m_targetHeight;
+}
+
+cv::Size2d ImageNormalizer::coverDimensions(cv::Size input) const noexcept
+{
+    // 计算缩放因子：取两轴中较大的那个，确保缩放后两个方向都 ≥ 目标尺寸
+    const double scale = std::max(static_cast<double>(m_targetWidth) / input.width,
+                                  static_cast<double>(m_targetHeight) / input.height);
+    return {std::ceil(input.width * scale), std::ceil(input.height * scale)};
+}
+
 cv::Mat ImageNormalizer::resizeToCover(const cv::Mat& src)
 {
-    const int srcW = src.cols;
-    const int srcH = src.rows;
-
-    // 计算缩放因子：取两轴中较大的那个，确保缩放后两个方向都 ≥ 目标尺寸
-    // 例如：1000×500 → 180×320，scale = max(180/1000, 320/500) = 0.64，得 640×320
-    // 例如：500×1000 → 180×320，scale = max(180/500, 320/1000) = 0.36，得 180×360
-    double scaleW = static_cast<double>(m_targetWidth) / srcW;
-    double scaleH = static_cast<double>(m_targetHeight) / srcH;
-    double scale = (scaleW > scaleH) ? scaleW : scaleH;
-
-    double width = std::ceil(srcW * scale);
-    double height = std::ceil(srcH * scale);
+    const auto [width, height] = coverDimensions(src.size());
     if (width > 1000000 || height > 1000000 || !validImageSize(static_cast<int64_t>(width), static_cast<int64_t>(height)))
     {
         throw std::runtime_error("normalized cover image exceeds 100 million pixels");
