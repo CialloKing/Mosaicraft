@@ -1393,6 +1393,16 @@ TEST_CASE("color reorder preserves records and recovers interrupted name swaps")
         fs::rename(u8path(first["temporary"].get<std::string>()), u8path(first["final"].get<std::string>()));
         journal["phase"] = "publishing";
     }
+    SUBCASE("interrupted direct publish")
+    {
+        for (auto &entry : journal["entries"])
+        {
+            entry["final"] = utf8(workspace.libraryDir() / ("direct-" + entry["id"].dump() + ".png"));
+        }
+        const auto &first = journal["entries"][0];
+        fs::rename(u8path(first["original"].get<std::string>()), u8path(first["final"].get<std::string>()));
+        journal["phase"] = "direct";
+    }
     SUBCASE("interrupted rollback")
     {
         const auto& second = journal["entries"][1];

@@ -92,13 +92,15 @@ FileInformation fileInformation(const fs::path &path)
 void moveFile(const fs::path& from, const fs::path& to)
 {
     // Windows 与 POSIX 都禁止覆盖；清单之外的文件只能由用户自行处理。
-    if (fs::is_regular_file(from) && fs::exists(to) && fs::equivalent(from, to))
+    const bool regular = fs::is_regular_file(from);
+    const bool occupied = regular && fs::exists(to);
+    if (occupied && fs::equivalent(from, to))
     {
         // POSIX link/unlink 在两步之间中断时，只删除清单内的重复链接。
         fs::remove(from);
         return;
     }
-    if (!fs::is_regular_file(from) || fs::exists(to))
+    if (!regular || occupied)
     {
         throw std::runtime_error("color reorder path missing or occupied: " + pathToUtf8(from) +
                                  " -> " + pathToUtf8(to));
@@ -293,6 +295,15 @@ void validateJournal(Database& database, const Json& journal, bool committed)
         {
             throw std::runtime_error("color reorder journal does not match indexed image paths");
         }
+    }
+    if (journal.at("phase") == "direct" &&
+        std::any_of(destinations.begin(), destinations.end(),
+                    [&](const auto &path)
+                    {
+                        return originals.count(path) != 0;
+                    }))
+    {
+        throw std::runtime_error("direct color reorder journal has overlapping image paths");
     }
 }
 
@@ -524,6 +535,22 @@ bool recoverLibraryColorOrder(Database& database, std::string& error)
                 }
             }
         }
+        else if (journal.at("phase") == "direct")
+        {
+            // Direct moves have disjoint endpoints. Each inverse can be retried
+            // independently, including a POSIX link left halfway through a move.
+            for (const auto &entry : journal.at("entries"))
+            {
+                const auto original = u8path(entry.at("original").get<std::string>());
+                const auto final = u8path(entry.at("final").get<std::string>());
+                if (fs::exists(final))
+                {
+                    requireSize(final, entry);
+                    moveFile(final, original);
+                }
+                requireSize(original, entry);
+            }
+        }
         else
         {
             const auto phase = journal.at("phase").get<std::string>();
@@ -682,6 +709,7 @@ bool reorderLibraryByColor(Database& database, const std::string& outputDir,
             {"output", pathToUtf8(root)}, {"staging", pathToUtf8(staging)},
             {"phase", "staging"}, {"entries", Json::array()}};
         const int width = std::max(6, static_cast<int>(std::to_string(records.empty() ? 0 : records.size() - 1).size()));
+        bool direct = true;
         for (size_t i = 0; i < records.size(); ++i)
         {
             const auto& record = records[i];
@@ -693,9 +721,13 @@ bool reorderLibraryByColor(Database& database, const std::string& outputDir,
             {
                 continue;
             }
-            if (fs::exists(final) && !sources.count(identity(final)))
+            if (fs::exists(libraryJournalStatus(final)))
             {
-                throw std::runtime_error("unindexed file blocks color ordering: " + pathToUtf8(final));
+                if (!sources.count(identity(final)))
+                {
+                    throw std::runtime_error("unindexed file blocks color ordering: " + pathToUtf8(final));
+                }
+                direct = false;
             }
             journal["entries"].push_back({{"id", record.id},
                                           {"old_db_path", record.filePath},
@@ -726,27 +758,37 @@ bool reorderLibraryByColor(Database& database, const std::string& outputDir,
         const auto path = libraryJournalPath(database.path());
         if (!journal["entries"].empty())
         {
+            const Json &entries = journal.at("entries");
             if (!fs::create_directory(staging))
             {
                 throw std::runtime_error("color reorder staging directory is occupied");
             }
-            writeJournal(path, journal);
-            for (const auto& entry : journal["entries"])
+            // A free destination for every image needs only one durable rename.
+            if (direct)
             {
-                moveFile(u8path(entry.at("original").get<std::string>()),
-                         u8path(entry.at("temporary").get<std::string>()));
-                if (!database.updateImagePath(entry.at("id"), entry.at("old_db_path"), entry.at("temporary")))
-                {
-                    throw std::runtime_error("cannot stage database image path");
-                }
+                journal["phase"] = "direct";
             }
-            journal["phase"] = "publishing";
             writeJournal(path, journal);
-            for (const auto& entry : journal["entries"])
+            if (!direct)
             {
-                moveFile(u8path(entry.at("temporary").get<std::string>()),
+                for (const auto& entry : entries)
+                {
+                    moveFile(u8path(entry.at("original").get<std::string>()),
+                             u8path(entry.at("temporary").get<std::string>()));
+                    if (!database.updateImagePath(entry.at("id"), entry.at("old_db_path"), entry.at("temporary")))
+                    {
+                        throw std::runtime_error("cannot stage database image path");
+                    }
+                }
+                journal["phase"] = "publishing";
+                writeJournal(path, journal);
+            }
+            for (const auto& entry : entries)
+            {
+                moveFile(u8path(entry.at(direct ? "original" : "temporary").get<std::string>()),
                          u8path(entry.at("final").get<std::string>()));
-                if (!database.updateImagePath(entry.at("id"), entry.at("temporary"), entry.at("final")))
+                if (!database.updateImagePath(entry.at("id"), entry.at(direct ? "old_db_path" : "temporary"),
+                                              entry.at("final")))
                 {
                     throw std::runtime_error("cannot finalize database image path");
                 }

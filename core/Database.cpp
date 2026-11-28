@@ -593,9 +593,9 @@ bool Database::updateImagePath(int id, const std::string& oldPath, const std::st
     {
         if (m_db)
         {
-            const LibraryPaths paths(m_path);
-            oldValue = paths.store(oldPath);
-            newValue = paths.store(newPath);
+            // The connection already holds the canonical library root.
+            oldValue = m_paths->store(oldPath);
+            newValue = m_paths->store(newPath);
         }
     }
     catch (const std::exception &error)
