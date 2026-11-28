@@ -146,7 +146,7 @@ endif()
 set(smoke_args)
 if(gpu)
     release_inspect_cuda("${native}" "${exe}" "${platform}" "${repo}/cmake/cuda-13.5.json"
-        images ${backend_targets})
+        OFF images ${backend_targets})
     set(state not-run)
     list(APPEND smoke_args -DRUN_SMOKE=ON)
     if(EXISTS "${repo}/core/EditorSession.cpp")

@@ -227,7 +227,7 @@ execute_process(COMMAND "${CMAKE_COMMAND}" --build "${BUILD_DIR}" --config Relea
 
 if(cuda)
     release_inspect_cuda("${BUILD_DIR}" "${suffix}" "${platform}" "${CMAKE_CURRENT_LIST_DIR}/cuda-13.5.json"
-        cuda_info mosaicraft MosaicraftWebUI)
+        "${SMART_CROP_CUTLASS}" cuda_info mosaicraft MosaicraftWebUI)
     if(CUDA_VALIDATION STREQUAL "Required")
         release_capture(probe "${bin}/mosaicraft_tests${suffix}" --require-cuda)
         if(NOT probe MATCHES "(^|\n)GPU validation passed(\r?\n|$)")
