@@ -7,6 +7,7 @@
 #include <list>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <opencv2/imgproc.hpp>
 #include <unordered_map>
 
@@ -114,8 +115,8 @@ class ImageCache
     {
         const Key key{imageId, width, height};
         std::shared_future<Image> pending;
-        std::promise<Image> promise;
-        bool owner = false;
+        // A promise allocates shared state. Only the worker that decodes a miss needs one.
+        std::optional<std::promise<Image>> promise;
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             auto found = m_entries.find(key);
@@ -139,16 +140,16 @@ class ImageCache
             }
             else
             {
-                pending = promise.get_future().share();
+                promise.emplace();
+                pending = promise->get_future().share();
                 m_loading.emplace(key, pending);
-                owner = true;
                 if (m_benchmark)
                 {
                     ++m_stats.decodes;
                 }
             }
         }
-        if (!owner)
+        if (!promise)
         {
             // 等待和解码都在全局锁外，其他图片可以继续加载。
             return pending.get();
@@ -176,7 +177,7 @@ class ImageCache
                         m_stats.peakBytes = std::max(m_stats.peakBytes, m_bytes);
                     }
                 }
-                promise.set_value(image);
+                promise->set_value(image);
                 m_loading.erase(key);
             }
             return image;
@@ -185,7 +186,7 @@ class ImageCache
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             // 每条完成路径都兑现 promise，失败不能让其他工作线程永久等待。
-            promise.set_exception(std::current_exception());
+            promise->set_exception(std::current_exception());
             m_loading.erase(key);
             throw;
         }

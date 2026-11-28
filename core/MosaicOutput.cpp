@@ -357,27 +357,33 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             }
         };
 
+        auto place = [&](cv::Mat region, size_t index)
+        {
+            auto image = load(index);
+            if (!image)
+            {
+                // Every tile is assigned before encoding. Only gaps need a background fill.
+                region.setTo(cv::Scalar::all(64));
+            }
+            else if (rgbOutput)
+            {
+                // Match the encoder's channel order without converting the full strip.
+                cv::cvtColor(*image, region, cv::COLOR_BGR2RGB);
+            }
+            else
+            {
+                image->copyTo(region);
+            }
+            finish(index);
+        };
+
         auto fill = [&](cv::Mat &destination, int tileRow)
         {
-            destination.setTo(cv::Scalar(64, 64, 64));
             pool.run(tilesX,
                      [&](size_t x)
                      {
-                         auto image = load(static_cast<size_t>(tileRow) * tilesX + x);
-                         if (image)
-                         {
-                             auto region = destination(cv::Rect(static_cast<int>(x) * tileW, 0, tileW, tileH));
-                             if (rgbOutput)
-                             {
-                                 // 直接填编码器需要的通道顺序，省去读写整条带的二次转换。
-                                 cv::cvtColor(*image, region, cv::COLOR_BGR2RGB);
-                             }
-                             else
-                             {
-                                 image->copyTo(region);
-                             }
-                         }
-                         finish(static_cast<size_t>(tileRow) * tilesX + x);
+                         place(destination(cv::Rect(static_cast<int>(x) * tileW, 0, tileW, tileH)),
+                               static_cast<size_t>(tileRow) * tilesX + x);
                      });
         };
 
@@ -581,25 +587,12 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         else
         {
             const auto start = now();
-            cv::Mat canvas(height, width, CV_8UC3, cv::Scalar(64, 64, 64));
+            cv::Mat canvas(height, width, CV_8UC3);
             pool.run(count,
                      [&](size_t i)
                      {
-                         auto image = load(i);
-                         if (image)
-                         {
-                             auto region = canvas(cv::Rect(static_cast<int>(i % tilesX) * tileW,
-                                                           static_cast<int>(i / tilesX) * tileH, tileW, tileH));
-                             if (rgbOutput)
-                             {
-                                 cv::cvtColor(*image, region, cv::COLOR_BGR2RGB);
-                             }
-                             else
-                             {
-                                 image->copyTo(region);
-                             }
-                         }
-                         finish(i);
+                         place(canvas(cv::Rect(static_cast<int>(i % tilesX) * tileW,
+                                               static_cast<int>(i / tilesX) * tileH, tileW, tileH)), i);
                      });
             stats.placementMs = elapsed(start);
             // 画布已持有全部像素，编码前释放缓存，避免和编码缓冲叠加。

@@ -2410,11 +2410,16 @@ TEST_CASE("bounded cache shares immutable pixels and output modes agree")
         const auto stream = utf8(workspace.outputDir() / ("stream." + format));
         REQUIRE(writeMosaicOutput(config, stream, 2, 3, 18, 32, records, selected, {}, stats));
         CHECK(stats.failed == 1);
-        CHECK(cv::norm(imreadUnicode(batch), imreadUnicode(stream), cv::NORM_INF) == 0);
+        const auto streamed = imreadUnicode(stream);
+        CHECK(cv::norm(imreadUnicode(batch), streamed, cv::NORM_INF) == 0);
+        if (format != "jpg")
+        {
+            CHECK(streamed.at<cv::Vec3b>(48, 9) == cv::Vec3b(64, 64, 64));
+        }
         const auto indexed = utf8(workspace.outputDir() / ("indexed." + format));
         REQUIRE(writeIndexedMosaicOutput(config, indexed, 2, 3, 18, 32, {records[0]}, selected, {}, stats));
         CHECK(stats.failed == 1);
-        CHECK(cv::norm(imreadUnicode(stream), imreadUnicode(indexed), cv::NORM_INF) == 0);
+        CHECK(cv::norm(streamed, imreadUnicode(indexed), cv::NORM_INF) == 0);
     }
     CHECK_FALSE(writeMosaicOutput(config, utf8(workspace.root / "missing" / "out.png"),
         2, 3, 18, 32, records, selected, {}, stats));
