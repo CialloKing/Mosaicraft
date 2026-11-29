@@ -32,7 +32,8 @@ def targets(inputs, folder, tile=(9, 16)):
                                for v in [round(255*y/(size[1]-1)) if name == 'gradient' else 45+160*((x//3+y//4) % 2)]])
         path = folder / (name + '.png')
         image.save(path)
-        cases.append(dict(id=name, input=str(path), width=size[0], height=size[1], sha256=digest(path)))
+        cases.append(dict(id=name, input=str(path), width=size[0], height=size[1],
+                          tile_w=tile[0], tile_h=tile[1], sha256=digest(path)))
     return cases
 
 
