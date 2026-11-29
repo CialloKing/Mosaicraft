@@ -28,6 +28,7 @@
 #include "../core/LibraryPaths.h"
 #include "../core/NeighborhoodState.h"
 #include "../core/MosaicSelection.h"
+#include "../core/MosaicCudaTarget.h"
 #include "../core/OutputPlan.h"
 #include "../core/RequestValidation.h"
 #include "../core/SelectionPolicy.h"
@@ -46,6 +47,22 @@
 #include <string>
 #include <thread>
 #include <vector>
+
+TEST_CASE("CUDA target Canny respects template and workload boundaries")
+{
+    mosaicraft::MosaicEngine::Config config;
+    config.outputMode = mosaicraft::OutputMode::Image;
+    config.tileW = 9;
+    config.tileH = 16;
+    using mosaicraft::detail::useDeviceTargetCanny;
+    CHECK_FALSE(useDeviceTargetCanny(config, 180, 320, 14399, ""));
+    CHECK(useDeviceTargetCanny(config, 180, 320, 14400, ""));
+    CHECK_FALSE(useDeviceTargetCanny(config, 180, 320, 57600, "legacy"));
+    CHECK_FALSE(useDeviceTargetCanny(config, 270, 480, 57600, ""));
+    CHECK(useDeviceTargetCanny(config, 270, 480, 57600, "templates"));
+    config.adaptiveWeights = true;
+    CHECK_FALSE(useDeviceTargetCanny(config, 180, 320, 14400, ""));
+}
 
 int main(int argc, char** argv)
 {

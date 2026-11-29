@@ -1445,8 +1445,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                 options.orderedGrid = MOSAICRAFT_TRIAL_CUDA_ORDERED_GRID && fastScore && !m_previewWorkspace;
                 options.sharedWorkers = shareWorkers ? &featureWorkers : nullptr;
                 const auto targetTrial = detail::cudaTargetTrial();
-                const bool largeTarget = detail::useDeviceTargetCanny(cfg, preflight.major, preflight.minor,
-                                                                    featW, featH, totalTiles, targetTrial);
+                const bool largeTarget = detail::useDeviceTargetCanny(cfg, featW, featH, totalTiles, targetTrial);
                 if (((MOSAICRAFT_TRIAL_CUDA_TARGET && targetTrial != "legacy") || largeTarget) &&
                     fastScore && !m_previewWorkspace && !m_preview &&
                     !m_selectionOptions.expand &&

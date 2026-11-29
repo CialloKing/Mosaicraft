@@ -26,7 +26,7 @@ namespace cuda
 
 namespace
 {
-
+bool probeTargetKernels(int width, int height, bool canny);
 } // namespace
 
 struct FeaturePipeline
@@ -104,7 +104,7 @@ bool FeatureWorkspace::preparePipeline(const FeaturePipelineConfig &config, GpuT
         }
         if (config.target && config.tileW > 0 && config.tileH > 0 && config.cols > 0 && config.rows > 0 &&
             config.cols % config.tileW == 0 && config.rows % config.tileH == 0 &&
-            config.targetStep >= size_t(config.cols) * 3)
+            config.targetStep >= size_t(config.cols) * 3 && probeTargetKernels(config.width, config.height, config.deviceCanny))
         {
             const size_t used = pixels + resident + chunk * 6 * sizeof(double);
             const size_t ceiling = std::min(config.deviceBudget, freeBytes / 2);
@@ -1101,6 +1101,34 @@ bool probeTemplateFeatures(const cudaDeviceProp &device, CudaAvailability &statu
 #undef CHECK_FEATURE_KERNEL
     return true;
 }
+
+namespace
+{
+bool probeTargetKernels(int width, int height, bool canny)
+{
+    // 这些内核是可选的。推迟探测可让同一设备在加载失败时继续使用主机准备像素。
+    CudaAvailability status;
+    cudaDeviceProp device{};
+    int index = 0;
+    if (!checkPreflight(cudaGetDevice(&index), "target device", status) ||
+        !checkPreflight(cudaGetDeviceProperties(&device, index), "target device properties", status))
+    {
+        return false;
+    }
+    bool resize = false;
+#define CHECK_TARGET_RESIZE(W, H)                                                               \
+    if (width == W && height == H)                                                              \
+    {                                                                                         \
+        resize = checkKernel(resizeTileInput<W, H>, 256, device, status, "resizeTileInput");      \
+    }
+    MOSAICRAFT_CUDA_TEMPLATE_SIZES(CHECK_TARGET_RESIZE)
+#undef CHECK_TARGET_RESIZE
+    return resize && (!canny || (checkKernel(tileGray, 256, device, status, "tileGray") &&
+           checkKernel(tileGradient, 256, device, status, "tileGradient") &&
+           checkKernel(tileMaxima, 256, device, status, "tileMaxima") &&
+           checkKernel(tileHysteresis, 256, device, status, "tileHysteresis")));
+}
+} // namespace
 
 } // namespace cuda
 } // namespace mosaicraft
