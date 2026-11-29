@@ -72,17 +72,20 @@ struct TensorConv
     using Warp = cutlass::gemm::GemmShape<32, 32, Depth>;
     using Epilogue = cutlass::epilogue::thread::LinearCombination<float, 4>;
     using Swizzle = cutlass::gemm::threadblock::GemmIdentityThreadblockSwizzle<>;
+    static constexpr int alignment = 16 / sizeof(Element);
     using ConvKernel = typename cutlass::conv::kernel::DefaultConv2dFprop<
         Element, NHWC, Element, NHWC, float, NHWC, float, cutlass::arch::OpClassTensorOp, Arch,
         Threadblock, Warp, Instruction, Epilogue, Swizzle, Stages, cutlass::arch::OpMultiplyAdd,
-        cutlass::conv::IteratorAlgorithm::kOptimized, cutlass::conv::StrideSupport::kStrided, 8, 8>::Kernel;
+        cutlass::conv::IteratorAlgorithm::kOptimized, cutlass::conv::StrideSupport::kStrided,
+        alignment, alignment>::Kernel;
     using Implicit = cutlass::conv::device::ImplicitGemmConvolution<ConvKernel>;
     using Pointwise = cutlass::gemm::device::Gemm<Element, RowMajor, Element, RowMajor, float, RowMajor, float,
         cutlass::arch::OpClassTensorOp, Arch, Threadblock, Warp, Instruction, Epilogue, Swizzle, Stages,
-        8, 8, false, cutlass::arch::OpMultiplyAdd>;
+        alignment, alignment, false, cutlass::arch::OpMultiplyAdd>;
 };
 
 using Fp16Conv = TensorConv<cutlass::half_t, cutlass::arch::Sm75, 32, 2>;
+using Tf32Conv = TensorConv<cutlass::tfloat32_t, cutlass::arch::Sm80, 16, 3>;
 
 void clearOptionalCudaError(cudaError_t status)
 {
@@ -384,9 +387,14 @@ CropConvWeights prepare_crop_conv_weights(const CropConv2d &s, bool pointwise, c
     int device = -1;
     CUDA4DNN_CHECK_CUDA(cudaGetDevice(&device));
     const auto precision = currentPrecision(device);
-    if (precision == ConvPrecision::Fp16)
+    switch (precision)
     {
+    case ConvPrecision::Fp16:
         return convertWeights<Fp16Conv>(precision, s, pointwise, device, weights, stream);
+    case ConvPrecision::Tf32:
+        return convertWeights<Tf32Conv>(precision, s, pointwise, device, weights, stream);
+    case ConvPrecision::Fp32:
+        return {};
     }
     return {};
 }
@@ -427,6 +435,12 @@ bool cutlass_crop_conv(const CropConv2d &s, const CropConvScratch &scratch, cons
     {
         return true;
     }
+    if (weights.precision == ConvPrecision::Tf32 &&
+        tiledCropConv<Tf32Conv::Implicit>(s, scratch, input, static_cast<const cutlass::tfloat32_t *>(weights.converted.get()),
+                                         output, reinterpret_cast<cutlass::tfloat32_t *>(inputTile), outputTile, stream))
+    {
+        return true;
+    }
     return tiledCropConv(s, scratch, input, filter, output, inputTile, outputTile, stream);
 }
 
@@ -436,6 +450,12 @@ bool pointwise_crop_conv(const CropConv2d &s, const float *input, const float *f
     // Reuse the graph's existing workspace so this optional path cannot trigger a larger graph allocation.
     if (weights.precision == ConvPrecision::Fp16 &&
         tiledPointwiseConv<Fp16Conv::Pointwise>(s, input, weights.converted.get(), output, workspace,
+                                               std::min(workspaceBytes, cropWorkspaceBytes), stream))
+    {
+        return true;
+    }
+    if (weights.precision == ConvPrecision::Tf32 &&
+        tiledPointwiseConv<Tf32Conv::Pointwise>(s, input, weights.converted.get(), output, workspace,
                                                std::min(workspaceBytes, cropWorkspaceBytes), stream))
     {
         return true;

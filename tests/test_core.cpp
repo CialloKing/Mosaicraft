@@ -65,13 +65,24 @@ TEST_CASE("CUDA target Canny respects template and workload boundaries")
     CHECK_FALSE(useDeviceTargetCanny(config, 180, 320, 14400, ""));
 }
 
-TEST_CASE("CUDA crop FP16 is opt-in and excludes GTX 16")
+TEST_CASE("CUDA crop precision is opt-in and matches the active device")
 {
     using mosaicraft::crop::ConvPrecision;
     using mosaicraft::crop::devicePrecision;
+    using mosaicraft::crop::parsePrecision;
+    CHECK(parsePrecision("") == ConvPrecision::Fp32);
+    CHECK(parsePrecision("unknown") == ConvPrecision::Fp32);
+    CHECK(parsePrecision("fp16") == ConvPrecision::Fp16);
+    CHECK(parsePrecision("tf32") == ConvPrecision::Tf32);
     CHECK(devicePrecision(ConvPrecision::Fp16, 7, 5, "NVIDIA GeForce RTX 2060") == ConvPrecision::Fp16);
     CHECK(devicePrecision(ConvPrecision::Fp16, 7, 5, "NVIDIA GeForce GTX 1660 Ti") == ConvPrecision::Fp32);
     CHECK(devicePrecision(ConvPrecision::Fp16, 8, 6, "NVIDIA GeForce RTX 3060") == ConvPrecision::Fp16);
+    CHECK(devicePrecision(ConvPrecision::Tf32, 7, 5, "NVIDIA GeForce RTX 2060") == ConvPrecision::Fp32);
+    for (const auto major : {8, 9, 10, 12})
+    {
+        CHECK(devicePrecision(ConvPrecision::Fp16, major, 0, "") == ConvPrecision::Fp16);
+        CHECK(devicePrecision(ConvPrecision::Tf32, major, 0, "") == ConvPrecision::Tf32);
+    }
     CHECK(devicePrecision(ConvPrecision::Fp32, 12, 0, "NVIDIA GeForce RTX 5090") == ConvPrecision::Fp32);
 }
 
