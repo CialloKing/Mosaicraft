@@ -23,10 +23,10 @@ struct CudaCropMemory
 // Zero means automatic. An empty optional means the spelling was invalid.
 std::optional<int> parseCudaCropSessions(std::string_view value);
 std::uint64_t cudaCropReserveBytes(std::uint64_t total);
-std::uint64_t cudaCropImageBytes(std::uint64_t pixels);
+std::uint64_t cudaCropImageBytes(std::uint64_t pixels, std::uint64_t extraSessionBytes = 0);
 bool cudaCropMemoryFits(CudaCropMemory memory, std::uint64_t reserved, std::uint64_t additional);
 int cudaCropSessionLimit(std::size_t images, int requested, int workers, int smCount, bool concurrent,
-                        CudaCropMemory memory);
+                        CudaCropMemory memory, std::uint64_t extraSessionBytes = 0);
 
 struct CudaCropWorkload
 {
