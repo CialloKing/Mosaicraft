@@ -20,10 +20,10 @@ def save(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def run(command, log):
+def run(command, log, *, env=None):
     with log.open("w", encoding="utf-8") as stream:
         start = time.perf_counter()
-        result = subprocess.run([str(value) for value in command], stdout=stream, stderr=subprocess.STDOUT)
+        result = subprocess.run([str(value) for value in command], stdout=stream, stderr=subprocess.STDOUT, env=env)
         elapsed = (time.perf_counter() - start) * 1000
     if result.returncode:
         raise RuntimeError(f"{log}: exit {result.returncode}\n{log.read_text(encoding='utf-8')[-3000:]}")

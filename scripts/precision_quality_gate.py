@@ -1,6 +1,7 @@
 """Compare fast/compatible selections, using a prepared private library and the FP64 evaluator."""
 import argparse
 import json
+import os
 import sqlite3
 import statistics
 import uuid
@@ -12,8 +13,8 @@ from benchmark_backends import run, save
 from study_paths import digest, readonly_database
 
 
-def targets(inputs, folder):
-    size = (180, 320)
+def targets(inputs, folder, tile=(9, 16)):
+    size = (tile[0] * 20, tile[1] * 20)
     cases = []
     for name in ('photo', 'screen', 'gradient', 'texture', 'edge', 'scarce'):
         if name in ('photo', 'screen'):
@@ -22,13 +23,13 @@ def targets(inputs, folder):
         else:
             image = Image.new('RGB', size)
             if name == 'edge':
-                ImageDraw.Draw(image).polygon([(0, 0), (180, 320), (0, 320)], fill='white')
+                ImageDraw.Draw(image).polygon([(0, 0), size, (0, size[1])], fill='white')
             elif name == 'scarce':
                 # 黑色格在真实库的极暗端仅有少许合法候选；中间色带保证不是全空任务。
-                ImageDraw.Draw(image).rectangle((72, 0, 107, 319), fill=(110, 110, 110))
+                ImageDraw.Draw(image).rectangle((size[0]*2//5, 0, size[0]*3//5-1, size[1]-1), fill=(110, 110, 110))
             else:
                 image.putdata([(v, v, v) for y in range(size[1]) for x in range(size[0])
-                               for v in [round(255*y/319) if name == 'gradient' else 45+160*((x//3+y//4) % 2)]])
+                               for v in [round(255*y/(size[1]-1)) if name == 'gradient' else 45+160*((x//3+y//4) % 2)]])
         path = folder / (name + '.png')
         image.save(path)
         cases.append(dict(id=name, input=str(path), width=size[0], height=size[1], sha256=digest(path)))
@@ -91,10 +92,14 @@ def main():
     parser.add_argument('--baseline-match', type=Path, help='compare baseline fast vs candidate fast with strict per-group gates')
     parser.add_argument('--require-device-canny', action='store_true',
                         help='verify that every candidate tile ran template CUDA Canny, not the budget fallback')
+    parser.add_argument('--qualify-cuda-template', choices=('portrait', 'landscape'),
+                        help='exercise template device Canny on 400 tiles in the same binary')
     parser.add_argument('--finish-existing', action='store_true',
                         help='validate saved selections and finish an already completed evaluation')
     parser.add_argument('--device', action='append', required=True, help='cpu or a discovered cuda/vulkan/metal device ID')
     args = parser.parse_args()
+    if args.qualify_cuda_template and not args.require_device_canny:
+        parser.error('--qualify-cuda-template requires --require-device-canny')
     if args.require_device_canny and (not args.baseline_match or args.finish_existing or
                                       any(not d.startswith('cuda:') for d in args.device)):
         parser.error('device Canny verification requires a new CUDA fast/fast comparison')
@@ -103,6 +108,12 @@ def main():
     snapshot_sha = digest(snapshot)
     if not previous['complete'] or snapshot_sha != previous.get('snapshot_sha256', snapshot_sha):
         raise ValueError('need an unchanged, completed private snapshot')
+    if args.qualify_cuda_template:
+        expected = ('320', '180') if args.qualify_cuda_template == 'landscape' else ('270', '480')
+        with readonly_database(snapshot) as db:
+            shape = dict(db.execute("SELECT key,value FROM meta WHERE key IN ('feature_w','feature_h')"))
+        if (shape.get('feature_w'), shape.get('feature_h')) != expected:
+            parser.error(f'the template trial requires a {"x".join(expected)} library')
     folder = args.output.resolve()
     if args.finish_existing:
         study = json.loads((folder / 'study.json').read_bytes())
@@ -120,7 +131,13 @@ def main():
     database = snapshot.with_name('quality-' + uuid.uuid4().hex + '.db')
     with readonly_database(snapshot) as src, closing(sqlite3.connect(database)) as dest:
         src.backup(dest)
-    study = dict(snapshot=str(database), oracle=False, cases=targets(args.inputs,folder), runs=[])
+    tile = (16, 9) if args.qualify_cuda_template == 'landscape' else (9, 16)
+    study = dict(snapshot=str(database), oracle=False, cases=targets(args.inputs, folder, tile), runs=[])
+    environments = {}
+    if args.qualify_cuda_template:
+        study['cuda_template'] = args.qualify_cuda_template
+        environments = {label: {**os.environ, 'MOSAICRAFT_BENCH_CUDA_TARGET': choice}
+                        for label, choice in (('baseline', 'legacy'), ('candidate', 'qualify-templates'))}
     labels = ('baseline','candidate') if args.baseline_match else ('compatible','fast')
     if args.baseline_match:
         study.update(baseline_sha256=digest(args.baseline_match), match_sha256=digest(args.match),
@@ -139,7 +156,8 @@ def main():
                         tag = f'{group}-{seed}-{label}'
                         output = folder / (tag+'.png')
                         request = dict(inputPath=case['input'], dbPath=str(database), outputPath=str(output),
-                            outW=case['width'],outH=case['height'], tileW=9,tileH=16,nativeTileW=9,nativeTileH=16,
+                            outW=case['width'],outH=case['height'], tileW=tile[0],tileH=tile[1],
+                            nativeTileW=tile[0],nativeTileH=tile[1],
                             topNRandom=top, candidates=150,lRange=21 if case['id']=='scarce' else 255,
                             seed=seed, backend=backend,device=device,scoreMode=mode,threads=8,
                             resourceMonitor=False,analyze=False,generatePreview=False,colorAdjust=False,format='png')
@@ -147,7 +165,8 @@ def main():
                         save(req, request)
                         flags = ['--allow-unmatched'] if case['id'] == 'scarce' else []
                         detail = [] if args.require_device_canny else ['--no-detail']
-                        run([binary,req,'--match-only',*flags,'--seed',seed,*detail,'--summary',summary],folder/(tag+'.log'))
+                        run([binary,req,'--match-only',*flags,'--seed',seed,*detail,'--summary',summary],
+                            folder/(tag+'.log'), env=environments.get(label))
                         actual = json.loads(summary.read_bytes())
                         scorer = 'cpu' if mode=='compatible' and backend in ('metal','vulkan') else backend
                         # match-only 的 failed 是未匹配格数，不是退出状态；稀缺场景由逐种子覆盖率门槛验收。
