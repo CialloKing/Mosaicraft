@@ -26,6 +26,7 @@
 #include "../core/CudaCropPipeline.h"
 #include <deque>
 #include <condition_variable>
+#include <future>
 #include <limits>
 #include <mutex>
 #define DOCTEST_CONFIG_IMPLEMENT
@@ -2438,6 +2439,65 @@ TEST_CASE("desktop pixel budgets share headroom and shrink under pressure")
     CHECK(desktopPixelBudget(gui, 32 * GiB, 6 * GiB, GiB) == GiB);
     CHECK(desktopPixelBudget(gui, 32 * GiB, 5 * GiB, GiB) == 0);
     CHECK(desktopPixelBudget(worker, 0, 0, 0) == 64 * 1024 * 1024);
+}
+
+TEST_CASE("library crop retries a secondary OOM and delivers stored pixels in order")
+{
+    if (!smartCropAvailable())
+    {
+        return;
+    }
+    TempWorkspace workspace;
+    writeLibraryImages(workspace.inputDir());
+    const auto source = utf8(workspace.inputDir() / "tile_00.png");
+    std::promise<void> secondaryStarted;
+    const auto secondaryReady = secondaryStarted.get_future();
+    int primaryCalls = 0;
+    std::vector<ImageNormalizer> normalizers;
+    normalizers.emplace_back(16, 16, [&](const cv::Mat &)
+    {
+        if (++primaryCalls == 1 && secondaryReady.wait_for(std::chrono::seconds(5)) != std::future_status::ready)
+        {
+            throw std::runtime_error("secondary lane did not start");
+        }
+        return SmartCropAnalysis{};
+    });
+    normalizers.emplace_back(16, 16, [&](const cv::Mat &) -> SmartCropAnalysis
+    {
+        secondaryStarted.set_value();
+        throw SmartCropError("smart_crop_cuda", "injected secondary OOM", SmartCropCudaFault::OutOfMemory);
+    });
+    const std::array paths{workspace.outputDir() / "a.png", workspace.outputDir() / "b.jpg",
+                           workspace.outputDir() / "missing" / "c.png"};
+    std::vector<std::pair<size_t, cv::Mat>> delivered;
+    const LibraryEncodingOptions encoding;
+    const detail::CudaCropLibraryOutput output{encoding, [&](size_t i, cv::Mat pixels)
+    {
+        delivered.emplace_back(i, std::move(pixels));
+    }};
+    const detail::CudaCropPipelinePolicy policy{
+        []() { return detail::CudaCropMemory{8ULL << 30, 8ULL << 30}; }, []() { return true; },
+        [](size_t) {}, [](bool) {}, []() {}, [](const SmartCropError &) {}, []() {}};
+    ImageNormalizer::StandaloneTimings timings;
+    detail::CudaCropPipelineStats stats;
+    detail::runCudaCropPipeline(normalizers, paths.size(), [&](size_t i)
+    {
+        return detail::NormalizePaths{source, utf8(paths[i])};
+    }, {}, timings, policy, stats, nullptr, 1024 * 1024, &output);
+    REQUIRE(delivered.size() == paths.size());
+    CHECK(stats.peak == 2);
+    CHECK(stats.retries == 1);
+    CHECK(stats.limit == 1);
+    for (size_t i = 0; i < 2; ++i)
+    {
+        CHECK(delivered[i].first == i);
+        const auto stored = imreadUnicode(utf8(paths[i]));
+        REQUIRE_FALSE(stored.empty());
+        REQUIRE_FALSE(delivered[i].second.empty());
+        CHECK(cv::norm(delivered[i].second, stored, cv::NORM_INF) == 0);
+    }
+    CHECK(delivered[2].first == 2);
+    CHECK(delivered[2].second.empty());
 }
 
 TEST_CASE("adaptive output cache shares the writer memory budget")

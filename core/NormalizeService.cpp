@@ -503,6 +503,8 @@ void detail::CudaCropSchedule::report(RuntimeContext &runtime, const ImageNormal
         runtime.metric("smartCropCudaMemoryThrottles", static_cast<double>(m_stats.memoryThrottles));
         runtime.metric("smartCropCudaLaneRetries", static_cast<double>(m_stats.retries));
         runtime.metric("smartCropCudaDeviceFaults", static_cast<double>(m_stats.deviceFaults));
+        runtime.metric("smartCropCudaPeakReservedBytes", static_cast<double>(m_stats.peakReservedBytes));
+        runtime.metric("smartCropCudaFeatureReserveBytes", static_cast<double>(m_featureReserve));
         if (m_tuner)
         {
             runtime.metric("smartCropCudaTuningImages", static_cast<double>(m_tuner->positions()));
