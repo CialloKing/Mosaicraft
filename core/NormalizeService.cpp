@@ -413,14 +413,14 @@ std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &propert
         return std::nullopt;
     }
     local.resize(written);
-    const auto *input = request.cropMode == CropMode::SmartAnime ? std::getenv("MOSAICRAFT_SMART_CROP_CUDA_INPUT") : nullptr;
-    const std::string_view mode = input ? input : "legacy";
+    // 用推理实际选择的输入路径分组，默认 fused 与显式 fused 共用调优档案。
+    const auto mode = request.cropMode == CropMode::SmartAnime ? detail::animeCudaInputMode() : "legacy";
     static const auto backend = picosha2::hash256_hex_string(cv::getBuildInformation());
     static const auto models = picosha2::hash256_hex_string(std::string(kSmartCropModelManifest));
     const auto uuid = picosha2::bytes_to_hex_string(std::begin(properties.uuid.bytes), std::end(properties.uuid.bytes));
     auto key = nlohmann::json::array({uuid, properties.major, properties.minor, driver, runtime, backend, models,
                                            kVersion, kApiVersion, threads, request.normalizeWidth, request.normalizeHeight,
-                                           mode == "pinned" || mode == "fused" ? mode : "legacy"});
+                                           mode});
     if (request.cropMode == CropMode::SmartReal)
     {
         // YuNet 与 DeepGHS 的工作负载不同，已有的动漫档位只供动漫任务使用。

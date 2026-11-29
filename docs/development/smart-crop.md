@@ -186,16 +186,16 @@ python scripts/bench_smart_crop_cuda.py <cli> library/HighLikes <新全量报告
 
 上述自动档在试档期间实际并发达 2 个会话，测完后选择了单会话。另验 24 张的小任务直接走单会话，将同尺寸肖像循环至 1,024 张时，默认自动档选中双会话，完成全部 CUDA 推理，真人调优档案与已有的动漫档案分开保存。
 
-### DeepGHS CUDA 输入试验
+### DeepGHS CUDA 输入路径
 
-带 `smart-crop-cuda-input.patch` 的 CUTLASS 构建支持 `MOSAICRAFT_SMART_CROP_CUDA_INPUT=legacy|pinned|fused`。`pinned` 沿用 OpenCV 的 CPU 张量转换，复用页锁定的 FP32 上传缓冲。`fused` 上传 8 位 BGR，在 DNN 的同一条 CUDA 流上生成 FP32 RGB 张量。两路都限制在补齐后 400 万像素以内，可在 `smartCropOptimizedCudaInputs` 中核对使用次数。默认 `legacy`。
+带 `smart-crop-cuda-input.patch` 的 CUTLASS 构建默认让 DeepGHS 使用 `fused`。它上传 8 位 BGR，在 DNN 的同一条 CUDA 流上生成 FP32 RGB 张量。可用 `MOSAICRAFT_SMART_CROP_CUDA_INPUT=legacy|pinned|fused` 指定路径。`pinned` 使用 OpenCV 在 CPU 上转换张量，复用页锁定的 FP32 上传缓冲。`pinned` 和 `fused` 适用于补齐后至多 400 万像素的三通道 8 位输入。超出适用范围或无法分配暂存缓冲时使用 `legacy`。`smartCropOptimizedCudaInputs` 记录优化路径的使用次数。
 
 ```text
 python scripts/bench_smart_crop_cuda.py <cli> <混合尺寸输入> <新报告目录> --mode smart-anime --study cuda-input --rounds 3
 python scripts/bench_smart_crop_cuda.py <cli> library/HighLikes <新全量报告目录> --mode smart-anime --study cuda-input --cuda-input-variant fused --rounds 1 --timeout 5400
 ```
 
-`--cuda-input-lanes 1` 可固定使用单会话做独立对照。切换默认输入路径前，CUDA 输入张量须逐位一致，整批输出和裁剪框须一致，全量耗时至少缩短 3%。
+`--cuda-input-lanes 1` 可固定使用单会话做独立对照。HighLikes 全量对照中，`fused` 耗时缩短 5.65%，输出文件哈希与裁剪框一致，采样显存峰值的相对增量增加 542 MiB。 [全量对照记录](../performance/cuda-preview-f928d4861.md#highlikes-全量-cuda-输入对照)
 
 ### CUDA 卷积权重复用（2026-11-24）
 

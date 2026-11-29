@@ -78,6 +78,23 @@ bool smartCropCudaSessionsAvailable() noexcept
 #endif
 }
 
+std::string_view detail::animeCudaInputMode() noexcept
+{
+#if MOSAICRAFT_SMART_CROP && MOSAICRAFT_SMART_CROP_CUTLASS && defined(CV_DNN_MOSAICRAFT_CUDA_INPUT)
+    const auto *value = std::getenv("MOSAICRAFT_SMART_CROP_CUDA_INPUT");
+    const std::string_view mode = value ? value : "fused";
+    if (mode == "pinned")
+    {
+        return "pinned";
+    }
+    if (mode == "fused")
+    {
+        return "fused";
+    }
+#endif
+    return "legacy";
+}
+
 void requireSmartCropDevice(CropDevice device)
 {
     if (device != CropDevice::Cuda)
@@ -275,26 +292,6 @@ auto runDnn(CropDevice device, Forward &&forward)
 }
 
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(CV_DNN_MOSAICRAFT_CUDA_INPUT)
-enum class AnimeCudaInputMode
-{
-    Legacy, Pinned, Fused
-};
-
-AnimeCudaInputMode animeCudaInputMode()
-{
-    const auto *value = std::getenv("MOSAICRAFT_SMART_CROP_CUDA_INPUT");
-    const std::string_view mode = value ? value : "legacy";
-    if (mode == "pinned")
-    {
-        return AnimeCudaInputMode::Pinned;
-    }
-    if (mode == "fused")
-    {
-        return AnimeCudaInputMode::Fused;
-    }
-    return AnimeCudaInputMode::Legacy;
-}
-
 void requireCropInputCuda(cudaError_t status)
 {
     if (status != cudaSuccess)
@@ -310,12 +307,12 @@ public:
     std::optional<cv::Mat> forward(cv::dnn::Net &net, const cv::Mat &image, cv::Size size, cv::Point padding, Pad &&pad)
     {
         const auto pixels = static_cast<std::uint64_t>(size.width) * size.height;
-        if (m_mode == AnimeCudaInputMode::Legacy || m_disabled || pixels > 4'000'000 || image.type() != CV_8UC3)
+        if (m_mode == "legacy" || m_disabled || pixels > 4'000'000 || image.type() != CV_8UC3)
         {
             return std::nullopt;
         }
         // The host buffer is reused only after synchronous forward has consumed it.
-        const bool fused = m_mode == AnimeCudaInputMode::Fused;
+        const bool fused = m_mode == "fused";
         const std::size_t bytes = fused ? image.total() * image.elemSize() : pixels * 3 * sizeof(float);
         if (!reserve(m_pinned.allocate(bytes)) || (fused && !reserve(m_raw.allocate(bytes))))
         {
@@ -402,7 +399,7 @@ private:
         }
     }
 
-    const AnimeCudaInputMode m_mode = animeCudaInputMode();
+    const std::string_view m_mode = detail::animeCudaInputMode();
     bool m_disabled = false;
     cuda::PinnedBuffer m_pinned;
     cuda::DeviceBuffer<std::uint8_t> m_raw;
