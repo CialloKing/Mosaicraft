@@ -17,6 +17,7 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <string_view>
 #ifdef __linux__
 #include <sched.h>
 #endif
@@ -35,6 +36,14 @@ double milliseconds(Clock::time_point start)
 bool isPngImage(const MosaicEngine::Config &config, const detail::OutputPlan &plan)
 {
     return config.outputMode == OutputMode::Image && plan.format == "png";
+}
+
+constexpr uint64_t MiB = 1024ULL * 1024, GiB = 1024 * MiB;
+
+uint64_t outputMemoryAfterReserve(uint64_t total, uint64_t available)
+{
+    const auto reserve = std::clamp(total / 5, GiB, 8 * GiB);
+    return available > reserve ? available - reserve : 0;
 }
 
 unsigned pngWorkers(int requested)
@@ -89,8 +98,23 @@ unsigned outputThreadLimit(const MosaicEngine::Config &config, const detail::Out
                               : std::min(8u, std::max(1u, std::thread::hardware_concurrency()));
 }
 
+size_t outputCacheBudget(uint64_t total, uint64_t available, uint64_t writerBytes, uint64_t tileBytes,
+                         uint64_t reusableTiles)
+{
+    uint64_t limit = ImageCache::kDefaultBudget;
+    if (total)
+    {
+        limit = total <= 8 * GiB ? 512 * MiB : total <= 16 * GiB ? GiB : total <= 32 * GiB ? 2 * GiB : 4 * GiB;
+        const auto headroom = outputMemoryAfterReserve(total, available);
+        limit = std::min(limit, headroom > writerBytes ? headroom - writerBytes : 0);
+    }
+    limit = std::min<uint64_t>(limit, std::numeric_limits<size_t>::max());
+    const auto demand = tileBytes && reusableTiles > limit / tileBytes ? limit : tileBytes * reusableTiles;
+    return static_cast<size_t>(std::min(limit, demand));
+}
+
 OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::OutputPlan &plan,
-                          uint64_t overlayReferenceBytes, uint64_t overlayWorkingBytes)
+                          uint64_t overlayReferenceBytes, uint64_t overlayWorkingBytes, uint64_t reusableTiles)
 {
     const uint64_t width = plan.width, height = plan.height;
     const uint64_t rawBytes = width * height * 3;
@@ -100,26 +124,38 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
     const cv::Size previewSize = config.generatePreview ? PreviewAccumulator::outputSize({plan.width, plan.height}) : cv::Size();
     const uint64_t previewBytes = config.generatePreview
         ? static_cast<uint64_t>(previewSize.area()) * 6 + width * 12 + previewSize.width * 36ULL : 0;
-    // 两行预取、编码和预览缓冲可与素材缓存同时存活。
-    const uint64_t fixed = ImageCache::kDefaultBudget + conversionBytes + 16 * 1024 * 1024 +
-                           overlayReferenceBytes + overlayWorkingBytes + previewBytes;
     const auto maximum = std::numeric_limits<uint64_t>::max();
-    const uint64_t streamBytes = rowBytes > (maximum - fixed) / 2 ? maximum : fixed + rowBytes * 2;
-    const uint64_t batchBytes = rawBytes > (maximum - streamBytes) / 2 ? maximum : streamBytes + rawBytes * 2;
-    const uint64_t memory = availableMemory();
+    const auto add = [maximum](uint64_t a, uint64_t b) { return a + std::min(maximum - a, b); };
+    const auto *policy = std::getenv("MOSAICRAFT_OUTPUT_CACHE");
+    const bool adaptive = config.outputMode == OutputMode::Image && policy && std::string_view(policy) == "adaptive";
+    uint64_t total = 0;
+    const uint64_t available = availableMemory(adaptive ? &total : nullptr);
+    const uint64_t memory = total ? outputMemoryAfterReserve(total, available) : available;
+    const uint64_t tileBytes = uint64_t(plan.tileWidth) * plan.tileHeight * 3;
+    const auto workers = std::min<uint64_t>(uint64_t(width / plan.tileWidth) * (height / plan.tileHeight),
+                                            outputThreadLimit(config, plan));
+    // 预留各 worker 正在解码和缩放的贴图，两条带可与编码同时存活。
+    const uint64_t workerBytes = adaptive && workers ? std::min(tileBytes, maximum / 2 / workers) * 2 * workers : 0;
+    uint64_t fixed = add(conversionBytes + 16 * MiB, previewBytes);
+    fixed = add(add(add(fixed, overlayReferenceBytes), overlayWorkingBytes), workerBytes);
+    const uint64_t streamBytes = add(add(fixed, rowBytes), rowBytes);
+    const uint64_t batchBytes = add(add(streamBytes, rawBytes), rawBytes);
+    const size_t initialCache = adaptive ? outputCacheBudget(0, 0, 0, tileBytes, reusableTiles) : ImageCache::kDefaultBudget;
     const bool stream = plan.format != "webp" && (config.writeMode == "stream" ||
-        (config.writeMode == "auto" && (memory ? batchBytes > memory : rawBytes > 500ULL * 1024 * 1024)));
+        (config.writeMode == "auto" && ((total || memory) ? add(batchBytes, initialCache) > memory : rawBytes > 500 * MiB)));
     ParallelPngPlan png;
     if (isPngImage(config, plan))
     {
         // 编码缓冲和像素条带/画布同时存在，内存不足时缩减并行度或保留旧编码器。
-        constexpr uint64_t cap = 256ULL * 1024 * 1024;
-        const uint64_t base = stream ? streamBytes : batchBytes;
-        const uint64_t budget = memory ? (memory > base ? std::min(cap, (memory - base) / 4) : 0) : cap / 4;
+        constexpr uint64_t cap = 256 * MiB;
+        const auto base = add(stream ? streamBytes : batchBytes, initialCache);
+        const uint64_t budget = (total || memory) ? (memory > base ? std::min(cap, (memory - base) / 4) : 0) : cap / 4;
         png = planParallelPng(plan.width, plan.height, outputThreadLimit(config, plan), budget);
     }
-    return {rawBytes, rowBytes, batchBytes + std::min(maximum - batchBytes, png.bufferBytes),
-            streamBytes + std::min(maximum - streamBytes, png.bufferBytes), rgbRows, stream, png};
+    const auto cacheBytes = adaptive ? outputCacheBudget(total, available, add(stream ? streamBytes : batchBytes,
+                                            png.bufferBytes), tileBytes, reusableTiles) : initialCache;
+    const auto buffers = add(cacheBytes, png.bufferBytes);
+    return {rawBytes, rowBytes, add(batchBytes, buffers), add(streamBytes, buffers), cacheBytes, rgbRows, stream, png};
 }
 
 static bool writeOutput(const MosaicEngine::Config &config, const std::string &requestedPath, int tilesX, int tilesY,
@@ -183,8 +219,22 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         {
             accessTrace.reserve(count);
         }
-        ImageCache cache(ImageCache::kDefaultBudget, config.benchmark,
-                         tracePath && *tracePath ? &accessTrace : nullptr);
+        std::unordered_map<int, size_t> useCounts;
+        uint64_t reusableTiles = 0;
+        for (size_t i = 0; i < count; ++i)
+        {
+            if (selected[i] >= 0)
+            {
+                reusableTiles += ++useCounts[recordAt(i).id] == 2;
+            }
+        }
+        OutputBudget budget{};
+        if (config.outputMode == OutputMode::Image)
+        {
+            budget = outputBudget(config, plan, stats.overlayReferenceBytes, stats.overlayWorkingBytes, reusableTiles);
+        }
+        stats.cacheBudgetBytes = config.outputMode == OutputMode::Image ? budget.cacheBytes : ImageCache::kDefaultBudget;
+        ImageCache cache(stats.cacheBudgetBytes, config.benchmark, tracePath && *tracePath ? &accessTrace : nullptr);
         const auto finishCacheStats = [&]()
         {
             const auto observed = cache.stats();
@@ -195,14 +245,6 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             stats.cacheEvictions = observed.evictions;
             stats.cacheLockWaitMs = std::chrono::duration<double, std::milli>(observed.lockWait).count();
         };
-        std::unordered_map<int, size_t> useCounts;
-        for (size_t i = 0; i < count; ++i)
-        {
-            if (selected[i] >= 0)
-            {
-                ++useCounts[recordAt(i).id];
-            }
-        }
         cache.setUseCounts(std::move(useCounts));
         auto finish = [&](size_t i)
         {
@@ -211,11 +253,6 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                 cache.finishUse(recordAt(i).id, tileW, tileH);
             }
         };
-        OutputBudget budget{};
-        if (config.outputMode != OutputMode::Tiles && config.outputMode != OutputMode::DeepZoom)
-        {
-            budget = outputBudget(config, plan, stats.overlayReferenceBytes, stats.overlayWorkingBytes);
-        }
         const bool reserveEncoder = budget.stream && !budget.png.workers && outputThreads > 1 &&
                                     ((pngImage && config.threads == 0) ||
                                      (MOSAICRAFT_TRIAL_STREAM && config.threads > 1 && (pngImage || plan.format == "jpg")));
@@ -698,7 +735,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         {
             // 只在计时之外写轨迹，避免文件 I/O 改变工作线程获取缓存锁的顺序。
             std::ofstream trace(u8path(tracePath));
-            trace << uint64_t(tileW) * tileH * 3 << ' ' << ImageCache::kDefaultBudget << '\n';
+            trace << uint64_t(tileW) * tileH * 3 << ' ' << stats.cacheBudgetBytes << '\n';
             for (const int id : accessTrace)
             {
                 trace << id << '\n';

@@ -106,6 +106,7 @@ void reportOutputBenchmark(const OutputStats &stats, const MosaicEngine::Config 
     metric(runtime, "cachePeakBytes", "Image cache peak bytes", stats.cachePeakBytes, "");
     metric(runtime, "cacheSharedLoads", "Image shared loads", stats.cacheSharedLoads, "");
     metric(runtime, "cacheEvictions", "Image cache capacity evictions", stats.cacheEvictions, "");
+    metric(runtime, "cacheBudgetBytes", "Image cache budget", stats.cacheBudgetBytes, "");
     metric(runtime, "cacheLockWaitMs", "Image cache lock wait (worker sum)", stats.cacheLockWaitMs);
     if (const auto peakRss = processPeakRssBytes())
     {
