@@ -50,6 +50,8 @@
 
 Windows x64 CUTLASS 的独立动漫归一化在 `--crop-device auto` 下默认在线选择同卡 CUDA 会话数。少于 128 张直接使用单会话。用 `--crop-cuda-sessions 1` 固定为单会话，或指定 `2` 至 `8` 请求固定目标。实际并发受显存和线程预算约束。`--crop-cuda-retune` 让自动调优跳过缓存档位提示。 [调优与复测](../development/smart-crop.md#同卡-cuda-会话调优)
 
+同一构建也可在 `library build --crop smart-anime --crop-device auto` 中显式传入 `--crop-cuda-sessions auto` 或固定档位。建库使用独立的调优档案，并为同卡特征提取预留显存。也可用 `--crop-mode` 指定裁剪模式。
+
 CUDA + Vulkan 智能裁剪包的独立归一化支持 `--crop-device vulkan`（真人或动漫）。实验选项 `--crop-device cuda+vulkan` 按图分流至 NVIDIA CUDA 和另一块 AMD/Intel Vulkan GPU，要求至少 8 张图及 4 个应用线程。两项均使用包内 Vulkan 模型，失败时停止。[Vulkan 与双 GPU 说明](../SMART_CROP_VULKAN.md)
 
 建库归一化尺寸默认 180×320，每轴 1～8192。`library build` 和 `library add` 保留 JPG/JPEG、PNG、WebP 的格式及后缀拼写，将 BMP 和 TIFF/TIF 转为 PNG。同尺寸的 JPG/JPEG、PNG、WebP 通常直接复制原字节。若 PNG 含超过解码器上限的 `iTXt` 文本块，建库、追加或单独归一化时会先在内存中的副本移除这些块；移除文本不改变像素，原图不改动；此类素材需要使用独立输出目录。原地建库要求新素材已经符合目标尺寸及格式，需要转换或缩放时请使用独立输出目录。历史图库素材继续可读。

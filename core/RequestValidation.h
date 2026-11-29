@@ -78,14 +78,14 @@ inline bool validateBuildRequest(const BuildRequest &request, std::string &error
     {
         const auto sessions = request.cudaSessions.value_or(0);
         if (sessions < 0 || sessions > detail::kCudaCropMaxSessions || (request.cudaRetune && sessions != 0) ||
-            !request.normalizeOnly || request.appendMode || request.cropMode != CropMode::SmartAnime ||
+            request.appendMode || request.cropMode != CropMode::SmartAnime ||
             request.cropDevice.value_or(CropDevice::Auto) != CropDevice::Auto || !smartCropCudaSessionsAvailable())
         {
             if (field)
             {
                 *field = request.cudaRetune && sessions != 0 ? "cudaRetune" : request.cudaSessions ? "cudaSessions" : "cudaRetune";
             }
-            error = "CUDA sessions require Windows CUTLASS smart-anime normalization with cropDevice auto and auto or 1..8 sessions; retune requires auto sessions";
+            error = "CUDA sessions require Windows CUTLASS smart-anime build or normalization with cropDevice auto and auto or 1..8 sessions; retune requires auto sessions";
             return false;
         }
     }
