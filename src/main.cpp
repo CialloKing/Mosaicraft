@@ -19,6 +19,7 @@
 #include <iostream>
 #include <map>
 #include <set>
+#include <string_view>
 
 using namespace mosaicraft;
 using json = nlohmann::json;
@@ -147,6 +148,7 @@ Arguments parse(const std::vector<std::string> &argv)
         for (const auto &option : cliOptions())
         {
             if (key == "--" + std::string(option.name) ||
+                (key == "--crop-mode" && std::string_view(option.name) == "crop") ||
                 (*option.shortName && key == "-" + std::string(option.shortName)))
             {
                 definition = &option;

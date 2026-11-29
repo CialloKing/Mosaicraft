@@ -4,6 +4,7 @@
 #include "ExecutionScope.h"
 
 #include "BenchmarkTimer.h"
+#include "CudaCropPipeline.h"
 #include "Database.h"
 #include "FeatureExtractor.h"
 #include "FeatureUtils.h"
@@ -28,6 +29,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <iomanip>
 #include <memory>
@@ -37,6 +39,7 @@
 #include <optional>
 #include <queue>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <thread>
 #include <utility>
@@ -454,6 +457,20 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
     AppendBenchmark benchmark;
     auto *profile = request.benchmark ? &benchmark : nullptr;
     std::mutex singleWorkerBudget;
+    const auto completeNormalization = [&](size_t index, bool saved)
+    {
+        if (saved)
+        {
+            ++normDone;
+            okFlags[index] = true;
+        }
+        const int processed = ++normalizationProcessed;
+        runtime.advance("normalization", processed, files.size(), "images", processed == files.size());
+        if (processed % 200 == 0 || processed == static_cast<int>(files.size()))
+        {
+            std::cout << "\r  normalize " << processed << "/" << files.size() << "                    " << std::flush;
+        }
+    };
     const auto normalizeOne = [&](size_t index, cv::Mat *pixels, ImageNormalizer::LibraryTimings *timings = nullptr)
     {
         std::unique_lock<std::mutex> budget(singleWorkerBudget, std::defer_lock);
@@ -480,17 +497,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
         {
             runtime.emit("warning", "source_skipped", error.what(), "inputDir", input);
         }
-        if (saved)
-        {
-            ++normDone;
-            okFlags[index] = true;
-        }
-        const int processed = ++normalizationProcessed;
-        runtime.advance("normalization", processed, files.size(), "images", processed == files.size());
-        if (processed % 200 == 0 || processed == static_cast<int>(files.size()))
-        {
-            std::cout << "\r  normalize " << processed << "/" << files.size() << "                    " << std::flush;
-        }
+        completeNormalization(index, saved);
         return saved;
     };
 
@@ -571,6 +578,38 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
         normThreads = request.threads - 1;
     }
     runtime.backends(gpuOk ? "template_cuda" : "cpu", "none");
+#if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
+    detail::CudaCropSchedule cropSchedule;
+    ImageNormalizer::StandaloneTimings cropTimings;
+    const auto *cropPipeline = std::getenv("MOSAICRAFT_SMART_CROP_PIPELINE");
+    const bool cropScheduleRequested = (request.cudaSessions || request.cudaRetune) && smartCrop && !inputIsOutput &&
+        smartCrop->initialDevice() == CropDevice::Cuda && (!cropPipeline || std::string_view(cropPipeline) != "0");
+    const int cropThreadBudget = normalizationWorkerCount(request.threads) - 1;
+    if (cropScheduleRequested)
+    {
+        // 同卡的模板上传缓冲会延后分配，通用特征工作区的设备预算最多 256 MiB。
+        const uint64_t featureReserve = preflight.available && preflight.device == smartCrop->cudaDevice()
+            ? (gpuOk ? gpuBatch * (pixelsPerImage + 4096) : templatePixelBudget) : 0;
+        cropSchedule.configure(request, *smartCrop, files.size(), cropThreadBudget, featureReserve);
+    }
+    const bool useCropSchedule = cropSchedule.sessions() > 1;
+    const auto runCropSchedule = [&](std::function<void(size_t, cv::Mat)> consume, const std::function<void()> &checkCanceled)
+    {
+        const detail::CudaCropLibraryOutput output{request.encoding, [&](size_t index, cv::Mat pixels)
+        {
+            if (pixels.empty())
+            {
+                runtime.emit("warning", "source_skipped", "normalization failed", "inputDir", files[index]);
+            }
+            completeNormalization(index, !pixels.empty());
+            consume(index, std::move(pixels));
+        }};
+        cropSchedule.run(request, *smartCrop, files.size(), [&](size_t index)
+        {
+            return detail::NormalizePaths{files[index], outPaths[index]};
+        }, {}, cropTimings, checkCanceled, &output);
+    };
+#endif
     if (request.appendMode)
     {
         visuals.before = summarizeColors(db.averageColors());
@@ -875,6 +914,33 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
         };
         try
         {
+#if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
+            if (useCropSchedule)
+            {
+                runCropSchedule([&](size_t index, cv::Mat pixels)
+                {
+                    if (pixels.empty())
+                    {
+                        return;
+                    }
+                    std::unique_lock lock(queueMtx);
+                    waitForQueueSpace(lock, nullptr);
+                    if (!normPhaseDone.load())
+                    {
+                        normQueue.push({std::move(pixels), outPaths[index]});
+                        queueCV.notify_one();
+                    }
+                }, [&]()
+                {
+                    runtime.checkCanceled();
+                    if (normPhaseDone.load())
+                    {
+                        throw std::runtime_error("feature consumer stopped");
+                    }
+                });
+            }
+            else
+#endif
             if (smartCrop)
             {
                 // 主线程持有推理会话，特征消费者仍可并行读取已落盘的像素。
@@ -889,7 +955,10 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
         catch (...)
         {
             // 先通知并收束特征消费者，再传播模型或设备错误。
-            normalizationError = std::current_exception();
+            if (!normPhaseDone.load())
+            {
+                normalizationError = std::current_exception();
+            }
         }
         if (profile)
         {
@@ -997,7 +1066,14 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
             batchLimit = std::min(batchLimit, pixelBudget / 2 / pixelsPerImage);
         }
         const int producers = overlap ? slots / 2 : normThreads;
-        WorkerPool workers(overlap ? slots - producers - 1 : request.threads);
+        int featureThreads = overlap ? slots - producers - 1 : request.threads;
+#if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
+        if (useCropSchedule)
+        {
+            featureThreads = std::min(slots, std::max(1, cropThreadBudget - cropSchedule.sessions() - 1));
+        }
+#endif
+        WorkerPool workers(featureThreads);
         std::unique_ptr<WorkerPool> normalizers;
         if (!inputIsOutput && !smartCrop)
         {
@@ -1046,6 +1122,65 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
             std::cout << "  Generic CUDA resources unavailable; using CPU before extraction." << std::endl;
         }
         runtime.backends(portableReady ? backendName(portableDevice.backend) : compatibleReady ? "compatible_cuda" : "cpu", "none");
+#if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
+        struct CropStream
+        {
+            std::mutex mutex;
+            std::condition_variable changed;
+            std::queue<cv::Mat> pixels;
+            std::thread producer;
+            std::atomic<bool> stopped{false};
+            bool done = false;
+
+            ~CropStream()
+            {
+                if (producer.joinable())
+                {
+                    {
+                        std::lock_guard lock(mutex);
+                        stopped = true;
+                    }
+                    changed.notify_all();
+                    producer.join();
+                }
+            }
+        } crop;
+        if (useCropSchedule)
+        {
+            crop.producer = std::thread([&]()
+            {
+                const auto checkCanceled = [&]()
+                {
+                    runtime.checkCanceled();
+                    if (crop.stopped)
+                    {
+                        throw std::runtime_error("feature consumer stopped");
+                    }
+                };
+                try
+                {
+                    runCropSchedule([&](size_t, cv::Mat pixels)
+                    {
+                        std::unique_lock lock(crop.mutex);
+                        crop.changed.wait(lock, [&]()
+                        {
+                            return crop.stopped || crop.pixels.size() < batchLimit;
+                        });
+                        checkCanceled();
+                        crop.pixels.push(std::move(pixels));
+                        crop.changed.notify_one();
+                    }, checkCanceled);
+                }
+                catch (...)
+                {
+                    normalizationError = std::current_exception();
+                }
+                std::lock_guard lock(crop.mutex);
+                crop.done = true;
+                crop.changed.notify_all();
+            });
+        }
+#endif
         std::vector<ImageNormalizer::LibraryTimings> timings;
         PendingNormalized pending{normalizers.get(), outPaths, okFlags};
         // 归一化最多保留一批独占写槽；wait/run 完成后才汇总或复用。
@@ -1137,6 +1272,33 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
                     normalizeOne(first + i, &images[i], profile ? &timings[i] : nullptr);
                     hashReady(i);
                 };
+#if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
+                if (useCropSchedule)
+                {
+                    for (size_t i = 0; i < count; ++i)
+                    {
+                        std::unique_lock lock(crop.mutex);
+                        crop.changed.wait(lock, [&]()
+                        {
+                            return crop.done || !crop.pixels.empty();
+                        });
+                        if (crop.done && normalizationError)
+                        {
+                            std::rethrow_exception(normalizationError);
+                        }
+                        if (crop.pixels.empty())
+                        {
+                            throw std::logic_error("smart crop ended before delivering the entire build batch");
+                        }
+                        images[i] = std::move(crop.pixels.front());
+                        crop.pixels.pop();
+                        lock.unlock();
+                        crop.changed.notify_one();
+                        hashReady(i);
+                    }
+                }
+                else
+#endif
                 if (smartCrop)
                 {
                     // 同一会话逐张推理，避免为每个归一化线程复制模型和大图缓冲。
@@ -1363,6 +1525,16 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
             std::cout << "\r  features " << first + count << "/" << files.size() << " (ok:" << inserted
                       << " skip:" << skipped << ")   " << std::flush;
         }
+#if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
+        if (crop.producer.joinable())
+        {
+            crop.producer.join();
+            if (normalizationError)
+            {
+                std::rethrow_exception(normalizationError);
+            }
+        }
+#endif
         std::cout << std::endl;
         runtime.backends(portableReady ? backendName(portableDevice.backend) : compatibleReady ? "compatible_cuda" : "cpu", "none");
         if (portableReady)
@@ -1462,6 +1634,22 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
     runtime.metric("normalizeMs", normMs);
     runtime.metric("libraryFeaturesMs", gpuMs);
     runtime.metric("reorderMs", colorSeconds * 1000);
+#if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
+    if (cropScheduleRequested)
+    {
+        cropSchedule.report(runtime, cropTimings);
+        if (useCropSchedule)
+        {
+            runtime.metric("smartCropReadDecodeMs", cropTimings.readDecodeMs);
+            runtime.metric("smartCropCropMs", cropTimings.cropMs);
+            runtime.metric("smartCropEncodeWriteMs", cropTimings.encodeWriteMs);
+            if (static_cast<size_t>(normDone.load()) == files.size())
+            {
+                cropSchedule.save();
+            }
+        }
+    }
+#endif
     try
     {
         visuals.after = summarizeColors(db.averageColors());

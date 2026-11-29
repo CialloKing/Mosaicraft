@@ -157,8 +157,8 @@
     "short": "",
     "type": "string",
     "field": "cudaSessions",
-    "commands": "normalize",
-    "help": "Same-device CUDA sessions for smart-anime auto: auto (default) or 1..8",
+    "commands": "build normalize",
+    "help": "Same-device CUDA sessions for smart-anime auto: auto or 1..8",
     "advanced": false
   },
   {
@@ -166,7 +166,7 @@
     "short": "",
     "type": "bool",
     "field": "cudaRetune",
-    "commands": "normalize",
+    "commands": "build normalize",
     "help": "Start online CUDA session tuning without a cached candidate",
     "advanced": true
   },
