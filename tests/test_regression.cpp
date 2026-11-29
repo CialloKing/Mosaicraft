@@ -2569,6 +2569,14 @@ TEST_CASE("progressive crop tuning validates a profile before reusing it")
     CHECK(cached.selected() == 1);
     CHECK_FALSE(cached.result());
     CHECK(cached.diagnostics().memory == 1);
+
+    detail::CudaCropTuner slowerHost(128, 2, {}, lookup);
+    window(slowerHost, 1, 1.2);
+    window(slowerHost, 2, 2, true);
+    window(slowerHost, 2, 1);
+    CHECK(slowerHost.selected() == 2);
+    CHECK_FALSE(slowerHost.next().tuning);
+
     cache.save(*cached.profileWorkload(), cached.performance(), false);
     const auto fallback = lookup(*cached.profileWorkload());
     REQUIRE(fallback);
