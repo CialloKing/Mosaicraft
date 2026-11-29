@@ -3010,25 +3010,35 @@ TEST_CASE("CUDA crop session options validate and round trip without changing ol
     RequestError error;
     REQUIRE(parseBuildRequestJson(base.dump(), old, error));
     CHECK_FALSE(buildRequestToJson(old).contains("cudaSessions"));
-    for (const json &value : {json("auto"), json(1), json(8)})
+    for (const char *mode : {"smart-real", "smart-anime"})
     {
-        BuildRequest parsed;
-        RequestError detail;
-        auto request = base;
-        request["cudaSessions"] = value;
-        if (value == "auto")
+        for (bool normalizeOnly : {false, true})
         {
-            request["cudaRetune"] = true;
-        }
-        CHECK(parseBuildRequestJson(request.dump(), parsed, detail) == smartCropCudaSessionsAvailable());
-        if (smartCropCudaSessionsAvailable())
-        {
-            const auto restored = buildRequestToJson(parsed);
-            CHECK(restored.at("cudaSessions") == value);
-            CHECK(restored.value("cudaRetune", false) == (value == "auto"));
-            BuildRequest replay;
-            REQUIRE(parseBuildRequestJson(restored.dump(), replay, detail));
-            CHECK(replay.cudaSessions == parsed.cudaSessions);
+            for (const json &value : {json("auto"), json(1), json(8)})
+            {
+                BuildRequest parsed;
+                RequestError detail;
+                auto request = base;
+                request["cropMode"] = mode;
+                request["normalizeOnly"] = normalizeOnly;
+                request["cudaSessions"] = value;
+                if (value == "auto")
+                {
+                    request["cudaRetune"] = true;
+                }
+                CHECK(parseBuildRequestJson(request.dump(), parsed, detail) == smartCropCudaSessionsAvailable());
+                if (smartCropCudaSessionsAvailable())
+                {
+                    const auto restored = buildRequestToJson(parsed);
+                    CHECK(restored.at("cudaSessions") == value);
+                    CHECK(restored.value("cudaRetune", false) == (value == "auto"));
+                    BuildRequest replay;
+                    REQUIRE(parseBuildRequestJson(restored.dump(), replay, detail));
+                    CHECK(replay.cudaSessions == parsed.cudaSessions);
+                    CHECK(replay.cropMode == parsed.cropMode);
+                    CHECK(replay.normalizeOnly == normalizeOnly);
+                }
+            }
         }
     }
     for (const json &value : {json(0), json(-1), json(9), json("2"), json(2.5), json(true), json(nullptr)})
@@ -3045,4 +3055,18 @@ TEST_CASE("CUDA crop session options validate and round trip without changing ol
     request["cudaRetune"] = true;
     CHECK_FALSE(parseBuildRequestJson(request.dump(), old, error));
     CHECK(error.field == "cudaRetune");
+
+    request = base;
+    request["cropMode"] = "smart-real";
+    request["cudaSessions"] = "auto";
+    for (const char *device : {"cpu", "cuda"})
+    {
+        request["cropDevice"] = device;
+        CHECK_FALSE(parseBuildRequestJson(request.dump(), old, error));
+        CHECK(error.field == "cudaSessions");
+    }
+    request.erase("cropDevice");
+    request["cropMode"] = "center";
+    CHECK_FALSE(parseBuildRequestJson(request.dump(), old, error));
+    CHECK(error.field == "cudaSessions");
 }

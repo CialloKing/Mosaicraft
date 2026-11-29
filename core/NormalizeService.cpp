@@ -413,7 +413,7 @@ std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &propert
         return std::nullopt;
     }
     local.resize(written);
-    const auto *input = std::getenv("MOSAICRAFT_SMART_CROP_CUDA_INPUT");
+    const auto *input = request.cropMode == CropMode::SmartAnime ? std::getenv("MOSAICRAFT_SMART_CROP_CUDA_INPUT") : nullptr;
     const std::string_view mode = input ? input : "legacy";
     static const auto backend = picosha2::hash256_hex_string(cv::getBuildInformation());
     static const auto models = picosha2::hash256_hex_string(std::string(kSmartCropModelManifest));
@@ -421,6 +421,11 @@ std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &propert
     auto key = nlohmann::json::array({uuid, properties.major, properties.minor, driver, runtime, backend, models,
                                            kVersion, kApiVersion, threads, request.normalizeWidth, request.normalizeHeight,
                                            mode == "pinned" || mode == "fused" ? mode : "legacy"});
+    if (request.cropMode == CropMode::SmartReal)
+    {
+        // YuNet 与 DeepGHS 的工作负载不同，已有的动漫档位只供动漫任务使用。
+        key.push_back(cropModeName(request.cropMode));
+    }
     if (!request.normalizeOnly)
     {
         // 建库的编码和特征提取会争抢 CPU 与显存，归一化档位不能直接套用。
@@ -720,7 +725,7 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
         detail::CudaCropSchedule schedule;
         const bool cudaSessionPolicy = pipeline && !useVulkan && policy == CropDevice::Auto &&
-            request.cropMode == CropMode::SmartAnime && smartCrop->initialDevice() == CropDevice::Cuda;
+            smartCrop->initialDevice() == CropDevice::Cuda;
         if (cudaSessionPolicy)
         {
             schedule.configure(request, *smartCrop, files.size(), normalizationWorkerCount(request.threads));

@@ -158,7 +158,7 @@
     "type": "string",
     "field": "cudaSessions",
     "commands": "build normalize",
-    "help": "Same-device CUDA sessions for smart-anime auto: auto or 1..8",
+    "help": "Same-device CUDA sessions (auto or 1..8) for smart-real and smart-anime with crop device auto",
     "advanced": false
   },
   {
