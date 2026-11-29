@@ -469,9 +469,10 @@ void detail::CudaCropSchedule::configure(const BuildRequest &request, SmartCropS
             // 本地档位不可用时，在线调优仍可正常运行。
         }
         const auto *mode = std::getenv("MOSAICRAFT_BENCH_CROP_TUNER");
-        // 冷、热建库门槛都已在 Ada 动漫中批次通过，更多会话和真人负载继续独立验收。
-        const bool progressiveDefault = !request.normalizeOnly && request.cropMode == CropMode::SmartAnime && count < 1024 &&
-                                        properties.major == 8 && properties.minor == 9;
+        // 动漫只在已经验收的中批次上启用。独立归一化沿用自己的选档策略。
+        const bool adaAnimeBatch = request.cropMode == CropMode::SmartAnime && count < 1024 &&
+                                   properties.major == 8 && properties.minor == 9;
+        const bool progressiveDefault = !request.normalizeOnly && (request.cropMode == CropMode::SmartReal || adaAnimeBatch);
         CudaCropTuner::ProfileLookup profiles;
         if (mode ? std::string_view(mode) == "progressive" : progressiveDefault)
         {

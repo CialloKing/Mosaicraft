@@ -164,6 +164,8 @@ Windows x64 CUTLASS 构建的真人和动漫智能裁剪在 `--crop-device auto`
 
 少于 128 张的自动任务直接使用单会话。128–1,023 张比较单、双会话，至少 1,024 张可逐档测试到上限。调优使用正常生产输入，最多占四分之一，且至多 2,048 张。较长任务选择达到最高有效写出吞吐 97% 的最小档。缓存位于 `%LOCALAPPDATA%/Mosaicraft/cuda-crop-tuning.sqlite3`，为相似负载提供优先试档。`--crop-cuda-retune` 跳过缓存读取，完成后仍可记录新的有效结果。
 
+真人智能建库默认使用渐进选档。Ada 显卡上的动漫智能建库在 128–1,023 张时也使用渐进选档。该策略优先短窗复验可信档案，再根据当前负载和吞吐试探相邻档位。可用 `MOSAICRAFT_BENCH_CROP_TUNER=legacy|progressive` 对照两种策略。
+
 同卡调度沿用原始输出编号。并发 OOM 会收束并降低会话上限，然后在主会话重试。`smartCropCudaMaxSessions`、`smartCropCudaOptimalSessions` 和 `smartCropCudaPeakActiveSessions` 分别记录搜索上限、选定档位和峰值实际并发。`smartCropCudaLaneOverlapMs` 计量至少两条推理线程重叠的时间。`smartCropCudaMemoryThrottles`、`smartCropCudaLaneRetries` 和 `smartCropCudaTuningImages` 用于检查限流、重试和调优消耗。
 
 调优档案按真人、动漫以及归一化、建库独立记录。建库调优包含素材写出和特征管线背压。裁剪结果按源图编号交付，PNG 可复用裁剪像素，有损素材使用实际写出字节的解码像素。`smartCropCudaFeatureReserveBytes` 表示给同卡特征提取预留的显存，`smartCropCudaPeakReservedBytes` 表示裁剪调度器的峰值预约估算。实际显存使用可在建库时用 `--resource-monitor` 采样。
@@ -186,7 +188,7 @@ python scripts/bench_smart_crop_cuda.py <cli> library/HighLikes <新全量报告
 
 上述自动档在试档期间实际并发达 2 个会话，测完后选择了单会话。另验 24 张的小任务直接走单会话，将同尺寸肖像循环至 1,024 张时，默认自动档选中双会话，完成全部 CUDA 推理，真人调优档案与已有的动漫档案分开保存。
 
-### DeepGHS CUDA 输入路径
+### DeepGHS CUDA 输入试验
 
 带 `smart-crop-cuda-input.patch` 的 CUTLASS 构建默认让 DeepGHS 使用 `fused`。它上传 8 位 BGR，在 DNN 的同一条 CUDA 流上生成 FP32 RGB 张量。可用 `MOSAICRAFT_SMART_CROP_CUDA_INPUT=legacy|pinned|fused` 指定路径。`pinned` 使用 OpenCV 在 CPU 上转换张量，复用页锁定的 FP32 上传缓冲。`pinned` 和 `fused` 适用于补齐后至多 400 万像素的三通道 8 位输入。超出适用范围或无法分配暂存缓冲时使用 `legacy`。`smartCropOptimizedCudaInputs` 记录优化路径的使用次数。
 
