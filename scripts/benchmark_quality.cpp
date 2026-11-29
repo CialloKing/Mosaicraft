@@ -57,10 +57,16 @@ static Target prepare(const Json &item, int featureWidth, int featureHeight)
     }
     cv::resize(image, image, cv::Size(item.at("width"), item.at("height")), 0, 0, cv::INTER_AREA);
     Target target;
-    target.columns = (image.cols + 8) / 9;
-    target.rows = (image.rows + 15) / 16;
-    cv::copyMakeBorder(image, image, 0, target.rows * 16 - image.rows, 0,
-                       target.columns * 9 - image.cols, cv::BORDER_REFLECT);
+    const int tileWidth = item.value("tile_w", 9), tileHeight = item.value("tile_h", 16);
+    if (tileWidth <= 0 || tileHeight <= 0)
+    {
+        throw std::runtime_error("invalid quality target tile size");
+    }
+    // 保留历史验收的默认格尺寸，并按本轮匹配格重建 FP64 参考目标。
+    target.columns = (image.cols - 1) / tileWidth + 1;
+    target.rows = (image.rows - 1) / tileHeight + 1;
+    cv::copyMakeBorder(image, image, 0, target.rows * tileHeight - image.rows, 0,
+                       target.columns * tileWidth - image.cols, cv::BORDER_REFLECT);
     const size_t count = size_t(target.columns) * target.rows;
     target.features.resize(count, 0, 0, false, false);
     // 一个公共 CPU 参考空间，避免把模板 CUDA 的近似误差当成方案效果。
@@ -68,7 +74,8 @@ static Target prepare(const Json &item, int featureWidth, int featureHeight)
     workers.run(count, [&](size_t index)
     {
         cv::Mat native, lab, gray;
-        const cv::Rect area(int(index % target.columns) * 9, int(index / target.columns) * 16, 9, 16);
+        const cv::Rect area(int(index % target.columns) * tileWidth, int(index / target.columns) * tileHeight,
+                            tileWidth, tileHeight);
         cv::resize(image(area), native, cv::Size(featureWidth, featureHeight), 0, 0, cv::INTER_LINEAR);
         cv::cvtColor(native, lab, cv::COLOR_BGR2Lab);
         const auto mean = cv::mean(lab);
