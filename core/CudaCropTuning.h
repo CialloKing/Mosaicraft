@@ -17,6 +17,7 @@ inline constexpr std::uint64_t kCudaCropSessionBytes = 512ull * 1024 * 1024;
 struct CudaCropMemory
 {
     std::uint64_t free = 0, total = 0;
+    std::uint64_t observedDeviceBytes = 0;
 };
 
 // Zero means automatic. An empty optional means the spelling was invalid.
@@ -44,7 +45,25 @@ struct CudaCropSample
     std::size_t saved = 0, cudaImages = 0, eligible = 0;
     int peak = 0;
     bool interrupted = false;
+    bool decoderStarved = false, writerBlocked = false, memoryLimited = false;
+    std::uint64_t peakDeviceBytes = 0;
     double seconds = 0;
+};
+
+struct CudaCropTuningDiagnostics
+{
+    std::size_t workload = 0, concurrency = 0, decode = 0, write = 0, memory = 0, output = 0;
+};
+
+struct CudaCropPerformance
+{
+    int sessions = 0;
+    std::size_t runs = 0, windows = 0, memoryLimits = 0;
+    double throughput = 0, squaredDeviation = 0;
+    std::uint64_t peakDeviceBytes = 0;
+
+    bool trusted() const;
+    void merge(const CudaCropPerformance &other);
 };
 
 class CudaCropTuner
@@ -52,6 +71,7 @@ class CudaCropTuner
 public:
     using Clock = std::chrono::steady_clock;
     using Hint = std::function<int(const CudaCropWorkload &)>;
+    using ProfileLookup = std::function<std::optional<CudaCropPerformance>(const CudaCropWorkload &)>;
     struct Phase
     {
         std::size_t images;
@@ -65,7 +85,7 @@ public:
         int sessions;
     };
 
-    CudaCropTuner(std::size_t images, int limit, Hint hint = {});
+    CudaCropTuner(std::size_t images, int limit, Hint hint = {}, ProfileLookup profiles = {});
     Phase next();
     void complete(const CudaCropSample &sample, Clock::time_point now);
     void limitTo(int sessions);
@@ -89,7 +109,27 @@ public:
     {
         return m_cacheHit;
     }
+    bool profileHit() const
+    {
+        return m_verifyingHistory;
+    }
+    bool usesProfiles() const
+    {
+        return bool(m_profiles);
+    }
+    const CudaCropTuningDiagnostics &diagnostics() const
+    {
+        return m_diagnostics;
+    }
     std::optional<Result> result() const;
+    const auto &performance() const
+    {
+        return m_performance;
+    }
+    const auto &profileWorkload() const
+    {
+        return m_profile;
+    }
 
 private:
     void chooseCandidate();
@@ -97,6 +137,9 @@ private:
     void restart();
     void observe(const CudaCropSample &sample, Clock::time_point now);
     bool valid(const CudaCropSample &sample, std::size_t images, int sessions) const;
+    Phase nextProgressive();
+    void completeProgressive(const CudaCropSample &sample);
+    void observeProgressive(const CudaCropSample &sample);
 
     std::size_t m_images, m_budget, m_window, m_completed = 0, m_positions = 0;
     std::size_t m_trials = 0, m_slowdowns = 0, m_lastChange = 0;
@@ -111,5 +154,17 @@ private:
     std::array<bool, kCudaCropMaxSessions + 1> m_attempted{};
     std::array<double, kCudaCropMaxSessions + 1> m_scores{};
     Hint m_hint;
+    CudaCropTuningDiagnostics m_diagnostics;
+    enum class Stage
+    {
+        Prefix, Warmup, Sample, Stable
+    };
+    ProfileLookup m_profiles;
+    Stage m_stage = Stage::Prefix;
+    bool m_verifyingHistory = false;
+    std::array<CudaCropPerformance, kCudaCropMaxSessions + 1> m_performance{};
+    std::optional<CudaCropSample> m_anchor;
+    CudaCropPerformance m_trial;
+    double m_anchorThroughput = 0;
 };
 }

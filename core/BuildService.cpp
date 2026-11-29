@@ -593,7 +593,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
             ? (gpuOk ? gpuBatch * (pixelsPerImage + 4096) : templatePixelBudget) : 0;
         cropSchedule.configure(request, *smartCrop, files.size(), cropThreadBudget, featureReserve);
     }
-    const bool useCropSchedule = cropSchedule.sessions() > 1;
+    const bool useCropSchedule = cropSchedule.usesPipeline();
     const auto runCropSchedule = [&](std::function<void(size_t, cv::Mat)> consume, const std::function<void()> &checkCanceled)
     {
         const detail::CudaCropLibraryOutput output{request.encoding, [&](size_t index, cv::Mat pixels)

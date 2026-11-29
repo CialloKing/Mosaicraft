@@ -58,6 +58,10 @@ public:
     {
         return m_sessions;
     }
+    bool usesPipeline() const
+    {
+        return m_sessions > 1 || m_benchmarkSingle;
+    }
     void run(const BuildRequest &request, SmartCropSession &session, std::size_t count,
              const std::function<NormalizePaths(std::size_t)> &paths, const std::function<void(bool)> &complete,
              ImageNormalizer::StandaloneTimings &timings, const std::function<void()> &checkCanceled,
@@ -71,6 +75,7 @@ public:
 
 private:
     int m_sessions = 1;
+    bool m_benchmarkSingle = false;
     uint64_t m_featureReserve = 0;
     CudaCropPipelineStats m_stats;
     std::optional<CudaCropCache> m_cache;
