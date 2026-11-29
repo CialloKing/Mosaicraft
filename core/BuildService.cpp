@@ -1423,6 +1423,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
               << colorSeconds << "s)" << std::endl;
     std::cout << "  Color validation (paths+keys): " << colorResult.validationMs << " ms\n"
               << "  Color sorting: " << colorResult.sortingMs << " ms\n"
+              << "  Color filesystem moves: " << colorResult.fileMoves << '\n'
               << "  Color filesystem/SQL writing: " << colorResult.writingMs << " ms\n";
 
     std::cout << std::endl;

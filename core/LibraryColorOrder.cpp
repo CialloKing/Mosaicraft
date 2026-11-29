@@ -11,11 +11,13 @@
 #include <cwctype>
 #include <fstream>
 #include <iomanip>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <stdexcept>
 #include <system_error>
 #include <unordered_map>
+#include <unordered_set>
 
 #ifndef _WIN32
 #include <fcntl.h>
@@ -56,9 +58,10 @@ struct FileInformation
 {
     uint64_t volume, size, fileId;
     bool regular;
+    bool singleLink;
 };
 
-FileInformation fileInformation(const fs::path &path)
+FileInformation fileInformation(const fs::path &path, [[maybe_unused]] bool *ntfs = nullptr)
 {
 #ifdef _WIN32
     const auto handle =
@@ -66,6 +69,12 @@ FileInformation fileInformation(const fs::path &path)
                     OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
     BY_HANDLE_FILE_INFORMATION information{};
     const bool ok = handle != INVALID_HANDLE_VALUE && GetFileInformationByHandle(handle, &information);
+    if (ok && ntfs)
+    {
+        wchar_t filesystem[16]{};
+        *ntfs = GetVolumeInformationByHandleW(handle, nullptr, 0, nullptr, nullptr, nullptr, filesystem, 16) &&
+            std::wstring(filesystem) == L"NTFS";
+    }
     if (handle != INVALID_HANDLE_VALUE)
     {
         CloseHandle(handle);
@@ -77,7 +86,8 @@ FileInformation fileInformation(const fs::path &path)
     return {information.dwVolumeSerialNumber,
             (static_cast<uint64_t>(information.nFileSizeHigh) << 32) | information.nFileSizeLow,
             (static_cast<uint64_t>(information.nFileIndexHigh) << 32) | information.nFileIndexLow,
-            !(information.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)};
+            !(information.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY),
+            information.nNumberOfLinks == 1 && !(information.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)};
 #else
     struct stat information{};
     if (stat(path.c_str(), &information) != 0)
@@ -85,9 +95,21 @@ FileInformation fileInformation(const fs::path &path)
         throw std::runtime_error("cannot inspect library path: " + pathToUtf8(path));
     }
     return {static_cast<uint64_t>(information.st_dev), static_cast<uint64_t>(information.st_size),
-            static_cast<uint64_t>(information.st_ino), S_ISREG(information.st_mode)};
+            static_cast<uint64_t>(information.st_ino), S_ISREG(information.st_mode), information.st_nlink == 1};
 #endif
 }
+
+#ifdef _WIN32
+void renameWriteThrough(const fs::path &from, const fs::path &to)
+{
+    if (!MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_WRITE_THROUGH))
+    {
+        const auto error = GetLastError();
+        throw std::runtime_error("cannot rename library image: " + pathToUtf8(from) +
+                                 " (Windows error " + std::to_string(error) + ")");
+    }
+}
+#endif
 
 void moveFile(const fs::path& from, const fs::path& to)
 {
@@ -106,11 +128,7 @@ void moveFile(const fs::path& from, const fs::path& to)
                                  " -> " + pathToUtf8(to));
     }
 #ifdef _WIN32
-    if (!MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_WRITE_THROUGH))
-    {
-        throw std::runtime_error("cannot rename library image: " + pathToUtf8(from) +
-                                 " (Windows error " + std::to_string(GetLastError()) + ")");
-    }
+    renameWriteThrough(from, to);
 #else
     // 同卷硬链接再删除旧名字提供不覆盖语义；崩溃时可能留下同一文件的两个链接。
     try
@@ -129,6 +147,134 @@ void moveFile(const fs::path& from, const fs::path& to)
     fs::remove(from);
 #endif
 }
+
+#ifdef _WIN32
+std::vector<size_t> colorChainOrder(const Json &entries)
+{
+    std::unordered_set<fs::path> sources;
+    std::unordered_map<fs::path, size_t> destinations;
+    sources.reserve(entries.size());
+    destinations.reserve(entries.size());
+    for (size_t i = 0; i < entries.size(); ++i)
+    {
+        const auto &entry = entries[i];
+        if (!sources.insert(normalizedIdentity(u8path(entry.at("original").get_ref<const std::string &>()))).second ||
+            !destinations.emplace(normalizedIdentity(u8path(entry.at("final").get_ref<const std::string &>())), i).second)
+        {
+            return {};
+        }
+    }
+    std::vector<size_t> order;
+    order.reserve(entries.size());
+    for (size_t i = 0; i < entries.size(); ++i)
+    {
+        if (sources.count(normalizedIdentity(u8path(entries[i].at("final").get_ref<const std::string &>()))))
+        {
+            continue;
+        }
+        // Start with a free name and use the vacated name for the next image in this chain.
+        for (size_t next = i; next < entries.size();)
+        {
+            order.push_back(next);
+            const auto previous = destinations.find(
+                normalizedIdentity(u8path(entries[next].at("original").get_ref<const std::string &>())));
+            next = previous == destinations.end() ? entries.size() : previous->second;
+        }
+    }
+    if (order.size() != entries.size())
+    {
+        return {}; // A cycle has no free destination and needs the staging path.
+    }
+    return order;
+}
+
+bool matchesChainFile(const FileInformation &info, const Json &entry)
+{
+    return info.regular && info.singleLink && info.volume == entry.at("volume").get<uint64_t>() &&
+        info.fileId == entry.at("file_id").get<uint64_t>() && info.size == entry.at("size").get<uint64_t>();
+}
+
+void moveColorChainFile(const Json &entry, bool rollback)
+{
+    const auto from = u8path(entry.at(rollback ? "final" : "original").get_ref<const std::string &>());
+    const auto to = u8path(entry.at(rollback ? "original" : "final").get_ref<const std::string &>());
+    if (!fs::is_regular_file(libraryJournalStatus(from)) || !matchesChainFile(fileInformation(from), entry) ||
+        fs::exists(libraryJournalStatus(to)))
+    {
+        throw std::runtime_error("chained color reorder path changed or is occupied: " +
+                                 pathToUtf8(from) + " -> " + pathToUtf8(to));
+    }
+    renameWriteThrough(from, to);
+}
+
+void recoverColorChain(const Json &journal, bool committed)
+{
+    const auto root = absolutePath(journal.at("output").get<std::string>());
+    bool ntfs = false;
+    const auto volume = fileInformation(root, &ntfs).volume;
+    const auto &entries = journal.at("entries");
+    const auto order = colorChainOrder(entries);
+    if (!ntfs || order.empty())
+    {
+        throw std::runtime_error("invalid color reorder chain or original NTFS volume unavailable");
+    }
+    std::unordered_set<uint64_t> identities;
+    std::unordered_map<fs::path, std::optional<FileInformation>> locations;
+    size_t occupied = 0;
+    const auto inspect = [&](const fs::path &path) -> const std::optional<FileInformation> &
+    {
+        auto [location, inserted] = locations.try_emplace(normalizedIdentity(path));
+        if (inserted)
+        {
+            const auto status = libraryJournalStatus(path);
+            if (fs::exists(status))
+            {
+                if (!fs::is_regular_file(status))
+                {
+                    throw std::runtime_error("non-regular chained color reorder path: " + pathToUtf8(path));
+                }
+                location->second = fileInformation(path);
+                ++occupied;
+            }
+        }
+        return location->second;
+    };
+    size_t completed = 0;
+    for (size_t i = 0; i < entries.size(); ++i)
+    {
+        const auto &entry = entries[i];
+        const auto from = u8path(entry.at("original").get_ref<const std::string &>());
+        const auto to = u8path(entry.at("final").get_ref<const std::string &>());
+        const auto fileId = entry.at("file_id").get<uint64_t>();
+        if (order[i] != i || from.parent_path() != root || to.parent_path() != root ||
+            entry.at("volume").get<uint64_t>() != volume || !fileId || !identities.insert(fileId).second)
+        {
+            throw std::runtime_error("invalid color reorder chain order or file identity");
+        }
+        const auto &source = inspect(from);
+        const bool atSource = source && matchesChainFile(*source, entry);
+        const auto &destination = inspect(to);
+        const bool atDestination = destination && matchesChainFile(*destination, entry);
+        if (atSource == atDestination || (atDestination && i != completed) || (committed && !atDestination))
+        {
+            throw std::runtime_error("chained color reorder does not match a recoverable prefix");
+        }
+        completed += atDestination;
+    }
+    if (occupied != entries.size())
+    {
+        throw std::runtime_error("unexpected file in chained color reorder");
+    }
+    // Inspect the full prefix before changing any paths. Undo leaves a shorter valid prefix.
+    if (!committed)
+    {
+        while (completed > 0)
+        {
+            moveColorChainFile(entries[--completed], true);
+        }
+    }
+}
+#endif
 
 Json journalPaths(Json journal, const std::string &database, bool storing)
 {
@@ -519,7 +665,15 @@ bool recoverLibraryColorOrder(Database& database, std::string& error)
         journal = journalPaths(std::move(journal), database.path(), false);
         const bool committed = database.getMeta("color_order_batch") == journal.at("token").get<std::string>();
         validateJournal(database, journal, committed);
-        if (committed)
+        if (journal.at("phase") == "chained")
+        {
+#ifdef _WIN32
+            recoverColorChain(journal, committed);
+#else
+            throw std::runtime_error("chained color reorder requires recovery on the original Windows volume");
+#endif
+        }
+        else if (committed)
         {
             for (const auto& entry : journal.at("entries"))
             {
@@ -626,7 +780,8 @@ bool reorderLibraryByColor(Database& database, const std::string& outputDir,
         }
         const auto root = absolutePath(outputDir);
 #ifdef _WIN32
-        const auto rootVolume = fileInformation(root).volume;
+        bool chainEligible = false;
+        const auto rootVolume = fileInformation(root, &chainEligible).volume;
 #else
         // OverlayFS 的目录和图片可能报告不同的 st_dev；是否可移动由硬链接操作判定。
         if (!fs::is_directory(root))
@@ -637,7 +792,7 @@ bool reorderLibraryByColor(Database& database, const std::string& outputDir,
         struct Source
         {
             fs::path path;
-            uint64_t size;
+            FileInformation info;
         };
         std::unordered_map<int, Source> sourceInformation;
         sourceInformation.reserve(records.size());
@@ -657,8 +812,11 @@ bool reorderLibraryByColor(Database& database, const std::string& outputDir,
             {
                 throw std::runtime_error("color ordering cannot move images across volumes: " + record.filePath);
             }
+            chainEligible = chainEligible && information.singleLink && information.fileId &&
+                source.parent_path() == root &&
+                normalizedIdentity(source) == normalizedIdentity(u8path(record.filePath).lexically_normal());
 #endif
-            sourceInformation.emplace(record.id, Source{source, information.size});
+            sourceInformation.emplace(record.id, Source{source, information});
             auto found = colors.find(record.id);
             if (found == colors.end() || found->second.version != kColorOrderVersion ||
                 found->second.fileHash != record.fileHash ||
@@ -721,12 +879,17 @@ bool reorderLibraryByColor(Database& database, const std::string& outputDir,
             {
                 continue;
             }
-            if (fs::exists(libraryJournalStatus(final)))
+            const auto finalStatus = libraryJournalStatus(final);
+            if (fs::exists(finalStatus))
             {
-                if (!sources.count(identity(final)))
+                const auto occupant = identity(final);
+                if (!sources.count(occupant))
                 {
                     throw std::runtime_error("unindexed file blocks color ordering: " + pathToUtf8(final));
                 }
+#ifdef _WIN32
+                chainEligible = chainEligible && fs::is_regular_file(finalStatus) && occupant == normalizedIdentity(final);
+#endif
                 direct = false;
             }
             journal["entries"].push_back({{"id", record.id},
@@ -735,8 +898,42 @@ bool reorderLibraryByColor(Database& database, const std::string& outputDir,
                                           {"final", pathToUtf8(final)},
                                           {"temporary", pathToUtf8(staging / (std::to_string(record.id) + ".stage"))},
                                           {"hash", record.fileHash},
-                                          {"size", sourceInformation.at(record.id).size}});
+                                          {"size", sourceInformation.at(record.id).info.size}});
         }
+        bool chained = false;
+#ifdef _WIN32
+        if (!direct && chainEligible)
+        {
+            auto &entries = journal.at("entries");
+            const auto order = colorChainOrder(entries);
+            std::unordered_set<uint64_t> identities;
+            for (const size_t position : order)
+            {
+                const int id = entries[position].at("id");
+                if (!identities.insert(sourceInformation.at(id).info.fileId).second)
+                {
+                    chainEligible = false;
+                    break;
+                }
+            }
+            if (!order.empty() && chainEligible)
+            {
+                Json ordered = Json::array();
+                for (const size_t position : order)
+                {
+                    auto &entry = entries[position];
+                    const int id = entry.at("id");
+                    const auto &info = sourceInformation.at(id).info;
+                    entry["volume"] = info.volume;
+                    entry["file_id"] = info.fileId;
+                    ordered.push_back(std::move(entry));
+                }
+                entries = std::move(ordered);
+                chained = true;
+                journal["phase"] = "chained";
+            }
+        }
+#endif
         result.validationMs += elapsed(destinationCheckStart);
         if (changedColors.empty() && journal["entries"].empty())
         {
@@ -769,12 +966,14 @@ bool reorderLibraryByColor(Database& database, const std::string& outputDir,
                 journal["phase"] = "direct";
             }
             writeJournal(path, journal);
-            if (!direct)
+            const bool needsStaging = !direct && !chained;
+            if (needsStaging)
             {
                 for (const auto& entry : entries)
                 {
                     moveFile(u8path(entry.at("original").get<std::string>()),
                              u8path(entry.at("temporary").get<std::string>()));
+                    ++result.fileMoves;
                     if (!database.updateImagePath(entry.at("id"), entry.at("old_db_path"), entry.at("temporary")))
                     {
                         throw std::runtime_error("cannot stage database image path");
@@ -785,9 +984,19 @@ bool reorderLibraryByColor(Database& database, const std::string& outputDir,
             }
             for (const auto& entry : entries)
             {
-                moveFile(u8path(entry.at(direct ? "original" : "temporary").get<std::string>()),
-                         u8path(entry.at("final").get<std::string>()));
-                if (!database.updateImagePath(entry.at("id"), entry.at(direct ? "old_db_path" : "temporary"),
+#ifdef _WIN32
+                if (chained)
+                {
+                    moveColorChainFile(entry, false);
+                }
+                else
+#endif
+                {
+                    moveFile(u8path(entry.at(needsStaging ? "temporary" : "original").get<std::string>()),
+                             u8path(entry.at("final").get<std::string>()));
+                }
+                ++result.fileMoves;
+                if (!database.updateImagePath(entry.at("id"), entry.at(needsStaging ? "temporary" : "old_db_path"),
                                               entry.at("final")))
                 {
                     throw std::runtime_error("cannot finalize database image path");

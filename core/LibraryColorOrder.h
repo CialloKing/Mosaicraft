@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -33,6 +34,7 @@ struct ColorOrderResult
 {
     int computed = 0;
     int renamed = 0;
+    std::size_t fileMoves = 0;
     double validationMs = 0;
     double sortingMs = 0;
     double writingMs = 0;

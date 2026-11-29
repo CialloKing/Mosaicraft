@@ -1382,6 +1382,66 @@ TEST_CASE("color reorder preserves records and recovers interrupted name swaps")
             });
         journal["database"] = path;
     }
+    SUBCASE("interrupted chained moves")
+    {
+        auto &entries = journal["entries"];
+        std::swap(entries[0], entries[1]);
+        entries[0]["final"] = utf8(workspace.libraryDir() / "free.png");
+        journal["phase"] = "chained";
+        for (auto &entry : entries)
+        {
+            const auto path = u8path(entry["original"].get<std::string>());
+            const auto handle = CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+            REQUIRE(handle != INVALID_HANDLE_VALUE);
+            BY_HANDLE_FILE_INFORMATION info{};
+            wchar_t filesystem[16]{};
+            const bool read = GetFileInformationByHandle(handle, &info);
+            const bool ntfs = GetVolumeInformationByHandleW(handle, nullptr, 0, nullptr, nullptr, nullptr, filesystem, 16)
+                && std::wstring_view(filesystem) == L"NTFS";
+            CloseHandle(handle);
+            REQUIRE(read);
+            if (!ntfs)
+            {
+                return;
+            }
+            entry["volume"] = info.dwVolumeSerialNumber;
+            entry["file_id"] = (uint64_t(info.nFileIndexHigh) << 32) | info.nFileIndexLow;
+        }
+        bool reversed = false, committed = false;
+        SUBCASE("during publication") {}
+        SUBCASE("during rollback")
+        {
+            reversed = true;
+        }
+        SUBCASE("after database commit")
+        {
+            committed = true;
+        }
+        Database database(request.dbPath, Database::OpenMode::Build);
+        REQUIRE(database.isOpen());
+        REQUIRE(database.beginImmediateTransaction());
+        for (size_t i = 0; i < (reversed || committed ? entries.size() : 1); ++i)
+        {
+            const auto &entry = entries[i];
+            fs::rename(u8path(entry["original"].get<std::string>()), u8path(entry["final"].get<std::string>()));
+            REQUIRE(database.updateImagePath(entry["id"], entry["old_db_path"], entry["final"]));
+        }
+        if (committed)
+        {
+            REQUIRE(database.setMeta("color_order_batch", token));
+            REQUIRE(database.commitTransaction());
+        }
+        else
+        {
+            database.rollbackTransaction();
+            if (reversed)
+            {
+                const auto &entry = entries.back();
+                fs::rename(u8path(entry["final"].get<std::string>()), u8path(entry["original"].get<std::string>()));
+            }
+        }
+    }
 #endif
     SUBCASE("interrupted publishing")
     {
@@ -1519,6 +1579,19 @@ TEST_CASE("color reorder handles occupied paths and releases library locks")
         CHECK(repeated.computed == 0);
         CHECK(repeated.renamed == 0);
         CHECK(database.imageColorOrders().size() == 10);
+    }
+    SUBCASE("cycles retain the two-phase moves")
+    {
+        const auto colors = database.imageColorOrders();
+        auto first = colors.at(records[0].id);
+        auto second = colors.at(records[1].id);
+        REQUIRE(first.key != second.key);
+        std::swap(first.key, second.key);
+        REQUIRE(database.saveImageColorOrder(records[0].id, first));
+        REQUIRE(database.saveImageColorOrder(records[1].id, second));
+        REQUIRE_MESSAGE(reorderLibraryByColor(database, request.outputDir, result, error), error);
+        CHECK(result.renamed == 2);
+        CHECK(result.fileMoves == 4);
     }
     SUBCASE("invalid color cache is recomputed without modifying matching features")
     {
