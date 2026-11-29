@@ -12,7 +12,8 @@ namespace mosaicraft::detail
 void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t count,
                          const std::function<NormalizePaths(std::size_t)> &paths, const std::function<void(bool)> &complete,
                          ImageNormalizer::StandaloneTimings &timings, const CudaCropPipelinePolicy &policy,
-                         CudaCropPipelineStats &stats, CudaCropTuner *tuner, std::size_t queueBytes)
+                         CudaCropPipelineStats &stats, CudaCropTuner *tuner, std::size_t queueBytes,
+                         const CudaCropLibraryOutput *library)
 {
     if (!count || normalizers.empty())
     {
@@ -98,7 +99,8 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             Work item;
             item.index = index;
             item.paths = paths(index);
-            item.ok = primary.prepareStandaloneImage(item.paths.first, item.paths.second, item.image, timings);
+            item.ok = library ? primary.prepareLibraryImage(item.paths.first, item.paths.second, item.image, timings)
+                              : primary.prepareStandaloneImage(item.paths.first, item.paths.second, item.image, timings);
             if (!item.ok || item.image.copyOriginal)
             {
                 item.state = State::Done;
@@ -376,8 +378,19 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             }
             lock.unlock();
             policy.checkCanceled();
-            const bool saved = item.ok && primary.saveStandaloneImage(item.paths.first, item.paths.second, item.image, timings);
-            complete(saved);
+            cv::Mat storedPixels;
+            const bool saved = item.ok && (library ? primary.saveLibraryImage(item.paths.first, item.paths.second, item.image,
+                                                                              library->encoding, storedPixels, timings)
+                                                  : primary.saveStandaloneImage(item.paths.first, item.paths.second, item.image, timings));
+            if (library)
+            {
+                // 以原始下标交付，空像素也占一个槽，保留建库的去重和提交次序。
+                library->accept(index, saved ? std::move(storedPixels) : cv::Mat{});
+            }
+            if (complete)
+            {
+                complete(saved);
+            }
             lock.lock();
             const auto extension = std::string_view(item.paths.second).substr(item.paths.second.find_last_of('.') + 1);
             sample.workload.add(item.pixels, extension.size() == 3 && std::tolower(static_cast<unsigned char>(extension[0])) == 'p' &&

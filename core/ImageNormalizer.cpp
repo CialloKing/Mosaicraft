@@ -368,6 +368,27 @@ bool ImageNormalizer::saveStandaloneImage(const std::string& inputPath, const st
     });
 }
 
+bool ImageNormalizer::prepareLibraryImage(const std::string &inputPath, const std::string &outputPath,
+                                          PreparedImage &image, StandaloneTimings &timings)
+{
+    BenchmarkTimer timer(&timings.readDecodeMs);
+    return normalizeStage(inputPath, outputPath, [&]()
+    {
+        image = prepareImage(inputPath, outputPath, true);
+    });
+}
+
+bool ImageNormalizer::saveLibraryImage(const std::string &inputPath, const std::string &outputPath, PreparedImage &image,
+                                       const LibraryEncodingOptions &encoding, cv::Mat &storedPixels, StandaloneTimings &timings)
+{
+    BenchmarkTimer timer(&timings.encodeWriteMs);
+    return normalizeStage(inputPath, outputPath, [&]()
+    {
+        const auto params = image.copyOriginal ? std::vector<int>{} : libraryWriteParams(imageFormat(outputPath), encoding);
+        saveImage(outputPath, image, params, &storedPixels, false, nullptr);
+    });
+}
+
 cv::Mat ImageNormalizer::processToMat(const std::string& inputPath)
 {
     cv::Mat src = imreadUnicode(inputPath, cv::IMREAD_COLOR);

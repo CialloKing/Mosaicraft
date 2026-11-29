@@ -77,6 +77,10 @@ public:
                              PreparedImage& image, StandaloneTimings& timings);
     bool saveStandaloneImage(const std::string& inputPath, const std::string& outputPath,
                              PreparedImage& image, StandaloneTimings& timings);
+    bool prepareLibraryImage(const std::string &inputPath, const std::string &outputPath,
+                             PreparedImage &image, StandaloneTimings &timings);
+    bool saveLibraryImage(const std::string &inputPath, const std::string &outputPath, PreparedImage &image,
+                          const LibraryEncodingOptions &encoding, cv::Mat &storedPixels, StandaloneTimings &timings);
     std::size_t standaloneOutputPixelBytes() const;
     bool requiresSmartCrop(cv::Size input) const noexcept;
 
