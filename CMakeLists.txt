@@ -602,6 +602,29 @@ endif()
 add_executable(mosaicraft_ann_benchmark EXCLUDE_FROM_ALL scripts/benchmark_ann.cpp)
 target_link_libraries(mosaicraft_ann_benchmark PRIVATE mosaicraft_core mosaicraft_cuda)
 
+if(MOSAICRAFT_CUDA)
+    set(CUDA_FLAT_BENCHMARK_OBJ "${CMAKE_BINARY_DIR}/FlatAnnBenchmark${CUDA_OBJ_EXT}")
+    set(CUDA_FLAT_BENCHMARK_HOST_FLAGS)
+    if(MSVC)
+        set(CUDA_FLAT_BENCHMARK_HOST_FLAGS -Xcompiler=/Zc:preprocessor)
+    endif()
+    add_custom_command(
+        OUTPUT ${CUDA_FLAT_BENCHMARK_OBJ}
+        COMMAND "${CUDAToolkit_NVCC_EXECUTABLE}" -c "${CMAKE_SOURCE_DIR}/scripts/benchmark_flat_ann.cu"
+            -o "${CUDA_FLAT_BENCHMARK_OBJ}" ${CUDA_CODE_FLAGS} -std=c++17
+            -ccbin "${CMAKE_CXX_COMPILER}" -I"${CMAKE_SOURCE_DIR}" -I"${CMAKE_BINARY_DIR}/generated"
+            -I"${CMAKE_SOURCE_DIR}/third_party/hnswlib" ${NVCC_INCLUDE_FLAGS} ${NVCC_EXTRA_FLAGS}
+            ${CUDA_FLAT_BENCHMARK_HOST_FLAGS}
+        VERBATIM
+        DEPENDS scripts/benchmark_flat_ann.cu compute/DeviceBuffer.cuh core/FeatureIndex.h
+            "${CMAKE_BINARY_DIR}/cuda-architectures.txt"
+    )
+    set_source_files_properties(${CUDA_FLAT_BENCHMARK_OBJ} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+    add_executable(mosaicraft_flat_ann_benchmark EXCLUDE_FROM_ALL ${CUDA_FLAT_BENCHMARK_OBJ})
+    set_target_properties(mosaicraft_flat_ann_benchmark PROPERTIES LINKER_LANGUAGE CXX)
+    target_link_libraries(mosaicraft_flat_ann_benchmark PRIVATE mosaicraft_core mosaicraft_cuda)
+endif()
+
 add_executable(mosaicraft_match_benchmark EXCLUDE_FROM_ALL scripts/benchmark_match.cpp)
 target_link_libraries(mosaicraft_match_benchmark PRIVATE mosaicraft_core mosaicraft_cuda)
 
