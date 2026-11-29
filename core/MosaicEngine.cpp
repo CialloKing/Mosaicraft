@@ -14,6 +14,7 @@
 #include "IdenticalTiles.h"
 #include "MatchInspection.h"
 #include "MatchingScore.h"
+#include "MosaicCudaTarget.h"
 #include "MosaicMetrics.h"
 #include "MosaicOutput.h"
 #include "MosaicPlanning.h"
@@ -1425,11 +1426,11 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                 options.workers = cfg.threads;
                 options.orderedGrid = MOSAICRAFT_TRIAL_CUDA_ORDERED_GRID && fastScore && !m_previewWorkspace;
                 options.sharedWorkers = shareWorkers ? &featureWorkers : nullptr;
-                // 仅将正式配对覆盖的 Ada 模板用于普通单图；不向小图、其他架构或模板外推。
-                const bool largeTarget = preflight.major == 8 && preflight.minor == 9 &&
-                    cfg.outputMode == OutputMode::Image && !cfg.analyze && !cfg.adaptiveWeights &&
-                    featW == 180 && featH == 320 && cfg.tileW == 9 && cfg.tileH == 16 && totalTiles >= 14400;
-                if ((MOSAICRAFT_TRIAL_CUDA_TARGET || largeTarget) && fastScore && !m_previewWorkspace && !m_preview &&
+                const auto targetTrial = detail::cudaTargetTrial();
+                const bool largeTarget = detail::useDeviceTargetCanny(cfg, preflight.major, preflight.minor,
+                                                                    featW, featH, totalTiles, targetTrial);
+                if (((MOSAICRAFT_TRIAL_CUDA_TARGET && targetTrial != "legacy") || largeTarget) &&
+                    fastScore && !m_previewWorkspace && !m_preview &&
                     !m_selectionOptions.expand &&
                     cfg.tileW <= featW && cfg.tileH <= featH)
                 {
@@ -1447,36 +1448,9 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                 options.downloadLbp = cfg.analyze || cfg.adaptiveWeights || bool(newTileFeatures);
                 options.hostBudget = hostBudget - hostRows - scratch - scoreHost;
                 options.deviceBudget = deviceBudget - scoreRowBytes - expansionDeviceReserve;
-                auto prepare = [&]()
-                {
-                    if (!workspace->preparePipeline(options, cfg.benchmark ? &metrics.featureTimings : nullptr) ||
-                        (largeTarget && options.target && workspace->needsHostPixels()))
-                    {
-                        return false;
-                    }
-                    const auto allocationStart = Clock::now();
-                    const bool ready = scoreWorkspace->preparePipeline(static_cast<int>(batchRows), N, scoreHost,
-                        workspace->residentBytes(), deviceBudget - expansionDeviceReserve,
-                        cuda::PipelineFault::None, fastScore);
-                    metrics.scoreTimings.allocationMs += Ms(Clock::now() - allocationStart).count();
-                    return ready;
-                };
-                pipeline = prepare();
-                if (!pipeline && largeTarget && options.target)
-                {
-                    // 尚未传目标或启动内核。先还原旧同设备流水线，不把主机 Canny + 设备缩放作为默认。
-                    scoreWorkspace->resetPipeline();
-                    options.target = nullptr;
-                    options.deviceCanny = false;
-                    pipeline = prepare();
-                }
-                if (!pipeline)
-                {
-                    // 释放已部分准备的可选资源后，才允许使用完整的原同步 CUDA 路径。
-                    workspace->resetPipeline();
-                    scoreWorkspace->resetPipeline();
-                    metrics.featureTimings.pinnedBytes = metrics.featureTimings.residentBytes = metrics.featureTimings.pixelBytes = 0;
-                }
+                pipeline = detail::prepareCudaTargetPipeline(*workspace, *scoreWorkspace, options, largeTarget, N,
+                    scoreHost, deviceBudget - expansionDeviceReserve, fastScore, metrics.featureTimings,
+                    metrics.scoreTimings, cfg.benchmark);
                 pinnedBytes = workspace->pinnedBytes() + scoreWorkspace->pinnedBytes();
             }
             if (pipeline && m_selectionOptions.expand)
@@ -1557,7 +1531,8 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
             {
                 batchRows = static_cast<size_t>(compatibleScore.capacity());
                 pinnedBytes += compatibleScore.hostBytes();
-                if (MOSAICRAFT_TRIAL_GENERIC_TARGET && fastScore && compatibleFeatures && !m_previewWorkspace &&
+                if ((MOSAICRAFT_TRIAL_GENERIC_TARGET || detail::cudaTargetTrial() == "generic") &&
+                    fastScore && compatibleFeatures && !m_previewWorkspace &&
                     !m_preview && cfg.tileW <= featW && cfg.tileH <= featH)
                 {
                     const size_t usedHost = cpuMatchingBufferBytes(batchRows, N) + batchRows * N *
