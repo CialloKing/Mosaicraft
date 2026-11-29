@@ -50,7 +50,7 @@
 | `smartCropCudaTuningRejectedMemory`、`smartCropCudaTuningRejectedOutput` | 试档窗口出现显存限流、成功写出不足或可并发素材过少。 |
 | `smartCropCudaTuningCacheHit`、`smartCropCudaTuningProfileHit` | 复用档位提示或可信档案，以及其中直接采用可信档案进行短窗验证的情况。 |
 
-`MOSAICRAFT_BENCH_CROP_TUNER=progressive` 试用短窗口和 SQLite v2 档案，`MOSAICRAFT_BENCH_CROP_PIPELINE_SINGLE=1` 配合 `--crop-cuda-sessions 1` 构造同流水线单会话对照。两者均用于 Windows x64 CUTLASS 实验。
+Windows x64 CUTLASS 的 Ada 动漫新建图库在 128–1,023 张且资源允许多会话时采用短窗口和 SQLite v2 档案。可用 `MOSAICRAFT_BENCH_CROP_TUNER=legacy|progressive` 强制对照，`MOSAICRAFT_BENCH_CROP_PIPELINE_SINGLE=1` 配合 `--crop-cuda-sessions 1` 构造同流水线单会话对照。
 
 ## 图库追加
 
