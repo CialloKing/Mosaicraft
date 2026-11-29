@@ -363,7 +363,10 @@ void CudaCropTuner::completeProgressive(const CudaCropSample &sample)
         return;
     }
     m_trial.merge({m_candidate, 0, 1, 0, sample.saved / sample.seconds, 0, sample.peakDeviceBytes});
-    if (m_trial.windows < 2)
+    // 整机变慢也会低于历史速度，只有这一轮的单会话对照也支持降档时才撤回。
+    const bool slowerProfile = m_verifyingHistory && m_candidate > 1 &&
+        m_trial.throughput < 0.95 * m_anchorThroughput && m_trial.throughput < 1.05 * m_anchor->saved / m_anchor->seconds;
+    if (m_trial.windows < 2 && (!m_verifyingHistory || slowerProfile))
     {
         return;
     }
@@ -377,7 +380,7 @@ void CudaCropTuner::completeProgressive(const CudaCropSample &sample)
     m_performance[m_candidate] = m_trial;
     if (m_verifyingHistory)
     {
-        if (m_trial.throughput < 0.95 * m_anchorThroughput)
+        if (slowerProfile)
         {
             m_selected = std::max(1, m_candidate - 1);
             ++m_slowdowns;
