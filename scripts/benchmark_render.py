@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 import random
 import subprocess
 import time
@@ -15,6 +16,14 @@ from study_paths import digest
 
 def pixels(path, expected_size):
     h = hashlib.sha256()
+    if path.suffix == '.tiff' and expected_size[0] * expected_size[1] > Image.MAX_IMAGE_PIXELS:
+        import tifffile
+        raster = tifffile.memmap(path)
+        if raster.shape != (expected_size[1], expected_size[0], 3) or raster.dtype.name != 'uint8':
+            raise ValueError(f'wrong TIFF raster shape or type: {raster.shape}, {raster.dtype}')
+        for y in range(0, len(raster), 64):
+            h.update(memoryview(raster[y:y + 64]))
+        return h.hexdigest()
     with Image.open(path) as im:
         if im.size != expected_size:
             raise ValueError(f'wrong dimensions: {im.size}, expected {expected_size}')
@@ -59,6 +68,8 @@ def main():
         p.add_argument('--' + k, type=Path, required=True)
     p.add_argument('--formats', nargs='+', choices=('png', 'jpg', 'tiff', 'html', 'deepzoom'), default=['png', 'jpg', 'tiff', 'html'])
     p.add_argument('--threads', type=int, default=8)
+    p.add_argument('--write-mode', choices=('stream', 'batch', 'auto'), default='stream')
+    p.add_argument('--adaptive-candidate-cache', action='store_true', help='enable adaptive cache only for the candidate')
     p.add_argument('--warmups', type=int, default=2)
     p.add_argument('--rounds', type=int, default=8)
     a = p.parse_args()
@@ -67,13 +78,19 @@ def main():
     manifest = (a.project / 'project.json' if a.project.is_dir() else a.project).resolve()
     layout = json.loads(manifest.read_bytes())
     dims = layout['grid']['columns'] * 180, layout['grid']['rows'] * 320
-    if set(a.formats) & {'png', 'jpg', 'tiff'} and dims[0] * dims[1] > Image.MAX_IMAGE_PIXELS:
+    if set(a.formats) & {'png', 'jpg'} and dims[0] * dims[1] > Image.MAX_IMAGE_PIXELS:
         p.error('use a smaller fixed layout for bounded, decoded-pixel validation')
+    if 'tiff' in a.formats and dims[0] * dims[1] > Image.MAX_IMAGE_PIXELS:
+        try:
+            import tifffile
+        except ImportError:
+            p.error('large TIFF pixel validation requires tifffile')
     out = a.output.resolve(); out.mkdir(parents=True, exist_ok=False)
     bins = [getattr(a, name).resolve() for name in ('baseline', 'candidate')]
     data = dict(reference='baseline', variants=[dict(id=n, sha256=digest(b)) for n,b in zip(('baseline','candidate'),bins)],
                 cases=[dict(id=f) for f in a.formats], samples=[], complete=False,
                 project_sha256=digest(manifest), width=dims[0], height=dims[1], threads=a.threads,
+                write_mode=a.write_mode, adaptive_candidate_cache=a.adaptive_candidate_cache,
                 exploratory=a.rounds < 8 or a.warmups < 2)
     refs = {}; rng = random.Random(29)
     orders = {f: balanced_orders(2,a.rounds,rng) for f in a.formats}
@@ -84,11 +101,17 @@ def main():
                     name = data['variants'][i]['id']; tag = f'{phase}-{r}-{f}-{name}'
                     directory = f in ('html', 'deepzoom')
                     path = out / (name + ('-' if directory else '.') + f)
-                    args = ['--mode', f] if directory else ['--write-mode','stream']
+                    args = ['--mode', f] if directory else ['--write-mode', a.write_mode]
                     cmd = [bins[i], 'render', manifest, '-o', path, '--threads', str(a.threads),
                            '--output-tile', '180x320', '--overwrite', '--json', *args]
+                    env = os.environ.copy()
+                    if a.adaptive_candidate_cache:
+                        cmd.append('--benchmark')
+                        env.pop('MOSAICRAFT_OUTPUT_CACHE', None)
+                        if i == 1:
+                            env['MOSAICRAFT_OUTPUT_CACHE'] = 'adaptive'
                     with (out / (tag + '.log')).open('wb') as log:
-                        start = time.perf_counter(); resp = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=log, check=True)
+                        start = time.perf_counter(); resp = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=log, env=env, check=True)
                         wall = 1000 * (time.perf_counter() - start)
                     result = json.loads(resp.stdout); save(out / (tag + '.json'),result)
                     if not result['ok'] or result['warningCount']:
@@ -105,8 +128,9 @@ def main():
                         signature, size = pixels(path,dims), path.stat().st_size
                     if signature != refs.setdefault(f, signature):
                         raise ValueError(tag + ': rendered pixels or verified manifest changed')
+                    metrics = dict(result.get('runtime', {}).get('metrics', {}), processWallMs=wall)
                     data['samples'].append(dict(case=f, round=r, variant=name, phase=phase, content_sha256=signature,
-                                                bytes=size,metrics={'processWallMs':wall}))
+                                                bytes=size, metrics=metrics))
                     save(out / 'report.json',data); print(tag, round(wall), size, flush=True)
     if data['project_sha256'] != digest(manifest):
         raise ValueError('source manifest changed')

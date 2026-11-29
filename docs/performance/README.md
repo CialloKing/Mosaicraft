@@ -4,6 +4,8 @@
 
 ## 文件索引
 
+- [成品缓存与 CUDA 智能建库对照](output-cache-smart-build-20261129.md)
+
 - [1.15.12 SQLite BLOB 图库：本地验收与性能](sqlite-blob-1.15.12.md)
 
 - [Windows CPU 预览：更大内存上限对照](preview-memory-scale-dbbc7d7e1.md)
