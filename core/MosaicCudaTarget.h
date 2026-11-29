@@ -16,11 +16,11 @@ inline std::string_view cudaTargetTrial()
     return value ? value : "";
 }
 
-inline bool useDeviceTargetCanny(const MosaicEngine::Config &cfg, int major, int minor,
-                                 int width, int height, int tiles, std::string_view trial)
+inline bool useDeviceTargetCanny(const MosaicEngine::Config &cfg, int width, int height,
+                                 int tiles, std::string_view trial)
 {
     const bool qualifyTemplates = trial == "qualify-templates";
-    if (trial == "legacy" || major != 8 || minor != 9 || cfg.outputMode != OutputMode::Image ||
+    if (trial == "legacy" || cfg.outputMode != OutputMode::Image ||
         cfg.analyze || cfg.adaptiveWeights || (tiles < 14400 && !qualifyTemplates))
     {
         return false;
