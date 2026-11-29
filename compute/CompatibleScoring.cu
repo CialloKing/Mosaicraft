@@ -454,6 +454,7 @@ void CompatibleScoreWorkspace::score(const MatchingBuffers &tiles, int count, do
     if (timings)
     {
         timings->uploadBytes += inputBytes;
+        timings->candidateUploadBytes += size_t(count) * p.candidates * sizeof(int);
         timings->downloadBytes += outputBytes;
         timings->pinnedBytes = p.staging.capacityBytes();
         timings->peakTemporaryBytes = deviceBytes();

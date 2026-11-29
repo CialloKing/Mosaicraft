@@ -34,6 +34,7 @@ void gpuBenchmark(RuntimeContext &runtime, const char *role, const cuda::GpuTimi
     emit("CudaEventComputeMs", "CUDA event compute", t.eventComputeMs);
     emit("CudaEventDownloadMs", "CUDA event download", t.eventDownloadMs);
     emit("GpuUploadBytes", "upload bytes", t.uploadBytes, "");
+    emit("GpuCandidateUploadBytes", "candidate index upload bytes", t.candidateUploadBytes, "");
     emit("GpuDownloadBytes", "download bytes", t.downloadBytes, "");
     emit("GpuPinnedBytes", "pinned bytes", t.pinnedBytes, "");
     emit("GpuResidentBytes", "resident bytes", t.residentBytes, "");
