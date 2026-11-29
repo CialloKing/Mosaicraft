@@ -2521,6 +2521,60 @@ TEST_CASE("library crop retries a secondary OOM and delivers stored pixels in or
     CHECK(delivered[2].second.empty());
 }
 
+TEST_CASE("progressive crop tuning validates a profile before reusing it")
+{
+    TempWorkspace workspace;
+    detail::CudaCropCache cache(workspace.root / "crop.sqlite", "one-device");
+    const auto lookup = [&](const detail::CudaCropWorkload &workload)
+    {
+        return cache.trusted(workload, 2);
+    };
+    const auto window = [](detail::CudaCropTuner &tuner, int sessions, double seconds, bool warm = false, bool limited = false)
+    {
+        const auto phase = tuner.next();
+        REQUIRE(phase.images == 8);
+        REQUIRE(phase.sessions == sessions);
+        CHECK(phase.warmup == warm);
+        detail::CudaCropSample sample;
+        sample.saved = sample.cudaImages = sample.eligible = phase.images;
+        sample.peak = sessions;
+        sample.seconds = seconds;
+        sample.memoryLimited = limited;
+        for (size_t i = 0; i < phase.images; ++i)
+        {
+            sample.workload.add(320'000, false);
+        }
+        tuner.complete(sample, detail::CudaCropTuner::Clock::now());
+    };
+    for (int run = 0; run < 2; ++run)
+    {
+        detail::CudaCropTuner tuner(128, 2, {}, lookup);
+        window(tuner, 1, 1);
+        CHECK_FALSE(tuner.cacheHit());
+        window(tuner, 2, 2, true);
+        window(tuner, 2, 0.8);
+        window(tuner, 2, 0.8);
+        CHECK(tuner.selected() == 2);
+        CHECK(tuner.positions() == 32);
+        const auto result = tuner.result();
+        REQUIRE(result);
+        cache.save(result->workload, tuner.performance(), true);
+    }
+    detail::CudaCropTuner cached(128, 2, {}, lookup);
+    window(cached, 1, 1);
+    CHECK(cached.cacheHit());
+    CHECK(cached.profileHit());
+    CHECK(cached.selected() == 2);
+    window(cached, 2, 2, true, true);
+    CHECK(cached.selected() == 1);
+    CHECK_FALSE(cached.result());
+    CHECK(cached.diagnostics().memory == 1);
+    cache.save(*cached.profileWorkload(), cached.performance(), false);
+    const auto fallback = lookup(*cached.profileWorkload());
+    REQUIRE(fallback);
+    CHECK(fallback->sessions == 1);
+}
+
 TEST_CASE("adaptive output cache shares the writer memory budget")
 {
     constexpr uint64_t MiB = 1024ULL * 1024, GiB = 1024 * MiB;

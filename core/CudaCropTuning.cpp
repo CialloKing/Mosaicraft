@@ -89,11 +89,44 @@ bool CudaCropWorkload::comparable(const CudaCropWorkload &other) const
     return distance <= 0.30 && std::abs(x - y) <= 0.20 * std::max(x, y);
 }
 
-CudaCropTuner::CudaCropTuner(std::size_t images, int limit, Hint hint)
+bool CudaCropPerformance::trusted() const
+{
+    return sessions > 0 && runs >= 2 && windows >= (sessions == 1 ? 2 : 4) && throughput > 0 &&
+           std::sqrt(squaredDeviation / (windows - 1)) <= 0.15 * throughput;
+}
+
+void CudaCropPerformance::merge(const CudaCropPerformance &other)
+{
+    if (other.windows == 0 && other.memoryLimits == 0)
+    {
+        return;
+    }
+    if (windows == 0 || other.windows == 0)
+    {
+        // 限流使旧吞吐失效。档位重新积累有效窗口后仍可恢复信任。
+        const auto limits = memoryLimits + other.memoryLimits;
+        const auto peak = std::max(peakDeviceBytes, other.peakDeviceBytes);
+        *this = other;
+        memoryLimits = limits;
+        peakDeviceBytes = peak;
+        return;
+    }
+    const double delta = other.throughput - throughput;
+    const auto combined = windows + other.windows;
+    squaredDeviation += other.squaredDeviation + delta * delta * double(windows) * other.windows / combined;
+    throughput += delta * other.windows / combined;
+    windows = combined;
+    runs += other.runs;
+    memoryLimits += other.memoryLimits;
+    peakDeviceBytes = std::max(peakDeviceBytes, other.peakDeviceBytes);
+}
+
+CudaCropTuner::CudaCropTuner(std::size_t images, int limit, Hint hint, ProfileLookup profiles)
     : m_images(images), m_budget(std::min<std::size_t>(2048, images / 4)),
       m_window(images >= 128 ? std::min<std::size_t>(32, images / 16) : 0),
       m_limit(std::clamp(limit, 1, images < 1024 ? 2 : kCudaCropMaxSessions)),
-      m_short(images < 1024), m_tuning(images >= 128 && m_limit > 1), m_hint(std::move(hint))
+      m_short(images < 1024), m_tuning(images >= 128 && m_limit > 1), m_hint(std::move(hint)),
+      m_profiles(std::move(profiles))
 {
     restart();
 }
@@ -113,6 +146,10 @@ void CudaCropTuner::restart()
 
 CudaCropTuner::Phase CudaCropTuner::next()
 {
+    if (m_profiles)
+    {
+        return nextProgressive();
+    }
     const auto remaining = m_images - m_completed;
     const auto budget = m_budget - m_positions;
     const auto minimum = static_cast<std::size_t>(4 - m_step) * m_window + m_warm +
@@ -175,14 +212,37 @@ void CudaCropTuner::chooseBest()
 void CudaCropTuner::complete(const CudaCropSample &sample, Clock::time_point now)
 {
     m_completed += m_phase.images;
+    if (m_profiles && m_profile && sample.memoryLimited)
+    {
+        auto &performance = m_performance[m_phase.sessions];
+        performance.merge({m_phase.sessions, 0, 0, 1, 0, 0, sample.peakDeviceBytes});
+    }
     if (!m_phase.tuning)
     {
+        if (m_profiles)
+        {
+            observeProgressive(sample);
+            return;
+        }
         observe(sample, now);
         return;
     }
     m_positions += m_phase.images;
     if (!m_tuning)
     {
+        return;
+    }
+    m_diagnostics.decode += sample.decoderStarved;
+    m_diagnostics.write += sample.writerBlocked;
+    m_diagnostics.memory += sample.memoryLimited;
+    if (!m_phase.warmup)
+    {
+        m_diagnostics.concurrency += sample.peak < m_phase.sessions;
+        m_diagnostics.output += sample.saved != m_phase.images || sample.eligible < m_phase.images / 2;
+    }
+    if (m_profiles)
+    {
+        completeProgressive(sample);
         return;
     }
     if (m_phase.warmup)
@@ -197,7 +257,9 @@ void CudaCropTuner::complete(const CudaCropSample &sample, Clock::time_point now
     m_pair[m_step] = sample;
     if (m_step == 0)
     {
-        if (!valid(sample, m_window, 1) || (m_profile && !m_profile->comparable(sample.workload)))
+        const bool comparable = !m_profile || m_profile->comparable(sample.workload);
+        m_diagnostics.workload += !comparable;
+        if (!valid(sample, m_window, 1) || !comparable)
         {
             return;
         }
@@ -207,8 +269,10 @@ void CudaCropTuner::complete(const CudaCropSample &sample, Clock::time_point now
     if (m_step == 4)
     {
         const auto &a = m_pair[0], &b = m_pair[1], &c = m_pair[2], &d = m_pair[3];
+        const bool firstComparable = a.workload.comparable(b.workload), lastComparable = d.workload.comparable(c.workload);
+        m_diagnostics.workload += !firstComparable + !lastComparable;
         const bool paired = valid(b, m_window, m_candidate) && valid(c, m_window, m_candidate) && valid(d, m_window, 1) &&
-                            a.workload.comparable(b.workload) && d.workload.comparable(c.workload);
+                            firstComparable && lastComparable;
         if (paired)
         {
             const double first = a.seconds / b.seconds, last = d.seconds / c.seconds;
@@ -230,6 +294,131 @@ void CudaCropTuner::complete(const CudaCropSample &sample, Clock::time_point now
     }
     const int nextSessions = m_step == 1 || m_step == 2 ? m_candidate : 1;
     m_warm = !m_short && m_enabled != nextSessions ? 8 : 0;
+}
+
+CudaCropTuner::Phase CudaCropTuner::nextProgressive()
+{
+    constexpr std::size_t window = 8;
+    const auto remaining = m_images - m_completed;
+    const auto required = m_stage == Stage::Warmup ? 3 * window : window;
+    if (!m_tuning || m_stage == Stage::Stable || std::min(remaining, m_budget - m_positions) < required)
+    {
+        m_stage = Stage::Stable;
+        m_phase = {std::min<std::size_t>(remaining, 128), m_selected, false, false};
+    }
+    else
+    {
+        m_phase = {window, m_stage == Stage::Prefix ? 1 : m_candidate, m_stage == Stage::Warmup, true};
+    }
+    return m_phase;
+}
+
+void CudaCropTuner::completeProgressive(const CudaCropSample &sample)
+{
+    if (m_stage == Stage::Warmup)
+    {
+        // Decoder and writer startup costs belong to warmup. Only memory pressure blocks the new tier here.
+        m_stage = sample.memoryLimited ? Stage::Stable : Stage::Sample;
+        if (m_stage == Stage::Stable && m_verifyingHistory)
+        {
+            m_selected = 1;
+        }
+        return;
+    }
+    const bool usable = valid(sample, m_phase.images, m_phase.sessions) && !sample.writerBlocked;
+    if (m_stage == Stage::Prefix)
+    {
+        if (!usable)
+        {
+            return;
+        }
+        m_profile = sample.workload;
+        m_anchor = sample;
+        m_anchorThroughput = sample.saved / sample.seconds;
+        if (const auto profile = m_profiles(sample.workload); profile && profile->sessions <= m_limit && profile->trusted())
+        {
+            m_candidate = m_selected = profile->sessions;
+            m_anchorThroughput = profile->throughput;
+            m_verifyingHistory = m_cacheHit = true;
+        }
+        else
+        {
+            m_candidate = 2;
+            m_cacheHit = m_hint && m_hint(sample.workload) == m_candidate;
+        }
+        m_stage = m_candidate > 1 ? Stage::Warmup : Stage::Sample;
+        return;
+    }
+
+    const bool comparable = m_anchor->workload.comparable(sample.workload);
+    m_diagnostics.workload += !comparable;
+    if (!usable || !comparable)
+    {
+        m_trial = {};
+        if (sample.memoryLimited)
+        {
+            m_selected = std::min(m_selected, std::max(1, m_candidate - 1));
+            m_stage = Stage::Stable;
+        }
+        return;
+    }
+    m_trial.merge({m_candidate, 0, 1, 0, sample.saved / sample.seconds, 0, sample.peakDeviceBytes});
+    if (m_trial.windows < 2)
+    {
+        return;
+    }
+    ++m_trials;
+    m_trialReady = true;
+    if (!m_verifyingHistory && m_performance[1].windows == 0)
+    {
+        m_performance[1] = {1, 1, 1, 0, m_anchorThroughput, 0, m_anchor->peakDeviceBytes};
+    }
+    m_trial.runs = 1;
+    m_performance[m_candidate] = m_trial;
+    if (m_verifyingHistory)
+    {
+        if (m_trial.throughput < 0.95 * m_anchorThroughput)
+        {
+            m_selected = std::max(1, m_candidate - 1);
+            ++m_slowdowns;
+        }
+        m_anchorThroughput = m_trial.throughput;
+        m_stage = Stage::Stable;
+        return;
+    }
+    if (m_trial.throughput >= 1.05 * m_anchorThroughput)
+    {
+        m_selected = m_candidate;
+        m_anchor = sample;
+        m_anchorThroughput = m_trial.throughput;
+        ++m_candidate;
+        m_trial = {};
+        if (m_candidate <= m_limit)
+        {
+            m_stage = Stage::Warmup;
+            return;
+        }
+    }
+    m_stage = Stage::Stable;
+}
+
+void CudaCropTuner::observeProgressive(const CudaCropSample &sample)
+{
+    if (!m_anchor || m_selected < 2 || m_phase.images < 8 ||
+        !m_anchor->workload.comparable(sample.workload) || !valid(sample, m_phase.images, m_selected))
+    {
+        m_slow = 0;
+        return;
+    }
+    m_slow = sample.saved / sample.seconds < 0.95 * m_anchorThroughput ? m_slow + 1 : 0;
+    if (m_slow == 2)
+    {
+        --m_selected;
+        ++m_slowdowns;
+        m_trialReady = false;
+        m_anchor.reset();
+        m_slow = 0;
+    }
 }
 
 void CudaCropTuner::observe(const CudaCropSample &sample, Clock::time_point now)

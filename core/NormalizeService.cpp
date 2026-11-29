@@ -394,7 +394,7 @@ detail::CudaCropMemory cudaCropMemory(int device)
     {
         return {};
     }
-    return {free, total};
+    return {free, total, total - std::min(total, free)};
 }
 
 std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &properties, int threads,
@@ -445,6 +445,8 @@ void detail::CudaCropSchedule::configure(const BuildRequest &request, SmartCropS
     const auto *value = std::getenv("MOSAICRAFT_SMART_CROP_CUDA_LANES");
     const int requested = request.cudaSessions.value_or(request.cudaRetune ? 0 :
                           parseCudaCropSessions(value ? value : "").value_or(0));
+    const auto *single = std::getenv("MOSAICRAFT_BENCH_CROP_PIPELINE_SINGLE");
+    m_benchmarkSingle = requested == 1 && threads >= 3 && single && std::string_view(single) == "1";
     const auto device = session.cudaDevice();
     cudaDeviceProp properties{};
     m_featureReserve = featureReserve;
@@ -466,10 +468,19 @@ void detail::CudaCropSchedule::configure(const BuildRequest &request, SmartCropS
         {
             // 本地档位不可用时，在线调优仍可正常运行。
         }
+        const auto *mode = std::getenv("MOSAICRAFT_BENCH_CROP_TUNER");
+        CudaCropTuner::ProfileLookup profiles;
+        if (mode && std::string_view(mode) == "progressive")
+        {
+            profiles = [this, retune = request.cudaRetune](const CudaCropWorkload &workload)
+            {
+                return m_cache && !retune ? m_cache->trusted(workload, m_sessions) : std::nullopt;
+            };
+        }
         m_tuner.emplace(count, m_sessions, [this, retune = request.cudaRetune](const CudaCropWorkload &workload)
         {
             return m_cache && !retune ? m_cache->hint(workload, m_sessions) : 0;
-        });
+        }, std::move(profiles));
     }
 }
 
@@ -515,7 +526,7 @@ void detail::CudaCropSchedule::report(RuntimeContext &runtime, const ImageNormal
 {
     runtime.metric("smartCropCudaMaxSessions", m_stats.limit);
     runtime.metric("smartCropCudaOptimalSessions", m_tuner ? m_tuner->selected() : m_stats.limit);
-    if (m_sessions > 1)
+    if (usesPipeline())
     {
         runtime.metric("smartCropCudaLanes", m_stats.peak);
         runtime.metric("smartCropCudaLaneOverlapMs", timings.dualOverlapMs);
@@ -531,18 +542,36 @@ void detail::CudaCropSchedule::report(RuntimeContext &runtime, const ImageNormal
             runtime.metric("smartCropCudaTuningTrials", static_cast<double>(m_tuner->validTrials()));
             runtime.metric("smartCropCudaTuningDownshifts", static_cast<double>(m_tuner->slowdowns()));
             runtime.metric("smartCropCudaTuningCacheHit", m_tuner->cacheHit());
+            runtime.metric("smartCropCudaTuningProfileHit", m_tuner->profileHit());
+            const auto &rejected = m_tuner->diagnostics();
+            runtime.metric("smartCropCudaTuningRejectedWorkload", static_cast<double>(rejected.workload));
+            runtime.metric("smartCropCudaTuningRejectedConcurrency", static_cast<double>(rejected.concurrency));
+            runtime.metric("smartCropCudaTuningRejectedDecode", static_cast<double>(rejected.decode));
+            runtime.metric("smartCropCudaTuningRejectedWrite", static_cast<double>(rejected.write));
+            runtime.metric("smartCropCudaTuningRejectedMemory", static_cast<double>(rejected.memory));
+            runtime.metric("smartCropCudaTuningRejectedOutput", static_cast<double>(rejected.output));
         }
     }
 }
 
 void detail::CudaCropSchedule::save() const
 {
-    if (m_tuner && m_cache && !limited() && !m_stats.deviceFaults)
+    if (!m_tuner || !m_cache)
     {
-        if (const auto result = m_tuner->result())
+        return;
+    }
+    const auto result = m_tuner->result();
+    const bool healthy = result && !limited() && !m_stats.deviceFaults;
+    if (m_tuner->usesProfiles())
+    {
+        if (const auto &workload = m_tuner->profileWorkload())
         {
-            m_cache->save(*result);
+            m_cache->save(*workload, m_tuner->performance(), healthy);
         }
+    }
+    else if (healthy)
+    {
+        m_cache->save(*result);
     }
 }
 #endif
@@ -775,7 +804,7 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
                 secondary->finish();
             }
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
-            else if (schedule.sessions() > 1)
+            else if (schedule.usesPipeline())
             {
                 schedule.run(request, *smartCrop, files.size(), paths, complete, timings, [&]()
                 {

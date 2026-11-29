@@ -54,7 +54,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
     Clock::time_point overlapStart{}, resumeAt{};
     auto phaseEnd = phase.images;
     std::size_t firstFailure = count, bytes = 0, written = 0, resumeAfter = 0;
-    double readerIdle = 0, writerBackpressure = 0;
+    double readerIdle = 0, writerBackpressure = 0, consumerBackpressure = 0;
     std::uint64_t reserved = 0;
     int running = 0, gpuRunning = 0;
     bool stopped = false, exclusive = false, draining = false, reprobe = false, memoryThrottled = false;
@@ -184,9 +184,12 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                 {
                     reservation += kCudaCropSessionBytes;
                 }
-                if (reservation && !cudaCropMemoryFits(policy.memory(), reserved, reservation))
+                const auto memory = reservation ? policy.memory() : CudaCropMemory{};
+                sample.peakDeviceBytes = std::max(sample.peakDeviceBytes, memory.observedDeviceBytes);
+                if (reservation && !cudaCropMemoryFits(memory, reserved, reservation))
                 {
                     sample.interrupted = sample.interrupted || target > 1;
+                    sample.memoryLimited |= target > 1;
                     if (!memoryThrottled && target > 1)
                     {
                         ++stats.memoryThrottles;
@@ -383,6 +386,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             const bool saved = item.ok && (library ? primary.saveLibraryImage(item.paths.first, item.paths.second, item.image,
                                                                               library->encoding, storedPixels, timings)
                                                   : primary.saveStandaloneImage(item.paths.first, item.paths.second, item.image, timings));
+            const auto consumeStart = tuner ? Clock::now() : Clock::time_point{};
             if (library)
             {
                 // 以原始下标交付，空像素也占一个槽，保留建库的去重和提交次序。
@@ -392,7 +396,13 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             {
                 complete(saved);
             }
+            const auto consumeEnd = tuner && library ? Clock::now() : Clock::time_point{};
             lock.lock();
+            if (tuner && library)
+            {
+                // accept() waits for downstream capacity once the feature queue fills.
+                consumerBackpressure += std::chrono::duration<double, std::milli>(consumeEnd - consumeStart).count();
+            }
             const auto extension = std::string_view(item.paths.second).substr(item.paths.second.find_last_of('.') + 1);
             sample.workload.add(item.pixels, extension.size() == 3 && std::tolower(static_cast<unsigned char>(extension[0])) == 'p' &&
                                              std::tolower(static_cast<unsigned char>(extension[1])) == 'n' &&
@@ -407,7 +417,9 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             {
                 const auto now = Clock::now();
                 sample.seconds = std::chrono::duration<double>(now - phaseStart).count();
-                sample.interrupted |= phase.sessions > 1 && std::max(readerIdle, writerBackpressure) > sample.seconds * 500;
+                sample.decoderStarved = phase.sessions > 1 && readerIdle > sample.seconds * 500;
+                sample.writerBlocked = phase.sessions > 1 && std::max(writerBackpressure, consumerBackpressure) > sample.seconds * 500;
+                sample.interrupted |= sample.decoderStarved || (phase.sessions > 1 && writerBackpressure > sample.seconds * 500);
                 tuner->complete(sample, now);
                 phase = tuner->next();
                 if (!phase.tuning)
@@ -417,7 +429,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                 phaseEnd += phase.images;
                 phaseStart = Clock::now();
                 sample = {};
-                readerIdle = writerBackpressure = 0;
+                readerIdle = writerBackpressure = consumerBackpressure = 0;
             }
             changed.notify_all();
         }
