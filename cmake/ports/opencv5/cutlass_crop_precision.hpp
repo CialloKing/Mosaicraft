@@ -8,25 +8,42 @@ namespace mosaicraft::crop
 enum class ConvPrecision
 {
     Fp32,
-    Fp16
+    Fp16,
+    Tf32
 };
 
 inline constexpr std::string_view precisionName(ConvPrecision precision)
 {
-    return precision == ConvPrecision::Fp16 ? "fp16" : "fp32";
+    switch (precision)
+    {
+    case ConvPrecision::Fp16: return "fp16";
+    case ConvPrecision::Tf32: return "tf32";
+    case ConvPrecision::Fp32: return "fp32";
+    }
+    return "fp32";
+}
+
+inline constexpr ConvPrecision parsePrecision(std::string_view value)
+{
+    if (value == "fp16")
+    {
+        return ConvPrecision::Fp16;
+    }
+    return value == "tf32" ? ConvPrecision::Tf32 : ConvPrecision::Fp32;
 }
 
 inline ConvPrecision requestedPrecision()
 {
     const auto *value = std::getenv("MOSAICRAFT_SMART_CROP_CUDA_PRECISION");
-    return value && std::string_view(value) == "fp16" ? ConvPrecision::Fp16 : ConvPrecision::Fp32;
+    return parsePrecision(value ? value : "");
 }
 
 inline constexpr ConvPrecision devicePrecision(ConvPrecision requested, int major, int minor, std::string_view name)
 {
     // RTX 20 and GTX 16 share SM 7.5, but only RTX 20 is eligible here.
     constexpr std::string_view rtx20 = "GeForce RTX 20";
-    if (major >= 8 || (major == 7 && minor == 5 && name.find(rtx20) != std::string_view::npos))
+    if (major >= 8 || (requested == ConvPrecision::Fp16 && major == 7 && minor == 5 &&
+                       name.find(rtx20) != std::string_view::npos))
     {
         return requested;
     }
