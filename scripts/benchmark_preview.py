@@ -17,7 +17,8 @@ from study_paths import digest
 
 CASES = {**CASES, 102400: (2880, 5120, 150)}
 MODES = ('standard', 'scores', 'features', 'both', 'standard+stamps', 'both+stamps', 'auto',
-         '512-128-64+stamps', '512-128-192+stamps', '1024-256-384+stamps')
+         '512-128-64+stamps', '512-128-192+stamps', '1024-256-384+stamps',
+         'auto+distances', '512-128-192+stamps+distances', '1024-256-384+stamps+distances')
 ENDPOINT = '/api/mosaic/preview'
 STEPS = {
     'cold': {}, 'top': {'topNRandom': 5}, 'neighbor': {'neighborPenalty': 60, 'neighborWindow': 100},
@@ -51,12 +52,13 @@ def session(a, exe, experiment, db, folder, w, h, c):
                     outW=w, outH=h, threads=a.threads, candidates=c, topNRandom=10, lRange=255,
                     generatePreview=False, scoreMode='fast', benchmark=a.diagnose)
     env = os.environ.copy()
-    cache_mode, _, stamp_mode = experiment.partition('+')
+    cache_mode, *flags = experiment.split('+')
     env['MOSAICRAFT_BENCH_PREVIEW_CACHE'] = cache_mode
+    env['MOSAICRAFT_BENCH_PREVIEW_DISTANCES'] = '1' if 'distances' in flags else '0'
     if cache_mode == 'auto':
         env.pop('MOSAICRAFT_BENCH_PREVIEW_STAMPS', None)
     else:
-        env['MOSAICRAFT_BENCH_PREVIEW_STAMPS'] = '1' if stamp_mode == 'stamps' else '0'
+        env['MOSAICRAFT_BENCH_PREVIEW_STAMPS'] = '1' if 'stamps' in flags else '0'
     with (folder / 'server.log').open('wb') as log:
         proc = subprocess.Popen([exe, str(port), '--no-open'], cwd=folder, env=env, stdout=log,
                                 stderr=subprocess.STDOUT, creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)

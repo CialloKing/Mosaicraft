@@ -635,12 +635,15 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
         cfg.candidates <= 600;
     const auto previewCache = m_previewWorkspace
         ? PreviewCachePolicy::forTask(m_limits.hostBytes, allowLargeCache) : PreviewCachePolicy{};
-    PreviewCacheMiss scoreMiss{}, featureMiss{}, candidateMiss{};
+    PreviewCacheMiss scoreMiss{}, featureMiss{}, candidateMiss{}, distanceMiss{};
     double featureVersionMs = 0, featureVerifyMs = 0, referenceEncodeMs = 0;
     int workspaceDrops = 0;
     constexpr const char *cacheLayout = "preview1:";
     std::optional<std::string> sourceVersion;
-    std::string scoreKeyPrefix;
+    std::string scoreKeyPrefix, distanceKey;
+    const auto *distanceTrial = std::getenv("MOSAICRAFT_BENCH_PREVIEW_DISTANCES");
+    const bool cacheDistances = tunedPreview && distanceTrial && std::string_view(distanceTrial) == "1" &&
+                                !m_selectionOptions.enabled() && previewCache.tier != PreviewCachePolicy::Tier::Disabled;
     const auto scoreKey = [&](const MatchingBackends &active)
     {
         return scoreKeyPrefix + ':' + backendName(active.features) + ':' + backendName(active.scoring) + ':' + actualDevice + ':' +
@@ -667,6 +670,12 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
             scoring.analyze = false;
             scoreKeyPrefix = cacheLayout + preparedKey + ':' + db.path() + ':' + std::to_string(libraryVersion) + ':' +
                 *sourceVersion + ':' + matchingKey(scoring);
+            if (cacheDistances)
+            {
+                scoring.labWeight = scoring.gridWeight = scoring.tinyWeight = scoring.edgeWeight = scoring.lbpWeight = 0;
+                distanceKey = tileFeatureKey(backends.features) + ':' + db.path() + ':' + std::to_string(libraryVersion) +
+                    ':' + *sourceVersion + ':' + matchingKey(scoring) + ':' + scoreRevision(cfg.scoreMode);
+            }
             if (previewCache.tier != PreviewCachePolicy::Tier::Disabled && !cfg.analyze &&
                 m_previewWorkspace->scoreKey == scoreKey(backends))
             {
@@ -682,6 +691,13 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
         if (!sourceVersion)
         {
             scoreMiss = PreviewCacheMiss::SourceVersion;
+            distanceMiss = scoreMiss;
+        }
+        if (distanceKey.empty() || m_previewWorkspace->distanceKey != distanceKey)
+        {
+            workspaceDrops += bool(m_previewWorkspace->distances);
+            m_previewWorkspace->distances.reset();
+            m_previewWorkspace->distanceKey.clear();
         }
         if (previewCache.tier == PreviewCachePolicy::Tier::Disabled)
         {
@@ -907,8 +923,10 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
         ? PreviewScores::create(totalTiles, N, allRecords, previewCache, scoreMiss) : nullptr;
     std::unique_ptr<PreviewCacheRows<PreviewTileFeatures>> newTileFeatures;
     std::unique_ptr<PreviewCacheRows<int>> newCandidates;
+    std::unique_ptr<PreviewCacheRows<std::array<float, 5>>> newDistances;
+    const PreviewCacheRows<std::array<float, 5>> *reusedDistances = nullptr;
     std::string featureKey, candidateKey;
-    bool reuseTileFeatures = false, reuseCandidates = false, publishScores = false;
+    bool reuseTileFeatures = false, reuseCandidates = false, publishScores = false, publishDistances = false;
     double recommendationSortMs = 0;
     if (m_preview && !reusedScores && !newScores)
     {
@@ -1648,6 +1666,9 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                 workspaceDrops += bool(m_previewWorkspace->candidates);
                 m_previewWorkspace->candidates.reset();
                 m_previewWorkspace->candidateKey.clear();
+                workspaceDrops += bool(m_previewWorkspace->distances);
+                m_previewWorkspace->distances.reset();
+                m_previewWorkspace->distanceKey.clear();
                 const auto entries = static_cast<uint64_t>(totalTiles) * N;
                 if (entries > SIZE_MAX)
                 {
@@ -1660,6 +1681,27 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                 }
             }
             runtime.metric("previewCandidatesReused", reuseCandidates ? 1 : 0);
+            if (!distanceKey.empty() && (reuseCandidates || newCandidates))
+            {
+                if (reuseCandidates)
+                {
+                    reusedDistances = m_previewWorkspace->distances.get();
+                }
+                if (!reusedDistances)
+                {
+                    const auto entries = static_cast<uint64_t>(totalTiles) * N;
+                    if (entries <= SIZE_MAX)
+                    {
+                        // 距离表与旧预览持有的加权评分共同计入评分预算。
+                        newDistances = PreviewCacheRows<std::array<float, 5>>::create(static_cast<size_t>(entries),
+                            PreviewCacheKind::Scores, previewCache, distanceMiss);
+                    }
+                    else
+                    {
+                        distanceMiss = PreviewCacheMiss::Size;
+                    }
+                }
+            }
         }
         std::vector<double> fastSelectionRow(templateCuda && fastScore ? N : 0);
         size_t wideHistoryRows = 0;
@@ -1681,12 +1723,16 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                 transposeGrid(allRecords[i].gridLab.data(), planarLibrary[i].data());
             }
         }
-        const auto fastDistance = [&](const MatchingBuffers &batch, size_t tile, int index,
+        const auto fastDistance = [&](const MatchingBuffers &batch, size_t tile, int index, size_t position,
                                       const LibraryFeatureStore::Reader::Row &features)
         {
             const auto d = compute::fp32Distances(batch, tile, allRecords[index], features,
                 trialOptions.planar ? batch.planar[tile].data() : nullptr,
                 trialOptions.planar ? planarLibrary[index].data() : nullptr);
+            if (newDistances)
+            {
+                newDistances->data[position] = d;
+            }
             return weightedFastScore(batch, tile, d);
         };
         const size_t cpuWorkspace = scratch + compatible.hostBytes() + portableFeatures.hostBytes();
@@ -2569,7 +2615,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                     metrics.msGPUScore += Ms(Clock::now() - scoreStart).count();
                     m_compatibleScoreTiles += count;
                 }
-                const bool preparedFeatures = !gpuScoring && !selection && featureReader->capacity() >=
+                const bool preparedFeatures = !gpuScoring && !selection && !reusedDistances && featureReader->capacity() >=
                     std::min(allRecords.size(), allIndices.size());
                 if (preparedFeatures)
                 {
@@ -2580,7 +2626,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                     metrics.msSelect += readMs;
                 }
                 bool preparedScores = gpuScoring;
-                if (parallelBase && preparedFeatures)
+                if (parallelBase && (preparedFeatures || reusedDistances))
                 {
                     const auto start = Clock::now();
                     queryWorkers.runChunks(count, trialOptions.scoreGrain, [&](size_t local)
@@ -2593,14 +2639,19 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                             {
                                 continue;
                             }
-                            const auto *row = featureReader->preparedRow(index);
-                            if (fastScore)
+                            if (reusedDistances)
                             {
-                                buffers.fastScores[pos] = fastDistance(buffers, local, index, *row);
+                                buffers.fastScores[pos] = weightedFastScore(buffers, local, reusedDistances->data[scoreOffset + pos]);
+                            }
+                            else if (fastScore)
+                            {
+                                buffers.fastScores[pos] = fastDistance(buffers, local, index, scoreOffset + pos,
+                                                                      *featureReader->preparedRow(index));
                             }
                             else
                             {
-                                allScores[pos] = cpuBaseScore(buffers, local, allRecords[index], *row, cfg.usePenalty);
+                                allScores[pos] = cpuBaseScore(buffers, local, allRecords[index],
+                                                              *featureReader->preparedRow(index), cfg.usePenalty);
                             }
                         }
                     });
@@ -2660,7 +2711,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                         neighborhood.applyPenalty(value, index, ti, bound);
                         scored.push_back({value, index});
                     };
-                    if (preparedScores)
+                    if (preparedScores || reusedDistances)
                     {
                         for (int j = 0; j < N; ++j)
                         {
@@ -2668,7 +2719,9 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                             if (index >= 0)
                             {
                                 rankCandidate(j, index, fastScore
-                                    ? history->combine(buffers.fastScores[begin + j], allRecords[index].useCount, cfg.usePenalty)
+                                    ? history->combine(preparedScores ? buffers.fastScores[begin + j]
+                                        : weightedFastScore(buffers, local, reusedDistances->data[scoreOffset + begin + j]),
+                                        allRecords[index].useCount, cfg.usePenalty)
                                     : allScores[begin + j]);
                             }
                         }
@@ -2681,7 +2734,8 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                         {
                             const auto &record = allRecords[index];
                             rankCandidate(j, index, fastScore
-                                ? history->combine(fastDistance(buffers, local, index, row), record.useCount, cfg.usePenalty)
+                                ? history->combine(fastDistance(buffers, local, index, scoreOffset + begin + j, row),
+                                                   record.useCount, cfg.usePenalty)
                                 : cpuBaseScore(buffers, local, record, row, cfg.usePenalty));
                         });
                     }
@@ -2837,13 +2891,16 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                       << metrics.scoreTimings.eventComputeMs << "/" << metrics.scoreTimings.eventDownloadMs << " ms"
                       << std::endl;
         }
-        if (newScores)
+        if (newScores || newDistances)
         {
             BenchmarkTimer timer(cfg.benchmark, featureVerifyMs);
-            publishScores = sourceVersion == db.featureKey();
-            if (!publishScores)
+            const bool verified = sourceVersion == db.featureKey();
+            publishScores = newScores && verified;
+            publishDistances = newDistances && verified;
+            if (!verified)
             {
                 scoreMiss = PreviewCacheMiss::SourceVersion;
+                distanceMiss = scoreMiss;
             }
         }
         if (!hasCandidates && !m_preview)
@@ -2940,6 +2997,11 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
             m_previewWorkspace->tileFeatureKey = std::move(featureKey);
             m_previewWorkspace->tileFeatures = std::move(newTileFeatures);
         }
+        if (publishDistances)
+        {
+            m_previewWorkspace->distanceKey = std::move(distanceKey);
+            m_previewWorkspace->distances = std::move(newDistances);
+        }
         if (cfg.benchmark)
         {
             const auto &space = *m_previewWorkspace;
@@ -2954,6 +3016,15 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
             runtime.metric("previewScoresBytes", activeScores ? static_cast<double>(activeScores->bytes()) : 0);
             runtime.metric("previewTileFeaturesBytes", space.tileFeatures ? static_cast<double>(space.tileFeatures->storage.bytes()) : 0);
             runtime.metric("previewCandidatesBytes", space.candidates ? static_cast<double>(space.candidates->storage.bytes()) : 0);
+            if (cacheDistances)
+            {
+                runtime.metric("previewDistancesReused", reusedDistances ? 1 : 0);
+                runtime.metric("previewDistancesBytes", space.distances ? static_cast<double>(space.distances->storage.bytes()) : 0);
+                if (!reusedScores)
+                {
+                    runtime.metric("previewDistancesMissReason", miss(distanceMiss, reusedDistances != nullptr));
+                }
+            }
             runtime.metric("previewScoresMissReason", miss(scoreMiss, bool(reusedScores)));
             if (!reusedScores)
             {
