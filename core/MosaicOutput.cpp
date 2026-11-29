@@ -13,6 +13,8 @@
 #include "WorkerPool.h"
 #include <array>
 #include <chrono>
+#include <cstdlib>
+#include <fstream>
 #include <iostream>
 #include <limits>
 #ifdef __linux__
@@ -174,7 +176,25 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             stats.overlayReferenceBytes = target.total() * target.elemSize();
             stats.overlayWorkingBytes = workers * TileCompositor::workingBytes(cv::Size(tileW, tileH));
         }
-        ImageCache cache(ImageCache::kDefaultBudget, config.benchmark);
+        const auto *tracePath = config.benchmark && config.outputMode == OutputMode::Image
+            ? std::getenv("MOSAICRAFT_OUTPUT_CACHE_TRACE") : nullptr;
+        std::vector<int> accessTrace;
+        if (tracePath && *tracePath)
+        {
+            accessTrace.reserve(count);
+        }
+        ImageCache cache(ImageCache::kDefaultBudget, config.benchmark,
+                         tracePath && *tracePath ? &accessTrace : nullptr);
+        const auto finishCacheStats = [&]()
+        {
+            const auto observed = cache.stats();
+            stats.cacheHits = observed.hits;
+            stats.cacheDecodes = observed.decodes;
+            stats.cachePeakBytes = observed.peakBytes;
+            stats.cacheSharedLoads = observed.sharedLoads;
+            stats.cacheEvictions = observed.evictions;
+            stats.cacheLockWaitMs = std::chrono::duration<double, std::milli>(observed.lockWait).count();
+        };
         std::unordered_map<int, size_t> useCounts;
         for (size_t i = 0; i < count; ++i)
         {
@@ -314,10 +334,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                 }
             }
             stats.placementMs = elapsed(start);
-            stats.cacheHits = cache.stats().hits;
-            stats.cacheDecodes = cache.stats().decodes;
-            stats.cachePeakBytes = cache.stats().peakBytes;
-            stats.cacheSharedLoads = cache.stats().sharedLoads;
+            finishCacheStats();
             stats.loadingMs = loadingNs.load() / 1000000.0;
             stats.failed = failures;
             stats.matched = static_cast<int>(count) - stats.failed;
@@ -676,10 +693,22 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                 runtime->artifact("preview", "preview", previewPath, "image/jpeg");
             }
         }
-        stats.cacheHits = cache.stats().hits;
-        stats.cacheDecodes = cache.stats().decodes;
-        stats.cachePeakBytes = cache.stats().peakBytes;
-        stats.cacheSharedLoads = cache.stats().sharedLoads;
+        finishCacheStats();
+        if (tracePath && *tracePath)
+        {
+            // 只在计时之外写轨迹，避免文件 I/O 改变工作线程获取缓存锁的顺序。
+            std::ofstream trace(u8path(tracePath));
+            trace << uint64_t(tileW) * tileH * 3 << ' ' << ImageCache::kDefaultBudget << '\n';
+            for (const int id : accessTrace)
+            {
+                trace << id << '\n';
+            }
+            trace.close();
+            if (!trace)
+            {
+                std::cerr << "Could not write output cache trace: " << tracePath << '\n';
+            }
+        }
         stats.loadingMs = loadingNs.load() / 1000000.0;
         stats.decodeMs = decodeNs.load() / 1000000.0;
         stats.resizeMs = resizeNs.load() / 1000000.0;
