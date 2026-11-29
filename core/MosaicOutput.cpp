@@ -125,7 +125,10 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
     const uint64_t previewBytes = config.generatePreview
         ? static_cast<uint64_t>(previewSize.area()) * 6 + width * 12 + previewSize.width * 36ULL : 0;
     const auto maximum = std::numeric_limits<uint64_t>::max();
-    const auto add = [maximum](uint64_t a, uint64_t b) { return a + std::min(maximum - a, b); };
+    const auto add = [](uint64_t a, uint64_t b)
+    {
+        return a + std::min(std::numeric_limits<uint64_t>::max() - a, b);
+    };
     const auto *policy = std::getenv("MOSAICRAFT_OUTPUT_CACHE");
     const bool adaptive = config.outputMode == OutputMode::Image && policy && std::string_view(policy) == "adaptive";
     uint64_t total = 0;
