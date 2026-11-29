@@ -2104,7 +2104,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
         const auto rowsAt = [&](int first)
         {
             const int limit = static_cast<int>(std::min<size_t>(batchRows, totalTiles - first));
-            return MOSAICRAFT_TRIAL_GENERIC_TARGET ? compatible.targetBatchRows(first, limit) : limit;
+            return compatible.targetBatchRows(first, limit);
         };
         if (!prepare(0, rowsAt(0), buffers))
         {
