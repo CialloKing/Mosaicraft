@@ -245,6 +245,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                 sample.peak = std::max(sample.peak, gpuRunning);
             }
             reserved += reservation;
+            stats.peakReservedBytes = std::max(stats.peakReservedBytes, reserved);
             changed.notify_all();
             lock.unlock();
 

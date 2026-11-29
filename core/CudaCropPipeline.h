@@ -29,6 +29,7 @@ struct CudaCropPipelineStats
 {
     int peak = 0, limit = 1;
     std::size_t memoryThrottles = 0, retries = 0, deviceFaults = 0;
+    uint64_t peakReservedBytes = 0;
 };
 
 struct CudaCropLibraryOutput
@@ -48,6 +49,9 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
 class CudaCropSchedule
 {
 public:
+    CudaCropSchedule() = default;
+    CudaCropSchedule(const CudaCropSchedule &) = delete;
+    CudaCropSchedule &operator=(const CudaCropSchedule &) = delete;
     void configure(const BuildRequest &request, SmartCropSession &session, std::size_t count, int threads,
                    uint64_t featureReserve = 0);
     int sessions() const
