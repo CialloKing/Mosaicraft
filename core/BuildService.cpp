@@ -582,7 +582,8 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
     detail::CudaCropSchedule cropSchedule;
     ImageNormalizer::StandaloneTimings cropTimings;
     const auto *cropPipeline = std::getenv("MOSAICRAFT_SMART_CROP_PIPELINE");
-    const bool cropScheduleRequested = (request.cudaSessions || request.cudaRetune) && smartCrop && !inputIsOutput &&
+    const bool cropScheduleRequested = smartCrop && !inputIsOutput && request.cropMode == CropMode::SmartAnime &&
+        request.cropDevice.value_or(CropDevice::Auto) == CropDevice::Auto &&
         smartCrop->initialDevice() == CropDevice::Cuda && (!cropPipeline || std::string_view(cropPipeline) != "0");
     const int cropThreadBudget = normalizationWorkerCount(request.threads) - 1;
     if (cropScheduleRequested)

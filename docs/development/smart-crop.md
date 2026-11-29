@@ -166,6 +166,8 @@ Windows x64 CUTLASS 构建的独立动漫归一化在 `--crop-device auto` 下�
 
 同卡调度沿用原始输出编号。并发 OOM 会收束并降低会话上限，然后在主会话重试。`smartCropCudaMaxSessions`、`smartCropCudaOptimalSessions` 和 `smartCropCudaPeakActiveSessions` 分别记录搜索上限、选定档位和峰值实际并发。`smartCropCudaLaneOverlapMs` 计量至少两条推理线程重叠的时间。`smartCropCudaMemoryThrottles`、`smartCropCudaLaneRetries` 和 `smartCropCudaTuningImages` 用于检查限流、重试和调优消耗。
 
+相同平台的动漫智能新建图库默认使用同卡选档。建库档案独立记录，调优包含素材写出和特征管线背压。裁剪结果按源图编号交付，PNG 可复用裁剪像素，有损素材使用实际写出字节的解码像素。`smartCropCudaFeatureReserveBytes` 表示给同卡特征提取预留的显存，`smartCropCudaPeakReservedBytes` 表示裁剪调度器的峰值预约估算。实际显存使用可在建库时用 `--resource-monitor` 采样。
+
 ```text
 python scripts/bench_smart_crop_cuda.py <cli> <混合尺寸输入> <新报告目录> --mode smart-anime --study cuda-sessions --session-count 2 --session-count 4 --session-count auto --rounds 3
 python scripts/bench_smart_crop_cuda.py <cli> library/HighLikes <新全量报告目录> --mode smart-anime --study cuda-sessions --session-count auto --rounds 1 --timeout 5400

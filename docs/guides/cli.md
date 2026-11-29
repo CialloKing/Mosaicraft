@@ -50,7 +50,7 @@
 
 Windows x64 CUTLASS 的独立动漫归一化在 `--crop-device auto` 下默认在线选择同卡 CUDA 会话数。少于 128 张直接使用单会话。用 `--crop-cuda-sessions 1` 固定为单会话，或指定 `2` 至 `8` 请求固定目标。实际并发受显存和线程预算约束。`--crop-cuda-retune` 让自动调优跳过缓存档位提示。 [调优与复测](../development/smart-crop.md#同卡-cuda-会话调优)
 
-同一构建也可在 `library build --crop smart-anime --crop-device auto` 中显式传入 `--crop-cuda-sessions auto` 或固定档位。建库使用独立的调优档案，并为同卡特征提取预留显存。也可用 `--crop-mode` 指定裁剪模式。
+同一构建的 `library build --crop smart-anime --crop-device auto` 也默认在线选档，可用 `--crop-cuda-sessions 1` 固定单会话。建库使用独立的调优档案，并为同卡特征提取预留显存。也可用 `--crop-mode` 指定裁剪模式。
 
 CUDA + Vulkan 智能裁剪包的独立归一化支持 `--crop-device vulkan`（真人或动漫）。实验选项 `--crop-device cuda+vulkan` 按图分流至 NVIDIA CUDA 和另一块 AMD/Intel Vulkan GPU，要求至少 8 张图及 4 个应用线程。两项均使用包内 Vulkan 模型，失败时停止。[Vulkan 与双 GPU 说明](../SMART_CROP_VULKAN.md)
 
