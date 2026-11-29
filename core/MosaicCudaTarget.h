@@ -19,8 +19,9 @@ inline std::string_view cudaTargetTrial()
 inline bool useDeviceTargetCanny(const MosaicEngine::Config &cfg, int major, int minor,
                                  int width, int height, int tiles, std::string_view trial)
 {
+    const bool qualifyTemplates = trial == "qualify-templates";
     if (trial == "legacy" || major != 8 || minor != 9 || cfg.outputMode != OutputMode::Image ||
-        cfg.analyze || cfg.adaptiveWeights || tiles < 14400)
+        cfg.analyze || cfg.adaptiveWeights || (tiles < 14400 && !qualifyTemplates))
     {
         return false;
     }
@@ -29,8 +30,9 @@ inline bool useDeviceTargetCanny(const MosaicEngine::Config &cfg, int major, int
         return true;
     }
     // 用同一二进制做配对，逐个尺寸确认收益后再扩大自动选择范围。
-    return trial == "templates" && ((width == 320 && height == 180 && cfg.tileW == 16 && cfg.tileH == 9) ||
-                                    (width == 270 && height == 480 && cfg.tileW == 9 && cfg.tileH == 16));
+    return (qualifyTemplates || trial == "templates") &&
+           ((width == 320 && height == 180 && cfg.tileW == 16 && cfg.tileH == 9) ||
+            (width == 270 && height == 480 && cfg.tileW == 9 && cfg.tileH == 16));
 }
 
 inline bool prepareCudaTargetPipeline(cuda::FeatureWorkspace &features, cuda::ScoreWorkspace &scores,
