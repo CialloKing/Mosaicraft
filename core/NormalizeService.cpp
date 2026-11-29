@@ -482,11 +482,26 @@ void detail::CudaCropSchedule::run(const BuildRequest &request, SmartCropSession
             memory.free -= std::min(memory.free, reserve);
             return memory;
         },
-        [&]() { return session.primaryUsesCuda(); },
-        [&](std::size_t lane) { session.releaseCuda(lane); },
-        [&](bool defer) { session.deferPrimaryFault(defer); },
-        [&]() { session.retryPrimaryCuda(); },
-        [&](const SmartCropError &error) { session.stopCudaForDeviceFault(error); }, checkCanceled};
+        [&]()
+        {
+            return session.primaryUsesCuda();
+        },
+        [&](std::size_t lane)
+        {
+            session.releaseCuda(lane);
+        },
+        [&](bool defer)
+        {
+            session.deferPrimaryFault(defer);
+        },
+        [&]()
+        {
+            session.retryPrimaryCuda();
+        },
+        [&](const SmartCropError &error)
+        {
+            session.stopCudaForDeviceFault(error);
+        }, checkCanceled};
     runCudaCropPipeline(normalizers, count, paths, complete, timings, limits, m_stats,
                         m_tuner ? &*m_tuner : nullptr, 256ull * 1024 * 1024, library);
 }
@@ -757,7 +772,10 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
             else if (schedule.sessions() > 1)
             {
-                schedule.run(request, *smartCrop, files.size(), paths, complete, timings, [&]() { runtime.checkCanceled(); });
+                schedule.run(request, *smartCrop, files.size(), paths, complete, timings, [&]()
+                {
+                    runtime.checkCanceled();
+                });
             }
 #endif
             else if (pipeline)

@@ -2476,8 +2476,29 @@ TEST_CASE("library crop retries a secondary OOM and delivers stored pixels in or
         delivered.emplace_back(i, std::move(pixels));
     }};
     const detail::CudaCropPipelinePolicy policy{
-        []() { return detail::CudaCropMemory{8ULL << 30, 8ULL << 30}; }, []() { return true; },
-        [](size_t) {}, [](bool) {}, []() {}, [](const SmartCropError &) {}, []() {}};
+        []()
+        {
+            return detail::CudaCropMemory{8ULL << 30, 8ULL << 30};
+        },
+        []()
+        {
+            return true;
+        },
+        [](size_t)
+        {
+        },
+        [](bool)
+        {
+        },
+        []()
+        {
+        },
+        [](const SmartCropError &)
+        {
+        },
+        []()
+        {
+        }};
     ImageNormalizer::StandaloneTimings timings;
     detail::CudaCropPipelineStats stats;
     detail::runCudaCropPipeline(normalizers, paths.size(), [&](size_t i)
