@@ -199,6 +199,17 @@ python scripts/bench_smart_crop_cuda.py <cli> library/HighLikes <新全量报告
 
 `--cuda-input-lanes 1` 可固定使用单会话做独立对照。HighLikes 全量对照中，`fused` 耗时缩短 5.65%，输出文件哈希与裁剪框一致，采样显存峰值的相对增量增加 542 MiB。 [全量对照记录](../performance/cuda-preview-f928d4861.md#highlikes-全量-cuda-输入对照)
 
+### CUTLASS CUDA 卷积精度试验
+
+`MOSAICRAFT_SMART_CROP_CUDA_PRECISION=fp32|fp16|tf32` 默认使用 `fp32`。FP16 支持明确识别的 RTX 20 及支持矩阵指令的后续目标，TF32 从 SM 8.0 起尝试。两个候选都用 FP32 累加和输出。通道对齐的普通 3×3 卷积及步长为 1、无填充的 1×1 GEMM 尝试 Tensor Core，设备、形状、对齐或资源不符合条件时使用 FP32 CUDA 算子。
+
+```powershell
+python scripts/bench_smart_crop_cuda.py <cli> <输入目录> <新报告目录> --mode smart-real --study cuda-precision --precision-fixtures <标注根目录>
+python scripts/bench_smart_crop_cuda.py <cli> library/HighLikes <另一新报告目录> --mode smart-anime --study cuda-precision --precision-fixtures <标注根目录> --timeout 7200
+```
+
+同一个二进制轮流执行三种精度，以整批墙钟和显存采样对照。独立诊断使用交替尺寸样本，当中包含最大图，并记录每个模型实际使用的卷积类型与精度、FP32 显著图、人脸框和裁剪框。标注根目录使用模型锁中的两份 `positive.png`。指定该目录后，脚本检查检测框中心落在标注主脸内、裁剪完整保留标注范围，并用输出像素确认实际裁剪。编译可确认内核生成，实卡输出和性能由这些测量验证。
+
 ### CUDA 卷积权重复用（2026-11-24）
 
 OpenCV 5 新图引擎在尺寸切换时会重建 `Conv2` 节点；尺寸相关的 cuDNN 描述符需要重建，固定卷积权重和偏置不需要再次上传。补丁让每个 FP32 cuDNN 卷积执行器各持有一份设备权重，跨尺寸复用；权重版本变化或会话销毁会清空。不缓存旧尺寸节点，不改卷积算法选择、模型、尺寸、裁剪顺序或恢复策略。

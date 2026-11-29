@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -22,6 +23,9 @@
 #endif
 #if MOSAICRAFT_SMART_CROP_CUDA
 #include <opencv2/core/cuda.hpp>
+#endif
+#if MOSAICRAFT_SMART_CROP_CUTLASS
+#include "cmake/ports/opencv5/cutlass_crop_precision.hpp"
 #endif
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(CV_DNN_MOSAICRAFT_CUDA_INPUT)
 #include "compute/DeviceBuffer.cuh"
@@ -697,8 +701,21 @@ SmartCropAnalysis SmartCropInference::analyze(const cv::Mat &image) try
     using Clock = std::chrono::steady_clock;
     const auto previousOptimizedInputs = m_impl->optimizedCudaInputs;
     const auto start = Clock::now();
+#if MOSAICRAFT_SMART_CROP_CUTLASS
+    const bool trace = m_impl->device == CropDevice::Cuda && crop::precisionTraceEnabled();
+    if (trace)
+    {
+        std::fprintf(stderr, "smart-crop-model U2-NetP\n");
+    }
+#endif
     auto mask = m_impl->foreground(image);
     const auto afterMask = Clock::now();
+#if MOSAICRAFT_SMART_CROP_CUTLASS
+    if (trace)
+    {
+        std::fprintf(stderr, "smart-crop-model %s\n", m_impl->mode == CropMode::SmartReal ? "YuNet" : "DeepGHS");
+    }
+#endif
     auto faces = m_impl->mode == CropMode::SmartReal ? m_impl->realFaces(image) : m_impl->animeFaces(image);
     return SmartCropAnalysis{std::move(mask), std::move(faces),
                              std::chrono::duration<double, std::milli>(afterMask - start).count(),

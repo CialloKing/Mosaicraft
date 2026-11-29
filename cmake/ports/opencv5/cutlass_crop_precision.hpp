@@ -38,6 +38,16 @@ inline ConvPrecision requestedPrecision()
     return parsePrecision(value ? value : "");
 }
 
+inline bool precisionTraceEnabled()
+{
+    static const bool enabled = []()
+    {
+        const auto *value = std::getenv("MOSAICRAFT_BENCH_CROP_PRECISION_TRACE");
+        return value && std::string_view(value) == "1";
+    }();
+    return enabled;
+}
+
 inline constexpr ConvPrecision devicePrecision(ConvPrecision requested, int major, int minor, std::string_view name)
 {
     // RTX 20 and GTX 16 share SM 7.5, but only RTX 20 is eligible here.

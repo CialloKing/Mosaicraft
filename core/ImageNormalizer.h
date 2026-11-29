@@ -57,7 +57,10 @@ public:
     {
         cv::Size covered;
         cv::Rect roi;
-        void emit() const;
+        cv::Size source;
+        cv::Mat foreground;
+        std::vector<cv::Rect2d> faces;
+        void emit(const std::string &outputPath = {}) const;
     };
     struct PreparedImage
     {

@@ -23,6 +23,10 @@ CUDA_ARCH 去重并按计算能力排序；每个原生目标同时生成对应 
 
 建库和生成在 GPU 工作前检查所选设备、实际内核及线程数和共享内存限制。auto 在预检或资源准备不可用时可记录原因并使用 CPU；显式 --backend cuda 不可用时失败。上传、执行或同步错误继续传播，任务内复用预检结果。--backend cpu、CPU-only 构建与仅归一化不执行 CUDA 内核预检。设备选择与错误语义以[GPU 指南](../guides/gpu-backends.md)为准。
 
+通过 CUDA 预检的设备在普通 `fast` 单图生成中，遇到 `180×320` 图库、`9×16` 匹配格、至少 14,400 格时，默认尝试原图上传与设备 Canny。可选内核或工作区准备失败时使用原同设备流水线。`MOSAICRAFT_BENCH_CUDA_TARGET=legacy` 恢复主机 Canny。
+
+用 `scripts/benchmark_create.py` 做实卡配对时，让 `--baseline` 和 `--candidate` 指向同一个二进制，指定 `--backend cuda --baseline-cuda-target legacy --tiles 900 14400 57600`。另开 `--diagnose` 采样 `deviceCannyTiles`、传输量和 `gpuPeakBufferBytes`。基线和 900 格应为 0，两个大图候选在预算充足时应处理全部格。逐种子画质增用 `scripts/precision_quality_gate.py --require-device-canny --qualify-cuda-template portrait-180x320`，其中 `--baseline-match` 和 `--match` 指向同一个匹配程序。
+
 BUILD_INFO 的 CudaArchitectures、CudaPtx 由构建配置和 cuobjdump 产物核对产生；正式通用包拒绝旧目录遗留的单架构配置。GpuValidationDevice、GpuValidationComputeCapability、GpuValidationDriver 来自 Required 预检，未经 GPU 实机验收的包均为 not-run；Linux 正式附件也保留此状态。这里 Driver 是 cudaDriverGetVersion 返回的 CUDA 驱动 API 版本整数，而非 nvidia-smi 的显卡驱动包版本。passed 仅对应记录的设备。旧包缺少新增字段或使用六架构/单 PTX 元数据时，普通附件验证仍可执行；新包必须通过七架构与对应七种 PTX 的产物检查。
 
 13.5 新增 CudaToolkit、CudaRuntimeMode、GpuValidationRuntime，分别记录编译工具链、运行库加载方式和通过实机预检的运行时版本。运行时版本只在设备枚举成功后读取，无驱动的失败分支不增加任何 CUDA 查询或错误清理调用。

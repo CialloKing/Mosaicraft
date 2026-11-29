@@ -3,6 +3,10 @@
 #include "UnicodeIO.h"
 #include "RequestValidation.h"
 #include "SmartCrop.h"
+#if MOSAICRAFT_SMART_CROP_CUTLASS
+#include "cmake/ports/opencv5/cutlass_crop_precision.hpp"
+#include "json.hpp"
+#endif
 
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
@@ -189,10 +193,32 @@ std::size_t ImageNormalizer::PreparedImage::bufferBytes() const
     return bytes.capacity() + (pixels.empty() ? 0 : static_cast<std::size_t>(pixels.datalimit - pixels.datastart));
 }
 
-void ImageNormalizer::CropTrace::emit() const
+void ImageNormalizer::CropTrace::emit([[maybe_unused]] const std::string &outputPath) const
 {
     std::fprintf(stderr, "smart-crop-roi %d %d %d %d %d %d\n", covered.width, covered.height,
                  roi.x, roi.y, roi.width, roi.height);
+#if MOSAICRAFT_SMART_CROP_CUTLASS
+    if (!outputPath.empty() && !foreground.empty())
+    {
+        // These samples are collected outside the timed benchmark, before any mask thresholding.
+        const auto mask = foreground.isContinuous() ? foreground : foreground.clone();
+        const auto *first = mask.data;
+        const std::vector<std::uint8_t> bytes(first, first + mask.total() * mask.elemSize());
+        if (!writeBytesUnicode(outputPath + ".mask-f32", bytes))
+        {
+            throw std::runtime_error("cannot save smart-crop saliency trace");
+        }
+        auto boxes = nlohmann::json::array();
+        for (const auto &face : faces)
+        {
+            boxes.push_back({face.x, face.y, face.width, face.height});
+        }
+        const nlohmann::json sample{{"output", pathToUtf8(u8path(outputPath).filename())},
+            {"source", {source.width, source.height}}, {"covered", {covered.width, covered.height}},
+            {"roi", {roi.x, roi.y, roi.width, roi.height}}, {"faces", boxes}, {"mask", {mask.cols, mask.rows}}};
+        std::fprintf(stderr, "smart-crop-sample %s\n", sample.dump().c_str());
+    }
+#endif
 }
 
 std::size_t ImageNormalizer::standaloneOutputPixelBytes() const
@@ -248,7 +274,7 @@ void ImageNormalizer::saveImage(const std::string& outputPath, PreparedImage& im
 {
     if (image.cropTrace)
     {
-        image.cropTrace->emit();
+        image.cropTrace->emit(outputPath);
     }
     const auto write = [&]()
     {
@@ -411,7 +437,7 @@ cv::Mat ImageNormalizer::normalize(const cv::Mat& src, [[maybe_unused]] std::opt
     if (m_smartCrop && covered.size() != target)
     {
         const auto start = std::chrono::steady_clock::now();
-        const auto analysis = m_smartCrop(src);
+        auto analysis = m_smartCrop(src);
         if (m_smartStats)
         {
             m_smartStats->saliencyMs += analysis.saliencyMs;
@@ -426,13 +452,23 @@ cv::Mat ImageNormalizer::normalize(const cv::Mat& src, [[maybe_unused]] std::opt
             const char *setting = std::getenv("MOSAICRAFT_SMART_CROP_TRACE_ROI");
             return setting && std::string_view(setting) == "1";
         }();
-        if (trace)
+        bool precisionTrace = false;
+#if MOSAICRAFT_SMART_CROP_CUTLASS
+        precisionTrace = crop::precisionTraceEnabled();
+#endif
+        if (trace || precisionTrace)
         {
-            const CropTrace entry{covered.size(), decision.roi};
+            CropTrace entry{covered.size(), decision.roi};
+            if (precisionTrace)
+            {
+                entry.source = src.size();
+                entry.foreground = std::move(analysis.foreground);
+                entry.faces = std::move(analysis.faces);
+            }
             if (deferredTrace)
             {
                 // Report only the ordered writer's output, not speculative successors.
-                *deferredTrace = entry;
+                *deferredTrace = std::move(entry);
             }
             else
             {
