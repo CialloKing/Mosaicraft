@@ -13,11 +13,13 @@
 | `codecWriteMs`、`outputColorMs`、`outputPreviewMs` | 已启用的写出子阶段。`codecWriteMs` 只计行编码调用；整体编码看 `encodingMs`，预览已经计入其中。 |
 | `outputProducerWaitMs`、`outputConsumerWaitMs` | 双缓冲的生产者等空条带、消费者等就绪条带。未启用流水线时不返回。 |
 | `cacheHits`、`cacheDecodes`、`cacheSharedLoads`、`cachePeakBytes` | 输出素材缓存计数及其内部峰值；不是进程工作集。另有叠加素材时提供叠加工作线程工时和缓冲预算。 |
-| `cacheEvictions`、`cacheLockWaitMs`、`processPeakRssBytes` | 容量淘汰次数、工作线程获取素材缓存锁的累计耗时和进程启动以来的峰值驻留内存。 |
+| `cacheBudgetBytes`、`cacheEvictions`、`cacheLockWaitMs`、`processPeakRssBytes` | 素材缓存预算、容量淘汰次数、工作线程获取素材缓存锁的累计耗时和进程启动以来的峰值驻留内存。 |
 | `cpuFeatureResizeWorkerMs`、`cpuLabConvertWorkerMs`、`cpuGridMeanWorkerMs` 等 | CPU 特征算子的累计工时，不是各自占用的进程墙钟。 |
 | `libraryGpu*`、`featureGpu*`、`scoreGpu*`；`featureCudaEvent*`、`scoreCudaEvent*` | 对应已采集的 CUDA 主机侧操作、等待、传输/缓冲字节与设备事件。设备事件耗时不是主机等待；同步路径未采集的设备事件不返回。 |
 
 单独一轮 `--benchmark` 运行可用环境变量 `MOSAICRAFT_OUTPUT_CACHE_TRACE` 写出素材访问顺序。用 `python scripts/replay_output_cache.py <轨迹>` 在同一预算下比较两种淘汰策略的串行缺失数。实际并发解码合并另看 `cacheSharedLoads`。
+
+用 `MOSAICRAFT_OUTPUT_CACHE=adaptive` 可对照试用单图输出的动态预算，按重复素材像素、总内存档位和写出时的可用余量取最小值。
 
 ## Web UI 交互预览
 

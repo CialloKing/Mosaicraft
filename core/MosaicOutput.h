@@ -14,6 +14,7 @@ namespace mosaicraft
 struct OutputBudget
 {
     uint64_t rawBytes, rowBytes, batchBytes, streamBytes;
+    size_t cacheBytes;
     int rgbRows;
     bool stream;
     ParallelPngPlan png;
@@ -22,7 +23,10 @@ struct OutputBudget
 unsigned outputThreadLimit(const MosaicEngine::Config &config, const detail::OutputPlan &plan);
 
 OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::OutputPlan &plan,
-                          uint64_t overlayReferenceBytes, uint64_t overlayWorkingBytes);
+                          uint64_t overlayReferenceBytes, uint64_t overlayWorkingBytes, uint64_t reusableTiles = 0);
+
+size_t outputCacheBudget(uint64_t total, uint64_t available, uint64_t writerBytes, uint64_t tileBytes,
+                         uint64_t reusableTiles);
 
 struct OutputStats
 {
@@ -38,7 +42,7 @@ struct OutputStats
     uint64_t overlayReferenceBytes = 0, overlayWorkingBytes = 0; // 后者为工作线程临时缓冲预算。
     double producerWaitMs = 0, consumerWaitMs = 0;
     size_t cacheHits = 0, cacheDecodes = 0, cachePeakBytes = 0, cacheSharedLoads = 0;
-    size_t cacheEvictions = 0;
+    size_t cacheEvictions = 0, cacheBudgetBytes = 0;
     double cacheLockWaitMs = 0;
     size_t workerSlots = 0, pngWorkerSlots = 0;
     uint64_t pngBufferBytes = 0;

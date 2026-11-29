@@ -339,7 +339,9 @@ ServiceResult planMosaic(MosaicRequest request, MosaicPlan &plan)
 #endif
     const uint64_t overlay = config.overlayStrength > 0 ? TileCompositor::workingBytes({plan.output.tileWidth, plan.output.tileHeight}) : 0;
     const auto workers = std::min<uint64_t>(count, outputThreadLimit(config, plan.output));
-    const auto budget = outputBudget(config, plan.output, config.overlayStrength > 0 ? targetBytes : 0, overlay * workers);
+    // 至少使用两次的素材才会进入缓存，选图之前用图库和格数给出上界。
+    const auto budget = outputBudget(config, plan.output, config.overlayStrength > 0 ? targetBytes : 0,
+                                     overlay * workers, std::min<uint64_t>(plan.libraryCount, count / 2));
     plan.rawBytes = budget.rawBytes;
     plan.writeMode = single ? (budget.stream ? "stream" : "batch") : "tiles";
     plan.writingRam = single ? ByteRange{budget.stream ? budget.rowBytes : budget.rawBytes,

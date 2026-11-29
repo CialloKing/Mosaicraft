@@ -2440,6 +2440,21 @@ TEST_CASE("desktop pixel budgets share headroom and shrink under pressure")
     CHECK(desktopPixelBudget(worker, 0, 0, 0) == 64 * 1024 * 1024);
 }
 
+TEST_CASE("adaptive output cache shares the writer memory budget")
+{
+    constexpr uint64_t MiB = 1024ULL * 1024, GiB = 1024 * MiB;
+    CHECK(outputCacheBudget(8 * GiB, 8 * GiB, GiB, MiB, 5000) == 512 * MiB);
+    CHECK(outputCacheBudget(16 * GiB, 12 * GiB, GiB, MiB, 5000) == GiB);
+    CHECK(outputCacheBudget(32 * GiB, 12 * GiB, GiB, MiB, 5000) == 2 * GiB);
+    CHECK(outputCacheBudget(64 * GiB, 24 * GiB, GiB, MiB, 5000) == 4 * GiB);
+    CHECK(outputCacheBudget(32 * GiB, 12 * GiB, GiB, MiB, 3) == 3 * MiB);
+    CHECK(outputCacheBudget(32 * GiB, 12 * GiB, GiB, MiB, 0) == 0);
+    CHECK(outputCacheBudget(32 * GiB, 7 * GiB, GiB, MiB, 5000) == 0);
+    CHECK(outputCacheBudget(32 * GiB, 0, GiB, MiB, 5000) == 0);
+    CHECK(outputCacheBudget(0, 0, GiB, MiB, 5000) == 512 * MiB);
+    CHECK(outputCacheBudget(0, 0, GiB, UINT64_MAX, UINT64_MAX) == 512 * MiB);
+}
+
 TEST_CASE("bounded cache shares immutable pixels and output modes agree")
 {
     TempWorkspace workspace;
