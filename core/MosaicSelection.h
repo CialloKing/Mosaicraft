@@ -130,6 +130,8 @@ struct PreviewWorkspace
     std::string tileFeatureKey, scoreKey;
     std::unique_ptr<PreviewCacheRows<PreviewTileFeatures>> tileFeatures;
     std::shared_ptr<const PreviewScores> scores;
+    std::string distanceKey;
+    std::unique_ptr<PreviewCacheRows<std::array<float, 5>>> distances;
 };
 
 uint64_t previewFileVersion(const std::vector<unsigned char> &bytes);
