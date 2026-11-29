@@ -15,9 +15,9 @@ Both entries call the same core services for mosaic generation, library building
 `/api/info` 在 `entryPoints` 中暴露相同的入口边界，调用方可据此区分当前入口和支持的可执行入口集合。
 `/api/info` exposes the same entry point boundary in `entryPoints`, so callers can distinguish the current entry from the supported executable entry set.
 
-当前源码 API 为 **1.11**，主版本保持 **1**。1.11 为独立动漫归一化新增 `cudaSessions` 和 `cudaRetune`。1.10 向新建图库请求开放 `cropMode` 和 `cropDevice`。1.9 为归一化新增 `cropDevice`，1.8 新增 `cropMode`。1.7 从清理预览移除了 `tinyPath`、`lbpPath`，并从版本信息移除了 `featurePack`。依赖这些字段的客户端需要更新。图库版本仍为 1，缺少 `image_features` 的旧图库必须在新目录重建。
+当前源码 API 为 **1.11**，主版本保持 **1**。1.11 引入 `cudaSessions` 和 `cudaRetune`，当前支持真人与动漫的归一化和新建图库。1.10 向新建图库请求开放 `cropMode` 和 `cropDevice`。1.9 为归一化新增 `cropDevice`，1.8 新增 `cropMode`。1.7 从清理预览移除了 `tinyPath`、`lbpPath`，并从版本信息移除了 `featurePack`。依赖这些字段的客户端需要更新。图库版本仍为 1，缺少 `image_features` 的旧图库必须在新目录重建。
 
-API **1.11** adds `cudaSessions` and `cudaRetune` to standalone anime normalization. API **1.10** accepts `cropMode` and `cropDevice` for new library builds. API **1.9** adds `cropDevice` to smart normalization. API **1.8** adds `cropMode` to normalization requests. API **1.7** removes `tinyPath` and `lbpPath` from purge preview entries and `featurePack` from version discovery. Rebuild file-backed libraries in a new directory.
+API **1.11** introduces `cudaSessions` and `cudaRetune`, now available for real and anime modes in normalization and new library builds. API **1.10** accepts `cropMode` and `cropDevice` for new library builds. API **1.9** adds `cropDevice` to smart normalization. API **1.8** adds `cropMode` to normalization requests. API **1.7** removes `tinyPath` and `lbpPath` from purge preview entries and `featurePack` from version discovery. Rebuild file-backed libraries in a new directory.
 
 从 **1.6** 起，生成、规划、覆盖分析和预览请求用统一的 `targetSize`（例如 `"50%"` 或 `"1200xauto"`）；旧 `upscale` 字段即使是 `1` 也会被拒绝。`outW` / `outH` 仍可单独使用，不能与 `targetSize` 同传。单独使用旧 `upscale: 2` 的请求可改为 `targetSize: "200%"` 以得到相同工作尺寸，但不保证缩放后的像素或选图一致。
 
@@ -266,7 +266,7 @@ render 接受 outputMode、format、nativeTileW/H、quality、pngLevel、writeMo
 
 `normalizeOnly: true` 另支持 `vulkan` 和实验选项 `cuda+vulkan`，两者均接受真人或动漫，对应构建功能标记 `smart-crop-vulkan` 和 `smart-crop-cuda-vulkan`。标记不保证本机具备适配器或模型；预检失败会报告错误，不会换用其他设备。双设备模式不保证比单 CUDA 快。
 
-声明 `smart-crop-cuda-sessions` 的服务为 `normalizeOnly: true`、`cropMode: "smart-anime"`、`cropDevice: "auto"` 接受 `cudaSessions`（`"auto"` 或整数 `1..8`）与 `cudaRetune`（布尔值）。省略 `cropDevice` 等同于 `"auto"`。显式请求优先于服务进程的 `MOSAICRAFT_SMART_CROP_CUDA_LANES`，两者均省略时默认自动选档。`cudaRetune: true` 用于自动选档并跳过缓存读取。实际会话并发通过 `job.runtime.metrics` 查询，任务回读保留显式请求。
+声明 `smart-crop-cuda-sessions` 的服务在新建图库和独立归一化请求中接受 `cudaSessions`（`"auto"` 或整数 `1..8`）与 `cudaRetune`（布尔值）。请求可选择 `cropMode: "smart-real"` 或 `"smart-anime"`，并使用 `cropDevice: "auto"`。省略 `cropDevice` 等同于 `"auto"`。显式请求优先于服务进程的 `MOSAICRAFT_SMART_CROP_CUDA_LANES`，两者均省略时默认自动选档。`cudaRetune: true` 用于自动选档并跳过缓存读取。实际会话并发通过 `job.runtime.metrics` 查询，任务回读保留显式请求。
 
 自动模式优先用 CUDA。可捕获的 CUDA 故障触发 CPU 回退，并在后台探测恢复，随后从下一张需推理的图片切回 CUDA。模型错误和 CPU 推理错误会终止任务。`job.request.cropDevice` 保存请求策略。仅归一化时 `job.runtime.device` 报告实际推理设备，混用批次完成时为 `mixed`。建库时 `job.runtime.device` 仍表示特征提取设备，推理设备用 `smartCropCpuImages`、`smartCropCudaImages` 查看。两项图片计数均跳过预检推理。`smartCropCudaFallbacks` 和 `smartCropCudaRecoveries` 统计设备切换。
 

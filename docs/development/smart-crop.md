@@ -132,7 +132,7 @@ RTX 4060 Laptop 8188 MiB、驱动 621.14、CUDA 13.5.37、cuDNN 9.28.1.4。原�
 
 ### CUDA I/O 流水线：开发机基准
 
-Windows x64 CUDA 智能版的 `smart-real` 和 `smart-anime` 已分别通过门槛，默认使用流水线。设 `MOSAICRAFT_SMART_CROP_PIPELINE=1` 可显式请求流水线，`=0` 为两类强制串行。只有启动时预检选中 CUDA、至少 8 个输入且应用线程预算至少为 3 才使用流水线。读图解码和输出保存各使用一条线程，原图识别仍按输入顺序由同一个会话处理；`auto` 仍只在 CUDA 故障时改用 CPU。读、写接力槽各保留一张、各有 128 MiB 缓冲额度；超额度图片不再并发推理和编解码，直接消化已解码图。额度不含编解码临时内存、DNN 工作区或显存。
+Windows x64 CUDA 智能版的 `smart-real` 和 `smart-anime` 已分别通过门槛，默认使用流水线。设 `MOSAICRAFT_SMART_CROP_PIPELINE=1` 可显式请求流水线，`=0` 为两类强制串行。流水线要求启动时预检选中 CUDA、至少 8 个输入且应用线程预算至少为 3。单会话流水线中，读图解码和输出保存各使用一条线程，原图按输入顺序推理。`auto` 遇到可恢复的 CUDA 故障时可改用 CPU。读、写接力槽各保留一张、各有 128 MiB 缓冲额度。超额度图片独占处理。额度不含编解码临时内存、DNN 工作区或显存。
 
 ```text
 python scripts/bench_smart_crop_cuda.py <cli> <input> <new-work-dir> --mode smart-anime --study pipeline
@@ -160,20 +160,31 @@ python scripts/bench_smart_crop_cuda.py <cli> <input> <new-work-dir> --mode smar
 
 ### 同卡 CUDA 会话调优
 
-Windows x64 CUTLASS 构建的独立动漫归一化在 `--crop-device auto` 下默认在线选档。`--crop-cuda-sessions auto|1…8` 也可手动指定目标，优先于 `MOSAICRAFT_SMART_CROP_CUDA_LANES`。`1` 选择原有单会话，旧的环境变量 `=2` 仍有效。`MOSAICRAFT_SMART_CROP_PIPELINE=0` 强制串行。搜索上限受 SM、应用线程和显存约束。补齐到 32 的倍数后超过 400 万像素的图独占推理。
+Windows x64 CUTLASS 构建的真人和动漫智能裁剪在 `--crop-device auto` 下默认在线选档，适用于独立归一化和新建图库。`--crop-cuda-sessions auto|1…8` 也可手动指定目标，优先于 `MOSAICRAFT_SMART_CROP_CUDA_LANES`。`1` 选择原有单会话，旧的环境变量 `=2` 仍有效。`MOSAICRAFT_SMART_CROP_PIPELINE=0` 强制串行。搜索上限受 SM、应用线程和显存约束。YuNet 和 DeepGHS 都按补齐到 32 的倍数后的尺寸估算，超过 400 万像素的图独占推理。
 
 少于 128 张的自动任务直接使用单会话。128–1,023 张比较单、双会话，至少 1,024 张可逐档测试到上限。调优使用正常生产输入，最多占四分之一，且至多 2,048 张。较长任务选择达到最高有效写出吞吐 97% 的最小档。缓存位于 `%LOCALAPPDATA%/Mosaicraft/cuda-crop-tuning.sqlite3`，为相似负载提供优先试档。`--crop-cuda-retune` 跳过缓存读取，完成后仍可记录新的有效结果。
 
 同卡调度沿用原始输出编号。并发 OOM 会收束并降低会话上限，然后在主会话重试。`smartCropCudaMaxSessions`、`smartCropCudaOptimalSessions` 和 `smartCropCudaPeakActiveSessions` 分别记录搜索上限、选定档位和峰值实际并发。`smartCropCudaLaneOverlapMs` 计量至少两条推理线程重叠的时间。`smartCropCudaMemoryThrottles`、`smartCropCudaLaneRetries` 和 `smartCropCudaTuningImages` 用于检查限流、重试和调优消耗。
 
-相同平台的动漫智能新建图库默认使用同卡选档。建库档案独立记录，调优包含素材写出和特征管线背压。裁剪结果按源图编号交付，PNG 可复用裁剪像素，有损素材使用实际写出字节的解码像素。`smartCropCudaFeatureReserveBytes` 表示给同卡特征提取预留的显存，`smartCropCudaPeakReservedBytes` 表示裁剪调度器的峰值预约估算。实际显存使用可在建库时用 `--resource-monitor` 采样。
+调优档案按真人、动漫以及归一化、建库独立记录。建库调优包含素材写出和特征管线背压。裁剪结果按源图编号交付，PNG 可复用裁剪像素，有损素材使用实际写出字节的解码像素。`smartCropCudaFeatureReserveBytes` 表示给同卡特征提取预留的显存，`smartCropCudaPeakReservedBytes` 表示裁剪调度器的峰值预约估算。实际显存使用可在建库时用 `--resource-monitor` 采样。
 
 ```text
 python scripts/bench_smart_crop_cuda.py <cli> <混合尺寸输入> <新报告目录> --mode smart-anime --study cuda-sessions --session-count 2 --session-count 4 --session-count auto --rounds 3
+python scripts/bench_smart_crop_cuda.py <cli> <真人输入> <新报告目录> --mode smart-real --study cuda-sessions --rounds 3
 python scripts/bench_smart_crop_cuda.py <cli> library/HighLikes <新全量报告目录> --mode smart-anime --study cuda-sessions --session-count auto --rounds 1 --timeout 5400
 ```
 
 `cuda-sessions` 始终以单会话为基准，按变体记录墙钟、整卡采样显存、实际并发、裁剪框和输出 SHA-256。按机器的线程与显存条件选择固定档位。历史 `same-cuda` 仍可用于单、双会话对照。
+
+2026-11-29 在 RTX 4060 Laptop 8 GiB 上对照 192 张公开真人肖像，8 个应用线程，每档 3 轮。混合尺寸组保留 3 张超过 400 万像素的原图。同尺寸组使用 `450×550` 版本。每个用例的输出哈希和裁剪框一致。建库的逻辑记录与整数特征一致，CUDA 浮点特征最大绝对差为 `0.000229`。 [肖像来源](https://github.com/unitedstates/images)
+
+| 真人用例 | 固定 1 会话 | 固定 2 会话 | 自动 |
+| --- | ---: | ---: | ---: |
+| 混合尺寸归一化 | 7.59 s | 5.76 s | 7.51 s |
+| 同尺寸归一化 | 6.08 s | 4.75 s | 6.18 s |
+| 混合尺寸新建图库 | 9.32 s | 5.97 s | 7.69 s |
+
+上述自动档在试档期间实际并发达 2 个会话，测完后选择了单会话。另验 24 张的小任务直接走单会话，将同尺寸肖像循环至 1,024 张时，默认自动档选中双会话，完成全部 CUDA 推理，真人调优档案与已有的动漫档案分开保存。
 
 ### DeepGHS CUDA 输入试验
 

@@ -309,7 +309,9 @@ def main():
         parser.error("--dual-max-pixels requires the dual study and values in [1024, 4194304]")
     if args.study == "dual-dispatch" and args.mode != "smart-real":
         parser.error("the dual-GPU experiment only supports smart-real")
-    if args.study in {"same-cuda", "cuda-input", "cuda-sessions"} and (os.name != "nt" or args.mode != "smart-anime"):
+    if args.study == "cuda-sessions" and os.name != "nt":
+        parser.error("the cuda-sessions study requires Windows")
+    if args.study in {"same-cuda", "cuda-input"} and (os.name != "nt" or args.mode != "smart-anime"):
         parser.error(f"the {args.study} study requires Windows and smart-anime")
     if (args.session_count or args.session_threads) and args.study != "cuda-sessions":
         parser.error("--session-count and --session-threads require the cuda-sessions study")
