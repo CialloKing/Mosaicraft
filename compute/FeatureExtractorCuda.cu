@@ -1123,10 +1123,16 @@ bool probeTargetKernels(int width, int height, bool canny)
     }
     MOSAICRAFT_CUDA_TEMPLATE_SIZES(CHECK_TARGET_RESIZE)
 #undef CHECK_TARGET_RESIZE
-    return resize && (!canny || (checkKernel(tileGray, 256, device, status, "tileGray") &&
+    const bool ready = resize && (!canny || (checkKernel(tileGray, 256, device, status, "tileGray") &&
            checkKernel(tileGradient, 256, device, status, "tileGradient") &&
            checkKernel(tileMaxima, 256, device, status, "tileMaxima") &&
            checkKernel(tileHysteresis, 256, device, status, "tileHysteresis")));
+    if (!ready)
+    {
+        // 可选内核的加载错误不能留给旧流水线的第一次启动检查。
+        checkPreflight(cudaGetLastError(), "optional target kernel", status);
+    }
+    return ready;
 }
 } // namespace
 
