@@ -871,6 +871,7 @@ bool scoreBatch(int totalTiles, const double *h_tileL, const double *h_tileA, co
     {
         timings->peakTemporaryBytes = storage.capacityBytes();
         timings->uploadBytes = static_cast<std::size_t>(totalTiles) * (bytesPerTile - N * scalarBytes);
+        timings->candidateUploadBytes = static_cast<std::size_t>(totalTiles) * N * sizeof(int);
         timings->downloadBytes = static_cast<std::size_t>(totalTiles) * N * (fastScores ? sizeof(float) : sizeof(double));
     }
     for (int first = 0; first < totalTiles; first += batchSize)
@@ -1110,6 +1111,7 @@ bool scoreDeviceBatch(const DeviceFeatureView &features, const double *l, const 
         if (timings)
         {
             timings->uploadBytes += count * 9 * sizeof(double) + work * sizeof(int);
+            timings->candidateUploadBytes += work * sizeof(int);
             timings->downloadBytes += bytes;
         }
     }

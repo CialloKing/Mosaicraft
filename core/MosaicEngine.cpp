@@ -2323,6 +2323,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                 metrics.scoreTimings.eventComputeMs += batchTimings.eventComputeMs;
                 metrics.scoreTimings.eventDownloadMs += batchTimings.eventDownloadMs;
                 metrics.scoreTimings.uploadBytes += batchTimings.uploadBytes;
+                metrics.scoreTimings.candidateUploadBytes += batchTimings.candidateUploadBytes;
                 metrics.scoreTimings.downloadBytes += batchTimings.downloadBytes;
                 metrics.scoreTimings.pinnedBytes = std::max(metrics.scoreTimings.pinnedBytes, batchTimings.pinnedBytes);
                 metrics.scoreTimings.peakTemporaryBytes =
@@ -2872,6 +2873,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
             if (cfg.benchmark)
             {
                 runtime.metric("genericFeatureUploadBytes", double(compatibleTimings.gpu.uploadBytes));
+                runtime.metric("genericFeatureDownloadBytes", double(compatibleTimings.gpu.downloadBytes));
             }
             std::cout << "\n  Generic CUDA: " << compatibleTimings.images << " images, "
                       << compatibleTimings.batches << " batches; host/device buffers "
