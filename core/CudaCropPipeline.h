@@ -1,10 +1,16 @@
 #pragma once
 
+#include "CudaCropCache.h"
 #include "CudaCropTuning.h"
 #include "NormalizeService.h"
 #include "SmartCrop.h"
 
 #include <vector>
+
+namespace mosaicraft
+{
+class SmartCropSession;
+}
 
 namespace mosaicraft::detail
 {
@@ -25,9 +31,46 @@ struct CudaCropPipelineStats
     std::size_t memoryThrottles = 0, retries = 0, deviceFaults = 0;
 };
 
+struct CudaCropLibraryOutput
+{
+    const LibraryEncodingOptions &encoding;
+    std::function<void(std::size_t, cv::Mat)> accept;
+};
+
 void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t count,
                          const std::function<NormalizePaths(std::size_t)> &paths, const std::function<void(bool)> &complete,
                          ImageNormalizer::StandaloneTimings &timings, const CudaCropPipelinePolicy &policy,
                          CudaCropPipelineStats &stats, CudaCropTuner *tuner = nullptr,
-                         std::size_t queueBytes = 256ull * 1024 * 1024);
+                         std::size_t queueBytes = 256ull * 1024 * 1024,
+                         const CudaCropLibraryOutput *library = nullptr);
+
+#if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
+class CudaCropSchedule
+{
+public:
+    void configure(const BuildRequest &request, SmartCropSession &session, std::size_t count, int threads,
+                   uint64_t featureReserve = 0);
+    int sessions() const
+    {
+        return m_sessions;
+    }
+    void run(const BuildRequest &request, SmartCropSession &session, std::size_t count,
+             const std::function<NormalizePaths(std::size_t)> &paths, const std::function<void(bool)> &complete,
+             ImageNormalizer::StandaloneTimings &timings, const std::function<void()> &checkCanceled,
+             const CudaCropLibraryOutput *library = nullptr);
+    void report(RuntimeContext &runtime, const ImageNormalizer::StandaloneTimings &timings) const;
+    void save() const;
+    bool limited() const
+    {
+        return m_stats.retries || m_stats.memoryThrottles;
+    }
+
+private:
+    int m_sessions = 1;
+    uint64_t m_featureReserve = 0;
+    CudaCropPipelineStats m_stats;
+    std::optional<CudaCropCache> m_cache;
+    std::optional<CudaCropTuner> m_tuner;
+};
+#endif
 }
