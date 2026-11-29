@@ -4,6 +4,8 @@
 
 ## 文件索引
 
+- [CUDA 生成、裁剪选档与预览复用对照](cuda-preview-f928d4861.md)
+
 - [成品缓存与 CUDA 智能建库对照](output-cache-smart-build-20261129.md)
 
 - [1.15.12 SQLite BLOB 图库：本地验收与性能](sqlite-blob-1.15.12.md)

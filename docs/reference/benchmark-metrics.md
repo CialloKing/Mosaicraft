@@ -16,6 +16,7 @@
 | `cacheBudgetBytes`、`cacheEvictions`、`cacheLockWaitMs`、`processPeakRssBytes` | 素材缓存预算、容量淘汰次数、工作线程获取素材缓存锁的累计耗时和进程启动以来的峰值驻留内存。 |
 | `cpuFeatureResizeWorkerMs`、`cpuLabConvertWorkerMs`、`cpuGridMeanWorkerMs` 等 | CPU 特征算子的累计工时，不是各自占用的进程墙钟。 |
 | `libraryGpu*`、`featureGpu*`、`scoreGpu*`；`featureCudaEvent*`、`scoreCudaEvent*` | 对应已采集的 CUDA 主机侧操作、等待、传输/缓冲字节与设备事件。设备事件耗时不是主机等待；同步路径未采集的设备事件不返回。 |
+| `scoreGpuCandidateUploadBytes`、`genericFeatureDownloadBytes` | 候选索引在 `scoreGpuUploadBytes` 中占用的字节，以及泛型 CUDA 特征返回主机的字节。 |
 
 单独一轮 `--benchmark` 运行可用环境变量 `MOSAICRAFT_OUTPUT_CACHE_TRACE` 写出素材访问顺序。用 `python scripts/replay_output_cache.py <轨迹>` 在同一预算下比较两种淘汰策略的串行缺失数。实际并发解码合并另看 `cacheSharedLoads`。
 
@@ -36,6 +37,20 @@
 | `previewReferenceEncodeMs` | 在最终整理阶段缩放并编码参考 JPEG 的墙钟。 |
 
 `totalMs` 不包含客户端轮询、HTTP 响应传输和画布绘制。基准应单列 API 完成时间和浏览器首次绘制，不把两个指标混用。
+
+`MOSAICRAFT_BENCH_PREVIEW_DISTANCES=1` 启用 CPU `fast` 的五项距离试验。`previewDistancesBytes` 计入评分预算，`previewDistancesReused` 表示权重变化后复用了距离，`previewDistancesMissReason` 沿用上表的原因值。完全命中现成评分时无需读取距离表。
+
+## CUDA 智能裁剪选档
+
+| 指标 | 含义 |
+| --- | --- |
+| `smartCropCudaTuningImages`、`smartCropCudaTuningTrials` | 用于试档的生产图片总数（包含热身）和有效对照数。 |
+| `smartCropCudaTuningRejectedWorkload`、`smartCropCudaTuningRejectedConcurrency` | 图像负载不可比或未达到该窗口计划的实际并发。 |
+| `smartCropCudaTuningRejectedDecode`、`smartCropCudaTuningRejectedWrite` | 解码供给不足、写出阻塞或建库特征队列背压。一个窗口可同时触发多个原因。 |
+| `smartCropCudaTuningRejectedMemory`、`smartCropCudaTuningRejectedOutput` | 试档窗口出现显存限流、成功写出不足或可并发素材过少。 |
+| `smartCropCudaTuningCacheHit`、`smartCropCudaTuningProfileHit` | 复用档位提示或可信档案，以及其中直接采用可信档案进行短窗验证的情况。 |
+
+`MOSAICRAFT_BENCH_CROP_TUNER=progressive` 试用短窗口和 SQLite v2 档案，`MOSAICRAFT_BENCH_CROP_PIPELINE_SINGLE=1` 配合 `--crop-cuda-sessions 1` 构造同流水线单会话对照。两者均用于 Windows x64 CUTLASS 实验。
 
 ## 图库追加
 
