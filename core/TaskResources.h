@@ -27,6 +27,8 @@ struct ResourceAggregate
     uint64_t count = 0;
 };
 
+uint64_t processPeakRssBytes() noexcept;
+
 class TaskResourceMonitor
 {
 public:

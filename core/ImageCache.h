@@ -10,6 +10,7 @@
 #include <optional>
 #include <opencv2/imgproc.hpp>
 #include <unordered_map>
+#include <vector>
 
 namespace mosaicraft
 {
@@ -42,15 +43,16 @@ class ImageCache
 
   public:
     static constexpr size_t kDefaultBudget = 512ULL * 1024 * 1024;
-    explicit ImageCache(size_t budget = kDefaultBudget, bool benchmark = false)
-        : m_budget(budget), m_benchmark(benchmark)
+    explicit ImageCache(size_t budget = kDefaultBudget, bool benchmark = false, std::vector<int> *accessTrace = nullptr)
+        : m_budget(budget), m_benchmark(benchmark), m_accessTrace(accessTrace)
     {
     }
 
     using Image = std::shared_ptr<const cv::Mat>;
     struct Stats
     {
-        size_t hits = 0, decodes = 0, peakBytes = 0, sharedLoads = 0;
+        size_t hits = 0, decodes = 0, peakBytes = 0, sharedLoads = 0, evictions = 0;
+        std::chrono::nanoseconds lockWait{};
     };
 
     void setUseCounts(std::unordered_map<int, size_t> counts)
@@ -62,7 +64,7 @@ class ImageCache
 
     void finishUse(int id, int width, int height)
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
+        auto lock = accessLock();
         auto remaining = m_remaining.find(id);
         if (remaining != m_remaining.end() && remaining->second > 0 && --remaining->second == 0)
         {
@@ -118,7 +120,11 @@ class ImageCache
         // A promise allocates shared state. Only the worker that decodes a miss needs one.
         std::optional<std::promise<Image>> promise;
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
+            auto lock = accessLock();
+            if (m_accessTrace)
+            {
+                m_accessTrace->push_back(imageId);
+            }
             auto found = m_entries.find(key);
             if (found != m_entries.end())
             {
@@ -159,7 +165,7 @@ class ImageCache
             cv::Mat pixels = loader();
             Image image = pixels.empty() ? Image{} : std::make_shared<const cv::Mat>(std::move(pixels));
             {
-                std::lock_guard<std::mutex> lock(m_mutex);
+                auto lock = accessLock();
                 const size_t bytes = image ? image->total() * image->elemSize() : 0;
                 const auto uses = m_remaining.find(imageId);
                 const bool reusable = !m_managed || (uses != m_remaining.end() && uses->second > 1);
@@ -168,6 +174,10 @@ class ImageCache
                     while (m_bytes > m_budget - bytes && !m_lru.empty())
                     {
                         erase(m_entries.find(m_lru.front()));
+                        if (m_benchmark)
+                        {
+                            ++m_stats.evictions;
+                        }
                     }
                     m_lru.push_back(key);
                     m_entries.emplace(key, Entry{image, std::prev(m_lru.end()), bytes});
@@ -230,9 +240,22 @@ class ImageCache
     size_t m_budget;
     size_t m_bytes = 0;
     bool m_benchmark = false, m_managed = false;
+    std::vector<int> *m_accessTrace;
     Stats m_stats;
     std::unordered_map<int, size_t> m_remaining;
     std::unordered_map<Key, std::shared_future<Image>, Hash> m_loading;
+
+    std::unique_lock<std::mutex> accessLock()
+    {
+        using Clock = std::chrono::steady_clock;
+        const auto start = m_benchmark ? Clock::now() : Clock::time_point{};
+        std::unique_lock<std::mutex> lock(m_mutex);
+        if (m_benchmark)
+        {
+            m_stats.lockWait += Clock::now() - start;
+        }
+        return lock;
+    }
 
     void erase(std::unordered_map<Key, Entry, Hash>::iterator entry)
     {
