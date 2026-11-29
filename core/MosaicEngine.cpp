@@ -1024,7 +1024,10 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
     int adaptiveSmoothCount = 0, adaptiveEdgeCount = 0, adaptiveTextureCount = 0, adaptiveNormalCount = 0;
     std::vector<double> edgeDistribution, entropyDistribution;
     std::mt19937 seededRng(m_seed);
-    const int rankLimit = std::min(N, std::max(cfg.topNRandom, m_preview && !newScores
+    // Cached scores serve recommendations on demand, so CPU fast replay only needs its selection prefix.
+    const bool cachedCpuFast = reusedScores && backends.features == FeatureBackend::Cpu &&
+        backends.scoring == ScoreBackend::Cpu && cfg.scoreMode == ScoreMode::Fast;
+    const int rankLimit = std::min(N, std::max(cfg.topNRandom, m_preview && !newScores && !cachedCpuFast
         ? MosaicSelection::recommendationLimit : 0));
     // 诊断和实验需要所有候选的真实分数；普通路径只需要能进入有序前缀的候选。
     const bool pruneGrid = !cfg.analyze && !selection && rankLimit < N &&

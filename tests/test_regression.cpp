@@ -2026,6 +2026,7 @@ TEST_CASE("interactive selection is read-only and pins the exported tiles and an
     PreviewWorkspace freshCache;
     REQUIRE(MosaicService().preview(different, 42, freshCache, canceled, fresh).ok);
     CHECK(cached.imageIds == fresh.imageIds);
+    CHECK(cached.referenceJpeg == fresh.referenceJpeg);
     for (size_t position = 0; position < cached.imageIds.size(); ++position)
     {
         CHECK(cached.recommendationsAt(position) == fresh.recommendationsAt(position));
