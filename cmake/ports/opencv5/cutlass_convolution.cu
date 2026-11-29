@@ -2,6 +2,7 @@
 #include "../cuda4dnn/csl/error.hpp"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdint>
 #include <type_traits>
 #include <utility>
@@ -19,6 +20,14 @@ using NHWC = cutlass::layout::TensorNHWC;
 using RowMajor = cutlass::layout::RowMajor;
 using mosaicraft::crop::ConvPrecision;
 constexpr std::size_t cropWorkspaceBytes = 64u * 1024u * 1024u;
+
+void traceKernel(ConvPrecision precision, const char *kind)
+{
+    if (mosaicraft::crop::precisionTraceEnabled())
+    {
+        std::fprintf(stderr, "smart-crop-kernel %s %s\n", mosaicraft::crop::precisionName(precision).data(), kind);
+    }
+}
 // SIMT uses full-precision FP32 multiply-adds; do not use TF32 or reduced-precision accumulators.
 template <cutlass::conv::IteratorAlgorithm Iterator>
 using Kernel = typename cutlass::conv::kernel::DefaultConv2dFprop<
@@ -433,15 +442,22 @@ bool cutlass_crop_conv(const CropConv2d &s, const CropConvScratch &scratch, cons
         tiledCropConv<Fp16Conv::Implicit>(s, scratch, input, static_cast<const cutlass::half_t *>(weights.converted.get()),
                                          output, reinterpret_cast<cutlass::half_t *>(inputTile), outputTile, stream))
     {
+        traceKernel(ConvPrecision::Fp16, "3x3");
         return true;
     }
     if (weights.precision == ConvPrecision::Tf32 &&
         tiledCropConv<Tf32Conv::Implicit>(s, scratch, input, static_cast<const cutlass::tfloat32_t *>(weights.converted.get()),
                                          output, reinterpret_cast<cutlass::tfloat32_t *>(inputTile), outputTile, stream))
     {
+        traceKernel(ConvPrecision::Tf32, "3x3");
         return true;
     }
-    return tiledCropConv(s, scratch, input, filter, output, inputTile, outputTile, stream);
+    if (!tiledCropConv(s, scratch, input, filter, output, inputTile, outputTile, stream))
+    {
+        return false;
+    }
+    traceKernel(ConvPrecision::Fp32, "3x3");
+    return true;
 }
 
 bool pointwise_crop_conv(const CropConv2d &s, const float *input, const float *filter, float *output,
@@ -452,12 +468,14 @@ bool pointwise_crop_conv(const CropConv2d &s, const float *input, const float *f
         tiledPointwiseConv<Fp16Conv::Pointwise>(s, input, weights.converted.get(), output, workspace,
                                                std::min(workspaceBytes, cropWorkspaceBytes), stream))
     {
+        traceKernel(ConvPrecision::Fp16, "1x1");
         return true;
     }
     if (weights.precision == ConvPrecision::Tf32 &&
         tiledPointwiseConv<Tf32Conv::Pointwise>(s, input, weights.converted.get(), output, workspace,
                                                std::min(workspaceBytes, cropWorkspaceBytes), stream))
     {
+        traceKernel(ConvPrecision::Tf32, "1x1");
         return true;
     }
     // Stride-one, unpadded 1x1 implicit GEMM needs no gather or layout conversions.
@@ -477,6 +495,7 @@ bool pointwise_crop_conv(const CropConv2d &s, const float *input, const float *f
         }
         launch(operation, args, stream);
     }
+    traceKernel(ConvPrecision::Fp32, "1x1");
     return true;
 }
 
@@ -495,5 +514,6 @@ void direct_crop_conv(const CropConv2d &s, const float *input, const float *filt
         directConv<false><<<blocks, threads, 0, stream>>>(s, input, filter, output, count);
     }
     CUDA4DNN_CHECK_CUDA(cudaGetLastError());
+    traceKernel(ConvPrecision::Fp32, "direct");
 }
 }

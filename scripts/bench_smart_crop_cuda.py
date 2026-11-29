@@ -2,6 +2,7 @@
 """Compare smart-normalize devices, pipelines, and experimental inference routes."""
 
 import argparse
+from array import array
 from contextlib import ExitStack
 import csv
 import hashlib
@@ -46,10 +47,10 @@ def stop(process, kill=False):
 
 
 def run(args, name, parts, *, reuse_weights=None, executable=None, dual_max_pixels=None,
-        cuda_lanes=None, cuda_input=None):
+        cuda_lanes=None, cuda_input=None, precision=None, precision_trace=False):
     samples_path = args.work / f"{name}-vram.csv"
     hetero = args.study in {"heterogeneous", "dual", "dual-dispatch"}
-    trace = hetero or args.study in {"cutlass", "same-cuda", "cuda-input", "cuda-sessions"}
+    trace = precision_trace or hetero or args.study in {"cutlass", "same-cuda", "cuda-input", "cuda-sessions"}
     has_cuda = any(device in {"cuda", "dual"} for device, *_ in parts)
     wddm_path = args.work / f"{name}-wddm.csv"
     baseline = None
@@ -75,6 +76,13 @@ def run(args, name, parts, *, reuse_weights=None, executable=None, dual_max_pixe
                    "MOSAICRAFT_SMART_CROP_PIPELINE": str(int(pipeline))}
             env.pop("MOSAICRAFT_SMART_CROP_EXPERIMENT", None)
             env.pop("MOSAICRAFT_SMART_CROP_DUAL_MAX_PIXELS", None)
+            env.pop("MOSAICRAFT_BENCH_CROP_PRECISION_TRACE", None)
+            if precision:
+                env["MOSAICRAFT_SMART_CROP_CUDA_PRECISION"] = precision
+                env.pop("MOSAICRAFT_SMART_CROP_TRACE_ROI", None)
+                env["MOSAICRAFT_SMART_CROP_CUDA_LANES"] = "1"
+                if precision_trace:
+                    env["MOSAICRAFT_BENCH_CROP_PRECISION_TRACE"] = "1"
             if dual_max_pixels is not None and device == "dual":
                 env["MOSAICRAFT_SMART_CROP_DUAL_MAX_PIXELS"] = str(dual_max_pixels)
             policy = "auto" if cuda_lanes is not None else device
@@ -144,7 +152,7 @@ def run(args, name, parts, *, reuse_weights=None, executable=None, dual_max_pixe
             runtime = {}
         actual = runtime.get("device")
         metrics = runtime.get("metrics", {})
-        saved = {p.name: p for p in prefix.iterdir() if p.is_file()} if prefix.is_dir() else {}
+        saved = {p.name: p for p in prefix.iterdir() if p.is_file() and not p.name.endswith(".mask-f32")} if prefix.is_dir() else {}
         if indices is None:
             outputs.update({name: sha256(path) for name, path in saved.items()})
         else:
@@ -159,7 +167,7 @@ def run(args, name, parts, *, reuse_weights=None, executable=None, dual_max_pixe
                          "passed": not timed_out and not opencv_cpu_fallback and process.returncode == 0 and actual == device
                          and len(saved) == expected and all(metrics.get(k, 0) > 0 for k in
                                                            ("smartCropSaliencyMs", "smartCropFaceMs"))
-                         and (args.study == "devices" or metrics.get("smartCropPipeline") == int(pipeline))})
+                         and (args.study in {"devices", "cuda-precision"} or metrics.get("smartCropPipeline") == int(pipeline))})
         if trace:
             children[-1]["opencvCpuFallback"] = opencv_cpu_fallback
     result = {"name": name, "wallSeconds": elapsed, "imagesPerSecond": len(outputs) / elapsed,
@@ -185,6 +193,21 @@ def run(args, name, parts, *, reuse_weights=None, executable=None, dual_max_pixe
         result["passed"] &= metrics.get("smartCropCudaImages") == len(result["cropRois"])
         if cuda_input is not None:
             result["passed"] &= (metrics.get("smartCropOptimizedCudaInputs", 0) > 0) == (cuda_input != "legacy")
+    if precision_trace:
+        model = "warmup"
+        kernels, observations = {}, {}
+        for line in (args.work / f"{name}.log").read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith("smart-crop-model "):
+                _, model = line.split()
+            elif line.startswith("smart-crop-kernel "):
+                _, actual, kind = line.split()
+                counts = kernels.setdefault(model, {})
+                key = f"{actual}/{kind}"
+                counts[key] = counts.get(key, 0) + 1
+            elif line.startswith("smart-crop-sample "):
+                observation = json.loads(line.removeprefix("smart-crop-sample "))
+                observations[observation["output"]] = observation
+        result.update(kernels=kernels, observations=observations)
     if hetero:
         result["wddmSampledPeakBytes"] = wddm_peaks(wddm_path)
         metrics = children[0]["metrics"]
@@ -222,6 +245,96 @@ def staged_input(args, name, indices, *, renumber=False):
         except OSError:
             shutil.copyfile(source, target)
     return folder
+
+
+def compare_precision(args, labels, input_files):
+    # Select sizes in alternating rank order to exercise shape rebuilds in one inference session.
+    from PIL import Image, ImageChops
+
+    def dimensions(index):
+        with Image.open(args.sources[index]) as image:
+            return image.size
+
+    target_w, target_h = (int(side) for side in args.size.split("x"))
+    shapes = [(w * h, index) for index in range(len(args.sources)) for w, h in [dimensions(index)]
+              if w * target_h != h * target_w]
+    if not shapes:
+        raise ValueError("the precision study needs at least one input that requires cropping")
+    shapes.sort()
+    count = min(len(shapes), 8)
+    indices = [shapes[slot // 2 if slot % 2 else -1 - slot // 2][1] for slot in range(count)]
+    folder = staged_input(args, "precision", indices, renumber=True)
+    annotation = None
+    if args.precision_fixtures:
+        manifest_path = Path(__file__).resolve().parents[1] / "cmake" / "smart-crop-models.json"
+        lock = json.loads(manifest_path.read_bytes())
+        annotation = next(entry for entry in lock["fixtures"] if entry["mode"] == args.mode)
+        source = args.precision_fixtures / annotation["file"]
+        if not source.is_file() or sha256(source) != annotation["sha256"]:
+            raise ValueError(f"missing or changed annotated fixture: {source}")
+        shutil.copyfile(source, folder / "annotated.png")
+    sources = input_files(folder)
+    annotated_output = f"{sources.index(folder / 'annotated.png')}.png" if annotation else None
+    gpu, capability = subprocess.check_output(nvidia_query(args.gpu, "name,compute_cap"), text=True).strip().rsplit(",", 1)
+    major, minor = map(int, capability.strip().split("."))
+    detector = "YuNet" if args.mode == "smart-real" else "DeepGHS"
+    observations, baseline = {}, None
+
+    def read_mask(prefix, name, shape):
+        mask = array("f")
+        mask.frombytes((prefix / f"{name}.mask-f32").read_bytes())
+        if len(mask) != shape[0] * shape[1]:
+            raise ValueError(f"unexpected saliency mask size for {name}")
+        return mask
+
+    for label in labels:
+        name = f"precision-{label}"
+        # The untimed sample has its own output count and keeps the timed inputs intact.
+        sample_args = argparse.Namespace(**vars(args))
+        sample_args.sources = sources
+        result, _ = run(sample_args, name, [("cuda", False, folder, None)], precision=label, precision_trace=True)
+        prefix = args.work / name
+        counts = result["kernels"]
+        expected = label if major >= 8 or (label == "fp16" and (major, minor) == (7, 5) and "GeForce RTX 20" in gpu) else "fp32"
+        reported = {key.split("/")[0] for model in counts.values() for key in model}
+        matches = {"U2-NetP": "3x3", detector: "1x1" if detector == "YuNet" else "3x3"}
+        result["expectedPrecision"] = expected
+        result["kernelPassed"] = reported <= {"fp32", expected} and all(
+            counts.get(model, {}).get(f"{expected}/{op}", 0) > 0 for model, op in matches.items())
+        samples = result["observations"]
+        result["passed"] &= result["kernelPassed"] and bool(samples)
+        if baseline is None:
+            baseline = samples
+        result["passed"] &= samples.keys() == baseline.keys()
+        for output in samples.keys() & baseline.keys():
+            sample, reference = samples[output], baseline[output]
+            if sample["mask"] != reference["mask"]:
+                result["passed"] = False
+                continue
+            raw = read_mask(prefix, output, sample["mask"])
+            original = read_mask(args.work / "precision-fp32", output, reference["mask"])
+            sample["maxSaliencyDelta"] = max(abs(a - b) for a, b in zip(raw, original))
+            sample["matchesFp32Faces"] = sample["faces"] == reference["faces"]
+            sample["matchesFp32Roi"] = sample["roi"] == reference["roi"]
+        result["annotatedFacePassed"] = None
+        if annotation:
+            sample = samples.get(annotated_output)
+            face_passed = False
+            if sample:
+                sw, sh = sample["source"]
+                left, top, right, bottom = annotation["mainFace"]
+                x, y, w, h = sample["roi"]
+                detected = any(left <= (a + c / 2) * sw < right and top <= (b + d / 2) * sh < bottom
+                               for a, b, c, d in sample["faces"])
+                with Image.open(folder / "annotated.png") as source, Image.open(prefix / annotated_output) as output:
+                    pixels_match = output.size == (w, h) and ImageChops.difference(
+                        source.convert("RGB").crop((x, y, x + w, y + h)), output.convert("RGB")).getbbox() is None
+                face_passed = detected and sample["covered"] == [sw, sh] and pixels_match and (
+                    x <= left < right <= x + w and y <= top < bottom <= y + h)
+            result["annotatedFacePassed"] = face_passed
+            result["passed"] &= face_passed
+        observations[label] = result
+    return observations
 
 
 def hybrid_variants(args, report):
@@ -265,7 +378,7 @@ def main():
         parser.add_argument(name, type=lambda path: Path(path).resolve())
     parser.add_argument("--mode", choices=("smart-real", "smart-anime"), required=True)
     parser.add_argument("--study", choices=("devices", "pipeline", "hybrid", "weights", "cutlass", "heterogeneous", "dual",
-                                           "dual-dispatch", "same-cuda", "cuda-input", "cuda-sessions"),
+                                           "dual-dispatch", "same-cuda", "cuda-input", "cuda-sessions", "cuda-precision"),
                         default="devices")
     parser.add_argument("--candidate-exe", type=lambda path: Path(path).resolve(),
                         help="candidate CLI in a separate directory with its own runtime (cutlass or dual-dispatch)")
@@ -275,6 +388,8 @@ def main():
     parser.add_argument("--session-count", choices=("auto", *(str(n) for n in range(2, 9))), action="append",
                         help="CUDA session candidate (repeatable, compares with one session)")
     parser.add_argument("--session-threads", type=int, default=0, help="thread budget for the CUDA session study")
+    parser.add_argument("--precision-fixtures", type=Path,
+                        help="locked annotated fixture root, checked during the untimed CUDA precision comparison")
     parser.add_argument("--repeat-to", type=int, metavar="COUNT",
                         help="repeat the sorted source set to COUNT items for the dual-dispatch throughput study")
     parser.add_argument("--size", default="180x320")
@@ -317,12 +432,14 @@ def main():
         parser.error("--session-count and --session-threads require the cuda-sessions study")
     if args.session_threads < 0:
         parser.error("--session-threads must be nonnegative")
+    if args.precision_fixtures and (args.study != "cuda-precision" or args.size != "180x320"):
+        parser.error("--precision-fixtures requires the cuda-precision study at 180x320")
     original_input = args.input
     args.sources = input_files(original_input)
     if args.repeat_to is not None and (
             args.study != "dual-dispatch" or args.repeat_to < max(len(args.sources), 8)):
         parser.error("--repeat-to requires dual-dispatch and a count at least as large as the source set and eight")
-    if args.rounds < 1 or len(args.sources) < (1 if args.repeat_to is not None or args.study == "devices" else 8):
+    if args.rounds < 1 or len(args.sources) < (1 if args.repeat_to is not None or args.study in {"devices", "cuda-precision"} else 8):
         parser.error("positive round count and enough supported images are required")
     if len(args.sources) < 32 and (args.study == "same-cuda" or (args.study == "cuda-input" and args.cuda_input_lanes == 2)):
         parser.error("the two-lane CUDA study requires at least 32 images")
@@ -358,6 +475,8 @@ def main():
         variants = {label: [("cuda", True, args.input, None)] for label in ("legacy", *candidates)}
     elif args.study == "cuda-sessions":
         variants = {label: [("cuda", True, args.input, None)] for label in ("1", *(args.session_count or ("2", "auto")))}
+    elif args.study == "cuda-precision":
+        variants = {label: [("cuda", False, args.input, None)] for label in ("fp32", "fp16", "tf32")}
     elif args.study in {"cutlass", "dual-dispatch"}:
         report["candidateExecutableSha256"] = sha256(args.candidate_exe)
         report["opencvDnnSha256ByVariant"] = {
@@ -406,7 +525,8 @@ def main():
             result, outputs = run(args, name, variants[label], reuse_weights=reuse_weights,
                                   executable=args.candidate_exe if use_candidate else None,
                                   dual_max_pixels=dual_limits.get(label), cuda_lanes=cuda_lanes,
-                                  cuda_input=label if args.study == "cuda-input" else None)
+                                  cuda_input=label if args.study == "cuda-input" else None,
+                                  precision=label if args.study == "cuda-precision" else None)
             if args.study in {"dual", "dual-dispatch"}:
                 startup = result["children"][0]["metrics"].get("smartCropStartupMs")
                 if startup is not None and 0 <= startup <= result["wallSeconds"] * 1000:
@@ -448,7 +568,10 @@ def main():
                                        for label, runs in grouped.items()}
     report["wallSavings"] = {label: 1 - medians[label] / medians[labels[0]] for label in labels[1:]}
     report["speedup"] = medians[labels[0]] / medians[labels[1]]
-    if args.study == "cuda-sessions":
+    if args.study == "cuda-precision":
+        report["precisionDiagnostics"] = compare_precision(args, labels, input_files)
+        gates = all(result["passed"] for result in report["precisionDiagnostics"].values())
+    elif args.study == "cuda-sessions":
         gates = True  # This study reports measured performance and tests correctness at each requested count.
     elif args.study in {"same-cuda", "cuda-input"}:
         vram = {label: [((b["gpuSampledPeakMiB"] - b["gpuBaselineMiB"]) -
@@ -522,7 +645,8 @@ def main():
     else:
         gates = report["speedup"] >= 1.5
     if args.study not in {"hybrid", "heterogeneous", "dual"}:
-        gates &= all(r["passed"] and (args.study == "devices" or r["identical"]) for r in report["runs"])
+        gates &= all(r["passed"] and (args.study in {"devices", "cuda-precision"} or r["identical"])
+                     for r in report["runs"])
     report["passed"] = report["inputUnchanged"] and gates
     write_report(report_path, report)
     return 0 if report["passed"] else 1

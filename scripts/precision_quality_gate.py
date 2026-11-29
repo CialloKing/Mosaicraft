@@ -93,7 +93,7 @@ def main():
     parser.add_argument('--baseline-match', type=Path, help='compare baseline fast vs candidate fast with strict per-group gates')
     parser.add_argument('--require-device-canny', action='store_true',
                         help='verify that every candidate tile ran template CUDA Canny, not the budget fallback')
-    parser.add_argument('--qualify-cuda-template', choices=('portrait', 'landscape'),
+    parser.add_argument('--qualify-cuda-template', choices=('portrait-180x320', 'portrait', 'landscape'),
                         help='exercise template device Canny on 400 tiles in the same binary')
     parser.add_argument('--finish-existing', action='store_true',
                         help='validate saved selections and finish an already completed evaluation')
@@ -110,7 +110,8 @@ def main():
     if not previous['complete'] or snapshot_sha != previous.get('snapshot_sha256', snapshot_sha):
         raise ValueError('need an unchanged, completed private snapshot')
     if args.qualify_cuda_template:
-        expected = ('320', '180') if args.qualify_cuda_template == 'landscape' else ('270', '480')
+        expected = {'portrait-180x320': ('180', '320'), 'portrait': ('270', '480'),
+                    'landscape': ('320', '180')}[args.qualify_cuda_template]
         with readonly_database(snapshot) as db:
             shape = dict(db.execute("SELECT key,value FROM meta WHERE key IN ('feature_w','feature_h')"))
         if (shape.get('feature_w'), shape.get('feature_h')) != expected:
