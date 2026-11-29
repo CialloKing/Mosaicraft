@@ -165,6 +165,11 @@ bool smartCropCudaSessionsAvailable() noexcept;
 void requireSmartCropDevice(CropDevice device);
 SmartCropModelPair loadSmartCropModelPair(CropMode mode);
 
+namespace detail
+{
+std::string_view animeCudaInputMode() noexcept;
+}
+
 // Each worker owns an instance: DNN inputs and detector state are mutable.
 class SmartCropInference
 {
