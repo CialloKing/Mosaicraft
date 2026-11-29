@@ -23,6 +23,7 @@ struct CudaCropPipelinePolicy
     std::function<void()> retryPrimary;
     std::function<void(const SmartCropError &)> stopCuda;
     std::function<void()> checkCanceled;
+    std::uint64_t extraSessionBytes = 0;
 };
 
 struct CudaCropPipelineStats
@@ -77,6 +78,7 @@ private:
     int m_sessions = 1;
     bool m_benchmarkSingle = false;
     uint64_t m_featureReserve = 0;
+    uint64_t m_precisionWeightReserve = 0;
     CudaCropPipelineStats m_stats;
     std::optional<CudaCropCache> m_cache;
     std::optional<CudaCropTuner> m_tuner;

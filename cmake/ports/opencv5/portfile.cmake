@@ -6,7 +6,7 @@ if("dnn-cuda-cutlass" IN_LIST FEATURES)
     endif()
     set(cutlass ON)
     set(cutlass_patches smart-crop-cutlass-no-blas.patch smart-crop-cutlass-operators.patch
-        smart-crop-cutlass-optional-npp.patch smart-crop-cuda-input.patch)
+        smart-crop-cutlass-optional-npp.patch smart-crop-cuda-input.patch smart-crop-cutlass-precision.patch)
 endif()
 set(cuda_patches)
 if("dnn-cuda" IN_LIST FEATURES OR cutlass)
@@ -85,7 +85,8 @@ if("dnn-cuda" IN_LIST FEATURES OR cutlass)
             FILENAME "${cutlass_name}.zip" SHA512 "${MOSAICRAFT_CUTLASS_SHA512}")
         vcpkg_extract_source_archive(cutlass_source ARCHIVE "${cutlass_archive}")
         file(COPY "${CMAKE_CURRENT_LIST_DIR}/cutlass_convolution.cu" DESTINATION "${source}/modules/dnn/src/cuda")
-        file(COPY "${CMAKE_CURRENT_LIST_DIR}/cutlass_convolution.hpp" DESTINATION "${source}/modules/dnn/src/cuda4dnn/kernels")
+        file(COPY "${CMAKE_CURRENT_LIST_DIR}/cutlass_convolution.hpp" "${CMAKE_CURRENT_LIST_DIR}/cutlass_crop_precision.hpp"
+            DESTINATION "${source}/modules/dnn/src/cuda4dnn/kernels")
         string(REGEX MATCH "[0-9]+[.][0-9]+$" ptx "${arches}")
         list(APPEND cuda_options -DWITH_CUBLAS=OFF -DWITH_CUDNNJIT=OFF -DMOSAICRAFT_DNN_NO_BLAS=ON
             -DMOSAICRAFT_DNN_CUTLASS=ON "-DMOSAICRAFT_CUTLASS_INCLUDE_DIR=${cutlass_source}/include"

@@ -29,6 +29,7 @@
 #include "../core/NeighborhoodState.h"
 #include "../core/MosaicSelection.h"
 #include "../core/MosaicCudaTarget.h"
+#include "../cmake/ports/opencv5/cutlass_crop_precision.hpp"
 #include "../core/OutputPlan.h"
 #include "../core/RequestValidation.h"
 #include "../core/SelectionPolicy.h"
@@ -62,6 +63,16 @@ TEST_CASE("CUDA target Canny respects template and workload boundaries")
     CHECK(useDeviceTargetCanny(config, 270, 480, 57600, "templates"));
     config.adaptiveWeights = true;
     CHECK_FALSE(useDeviceTargetCanny(config, 180, 320, 14400, ""));
+}
+
+TEST_CASE("CUDA crop FP16 is opt-in and excludes GTX 16")
+{
+    using mosaicraft::crop::ConvPrecision;
+    using mosaicraft::crop::devicePrecision;
+    CHECK(devicePrecision(ConvPrecision::Fp16, 7, 5, "NVIDIA GeForce RTX 2060") == ConvPrecision::Fp16);
+    CHECK(devicePrecision(ConvPrecision::Fp16, 7, 5, "NVIDIA GeForce GTX 1660 Ti") == ConvPrecision::Fp32);
+    CHECK(devicePrecision(ConvPrecision::Fp16, 8, 6, "NVIDIA GeForce RTX 3060") == ConvPrecision::Fp16);
+    CHECK(devicePrecision(ConvPrecision::Fp32, 12, 0, "NVIDIA GeForce RTX 5090") == ConvPrecision::Fp32);
 }
 
 int main(int argc, char** argv)

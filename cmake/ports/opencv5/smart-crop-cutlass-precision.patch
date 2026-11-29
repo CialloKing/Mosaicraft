@@ -1,0 +1,73 @@
+--- a/modules/dnn/src/cuda4dnn/primitives/convolution.hpp
++++ b/modules/dnn/src/cuda4dnn/primitives/convolution.hpp
+@@ -103,6 +103,9 @@
+         struct DeviceWeights
+         {
+             csl::Tensor<T> filters, bias;
++#ifdef MOSAICRAFT_DNN_CUTLASS
++            kernels::CropConvWeights tensorWeights;
++#endif
+         };
+
+         ConvolutionOp(csl::Stream stream_,
+@@ -139,13 +142,14 @@
+             const auto input_feature_maps_per_group = input_feature_maps / groups;
+             CV_Assert(input_feature_maps % groups == 0);
+
++            std::shared_ptr<DeviceWeights> uploaded;
+             if (cache && *cache)
+             {
+                 deviceWeights = *cache;
+             }
+             else
+             {
+-                auto uploaded = std::make_shared<DeviceWeights>();
++                uploaded = std::make_shared<DeviceWeights>();
+ #ifdef MOSAICRAFT_DNN_CUTLASS
+                 CV_Assert(convolution_order == 2 && filters.dims == 4 && filters.type() == CV_32F);
+                 Mat krsc = filters;
+@@ -184,7 +188,7 @@
+                     uploaded->bias = csl::makeTensorHeader<T>(bias);
+                     csl::copyMatToTensor<T>(bias, uploaded->bias, stream);
+                 }
+-                deviceWeights = std::move(uploaded);
++                deviceWeights = uploaded;
+             }
+ #ifndef MOSAICRAFT_DNN_CUTLASS
+             const auto& biasTensor = deviceWeights->bias;
+@@ -284,6 +288,14 @@
+             pointwise = groups == 1 && cropShape.kernel == 1 && cropShape.strideX == 1 && cropShape.strideY == 1 &&
+                         cropShape.top == 0 && cropShape.bottom == 0 && cropShape.left == 0 && cropShape.right == 0 &&
+                         cropShape.inH == cropShape.outH && cropShape.inW == cropShape.outW;
++            if constexpr (std::is_same_v<T, float>)
++            {
++                if (uploaded)
++                {
++                    uploaded->tensorWeights = kernels::prepare_crop_conv_weights(
++                        cropShape, pointwise, uploaded->filters.get().get(), stream.get());
++                }
++            }
+             csl::WorkspaceBuilder builder;
+             if (groups == 1 && !pointwise)
+             {
+@@ -487,7 +499,9 @@
+                 }
+                 else if (pointwise)
+                 {
+-                    if (!kernels::pointwise_crop_conv(cropShape, input.get().get(), weights, output.get().get(), stream.get()))
++                    if (!kernels::pointwise_crop_conv(cropShape, input.get().get(), weights, output.get().get(),
++                                                      workspace.get().get(), workspace.size(), deviceWeights->tensorWeights,
++                                                      stream.get()))
+                     {
+                         kernels::direct_crop_conv(cropShape, input.get().get(), weights, output.get().get(), stream.get());
+                     }
+@@ -500,7 +514,8 @@
+                         auto clIn = allocator.get_span<float>(cropScratch.inputElements);
+                         auto clOut = allocator.get_span<float>(cropScratch.outputElements);
+                         computed = kernels::cutlass_crop_conv(cropShape, cropScratch, input.get().get(), weights,
+-                                                              output.get().get(), clIn.data().get(), clOut.data().get(), stream.get());
++                                                              output.get().get(), clIn.data().get(), clOut.data().get(),
++                                                              deviceWeights->tensorWeights, stream.get());
+                     }
+                     if (!computed)
+                     {

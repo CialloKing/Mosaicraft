@@ -33,10 +33,11 @@ std::uint64_t cudaCropReserveBytes(std::uint64_t total)
     return std::max<std::uint64_t>(2ull * 1024 * 1024 * 1024, total / 10);
 }
 
-std::uint64_t cudaCropImageBytes(std::uint64_t pixels)
+std::uint64_t cudaCropImageBytes(std::uint64_t pixels, std::uint64_t extraSessionBytes)
 {
     constexpr auto max = std::numeric_limits<std::uint64_t>::max();
-    return pixels > (max - kCudaCropSessionBytes) / 128 ? max : kCudaCropSessionBytes + 128 * pixels;
+    const auto session = kCudaCropSessionBytes + extraSessionBytes;
+    return pixels > (max - session) / 128 ? max : session + 128 * pixels;
 }
 
 bool cudaCropMemoryFits(CudaCropMemory memory, std::uint64_t reserved, std::uint64_t additional)
@@ -46,13 +47,13 @@ bool cudaCropMemoryFits(CudaCropMemory memory, std::uint64_t reserved, std::uint
 }
 
 int cudaCropSessionLimit(std::size_t images, int requested, int workers, int smCount, bool concurrent,
-                        CudaCropMemory memory)
+                        CudaCropMemory memory, std::uint64_t extraSessionBytes)
 {
     if (!concurrent || smCount < 1 || images < (requested ? 32u : 128u))
     {
         return 1;
     }
-    const auto image = cudaCropImageBytes(kCudaCropConcurrentPixels);
+    const auto image = cudaCropImageBytes(kCudaCropConcurrentPixels, extraSessionBytes);
     const auto first = cudaCropReserveBytes(memory.total) + image;
     const auto extra = memory.free > first ? (memory.free - first) / (image + kCudaCropSessionBytes) : 0;
     return std::min({kCudaCropMaxSessions, requested ? requested : images < 1024 ? 2 : kCudaCropMaxSessions,

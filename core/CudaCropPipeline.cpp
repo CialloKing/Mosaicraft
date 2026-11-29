@@ -179,7 +179,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                 {
                     return false;
                 }
-                reservation = policy.primaryUsesCuda() && item.pixels ? cudaCropImageBytes(item.pixels) : 0;
+                reservation = policy.primaryUsesCuda() && item.pixels ? cudaCropImageBytes(item.pixels, policy.extraSessionBytes) : 0;
                 if (!isPrimary && !lane.resident)
                 {
                     reservation += kCudaCropSessionBytes;

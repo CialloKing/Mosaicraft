@@ -11,6 +11,7 @@
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
 #include "SmartCropModels.h"
 #include "Version.h"
+#include "cmake/ports/opencv5/cutlass_crop_precision.hpp"
 #include "json.hpp"
 #include "third_party/picosha2/picosha2.h"
 #include <cuda_runtime_api.h>
@@ -421,6 +422,10 @@ std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &propert
     auto key = nlohmann::json::array({uuid, properties.major, properties.minor, driver, runtime, backend, models,
                                            kVersion, kApiVersion, threads, request.normalizeWidth, request.normalizeHeight,
                                            mode});
+    if (const auto precision = crop::requestedPrecision(); precision != crop::ConvPrecision::Fp32)
+    {
+        key.push_back(crop::precisionName(precision));
+    }
     if (request.cropMode == CropMode::SmartReal)
     {
         // YuNet 与 DeepGHS 的工作负载不同，已有的动漫档位只供动漫任务使用。
@@ -453,10 +458,25 @@ void detail::CudaCropSchedule::configure(const BuildRequest &request, SmartCropS
     if (requested != 1 && count >= (requested ? 32u : 128u) && device >= 0 &&
         cudaGetDeviceProperties(&properties, device) == cudaSuccess)
     {
+        const auto precision = crop::devicePrecision(crop::requestedPrecision(), properties.major, properties.minor,
+                                                     properties.name);
+        if (precision != crop::ConvPrecision::Fp32)
+        {
+            // The locked ONNX byte counts bound the converted convolution weight payload per session.
+            static const auto manifest = nlohmann::json::parse(kSmartCropModelManifest);
+            for (const auto &model : manifest.at("models"))
+            {
+                const auto &id = model.at("id");
+                if (id == "saliency" || id == (request.cropMode == CropMode::SmartReal ? "real" : "anime"))
+                {
+                    m_precisionWeightReserve += model.at("size").get<std::uint64_t>();
+                }
+            }
+        }
         auto memory = cudaCropMemory(device);
         memory.free -= std::min(memory.free, m_featureReserve);
         m_sessions = cudaCropSessionLimit(count, requested, threads, properties.multiProcessorCount,
-                                          properties.concurrentKernels != 0, memory);
+                                          properties.concurrentKernels != 0, memory, m_precisionWeightReserve);
     }
     if (!requested && m_sessions > 1)
     {
@@ -521,7 +541,7 @@ void detail::CudaCropSchedule::run(const BuildRequest &request, SmartCropSession
         [&](const SmartCropError &error)
         {
             session.stopCudaForDeviceFault(error);
-        }, checkCanceled};
+        }, checkCanceled, m_precisionWeightReserve};
     runCudaCropPipeline(normalizers, count, paths, complete, timings, limits, m_stats,
                         m_tuner ? &*m_tuner : nullptr, 256ull * 1024 * 1024, library);
 }
