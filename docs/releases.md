@@ -4,6 +4,12 @@
 
 本页区分当前源码与公开安装包，详细历史记录见[历史档案](archive/README.md)。软件与数据版本的唯一来源是根目录 contracts.json；安装后的实际能力以该包 BUILD_INFO.txt、contracts.json 和 --help-all 为准。
 
+## v1.15.22
+
+- CLI、Web UI 和 HTTP API 的仅归一化保留源文件名及扩展名的大小写。递归扫描保留相对子目录，同名图片分别写入各自目录。[使用说明](guides/cli.md#建库与图库管理)
+- 智能裁剪标注验收改用 CMake 和原生像素检查工具。CUTLASS 安装包审计由 CMake 生成对照 ZIP，并检查依赖库、逐文件大小和许可。[标注验包](development/releasing.md#使用原生验包器) · [CUTLASS 审计](SMART_CROP_CUTLASS.md#本地包检查)
+- HTTP API 为 1.11，图库格式为 1。
+
 ## v1.15.21
 
 - 普通 CUDA 单图生成在 `fast` 模式下，使用 `180×320` 图库、`9×16` 匹配格且达到 14,400 格时，所有通过预检的架构都默认尝试设备端缩放和 Canny。准备失败时回到原同设备流水线。本轮编译覆盖七种架构，跨卡吞吐和画质待实测。[CUDA 预检与复测](development/cuda.md#预检及验收信息)
