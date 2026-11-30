@@ -141,7 +141,8 @@ endfunction()
 function(smart_crop_smoke cli work fixture mode device verifier)
     file(MAKE_DIRECTORY "${work}/input" "${work}/outside")
     get_filename_component(extension "${fixture}" LAST_EXT)
-    configure_file("${fixture}" "${work}/input/probe${extension}" COPYONLY)
+    # A single input named 0 produces the same filename in old and current releases.
+    configure_file("${fixture}" "${work}/input/0${extension}" COPYONLY)
     set(command "${cli}" library normalize "${work}/input" --size 180x320 --threads 1 --json)
     execute_process(COMMAND ${command} -o "${work}/smart" --crop "${mode}" --crop-device "${device}"
         WORKING_DIRECTORY "${work}/outside" TIMEOUT 60 COMMAND_ERROR_IS_FATAL ANY OUTPUT_VARIABLE reply)

@@ -1925,7 +1925,14 @@ TEST_CASE("default color build and append keep bytes IDs usage and feature refer
     fs::create_directory(u8path(normalized.outputDir));
     normalized.dbPath = utf8(u8path(normalized.outputDir) / "mosaicraft.db");
     normalized.normalizeOnly = true;
+    const auto sameName = u8path("同名 素材.PNG");
+    requireWriteImage(workspace.inputDir() / sameName, cv::Mat(64, 36, CV_8UC3, cv::Scalar(1, 2, 3)));
+    requireWriteImage(input / sameName, cv::Mat(64, 36, CV_8UC3, cv::Scalar(4, 5, 6)));
     REQUIRE(BuildService().run(normalized).ok);
+    const auto output = u8path(normalized.outputDir);
+    CHECK(fs::is_regular_file(output / sameName));
+    CHECK(fs::is_regular_file(output / input.filename() / sameName));
+    CHECK(fs::is_regular_file(output / input.filename() / "b_green.bmp"));
     CHECK_FALSE(fs::exists(u8path(normalized.dbPath)));
 }
 

@@ -86,7 +86,9 @@ TEST_CASE("same-size PNG normalization preserves indexed pixels and ancillary ch
     request.normalizeWidth = request.normalizeHeight = 32;
     RuntimeContext runtime(false);
     REQUIRE(normalizeImages(request, runtime).ok);
-    const auto packed = readBytesUnicode(utf8(fs::directory_iterator(workspace.outputDir())->path()));
+    const auto output = fs::directory_iterator(workspace.outputDir())->path();
+    CHECK(utf8(output.filename()) == "input.PNG");
+    const auto packed = readBytesUnicode(utf8(output));
     REQUIRE(packed.size() >= head.size() + tail.size() + 12);
     CHECK(packed.size() < original.size());
     CHECK(std::equal(head.begin(), head.end(), packed.begin()));
