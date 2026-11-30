@@ -4,6 +4,13 @@
 
 本页区分当前源码与公开安装包，详细历史记录见[历史档案](archive/README.md)。软件与数据版本的唯一来源是根目录 contracts.json；安装后的实际能力以该包 BUILD_INFO.txt、contracts.json 和 --help-all 为准。
 
+## v1.15.21
+
+- 普通 CUDA 单图生成在 `fast` 模式下，使用 `180×320` 图库、`9×16` 匹配格且达到 14,400 格时，所有通过预检的架构都默认尝试设备端缩放和 Canny。准备失败时回到原同设备流水线。本轮编译覆盖七种架构，跨卡吞吐和画质待实测。[CUDA 预检与复测](development/cuda.md#预检及验收信息)
+- Windows x64 新建图库的真人智能裁剪现在支持渐进 CUDA 选档，已验收的 Ada 动漫批次同样使用渐进选档。DeepGHS 在适用输入上默认使用 GPU 融合预处理。另优化了热预览候选剪枝、成品素材缓存及图库颜色重排。[裁剪调优](development/smart-crop.md#同卡-cuda-会话调优) · [性能记录](performance/README.md)
+- CUTLASS 智能裁剪可通过 `MOSAICRAFT_SMART_CROP_CUDA_PRECISION=fp16` 或 `tf32` 试用 Tensor Core，默认使用 FP32。RTX 4060 Laptop 单会话的六轮配对测试中，FP16 对 64 张真人和 96 张动漫的整批耗时中位数分别缩短 11.0% 和 6.5%，TF32 分别缩短 8.5% 和 6.4%。真人输出一致，动漫各有同两张图的裁剪框发生变化。[精度试验与复测](development/smart-crop.md#cutlass-cuda-卷积精度试验)
+- HTTP API 为 1.11，图库格式为 1。
+
 ## v1.15.20
 
 - Windows x64 CUTLASS 构建的独立动漫归一化可自动选择同卡 CUDA 会话数。少于 128 张时直接使用单会话，较大批次根据实际写出吞吐试档，最多使用 8 个会话。可用 `--crop-cuda-sessions` 指定档位，或用 `--crop-cuda-retune` 跳过缓存读取。[会话调优](development/smart-crop.md#同卡-cuda-会话调优)
