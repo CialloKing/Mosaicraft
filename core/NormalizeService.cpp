@@ -87,6 +87,7 @@ void detail::runSmartCropPipeline(ImageNormalizer &normalizer, std::size_t count
         {
             {
                 BenchmarkTimer timer(&timings.waitInputMs);
+                BenchmarkTimer decodeWait(&timings.decodeWaitMs);
                 reader.wait();
             }
             auto item = std::exchange(decoded, Item{});
@@ -556,6 +557,9 @@ void detail::CudaCropSchedule::report(RuntimeContext &runtime, const ImageNormal
         runtime.metric("smartCropCudaLaneOverlapMs", timings.dualOverlapMs);
         runtime.metric("smartCropCudaPeakActiveSessions", m_stats.peak);
         runtime.metric("smartCropCudaMemoryThrottles", static_cast<double>(m_stats.memoryThrottles));
+        runtime.metric("smartCropCudaMemoryWaitMs", m_stats.memoryWaitMs);
+        runtime.metric("smartCropCudaMemoryExclusiveImages", static_cast<double>(m_stats.memoryExclusiveImages));
+        runtime.metric("smartCropWaitDecodeMs", timings.decodeWaitMs);
         runtime.metric("smartCropCudaLaneRetries", static_cast<double>(m_stats.retries));
         runtime.metric("smartCropCudaDeviceFaults", static_cast<double>(m_stats.deviceFaults));
         runtime.metric("smartCropCudaPeakReservedBytes", static_cast<double>(m_stats.peakReservedBytes));
@@ -816,6 +820,14 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
                 runtime.metric("smartCropEncodeWriteMs", timings.encodeWriteMs);
                 runtime.metric("smartCropWaitInputMs", timings.waitInputMs);
                 runtime.metric("smartCropWaitOutputMs", timings.waitOutputMs);
+                if (pipeline && !dual
+#if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
+                    && !schedule.usesPipeline()
+#endif
+                )
+                {
+                    runtime.metric("smartCropWaitDecodeMs", timings.decodeWaitMs);
+                }
                 if (dual)
                 {
                     runtime.metric("smartCropDualOverlapMs", timings.dualOverlapMs);

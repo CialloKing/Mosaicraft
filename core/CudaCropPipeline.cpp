@@ -33,7 +33,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
         std::uint64_t pixels = 0;
         State state = State::Waiting;
         bool ok = false, exclusive = false, retry = false, cuda = false;
-        bool memoryBlocked = false;
+        Clock::time_point memoryWaitStart{};
     };
     struct Lane
     {
@@ -52,16 +52,37 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
     CudaCropSample sample;
     auto phase = tuner ? tuner->next() : CudaCropTuner::Phase{count, static_cast<int>(lanes.size())};
     auto phaseStart = Clock::now();
-    Clock::time_point overlapStart{};
+    Clock::time_point overlapStart{}, decodeIdleStart{};
     auto phaseEnd = phase.images;
     std::size_t firstFailure = count, bytes = 0;
     double readerIdle = 0, writerBackpressure = 0, consumerBackpressure = 0;
     std::uint64_t reserved = 0;
     int running = 0, gpuRunning = 0;
-    bool stopped = false, exclusive = false, draining = false, reprobe = false;
+    bool stopped = false, exclusive = false, draining = false, reprobe = false, reading = false;
     std::exception_ptr failure;
     std::optional<SmartCropError> deviceFault;
     stats.limit = static_cast<int>(lanes.size());
+
+    const auto updateDecodeIdle = [&]()
+    {
+        // Count wall time only while there is no runnable image and the reader is actively preparing one.
+        const bool waiting = !stopped && reading && !running && policy.primaryUsesCuda() &&
+            std::none_of(pending.begin(), pending.end(), [&](const Work &item)
+            {
+                return item.state == State::Waiting && item.index < firstFailure;
+            });
+        if (waiting && decodeIdleStart == Clock::time_point{})
+        {
+            decodeIdleStart = Clock::now();
+        }
+        else if (!waiting && decodeIdleStart != Clock::time_point{})
+        {
+            const auto ms = std::chrono::duration<double, std::milli>(Clock::now() - decodeIdleStart).count();
+            timings.decodeWaitMs += ms;
+            readerIdle += ms;
+            decodeIdleStart = {};
+        }
+    };
 
     const auto retire = [&](std::size_t first = 1)
     {
@@ -95,6 +116,8 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             {
                 return;
             }
+            reading = true;
+            updateDecodeIdle();
             lock.unlock();
             policy.checkCanceled();
             Work item;
@@ -119,6 +142,8 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             }
             item.exclusive = item.bytes > readLimit;
             lock.lock();
+            reading = false;
+            updateDecodeIdle();
             {
                 const bool writerIsBackingUp = !pending.empty() && pending.front().state == State::Done;
                 BenchmarkTimer timer(&timings.waitOutputMs);
@@ -191,10 +216,10 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                 if (reservation && !cudaCropMemoryFits(memory, reserved, reservation))
                 {
                     sample.memoryLimited |= target > 1;
-                    if (!item.memoryBlocked && target > 1)
+                    if (item.memoryWaitStart == Clock::time_point{} && target > 1)
                     {
                         ++stats.memoryThrottles;
-                        item.memoryBlocked = true;
+                        item.memoryWaitStart = Clock::now();
                     }
                     // Let active work release its reservation before evicting any warmed sessions.
                     if (running || !isPrimary || retire())
@@ -221,6 +246,12 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                 continue;
             }
             auto &item = *selected;
+            if (item.memoryWaitStart != Clock::time_point{})
+            {
+                stats.memoryWaitMs += std::chrono::duration<double, std::milli>(Clock::now() - item.memoryWaitStart).count();
+                item.memoryWaitStart = {};
+            }
+            stats.memoryExclusiveImages += runWithoutReservation;
             const bool usedCuda = item.pixels && (!isPrimary || policy.primaryUsesCuda());
             const bool ownsDrain = draining;
             const bool reinitialize = ownsDrain && std::exchange(reprobe, false);
@@ -351,6 +382,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                 firstFailure = std::min(firstFailure, item.index);
             }
             item.state = State::Done;
+            updateDecodeIdle();
             changed.notify_all();
         }
     };
@@ -362,7 +394,6 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
         {
             {
                 BenchmarkTimer timer(&timings.waitInputMs);
-                BenchmarkTimer starved(pending.empty() && running == 0 ? &readerIdle : nullptr);
                 changed.wait(lock, [&]()
                 {
                     return stopped || (!pending.empty() && pending.front().state == State::Done);
@@ -429,6 +460,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             changed.notify_all();
         }
         stopped = true;
+        updateDecodeIdle();
         changed.notify_all();
     };
 
@@ -459,6 +491,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                 failure = std::current_exception();
             }
             stopped = true;
+            updateDecodeIdle();
             changed.notify_all();
         }
         if (role > 1 && role < roles - 1)

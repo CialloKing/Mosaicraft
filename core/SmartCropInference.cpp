@@ -26,6 +26,10 @@
 #endif
 #if MOSAICRAFT_SMART_CROP_CUTLASS
 #include "cmake/ports/opencv5/cutlass_crop_precision.hpp"
+#if __has_include(<opencv2/dnn/mosaicraft_cuda_timing.hpp>)
+#include <opencv2/dnn/mosaicraft_cuda_timing.hpp>
+#define MOSAICRAFT_HAS_CUDA_DNN_TIMING 1
+#endif
 #endif
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(CV_DNN_MOSAICRAFT_CUDA_INPUT)
 #include "compute/DeviceBuffer.cuh"
@@ -396,7 +400,11 @@ private:
         const auto &input = *static_cast<const Transfer *>(opaque);
         const auto stream = static_cast<cudaStream_t>(nativeStream);
         void *uploadTarget = input.rawDevice ? static_cast<void *>(input.rawDevice) : destination;
+#if defined(MOSAICRAFT_HAS_CUDA_DNN_TIMING)
+        requireCropInputCuda(static_cast<cudaError_t>(cv::dnn::mosaicraftCudaUpload(uploadTarget, input.source, input.bytes, stream)));
+#else
         requireCropInputCuda(cudaMemcpyAsync(uploadTarget, input.source, input.bytes, cudaMemcpyHostToDevice, stream));
+#endif
         if (input.rawDevice)
         {
             requireCropInputCuda(cuda::launchSmartCropCudaInput(input.rawDevice, destination, input.layout, *input.lookup, stream));
@@ -700,6 +708,34 @@ SmartCropAnalysis SmartCropInference::analyze(const cv::Mat &image) try
 {
     using Clock = std::chrono::steady_clock;
     const auto previousOptimizedInputs = m_impl->optimizedCudaInputs;
+#if defined(MOSAICRAFT_HAS_CUDA_DNN_TIMING)
+    static const bool timingEnabled = []
+    {
+        const char *value = std::getenv("MOSAICRAFT_SMART_CROP_CUDA_TIMING");
+        return value && std::string_view(value) == "1";
+    }();
+    struct TimingScope
+    {
+        bool enabled;
+        cv::dnn::MosaicraftCudaTiming timing;
+
+        explicit TimingScope(bool active) : enabled(active)
+        {
+            if (enabled)
+            {
+                cv::dnn::setMosaicraftCudaTiming(&timing);
+            }
+        }
+
+        ~TimingScope()
+        {
+            if (enabled)
+            {
+                cv::dnn::setMosaicraftCudaTiming(nullptr);
+            }
+        }
+    } scope(timingEnabled && m_impl->device == CropDevice::Cuda);
+#endif
     const auto start = Clock::now();
 #if MOSAICRAFT_SMART_CROP_CUTLASS
     const bool trace = m_impl->device == CropDevice::Cuda && crop::precisionTraceEnabled();
@@ -717,10 +753,19 @@ SmartCropAnalysis SmartCropInference::analyze(const cv::Mat &image) try
     }
 #endif
     auto faces = m_impl->mode == CropMode::SmartReal ? m_impl->realFaces(image) : m_impl->animeFaces(image);
-    return SmartCropAnalysis{std::move(mask), std::move(faces),
+    SmartCropAnalysis result{std::move(mask), std::move(faces),
                              std::chrono::duration<double, std::milli>(afterMask - start).count(),
                              std::chrono::duration<double, std::milli>(Clock::now() - afterMask).count(),
-                             m_impl->mode, m_impl->optimizedCudaInputs - previousOptimizedInputs};
+                             m_impl->mode, m_impl->optimizedCudaInputs - previousOptimizedInputs, {}};
+#if defined(MOSAICRAFT_HAS_CUDA_DNN_TIMING)
+    if (scope.enabled)
+    {
+        const auto &timing = scope.timing;
+        result.cudaTiming = {timing.uploadSubmitMs, timing.uploadDeviceMs, timing.syncWaitMs, timing.downloadMs,
+                             timing.uploadBytes, timing.uploads, timing.timedUploads, timing.syncs, 1};
+    }
+#endif
+    return result;
 }
 catch (const cv::Exception &error)
 {

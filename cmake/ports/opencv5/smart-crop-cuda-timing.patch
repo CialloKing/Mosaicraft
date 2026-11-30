@@ -1,0 +1,211 @@
+diff --git a/modules/dnn/include/opencv2/dnn/mosaicraft_cuda_timing.hpp b/modules/dnn/include/opencv2/dnn/mosaicraft_cuda_timing.hpp
+new file mode 100644
+--- /dev/null
++++ b/modules/dnn/include/opencv2/dnn/mosaicraft_cuda_timing.hpp
+@@ -0,0 +1,20 @@
++#pragma once
++
++#include "opencv2/core/cvdef.h"
++
++#include <cstddef>
++#include <cstdint>
++
++namespace cv::dnn
++{
++struct MosaicraftCudaTiming
++{
++    double uploadSubmitMs = 0, uploadDeviceMs = 0, syncWaitMs = 0, downloadMs = 0;
++    std::uint64_t uploadBytes = 0;
++    std::size_t uploads = 0, timedUploads = 0, syncs = 0;
++};
++
++// Observe all CUDA DNN graph forwards on this thread, including FaceDetectorYN.
++CV_EXPORTS void setMosaicraftCudaTiming(MosaicraftCudaTiming* timing);
++CV_EXPORTS int mosaicraftCudaUpload(void* dst, const void* src, std::size_t bytes, void* stream);
++}
+--- a/modules/dnn/src/net_impl2.cpp
++++ b/modules/dnn/src/net_impl2.cpp
+@@ -5,7 +5,10 @@
+ #include "precomp.hpp"
+
+ #include "net_impl.hpp"
+-
++#include "opencv2/dnn/mosaicraft_cuda_timing.hpp"
++
++#include <array>
++#include <chrono>
+ #include <limits>
+
+ #ifdef HAVE_ONNXRUNTIME
+@@ -1666,6 +1669,133 @@
+     }
+ }
+
++namespace
++{
++using TimingClock = std::chrono::steady_clock;
++thread_local MosaicraftCudaTiming* mosaicraftTiming = nullptr;
++
++struct UploadEvents
++{
++    cudaEvent_t start = nullptr, end = nullptr;
++    cudaStream_t stream = nullptr;
++    bool pending = false;
++
++    void reset()
++    {
++        if (end)
++        {
++            cudaEventDestroy(end);
++        }
++        if (start)
++        {
++            cudaEventDestroy(start);
++        }
++        *this = {};
++    }
++};
++
++// Multiple graph inputs can be queued before the existing output synchronization.
++thread_local std::array<UploadEvents, 32> mosaicraftUploads;
++
++double elapsedMs(TimingClock::time_point start)
++{
++    return std::chrono::duration<double, std::milli>(TimingClock::now() - start).count();
++}
++
++void mosaicraftSynchronize(const cuda4dnn::csl::Stream& stream)
++{
++    if (!mosaicraftTiming)
++    {
++        stream.synchronize();
++        return;
++    }
++    const auto start = TimingClock::now();
++    stream.synchronize();
++    mosaicraftTiming->syncWaitMs += elapsedMs(start);
++    ++mosaicraftTiming->syncs;
++    for (auto& upload : mosaicraftUploads)
++    {
++        if (upload.pending && upload.stream == stream.get())
++        {
++            float ms = 0;
++            // The stream has already finished; a timing failure must not affect inference.
++            if (cudaEventElapsedTime(&ms, upload.start, upload.end) == cudaSuccess)
++            {
++                mosaicraftTiming->uploadDeviceMs += ms;
++                ++mosaicraftTiming->timedUploads;
++            }
++            upload.pending = false;
++        }
++    }
++}
++
++void mosaicraftDownload(const UMat& src, Mat& dst)
++{
++    const auto start = mosaicraftTiming ? TimingClock::now() : TimingClock::time_point{};
++    src.copyTo(dst);
++    if (mosaicraftTiming)
++    {
++        mosaicraftTiming->downloadMs += elapsedMs(start);
++    }
++}
++}
++
++// These are deliberately outside DNN's versioned inline namespace.
++CV__DNN_INLINE_NS_END
++
++void setMosaicraftCudaTiming(MosaicraftCudaTiming* timing)
++{
++    mosaicraftTiming = timing;
++    // Release events on the inference thread, outside any dynamic library shutdown.
++    for (auto& upload : mosaicraftUploads)
++    {
++        upload.reset();
++    }
++}
++
++int mosaicraftCudaUpload(void* dst, const void* src, size_t bytes, void* nativeStream)
++{
++    const auto stream = static_cast<cudaStream_t>(nativeStream);
++    if (!mosaicraftTiming)
++    {
++        return cudaMemcpyAsync(dst, src, bytes, cudaMemcpyHostToDevice, stream);
++    }
++    UploadEvents* events = nullptr;
++    cudaStreamCaptureStatus capture;
++    if (cudaStreamIsCapturing(stream, &capture) == cudaSuccess && capture == cudaStreamCaptureStatusNone)
++    {
++        for (auto& upload : mosaicraftUploads)
++        {
++            if (!upload.pending)
++            {
++                if ((upload.start || cudaEventCreate(&upload.start) == cudaSuccess) &&
++                    (upload.end || cudaEventCreate(&upload.end) == cudaSuccess) &&
++                    cudaEventRecord(upload.start, stream) == cudaSuccess)
++                {
++                    events = &upload;
++                }
++                break;
++            }
++        }
++    }
++    const auto start = TimingClock::now();
++    const auto result = cudaMemcpyAsync(dst, src, bytes, cudaMemcpyHostToDevice, stream);
++    mosaicraftTiming->uploadSubmitMs += elapsedMs(start);
++    if (result == cudaSuccess)
++    {
++        ++mosaicraftTiming->uploads;
++        mosaicraftTiming->uploadBytes += bytes;
++        if (events && cudaEventRecord(events->end, stream) == cudaSuccess)
++        {
++            events->stream = stream;
++            events->pending = true;
++        }
++    }
++    return result;
++}
++
++CV__DNN_INLINE_NS_BEGIN
++
+ void Net::Impl::cudaUploadArg(Arg arg, const Mat& hostMat)
+ {
+     int idx = arg.idx;
+@@ -1681,8 +1811,8 @@
+         std::size_t nbytes = staged.total() * staged.elemSize();
+         if (nbytes > 0) {
+             uchar* dst = static_cast<uchar*>(g.u->handle) + g.offset;
+-            CUDA4DNN_CHECK_CUDA(cudaMemcpyAsync(dst, staged.data, nbytes, cudaMemcpyHostToDevice,
+-                                                cudaInfo->context.stream.get()));
++            CUDA4DNN_CHECK_CUDA(static_cast<cudaError_t>(mosaicraftCudaUpload(
++                dst, staged.data, nbytes, cudaInfo->context.stream.get())));
+         }
+         cudaArgHostDirty[idx] = 0;
+         cudaArgDeviceDirty[idx] = 0;
+@@ -1697,14 +1827,14 @@
+     if (cudaArgDeviceDirty[idx]) {
+         const UMat& g = cudaDeviceBuffer(arg);
+         Mat dst = asAtLeast1D(hostMat);   // fill the scalar's storage through a 1D header
+-        cudaInfo->context.stream.synchronize();
++        mosaicraftSynchronize(cudaInfo->context.stream);
+         if (g.type() == dst.type()) {
+             dst.fitSameSize(g, g.type());
+-            g.copyTo(dst);
++            mosaicraftDownload(g, dst);
+         } else {
+             // device stores half: copy down, then convert up to the host FP32 tensor.
+             Mat tmp;
+-            g.copyTo(tmp);
++            mosaicraftDownload(g, tmp);
+             tmp.convertTo(dst, dst.type());
+         }
+         cudaArgDeviceDirty[idx] = 0;
+@@ -2271,7 +2401,7 @@
+     }
+     if (isMainGraph && cudaPoolTemps) {
+         // the outputs are read next anyway, so this sync only moves the wait earlier
+-        cudaInfo->context.stream.synchronize();
++        mosaicraftSynchronize(cudaInfo->context.stream);
+         if (*cudaInfo->errorFlag) {
+             *cudaInfo->errorFlag = 0;
+             CV_Error(Error::StsOutOfRange, "DNN/CUDA: Gather: some of indices are outside of range");

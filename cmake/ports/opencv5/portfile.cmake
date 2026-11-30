@@ -6,7 +6,8 @@ if("dnn-cuda-cutlass" IN_LIST FEATURES)
     endif()
     set(cutlass ON)
     set(cutlass_patches smart-crop-cutlass-no-blas.patch smart-crop-cutlass-operators.patch
-        smart-crop-cutlass-optional-npp.patch smart-crop-cuda-input.patch smart-crop-cutlass-precision.patch)
+        smart-crop-cutlass-optional-npp.patch smart-crop-cuda-input.patch smart-crop-cutlass-precision.patch
+        smart-crop-cuda-timing.patch)
 endif()
 set(cuda_patches)
 if("dnn-cuda" IN_LIST FEATURES OR cutlass)
