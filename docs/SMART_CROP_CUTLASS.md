@@ -66,12 +66,18 @@ python scripts/bench_smart_crop_cuda.py <基线CLI> <输入目录> <新报告目
 ## 本地包检查
 
 ```powershell
-python scripts/audit_smart_crop_cutlass.py <基线安装目录> <候选安装目录> <新报告目录>
+cmake -S tools/release-check -B build/cutlass-audit-tools -DMOSAICRAFT_BUILD_ZIP_INFO=ON
+cmake --build build/cutlass-audit-tools --config Release --target mosaicraft_zip_info
+cmake "-DBASELINE_DIR=<基线安装目录>" "-DCANDIDATE_DIR=<候选安装目录>" "-DWORK_DIR=<新报告目录>" `
+  "-DZIP_INFO_TOOL=<mosaicraft_zip_info.exe 路径>" -P cmake/AuditSmartCropCutlass.cmake
+
 pwsh -File scripts/audit-smart-crop-cutlass-modules.ps1 -Exe <候选CLI> `
   -InputDirectory <测试图目录> -OutputDirectory <新报告目录> -Crop smart-anime
 ```
 
-第一个命令从 x64 Visual Studio Developer PowerShell 调用，扫描普通及延迟导入，并用相同 Deflate 设置测量两个 ZIP。第二个命令使用受限 PATH，记录成功执行严格 CUDA 的进程模块；仅在实际未安装 CUDA 工具包和旧运行库的 Windows 环境运行该命令，才计作纯驱动验收。
+在 x64 Visual Studio Developer PowerShell 中运行包审计。也可用 `-DDUMPBIN=<dumpbin.exe 路径>` 指定工具。审计使用 CMake 4.4 生成 UTF-8 ZIP 路径，扫描普通及延迟导入，以相同的 Deflate 级别 9 打包两个目录，并在 `report.json` 中记录逐文件尺寸和候选是否通过 100 MiB、依赖库及许可门槛。已有项目构建也提供 `mosaicraft_zip_info` 目标。
+
+模块审计脚本使用受限 PATH，记录成功执行严格 CUDA 的进程模块。仅在实际未安装 CUDA 工具包和旧运行库的 Windows 环境运行该命令，才计作纯驱动验收。
 
 ## 最终七架构构建实测（2026-11-25）
 
