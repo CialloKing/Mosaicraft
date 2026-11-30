@@ -421,7 +421,7 @@ std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &propert
     const auto uuid = picosha2::bytes_to_hex_string(std::begin(properties.uuid.bytes), std::end(properties.uuid.bytes));
     auto key = nlohmann::json::array({uuid, properties.major, properties.minor, driver, runtime, backend, models,
                                            kVersion, kApiVersion, threads, request.normalizeWidth, request.normalizeHeight,
-                                           mode});
+                                           mode, "per-image-memory"});
     if (const auto precision = crop::requestedPrecision(); precision != crop::ConvPrecision::Fp32)
     {
         key.push_back(crop::precisionName(precision));
@@ -884,7 +884,7 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
         if (schedule.limited())
         {
-            runtime.emit("info", "smart_crop_cuda_sessions_limited", "CUDA session dispatch was reduced by memory pressure or a device retry", "cudaSessions");
+            runtime.emit("info", "smart_crop_cuda_sessions_limited", "Some CUDA images waited for memory or needed a device retry", "cudaSessions");
         }
 #endif
     }

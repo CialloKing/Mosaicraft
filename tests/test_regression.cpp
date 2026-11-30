@@ -2536,15 +2536,16 @@ TEST_CASE("progressive crop tuning validates a profile before reusing it")
     {
         return cache.trusted(workload, 2);
     };
-    const auto window = [](detail::CudaCropTuner &tuner, int sessions, double seconds, bool warm = false, bool limited = false)
+    const auto window = [](detail::CudaCropTuner &tuner, int sessions, double seconds, bool warm = false,
+                           bool limited = false, int peak = 0)
     {
         const auto phase = tuner.next();
         REQUIRE(phase.images == 8);
         REQUIRE(phase.sessions == sessions);
         CHECK(phase.warmup == warm);
         detail::CudaCropSample sample;
-        sample.saved = sample.cudaImages = sample.eligible = phase.images;
-        sample.peak = sessions;
+        sample.saved = sample.cudaImages = phase.images;
+        sample.peak = peak ? peak : sessions;
         sample.seconds = seconds;
         sample.memoryLimited = limited;
         for (size_t i = 0; i < phase.images; ++i)
@@ -2558,7 +2559,7 @@ TEST_CASE("progressive crop tuning validates a profile before reusing it")
         detail::CudaCropTuner tuner(128, 2, {}, lookup);
         window(tuner, 1, 1);
         CHECK_FALSE(tuner.cacheHit());
-        window(tuner, 2, 2, true);
+        window(tuner, 2, 2, true, true);
         window(tuner, 2, 0.8);
         window(tuner, 2, 0.8);
         CHECK(tuner.selected() == 2);
@@ -2572,7 +2573,7 @@ TEST_CASE("progressive crop tuning validates a profile before reusing it")
     CHECK(cached.cacheHit());
     CHECK(cached.profileHit());
     CHECK(cached.selected() == 2);
-    window(cached, 2, 2, true, true);
+    window(cached, 2, 2, true, true, 1);
     CHECK(cached.selected() == 1);
     CHECK_FALSE(cached.result());
     CHECK(cached.diagnostics().memory == 1);

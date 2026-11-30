@@ -53,7 +53,8 @@ int cudaCropSessionLimit(std::size_t images, int requested, int workers, int smC
     {
         return 1;
     }
-    const auto image = cudaCropImageBytes(kCudaCropConcurrentPixels, extraSessionBytes);
+    // Estimate the startup search range before decoding. Dispatch checks each actual image.
+    const auto image = cudaCropImageBytes(4'000'000, extraSessionBytes);
     const auto first = cudaCropReserveBytes(memory.total) + image;
     const auto extra = memory.free > first ? (memory.free - first) / (image + kCudaCropSessionBytes) : 0;
     return std::min({kCudaCropMaxSessions, requested ? requested : images < 1024 ? 2 : kCudaCropMaxSessions,
@@ -172,7 +173,7 @@ CudaCropTuner::Phase CudaCropTuner::next()
 bool CudaCropTuner::valid(const CudaCropSample &sample, std::size_t images, int sessions) const
 {
     return !sample.interrupted && sample.saved == images && sample.seconds > 0 &&
-           sample.eligible >= images / 2 && sample.peak >= sessions;
+           sample.cudaImages >= images / 2 && sample.peak >= sessions;
 }
 
 void CudaCropTuner::chooseCandidate()
@@ -213,7 +214,7 @@ void CudaCropTuner::chooseBest()
 void CudaCropTuner::complete(const CudaCropSample &sample, Clock::time_point now)
 {
     m_completed += m_phase.images;
-    if (m_profiles && m_profile && sample.memoryLimited)
+    if (m_profiles && m_profile && sample.memoryLimited && sample.peak < m_phase.sessions)
     {
         auto &performance = m_performance[m_phase.sessions];
         performance.merge({m_phase.sessions, 0, 0, 1, 0, 0, sample.peakDeviceBytes});
@@ -239,7 +240,7 @@ void CudaCropTuner::complete(const CudaCropSample &sample, Clock::time_point now
     if (!m_phase.warmup)
     {
         m_diagnostics.concurrency += sample.peak < m_phase.sessions;
-        m_diagnostics.output += sample.saved != m_phase.images || sample.eligible < m_phase.images / 2;
+        m_diagnostics.output += sample.saved != m_phase.images || sample.cudaImages < m_phase.images / 2;
     }
     if (m_profiles)
     {
@@ -318,8 +319,8 @@ void CudaCropTuner::completeProgressive(const CudaCropSample &sample)
 {
     if (m_stage == Stage::Warmup)
     {
-        // Decoder and writer startup costs belong to warmup. Only memory pressure blocks the new tier here.
-        m_stage = sample.memoryLimited ? Stage::Stable : Stage::Sample;
+        // A temporary memory wait belongs in the throughput measurement if this tier could still run.
+        m_stage = sample.memoryLimited && sample.peak < m_phase.sessions ? Stage::Stable : Stage::Sample;
         if (m_stage == Stage::Stable && m_verifyingHistory)
         {
             m_selected = 1;
