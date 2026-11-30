@@ -11,7 +11,6 @@
 namespace mosaicraft::detail
 {
 inline constexpr int kCudaCropMaxSessions = 8;
-inline constexpr std::uint64_t kCudaCropConcurrentPixels = 4'000'000;
 inline constexpr std::uint64_t kCudaCropSessionBytes = 512ull * 1024 * 1024;
 
 struct CudaCropMemory
@@ -42,7 +41,7 @@ struct CudaCropWorkload
 struct CudaCropSample
 {
     CudaCropWorkload workload;
-    std::size_t saved = 0, cudaImages = 0, eligible = 0;
+    std::size_t saved = 0, cudaImages = 0;
     int peak = 0;
     bool interrupted = false;
     bool decoderStarved = false, writerBlocked = false, memoryLimited = false;

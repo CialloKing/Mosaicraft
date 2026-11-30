@@ -33,6 +33,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
         std::uint64_t pixels = 0;
         State state = State::Waiting;
         bool ok = false, exclusive = false, retry = false, cuda = false;
+        bool memoryBlocked = false;
     };
     struct Lane
     {
@@ -51,13 +52,13 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
     CudaCropSample sample;
     auto phase = tuner ? tuner->next() : CudaCropTuner::Phase{count, static_cast<int>(lanes.size())};
     auto phaseStart = Clock::now();
-    Clock::time_point overlapStart{}, resumeAt{};
+    Clock::time_point overlapStart{};
     auto phaseEnd = phase.images;
-    std::size_t firstFailure = count, bytes = 0, written = 0, resumeAfter = 0;
+    std::size_t firstFailure = count, bytes = 0;
     double readerIdle = 0, writerBackpressure = 0, consumerBackpressure = 0;
     std::uint64_t reserved = 0;
     int running = 0, gpuRunning = 0;
-    bool stopped = false, exclusive = false, draining = false, reprobe = false, memoryThrottled = false;
+    bool stopped = false, exclusive = false, draining = false, reprobe = false;
     std::exception_ptr failure;
     std::optional<SmartCropError> deviceFault;
     stats.limit = static_cast<int>(lanes.size());
@@ -147,6 +148,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
         {
             auto selected = pending.end();
             std::uint64_t reservation = 0;
+            bool runWithoutReservation = false;
             changed.wait(lock, [&]()
             {
                 if (stopped || lane.retire)
@@ -161,17 +163,16 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                 {
                     return false;
                 }
-                const auto &item = *selected;
-                const bool oneLane = draining || item.exclusive || item.pixels > kCudaCropConcurrentPixels ||
-                                     !policy.primaryUsesCuda();
+                auto &item = *selected;
+                const bool canUseCuda = policy.primaryUsesCuda();
+                const bool oneLane = draining || item.exclusive || !canUseCuda;
                 if (oneLane && (!isPrimary || running != 0))
                 {
                     return false;
                 }
                 const int target = std::min(phase.sessions, stats.limit);
                 if (!isPrimary && (!item.pixels || !running || static_cast<int>(index) >= target || running >= target ||
-                                   (!lane.resident && count - item.index < 2) ||
-                                   (memoryThrottled && (written < resumeAfter || Clock::now() < resumeAt))))
+                                   (!lane.resident && count - item.index < 2)))
                 {
                     return false;
                 }
@@ -179,7 +180,8 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                 {
                     return false;
                 }
-                reservation = policy.primaryUsesCuda() && item.pixels ? cudaCropImageBytes(item.pixels, policy.extraSessionBytes) : 0;
+                runWithoutReservation = false;
+                reservation = canUseCuda && item.pixels ? cudaCropImageBytes(item.pixels, policy.extraSessionBytes) : 0;
                 if (!isPrimary && !lane.resident)
                 {
                     reservation += kCudaCropSessionBytes;
@@ -188,25 +190,20 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                 sample.peakDeviceBytes = std::max(sample.peakDeviceBytes, memory.observedDeviceBytes);
                 if (reservation && !cudaCropMemoryFits(memory, reserved, reservation))
                 {
-                    sample.interrupted = sample.interrupted || target > 1;
                     sample.memoryLimited |= target > 1;
-                    if (!memoryThrottled && target > 1)
+                    if (!item.memoryBlocked && target > 1)
                     {
                         ++stats.memoryThrottles;
-                        memoryThrottled = true;
-                        resumeAfter = written + 128;
-                        resumeAt = Clock::now() + std::chrono::seconds(5);
+                        item.memoryBlocked = true;
                     }
-                    if (retire() || !isPrimary || running)
+                    // Let active work release its reservation before evicting any warmed sessions.
+                    if (running || !isPrimary || retire())
                     {
-                        return lane.retire;
+                        return false;
                     }
-                    // Single-session auto recovery still gets a chance to run an oversized image.
+                    // A job that cannot fit the estimate can still try alone and use normal CUDA recovery.
                     reservation = 0;
-                }
-                else if (reservation && written >= resumeAfter && Clock::now() >= resumeAt)
-                {
-                    memoryThrottled = false;
+                    runWithoutReservation = true;
                 }
                 return !(draining && retire());
             });
@@ -233,7 +230,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                                {
                                    return other.busy || other.resident;
                                }));
-            exclusive = ownsDrain || item.exclusive || item.retry || item.pixels > kCudaCropConcurrentPixels;
+            exclusive = ownsDrain || item.exclusive || item.retry || runWithoutReservation;
             item.state = State::Running;
             lane.busy = true;
             ++running;
@@ -409,10 +406,8 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                                              std::tolower(static_cast<unsigned char>(extension[2])) == 'g');
             sample.saved += saved;
             sample.cudaImages += item.cuda;
-            sample.eligible += item.cuda && item.pixels <= kCudaCropConcurrentPixels;
             bytes -= item.bytes;
             pending.pop_front();
-            written = index + 1;
             if (tuner && index + 1 == phaseEnd)
             {
                 const auto now = Clock::now();

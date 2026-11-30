@@ -241,9 +241,14 @@ TEST_CASE("same-device crop drains before a large image and retries CUDA faults 
         return;
     }
     bool enoughMemory = true;
+    bool largeSecondary = false;
     SmartCropCudaFault fault = SmartCropCudaFault::None;
     SUBCASE("both lanes, including a large-image fence")
     {
+    }
+    SUBCASE("more than four million pixels can run on the second lane when memory fits")
+    {
+        largeSecondary = true;
     }
     SUBCASE("a failed secondary returns its decoded image")
     {
@@ -261,7 +266,8 @@ TEST_CASE("same-device crop drains before a large image and retries CUDA faults 
     TempWorkspace workspace;
     for (int i = 0; i < 4; ++i)
     {
-        const cv::Size size = i == 2 ? cv::Size(60, 32) : cv::Size(24, 20);
+        const auto size = i == 1 && largeSecondary ? cv::Size(2200, 2000) :
+                          i == 2 ? cv::Size(60, 32) : cv::Size(24, 20);
         requireWriteImage(workspace.inputDir() / (std::to_string(i) + ".png"), cv::Mat(size, CV_8UC3, cv::Scalar(i, 1, 2)));
     }
     const auto paths = [&](std::size_t index)
@@ -343,8 +349,8 @@ TEST_CASE("same-device crop drains before a large image and retries CUDA faults 
     detail::runCudaCropPipeline(normalizers, 4, paths, [&](bool ok)
     {
         completed.push_back(ok);
-    }, timings, policy, stats, nullptr, 12 * 1024);
-    CHECK(drained);
+    }, timings, policy, stats, nullptr, largeSecondary ? 64 * 1024 * 1024 : 12 * 1024);
+    CHECK((drained || largeSecondary));
     CHECK(retried == (!enoughMemory || fault != SmartCropCudaFault::None));
     CHECK(stoppedCuda == (fault == SmartCropCudaFault::RestartRequired));
     CHECK(completed == std::vector<int>{1, 1, 1, 1});
@@ -382,7 +388,7 @@ TEST_CASE("CUDA crop tuning respects short budgets and selects the smallest near
             {
                 sample.workload.add(1'000'000, i % 2 == 0);
             }
-            sample.saved = sample.eligible = sample.cudaImages = phase.images;
+            sample.saved = sample.cudaImages = phase.images;
             sample.seconds = phase.images / fps[phase.sessions];
             sample.peak = phase.sessions;
             if (!firstExtra && phase.tuning && phase.sessions > 1)
@@ -426,7 +432,7 @@ TEST_CASE("CUDA crop tuning respects short budgets and selects the smallest near
         {
             sample.workload.add(1'000'000, false);
         }
-        sample.saved = sample.eligible = sample.cudaImages = phase.images;
+        sample.saved = sample.cudaImages = phase.images;
         sample.seconds = phase.images / fps[phase.sessions];
         sample.peak = phase.sessions;
         full.complete(sample, {});
@@ -450,7 +456,7 @@ TEST_CASE("CUDA crop tuning drops a degraded lane count and preserves its cooldo
         {
             sample.workload.add(pixels, false);
         }
-        sample.saved = sample.eligible = sample.cudaImages = phase.images;
+        sample.saved = sample.cudaImages = phase.images;
         sample.peak = phase.sessions;
         sample.seconds = phase.images / fps;
         now += std::chrono::seconds(1);
