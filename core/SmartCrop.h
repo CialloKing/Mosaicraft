@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <memory>
 #include <opencv2/core.hpp>
 #include <optional>
@@ -127,6 +128,26 @@ private:
     SmartCropCudaFault m_fault;
 };
 
+struct SmartCropCudaTiming
+{
+    double uploadSubmitMs = 0, uploadDeviceMs = 0, syncWaitMs = 0, downloadMs = 0;
+    std::uint64_t uploadBytes = 0;
+    std::size_t uploads = 0, timedUploads = 0, syncs = 0, images = 0;
+
+    void merge(const SmartCropCudaTiming &other)
+    {
+        uploadSubmitMs += other.uploadSubmitMs;
+        uploadDeviceMs += other.uploadDeviceMs;
+        syncWaitMs += other.syncWaitMs;
+        downloadMs += other.downloadMs;
+        uploadBytes += other.uploadBytes;
+        uploads += other.uploads;
+        timedUploads += other.timedUploads;
+        syncs += other.syncs;
+        images += other.images;
+    }
+};
+
 struct SmartCropAnalysis
 {
     cv::Mat foreground;
@@ -135,6 +156,7 @@ struct SmartCropAnalysis
     double saliencyMs = 0, faceMs = 0;
     CropMode mode = CropMode::Center;
     size_t optimizedCudaInputs = 0;
+    SmartCropCudaTiming cudaTiming;
 };
 
 struct SmartCropModelPair
@@ -156,6 +178,7 @@ struct SmartCropStats
     size_t facesFound = 0, moved = 0, centered = 0, mainFaceClipped = 0;
     size_t optimizedCudaInputs = 0;
     double inferenceMs = 0, saliencyMs = 0, faceMs = 0;
+    SmartCropCudaTiming cudaTiming;
 };
 
 SmartCropDecision chooseSmartCrop(cv::Size covered, cv::Size target, const SmartCropAnalysis &analysis);

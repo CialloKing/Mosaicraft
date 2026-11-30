@@ -179,6 +179,7 @@ void SmartCropSession::report(const SmartCropSession *secondary) const
         other.saliencyMs += lane.stats.saliencyMs;
         other.faceMs += lane.stats.faceMs;
         other.optimizedCudaInputs += lane.stats.optimizedCudaInputs;
+        other.cudaTiming.merge(lane.stats.cudaTiming);
     }
     m_runtime.metric("smartCropCudaImages", static_cast<double>(cudaImages));
     m_runtime.metric("smartCropCudaLanes", cudaImages ? 1 : 0);
@@ -207,5 +208,19 @@ void SmartCropSession::report(const SmartCropSession *secondary) const
     m_runtime.metric("smartCropSaliencyMs", m_stats.saliencyMs + other.saliencyMs);
     m_runtime.metric("smartCropFaceMs", m_stats.faceMs + other.faceMs);
     m_runtime.metric("smartCropOptimizedCudaInputs", static_cast<double>(m_stats.optimizedCudaInputs + other.optimizedCudaInputs));
+    auto cudaTiming = m_stats.cudaTiming;
+    cudaTiming.merge(other.cudaTiming);
+    if (cudaTiming.images)
+    {
+        m_runtime.metric("smartCropCudaTimedImages", static_cast<double>(cudaTiming.images));
+        m_runtime.metric("smartCropCudaUploadSubmitMs", cudaTiming.uploadSubmitMs);
+        m_runtime.metric("smartCropCudaUploadDeviceMs", cudaTiming.uploadDeviceMs);
+        m_runtime.metric("smartCropCudaUploadBytes", static_cast<double>(cudaTiming.uploadBytes));
+        m_runtime.metric("smartCropCudaUploadCopies", static_cast<double>(cudaTiming.uploads));
+        m_runtime.metric("smartCropCudaTimedUploadCopies", static_cast<double>(cudaTiming.timedUploads));
+        m_runtime.metric("smartCropCudaSyncWaitMs", cudaTiming.syncWaitMs);
+        m_runtime.metric("smartCropCudaSyncCalls", static_cast<double>(cudaTiming.syncs));
+        m_runtime.metric("smartCropCudaDownloadMs", cudaTiming.downloadMs);
+    }
 }
 }

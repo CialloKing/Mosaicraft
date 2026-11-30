@@ -178,6 +178,19 @@ python scripts/bench_smart_crop_cuda.py <cli> library/HighLikes <新全量报告
 
 `cuda-sessions` 始终以单会话为基准，按变体记录墙钟、整卡采样显存、实际并发、裁剪框和输出 SHA-256。按机器的线程与显存条件选择固定档位。历史 `same-cuda` 仍可用于单、双会话对照。
 
+流水线的 `smartCropWaitDecodeMs` 记录没有可执行的推理输入、且读图线程仍在读取或解码时的墙钟等待。多会话的 `smartCropCudaMemoryThrottles` 按遇到显存准入延迟的图计数，`smartCropCudaMemoryWaitMs` 汇总从首次准入失败到派发的时间，`smartCropCudaMemoryExclusiveImages` 记录需要主会话独占尝试的图数。
+
+在带 CUDA 计时补丁的 CUTLASS 构建上，设置 `MOSAICRAFT_SMART_CROP_CUDA_TIMING=1`，运行归一化或建库并查看 `--json` 中的以下指标。
+
+| 指标 | 计时范围 |
+| --- | --- |
+| `smartCropCudaUploadDeviceMs` | CUDA 事件测得的输入及中间张量 H2D 拷贝时间，覆盖常规和融合上传 |
+| `smartCropCudaUploadSubmitMs` | 主机提交 H2D 调用的耗时，包含驱动暂存开销 |
+| `smartCropCudaSyncWaitMs` | 主机在 DNN 已有的 CUDA 流同步点等待的时间，可能包含尚在执行的计算或拷贝 |
+| `smartCropCudaDownloadMs` | 张量 D2H 拷贝调用占用主机的时间 |
+
+`smartCropCudaTimedImages`、`smartCropCudaUploadCopies`、`smartCropCudaTimedUploadCopies` 和 `smartCropCudaSyncCalls` 可核对覆盖范围。CUDA Graph 捕获里的拷贝可能没有设备计时。不同会话的活动会重叠，主机等待也会和设备拷贝重叠，各项累计值不能相加作为 GPU 空闲或整批墙钟。CUDA 事件复用既有的同步点读取，不为计时单独等待设备。
+
 2026-11-29 在 RTX 4060 Laptop 8 GiB 上对照 192 张公开真人肖像，8 个应用线程，每档 3 轮。混合尺寸组保留 3 张超过 400 万像素的原图。同尺寸组使用 `450×550` 版本。每个用例的输出哈希和裁剪框一致。建库的逻辑记录与整数特征一致，CUDA 浮点特征最大绝对差为 `0.000229`。 [肖像来源](https://github.com/unitedstates/images)
 
 | 真人用例 | 固定 1 会话 | 固定 2 会话 | 自动 |

@@ -30,6 +30,8 @@ struct CudaCropPipelineStats
 {
     int peak = 0, limit = 1;
     std::size_t memoryThrottles = 0, retries = 0, deviceFaults = 0;
+    std::size_t memoryExclusiveImages = 0;
+    double memoryWaitMs = 0;
     uint64_t peakReservedBytes = 0;
 };
 
