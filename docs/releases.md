@@ -4,6 +4,12 @@
 
 本页区分当前源码与公开安装包，详细历史记录见[历史档案](archive/README.md)。软件与数据版本的唯一来源是根目录 contracts.json；安装后的实际能力以该包 BUILD_INFO.txt、contracts.json 和 --help-all 为准。
 
+## v1.15.23
+
+- Windows x64 CUTLASS 智能裁剪按逐图显存预算派发。超过 400 万像素的图片在预算充足时可并发，显存预约释放后立即重新检查待处理图片。[会话调优](development/smart-crop.md#同卡-cuda-会话调优)
+- 归一化流水线记录解码供给等待和显存等待。带计时补丁的 CUTLASS 构建可通过 `MOSAICRAFT_SMART_CROP_CUDA_TIMING=1` 在 JSON 中查看设备上传及主机同步耗时。RTX 4060 Laptop 上 12 张 HighLikes 样本的输出与 v1.15.22 逐字节一致，全库吞吐待复测。[计时字段](development/smart-crop.md#同卡-cuda-会话调优)
+- HTTP API 为 1.11，图库格式为 1。
+
 ## v1.15.22
 
 - CLI、Web UI 和 HTTP API 的仅归一化保留源文件名及扩展名的大小写。递归扫描保留相对子目录，同名图片分别写入各自目录。[使用说明](guides/cli.md#建库与图库管理)
