@@ -224,6 +224,10 @@ set(probe "")
 set(ENV{MOSAICRAFT_REQUIRE_CUDA} 0)
 execute_process(COMMAND "${CMAKE_COMMAND}" --build "${BUILD_DIR}" --config Release --target mosaicraft_test_targets
     --parallel COMMAND_ERROR_IS_FATAL ANY)
+if(SMART_CROP AND NOT SMART_CROP_FIXTURE_ROOT STREQUAL "")
+    execute_process(COMMAND "${CMAKE_COMMAND}" --build "${BUILD_DIR}" --config Release --target mosaicraft_fixture_check
+        COMMAND_ERROR_IS_FATAL ANY)
+endif()
 
 if(cuda)
     release_inspect_cuda("${BUILD_DIR}" "${suffix}" "${platform}" "${CMAKE_CURRENT_LIST_DIR}/cuda-13.5.json"
@@ -376,7 +380,6 @@ execute_process(COMMAND "${CMAKE_COMMAND}" "-DARCHIVE=${archive_dir}/${name}" "-
     "-DEXPECTED_CHANNEL=${CHANNEL}"
     "-DEXPECTED_SMART_CROP=${SMART_CROP}"
     "-DSMART_CROP_FIXTURE_ROOT=${SMART_CROP_FIXTURE_ROOT}"
-    "-DSMART_CROP_VERIFY_PYTHON=${SMART_CROP_VERIFY_PYTHON}"
     "-DCHECK_TOOL=${bin}/mosaicraft_release_check${suffix}" "-DWORK_ROOT=${work}" -DREQUIRE_CURRENT=ON
     -P "${CMAKE_CURRENT_LIST_DIR}/VerifyPackage.cmake" COMMAND_ERROR_IS_FATAL ANY)
 release_capture(current "${git}" -C "${repo}" rev-parse HEAD)

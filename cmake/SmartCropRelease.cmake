@@ -138,7 +138,7 @@ function(smart_crop_verify_fixtures fixture_root lock)
     endforeach()
 endfunction()
 
-function(smart_crop_smoke cli work fixture mode device verifier python)
+function(smart_crop_smoke cli work fixture mode device verifier)
     file(MAKE_DIRECTORY "${work}/input" "${work}/outside")
     get_filename_component(extension "${fixture}" LAST_EXT)
     configure_file("${fixture}" "${work}/input/probe${extension}" COPYONLY)
@@ -178,7 +178,7 @@ function(smart_crop_smoke cli work fixture mode device verifier python)
         endforeach()
         execute_process(COMMAND ${command} -o "${work}/center" WORKING_DIRECTORY "${work}/outside"
             TIMEOUT 60 COMMAND_ERROR_IS_FATAL ANY OUTPUT_QUIET)
-        execute_process(COMMAND "${python}" "${verifier}" "${fixture}" "${work}/center/0.png" "${output}" ${ARGN}
+        execute_process(COMMAND "${verifier}" "${fixture}" "${work}/center/0.png" "${output}" ${ARGN}
             WORKING_DIRECTORY "${work}/outside" TIMEOUT 30 COMMAND_ERROR_IS_FATAL ANY)
     endif()
 endfunction()

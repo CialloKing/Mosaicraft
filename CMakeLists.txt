@@ -574,7 +574,8 @@ target_include_directories(mosaicraft_regression_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/doctest
 )
 add_test(NAME mosaicraft_regression_tests COMMAND mosaicraft_regression_tests)
-add_subdirectory(tools/release-check EXCLUDE_FROM_ALL)
+add_subdirectory(tools/release-check)
+set_property(TARGET mosaicraft_release_check PROPERTY EXCLUDE_FROM_ALL ON)
 option(TESTS "Include Mosaicraft test targets in the default build" OFF)
 set(_test_targets_default)
 if(TESTS)
