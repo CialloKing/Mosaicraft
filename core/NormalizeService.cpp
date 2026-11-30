@@ -633,7 +633,7 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
                        });
         if (entry.is_regular_file() && extensions.count(ext))
         {
-            files.push_back(entry.path());
+            files.push_back(entry.path().lexically_relative(input));
         }
     };
     if (request.recursive)
@@ -730,11 +730,22 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
         }
     }
     fs::create_directories(output);
+    if (request.recursive)
+    {
+        // Prepare each relative output directory once before starting parallel writers.
+        std::set<fs::path> directories;
+        for (const auto &file : files)
+        {
+            if (const auto parent = file.parent_path(); !parent.empty() && directories.insert(parent).second)
+            {
+                fs::create_directories(output / parent);
+            }
+        }
+    }
     std::atomic<size_t> completed{0}, failed{0};
     const auto paths = [&](std::size_t index)
     {
-        const auto destination = output / (std::to_string(index) + pathToUtf8(files[index].extension()));
-        return detail::NormalizePaths{pathToUtf8(files[index]), pathToUtf8(destination)};
+        return detail::NormalizePaths{pathToUtf8(input / files[index]), pathToUtf8(output / files[index])};
     };
     const auto complete = [&](bool ok)
     {

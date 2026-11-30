@@ -12,6 +12,7 @@ from pathlib import Path
 import shutil
 import statistics
 import subprocess
+from tempfile import TemporaryDirectory
 import time
 
 from benchmark import peak_rss
@@ -46,8 +47,31 @@ def stop(process, kill=False):
     process.wait()
 
 
+def keeps_source_names(executable, work):
+    # Probe each executable outside the timed runs so older comparison builds still work.
+    with TemporaryDirectory(dir=work) as temporary:
+        source = Path(temporary) / "input"
+        output = source.with_name("output")
+        source.mkdir()
+        # BMP header and one padded black RGB pixel.
+        (source / "probe.bmp").write_bytes(bytes.fromhex(
+            "424d 3a000000 00000000 36000000 28000000 01000000 01000000 0100 1800"
+            " 00000000 04000000 00000000 00000000 00000000 00000000 00000000"))
+        env = os.environ.copy()
+        env.pop("MOSAICRAFT_SMART_CROP_EXPERIMENT", None)
+        subprocess.run([str(executable), "library", "normalize", str(source), "-o", str(output),
+                        "--size", "1x1", "--threads", "1", "--json"],
+                       check=True, capture_output=True, env=env)
+        names = {path.name for path in output.iterdir()}
+        if names not in ({"probe.bmp"}, {"0.bmp"}):
+            raise ValueError(f"unexpected normalization probe output from {executable}: {names}")
+        return "probe.bmp" in names
+
+
 def run(args, name, parts, *, reuse_weights=None, executable=None, dual_max_pixels=None,
         cuda_lanes=None, cuda_input=None, precision=None, precision_trace=False):
+    executable = executable or args.exe
+    keep_names = args.keep_names[executable]
     samples_path = args.work / f"{name}-vram.csv"
     hetero = args.study in {"heterogeneous", "dual", "dual-dispatch"}
     trace = precision_trace or hetero or args.study in {"cutlass", "same-cuda", "cuda-input", "cuda-sessions"}
@@ -104,7 +128,7 @@ def run(args, name, parts, *, reuse_weights=None, executable=None, dual_max_pixe
             threads = "1" if args.study == "devices" else "4" if hetero or cuda_lanes is not None else "3"
             if args.study == "cuda-sessions":
                 threads = str(args.session_threads)
-            command = [str(executable or args.exe), "library", "normalize", str(source), "--recursive",
+            command = [str(executable), "library", "normalize", str(source), "--recursive",
                        "-o", str(prefix), "--size", args.size, "--threads",
                        threads,
                        "--crop", args.mode, "--crop-device", policy, "--json"]
@@ -114,7 +138,7 @@ def run(args, name, parts, *, reuse_weights=None, executable=None, dual_max_pixe
                     command.append("--crop-cuda-retune")
             process = subprocess.Popen(command, cwd=args.work, stdout=stdout, stderr=stderr, env=env)
             stack.callback(stop, process, True)
-            processes.append((process, device, pipeline, indices, prefix))
+            processes.append((process, device, pipeline, source, indices, prefix))
         peaks = [0] * len(processes)
         timed_out = False
         while True:
@@ -132,7 +156,7 @@ def run(args, name, parts, *, reuse_weights=None, executable=None, dual_max_pixe
 
     memory = [int(s) for s in samples_path.read_text(encoding="utf-8").splitlines() if s.strip().isdigit()]
     children, outputs = [], {}
-    for (process, device, pipeline, indices, prefix), peak in zip(processes, peaks):
+    for (process, device, pipeline, source, indices, prefix), peak in zip(processes, peaks):
         opencv_cpu_fallback = False
         try:
             stdout = prefix.with_suffix(".json")
@@ -152,15 +176,19 @@ def run(args, name, parts, *, reuse_weights=None, executable=None, dual_max_pixe
             runtime = {}
         actual = runtime.get("device")
         metrics = runtime.get("metrics", {})
-        saved = {p.name: p for p in prefix.iterdir() if p.is_file() and not p.name.endswith(".mask-f32")} if prefix.is_dir() else {}
+        saved = {p.relative_to(prefix).as_posix(): p for p in prefix.rglob("*")
+                 if p.is_file() and not p.name.endswith(".mask-f32")}
         if indices is None:
-            outputs.update({name: sha256(path) for name, path in saved.items()})
+            indices = range(len(args.sources))
+            run_inputs = args.sources
         else:
-            for local, original in enumerate(indices):
-                suffix = args.sources[original].suffix
-                if (path := saved.get(f"{local}{suffix}")) is not None:
-                    outputs[f"{original}{suffix}"] = sha256(path)
-        expected = len(args.sources) if indices is None else len(indices)
+            run_inputs = sorted(source.iterdir())
+        # Key the report by input index so checksums compare across both naming schemes.
+        for local, (original, input_path) in enumerate(zip(indices, run_inputs, strict=True)):
+            output_name = input_path.relative_to(source).as_posix() if keep_names else f"{local}{input_path.suffix}"
+            if (path := saved.get(output_name)) is not None:
+                outputs[f"{original}{input_path.suffix}"] = sha256(path)
+        expected = len(indices)
         children.append({"device": device, "actualDevice": actual, "exit": "timeout" if timed_out else process.returncode,
                          "saved": len(saved), "failed": max(0, expected - len(saved)), "metrics": metrics,
                          "peakWorkingSetBytes": peak or None,
@@ -274,7 +302,10 @@ def compare_precision(args, labels, input_files):
             raise ValueError(f"missing or changed annotated fixture: {source}")
         shutil.copyfile(source, folder / "annotated.png")
     sources = input_files(folder)
-    annotated_output = f"{sources.index(folder / 'annotated.png')}.png" if annotation else None
+    annotated_output = None
+    if annotation:
+        annotated = folder / "annotated.png"
+        annotated_output = annotated.name if args.keep_names[args.exe] else f"{sources.index(annotated)}.png"
     gpu, capability = subprocess.check_output(nvidia_query(args.gpu, "name,compute_cap"), text=True).strip().rsplit(",", 1)
     major, minor = map(int, capability.strip().split("."))
     detector = "YuNet" if args.mode == "smart-real" else "DeepGHS"
@@ -445,6 +476,8 @@ def main():
         parser.error("the two-lane CUDA study requires at least 32 images")
     args.gpu_uuid = subprocess.check_output(nvidia_query(args.gpu, "uuid"), text=True).strip()
     args.work.mkdir(parents=True, exist_ok=False)
+    executables = (args.exe, args.candidate_exe) if args.study in {"cutlass", "dual-dispatch"} else (args.exe,)
+    args.keep_names = {exe: keeps_source_names(exe, args.work) for exe in executables}
 
     repeat_input = None
     if args.repeat_to is not None:

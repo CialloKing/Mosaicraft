@@ -256,7 +256,7 @@ render 接受 outputMode、format、nativeTileW/H、quality、pngLevel、writeMo
 
 ### `POST /api/jobs/build`
 
-`backend` 控制加速策略；`threads: 0` 自动，正数为应用 CPU 工作线程上限。纯归一化使用 `normalizeOnly: true`，不创建数据库，拒绝输入输出重叠。CLI `library build` 不覆盖已有素材，可重试结构有效且不含记录和重排日志的图库。`library add` 继承现有尺寸；显式 `dbPath` 指定图库，追加文件写在该数据库所在目录。未指定 `dbPath` 时使用 `outputDir` 下的 `mosaicraft.db`。
+`backend` 控制加速策略；`threads: 0` 自动，正数为应用 CPU 工作线程上限。纯归一化使用 `normalizeOnly: true`，不创建数据库，拒绝输入输出重叠。输出保留源文件名，`recursive: true` 时也保留相对子目录。CLI `library build` 不覆盖已有素材，可重试结构有效且不含记录和重排日志的图库。`library add` 继承现有尺寸；显式 `dbPath` 指定图库，追加文件写在该数据库所在目录。未指定 `dbPath` 时使用 `outputDir` 下的 `mosaicraft.db`。
 
 可选 `benchmark: true` 仅用于 `appendMode: true` 且非 `normalizeOnly` 的请求；其他模式开启时返回 `400`，`diagnostic.field` 为 `benchmark`。默认为 `false`，与 `resourceMonitor` 独立。成功后在 `job.runtime.metrics` 返回[图库追加分段指标](benchmark-metrics.md#图库追加)。
 
