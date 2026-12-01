@@ -487,8 +487,10 @@ void CudaCropTuner::admitted()
 bool CudaCropTuner::onlineWindowComplete(std::size_t images, double seconds) const
 {
     const auto minimum = m_short && (m_images < 256 || (m_candidate && m_candidate < m_selected)) ? 8u : 16u;
-    // Use a full baseline window so a few early formats or image sizes cannot dominate the comparison.
-    return images >= minimum && (m_short || seconds >= 5 || images >= 64);
+    // Keep room for two clean windows per adjacent tier, plus the in-flight tail at each window boundary.
+    const auto ceiling = m_candidate && !m_short && m_limit > 1 ?
+        std::clamp<std::size_t>(m_budget / (2 * (m_limit - 1)) - 16, 16, 64) : 64;
+    return images >= minimum && (m_short || seconds >= 5 || images >= ceiling);
 }
 
 std::optional<double> CudaCropTuner::onlineRatio(const CudaCropSample &reference, const CudaCropSample &sample) const

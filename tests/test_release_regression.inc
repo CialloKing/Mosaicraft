@@ -524,6 +524,12 @@ TEST_CASE("online CUDA tuning retries inconclusive windows and requires sustaine
     CHECK(tuner.selected() == 1);
     CHECK(tuner.slowdowns() == 1);
     CHECK(tuner.positions() == 64);
+
+    CudaCropTuner longJob(1024, 3, {}, {}, true);
+    longJob.completeOnline(sample(2.0, false, 64), now);
+    REQUIRE(longJob.desiredSessions() == 2);
+    CHECK_FALSE(longJob.onlineWindowComplete(47, 4.0));
+    CHECK(longJob.onlineWindowComplete(48, 4.0));
 }
 
 TEST_CASE("CUDA crop tuning respects short budgets and selects the smallest near-best eligible lane count")
