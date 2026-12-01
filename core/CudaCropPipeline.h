@@ -24,6 +24,8 @@ struct CudaCropPipelinePolicy
     std::function<void(const SmartCropError &)> stopCuda;
     std::function<void()> checkCanceled;
     std::uint64_t extraSessionBytes = 0;
+    std::function<std::uint64_t(std::size_t)> reusableInputBytes;
+    bool sampleIsolatedMemory = false;
 };
 
 struct CudaCropPipelineStats
@@ -36,6 +38,8 @@ struct CudaCropPipelineStats
     int peakResident = 0;
     std::size_t memoryAdmitted = 0, memoryDenied = 0;
     double writerBackpressureMs = 0;
+    std::size_t memoryBypasses = 0, coldAdmissions = 0, shapeChanges = 0, isolatedMemorySamples = 0;
+    std::uint64_t largestIsolatedGrowth = 0, largestColdGrowth = 0, peakReusedInputBytes = 0;
     std::array<std::size_t, kCudaCropMaxSessions> laneImages{};
     std::array<double, kCudaCropMaxSessions + 1> activeSeconds{};
 };

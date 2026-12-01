@@ -24,6 +24,7 @@ struct CudaCropMemory
 std::optional<int> parseCudaCropSessions(std::string_view value);
 std::uint64_t cudaCropImageBytes(std::uint64_t pixels, std::uint64_t extraSessionBytes = 0);
 bool cudaCropMemoryFits(CudaCropMemory memory, std::uint64_t reserved, std::uint64_t additional);
+int cudaCropHardwareSessionLimit(std::size_t images, int requested, int workers, int smCount, bool concurrent);
 int cudaCropSessionLimit(std::size_t images, int requested, int workers, int smCount, bool concurrent,
                         CudaCropMemory memory, std::uint64_t extraSessionBytes = 0);
 
@@ -33,6 +34,7 @@ struct CudaCropWorkload
     double pixels = 0;
     std::size_t png = 0;
 
+    static std::size_t bucket(std::uint64_t paddedPixels);
     void add(std::uint64_t paddedPixels, bool isPng);
     std::size_t count() const;
     bool comparable(const CudaCropWorkload &other) const;
@@ -47,6 +49,13 @@ struct CudaCropSample
     bool decoderStarved = false, writerBlocked = false, memoryLimited = false;
     std::uint64_t peakDeviceBytes = 0;
     double seconds = 0;
+    std::size_t processed = 0;
+    bool mixed = false;
+    std::array<std::size_t, 4> inputFormats{}, outputFormats{};
+    std::array<std::size_t, kCudaCropMaxSessions> laneImages{};
+    std::array<double, kCudaCropMaxSessions + 1> activeSeconds{};
+    std::array<double, 6> soloSeconds{};
+    std::array<std::size_t, 6> soloImages{};
 };
 
 struct CudaCropTuningDiagnostics
@@ -84,7 +93,24 @@ public:
         int sessions;
     };
 
-    CudaCropTuner(std::size_t images, int limit, Hint hint = {}, ProfileLookup profiles = {});
+    CudaCropTuner(std::size_t images, int limit, Hint hint = {}, ProfileLookup profiles = {}, bool online = false);
+    bool online() const
+    {
+        return m_online;
+    }
+    int desiredSessions() const
+    {
+        return m_candidate ? m_candidate : m_selected;
+    }
+    int dispatchTarget() const;
+    void admitted();
+    void discardOnlineTail(std::size_t images)
+    {
+        m_completed += images;
+    }
+    bool onlineWindowComplete(std::size_t images, double seconds) const;
+    void completeOnline(const CudaCropSample &sample, Clock::time_point now);
+    void pauseOnlineForMemory(Clock::time_point now);
     Phase next();
     void complete(const CudaCropSample &sample, Clock::time_point now);
     void limitTo(int sessions);
@@ -139,6 +165,9 @@ private:
     Phase nextProgressive();
     void completeProgressive(const CudaCropSample &sample);
     void observeProgressive(const CudaCropSample &sample);
+    std::optional<double> onlineRatio(const CudaCropSample &reference, const CudaCropSample &sample) const;
+    bool onlineEligible(const CudaCropSample &sample, int sessions);
+    void rememberOnline(const CudaCropSample &sample, int sessions, double rate);
 
     std::size_t m_images, m_budget, m_window, m_completed = 0, m_positions = 0;
     std::size_t m_trials = 0, m_slowdowns = 0, m_lastChange = 0;
@@ -165,5 +194,14 @@ private:
     std::optional<CudaCropSample> m_anchor;
     CudaCropPerformance m_trial;
     double m_anchorThroughput = 0;
+
+    bool m_online, m_onlineProbed = false, m_onlinePressure = false;
+    unsigned m_onlineSamples = 0;
+    int m_onlineHistory = 0;
+    double m_onlineRatio = 0, m_onlineSelectedRate = 1;
+    Clock::time_point m_onlineRetryAt{};
+    std::optional<CudaCropSample> m_onlineAnchor;
+    std::array<double, 6> m_soloSeconds{};
+    std::array<std::size_t, 6> m_soloImages{};
 };
 }

@@ -455,6 +455,9 @@ void detail::CudaCropSchedule::configure(const BuildRequest &request, SmartCropS
     m_requested = requested;
     const auto *single = std::getenv("MOSAICRAFT_BENCH_CROP_PIPELINE_SINGLE");
     m_benchmarkSingle = requested == 1 && threads >= 3 && single && std::string_view(single) == "1";
+    const auto *mode = std::getenv("MOSAICRAFT_BENCH_CROP_TUNER");
+    const bool online = !requested && mode && std::string_view(mode) == "online" &&
+                        crop::requestedPrecision() == crop::ConvPrecision::Fp32;
     const auto device = session.cudaDevice();
     cudaDeviceProp properties{};
     m_featureReserve = featureReserve;
@@ -478,20 +481,24 @@ void detail::CudaCropSchedule::configure(const BuildRequest &request, SmartCropS
         }
         auto memory = cudaCropMemory(device);
         memory.free -= std::min(memory.free, m_featureReserve);
-        m_sessions = cudaCropSessionLimit(count, requested, threads, properties.multiProcessorCount,
-                                          properties.concurrentKernels != 0, memory, m_precisionWeightReserve);
+        m_sessions = online ? std::min(3, cudaCropHardwareSessionLimit(count, 0, threads, properties.multiProcessorCount,
+                                                                      properties.concurrentKernels != 0)) :
+            cudaCropSessionLimit(count, requested, threads, properties.multiProcessorCount,
+                                 properties.concurrentKernels != 0, memory, m_precisionWeightReserve);
     }
     if (!requested && m_sessions > 1)
     {
-        try
+        if (!online)
         {
-            m_cache = cudaCropCache(properties, threads, request, featureReserve);
+            try
+            {
+                m_cache = cudaCropCache(properties, threads, request, featureReserve);
+            }
+            catch (...)
+            {
+                // 本地档位不可用时，在线调优仍可正常运行。
+            }
         }
-        catch (...)
-        {
-            // 本地档位不可用时，在线调优仍可正常运行。
-        }
-        const auto *mode = std::getenv("MOSAICRAFT_BENCH_CROP_TUNER");
         // 动漫只在已经验收的中批次上启用。独立归一化沿用自己的选档策略。
         const bool adaAnimeBatch = request.cropMode == CropMode::SmartAnime && count < 1024 &&
                                    properties.major == 8 && properties.minor == 9;
@@ -507,7 +514,7 @@ void detail::CudaCropSchedule::configure(const BuildRequest &request, SmartCropS
         m_tuner.emplace(count, m_sessions, [this, retune = request.cudaRetune](const CudaCropWorkload &workload)
         {
             return m_cache && !retune ? m_cache->hint(workload, m_sessions) : 0;
-        }, std::move(profiles));
+        }, std::move(profiles), online);
     }
 }
 
@@ -544,7 +551,11 @@ void detail::CudaCropSchedule::run(const BuildRequest &request, SmartCropSession
         [&](const SmartCropError &error)
         {
             session.stopCudaForDeviceFault(error);
-        }, checkCanceled, m_precisionWeightReserve};
+        }, checkCanceled, m_precisionWeightReserve,
+        [&](std::size_t lane)
+        {
+            return session.reusableCudaInputBytes(lane);
+        }, m_featureReserve == 0};
     runCudaCropPipeline(normalizers, count, paths, complete, timings, limits, m_stats,
                         m_tuner ? &*m_tuner : nullptr, 256ull * 1024 * 1024, library);
 }
@@ -563,6 +574,13 @@ void detail::CudaCropSchedule::report(RuntimeContext &runtime, const ImageNormal
         runtime.metric("smartCropCudaMemoryAdmissions", static_cast<double>(m_stats.memoryAdmitted));
         runtime.metric("smartCropCudaMemoryDenials", static_cast<double>(m_stats.memoryDenied));
         runtime.metric("smartCropCudaWriterBackpressureMs", m_stats.writerBackpressureMs);
+        runtime.metric("smartCropCudaMemoryBypasses", static_cast<double>(m_stats.memoryBypasses));
+        runtime.metric("smartCropCudaColdAdmissions", static_cast<double>(m_stats.coldAdmissions));
+        runtime.metric("smartCropCudaShapeChanges", static_cast<double>(m_stats.shapeChanges));
+        runtime.metric("smartCropCudaIsolatedMemorySamples", static_cast<double>(m_stats.isolatedMemorySamples));
+        runtime.metric("smartCropCudaLargestIsolatedGrowth", static_cast<double>(m_stats.largestIsolatedGrowth));
+        runtime.metric("smartCropCudaLargestColdGrowth", static_cast<double>(m_stats.largestColdGrowth));
+        runtime.metric("smartCropCudaPeakReusedInputBytes", static_cast<double>(m_stats.peakReusedInputBytes));
         double busy = 0, laneSeconds = 0;
         for (int lane = 0; lane < m_sessions; ++lane)
         {
@@ -584,6 +602,7 @@ void detail::CudaCropSchedule::report(RuntimeContext &runtime, const ImageNormal
         runtime.metric("smartCropCudaFeatureReserveBytes", static_cast<double>(m_featureReserve));
         if (m_tuner)
         {
+            runtime.metric("smartCropCudaOnlineTuning", m_tuner->online());
             runtime.metric("smartCropCudaTuningImages", static_cast<double>(m_tuner->positions()));
             runtime.metric("smartCropCudaTuningTrials", static_cast<double>(m_tuner->validTrials()));
             runtime.metric("smartCropCudaTuningDownshifts", static_cast<double>(m_tuner->slowdowns()));

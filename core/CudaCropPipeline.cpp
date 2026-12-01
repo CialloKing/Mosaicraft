@@ -6,9 +6,32 @@
 #include <condition_variable>
 #include <deque>
 #include <cctype>
+#include <numeric>
 
 namespace mosaicraft::detail
 {
+namespace
+{
+std::size_t cropFormat(std::string_view path)
+{
+    const auto dot = path.find_last_of('.');
+    if (dot == std::string_view::npos)
+    {
+        return 3;
+    }
+    const auto extension = path.substr(dot + 1);
+    const auto equals = [&](std::string_view expected)
+    {
+        return extension.size() == expected.size() &&
+            std::equal(extension.begin(), extension.end(), expected.begin(), [](unsigned char a, char b)
+            {
+                return std::tolower(a) == b;
+            });
+    };
+    return equals("jpg") || equals("jpeg") ? 0 : equals("png") ? 1 : equals("webp") ? 2 : 3;
+}
+}
+
 void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t count,
                          const std::function<NormalizePaths(std::size_t)> &paths, const std::function<void(bool)> &complete,
                          ImageNormalizer::StandaloneTimings &timings, const CudaCropPipelinePolicy &policy,
@@ -35,11 +58,17 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
         bool ok = false, exclusive = false, retry = false, cuda = false;
         Clock::time_point memoryWaitStart{};
         std::array<std::size_t, kCudaCropMaxSessions> deniedAt{};
+        std::size_t generation = 0, lane = 0, bypasses = 0;
+        cv::Size shape{};
+        std::uint64_t rawInputBytes = 0;
+        double inferSeconds = 0;
     };
     struct Lane
     {
         ImageNormalizer::StandaloneTimings timings;
         bool resident = false, retire = false, busy = false;
+        cv::Size lastShape{};
+        std::uint64_t reusableInput = 0;
     };
 
     const auto readLimit = queueBytes / 4;
@@ -51,7 +80,10 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
     std::deque<Work> pending;
     std::vector<Lane> lanes(normalizers.size());
     CudaCropSample sample;
-    auto phase = tuner ? tuner->next() : CudaCropTuner::Phase{count, static_cast<int>(lanes.size())};
+    const bool online = tuner && tuner->online();
+    auto phase = online ? CudaCropTuner::Phase{count, tuner->desiredSessions()} :
+        tuner ? tuner->next() : CudaCropTuner::Phase{count, static_cast<int>(lanes.size())};
+    std::size_t generation = 1;
     auto phaseStart = Clock::now();
     Clock::time_point overlapStart{}, decodeIdleStart{};
     auto phaseEnd = phase.images;
@@ -64,11 +96,15 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
     bool stopped = false, exclusive = false, draining = false, reprobe = false, reading = false;
     std::exception_ptr failure;
     std::optional<SmartCropError> deviceFault;
+    std::size_t onlineOoms = 0;
+    Clock::time_point resumeAuxiliaryAt{};
     stats.limit = static_cast<int>(lanes.size());
 
     const auto accountActive = [&](Clock::time_point now)
     {
-        stats.activeSeconds[gpuRunning] += std::chrono::duration<double>(now - activeSince).count();
+        const auto seconds = std::chrono::duration<double>(now - activeSince).count();
+        stats.activeSeconds[gpuRunning] += seconds;
+        sample.activeSeconds[gpuRunning] += seconds;
         activeSince = now;
     };
 
@@ -119,7 +155,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             };
             changed.wait(lock, [&]()
             {
-                return canceled() || (index < phaseEnd && (pending.empty() || !pending.front().exclusive));
+                return canceled() || ((online || index < phaseEnd) && (pending.empty() || !pending.front().exclusive));
             });
             if (canceled())
             {
@@ -147,6 +183,11 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                     const auto width = (static_cast<std::uint64_t>(item.image.pixels.cols) + 31) & ~31ull;
                     const auto height = (static_cast<std::uint64_t>(item.image.pixels.rows) + 31) & ~31ull;
                     item.pixels = width * height;
+                    item.shape = item.image.pixels.size();
+                    if (item.image.pixels.type() == CV_8UC3 && item.pixels <= 4'000'000)
+                    {
+                        item.rawInputBytes = item.image.pixels.total() * item.image.pixels.elemSize();
+                    }
                 }
             }
             item.exclusive = item.bytes > readLimit;
@@ -182,7 +223,8 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
         for (;;)
         {
             auto selected = pending.end();
-            std::uint64_t reservation = 0;
+            std::uint64_t reservation = 0, reusedInput = 0;
+            std::optional<CudaCropMemory> admissionMemory;
             bool runWithoutReservation = false;
             changed.wait(lock, [&]()
             {
@@ -198,34 +240,55 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                 {
                     return false;
                 }
-                auto &item = *selected;
+                auto &head = *selected;
                 const bool canUseCuda = policy.primaryUsesCuda();
-                const bool oneLane = draining || item.exclusive || !canUseCuda;
+                const bool oneLane = draining || head.exclusive || !canUseCuda;
                 if (oneLane && (!isPrimary || running != 0))
                 {
                     return false;
                 }
-                const int target = std::min(phase.sessions, stats.limit);
-                if (!isPrimary && (!item.pixels || !running || static_cast<int>(index) >= target || running >= target ||
-                                   (!lane.resident && count - item.index < 2)))
+                if (!online && head.index >= phaseEnd)
                 {
                     return false;
                 }
-                if (running && running >= target)
+                const int target = std::min(online ? tuner->dispatchTarget() : phase.sessions, stats.limit);
+                if ((!isPrimary && (!head.pixels || !running || static_cast<int>(index) >= target)) ||
+                    running >= target)
                 {
                     return false;
                 }
-                runWithoutReservation = false;
-                reservation = canUseCuda && item.pixels ? cudaCropImageBytes(item.pixels, policy.extraSessionBytes) : 0;
-                if (!isPrimary && !lane.resident)
+
+                auto fits = [&](Work &item)
                 {
-                    reservation += kCudaCropSessionBytes;
-                }
-                const auto memory = reservation ? policy.memory() : CudaCropMemory{};
-                sample.peakDeviceBytes = std::max(sample.peakDeviceBytes, memory.observedDeviceBytes);
-                if (reservation && !cudaCropMemoryFits(memory, reserved, reservation))
-                {
-                    // Repeated condition-variable wakeups do not create new admission opportunities.
+                    if (!isPrimary && (!item.pixels || (!lane.resident && count - item.index < 2)))
+                    {
+                        return false;
+                    }
+                    reservation = canUseCuda && item.pixels ? cudaCropImageBytes(item.pixels, policy.extraSessionBytes) : 0;
+                    if (!isPrimary && !lane.resident)
+                    {
+                        reservation += kCudaCropSessionBytes;
+                    }
+                    reusedInput = 0;
+                    if (!reservation)
+                    {
+                        return true;
+                    }
+                    if (online && item.rawInputBytes && item.rawInputBytes <= lane.reusableInput)
+                    {
+                        // Only the lane's live staging allocation can be credited. The DNN workspace is opaque.
+                        reusedInput = item.rawInputBytes;
+                        reservation -= reusedInput;
+                    }
+                    if (!admissionMemory)
+                    {
+                        admissionMemory = policy.memory();
+                        sample.peakDeviceBytes = std::max(sample.peakDeviceBytes, admissionMemory->observedDeviceBytes);
+                    }
+                    if (cudaCropMemoryFits(*admissionMemory, reserved, reservation))
+                    {
+                        return true;
+                    }
                     if (item.deniedAt[index] != dispatchOpportunity)
                     {
                         item.deniedAt[index] = dispatchOpportunity;
@@ -237,13 +300,43 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                         ++stats.memoryThrottles;
                         item.memoryWaitStart = Clock::now();
                     }
-                    // Let active work release its reservation before evicting any warmed sessions.
+                    return false;
+                };
+
+                runWithoutReservation = false;
+                admissionMemory.reset();
+                const bool headFits = fits(head);
+                if (!headFits)
+                {
+                    if (online && running && !oneLane && head.memoryWaitStart != Clock::time_point{} &&
+                        !head.retry && head.bypasses < 4 && target > 1)
+                    {
+                        auto later = std::next(selected);
+                        for (int inspected = 0; later != pending.end() && inspected < 8; ++later, ++inspected)
+                        {
+                            if (later->index >= firstFailure || later->exclusive || later->retry)
+                            {
+                                break;
+                            }
+                            if (later->state == State::Waiting && later->pixels && fits(*later))
+                            {
+                                selected = later;
+                                ++head.bypasses;
+                                ++stats.memoryBypasses;
+                                return true;
+                            }
+                        }
+                    }
+                    // Let admitted images finish before evicting sessions or running the head alone.
                     if (running || !isPrimary || retire())
                     {
                         return false;
                     }
-                    // A job that cannot fit the estimate can still try alone and use normal CUDA recovery.
-                    reservation = 0;
+                    if (!head.pixels)
+                    {
+                        return false;
+                    }
+                    reservation = reusedInput = 0;
                     runWithoutReservation = true;
                 }
                 return !(draining && retire());
@@ -258,6 +351,8 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                 policy.release(index);
                 lock.lock();
                 lane.resident = lane.retire = false;
+                lane.lastShape = {};
+                lane.reusableInput = 0;
                 ++dispatchOpportunity;
                 changed.notify_all();
                 continue;
@@ -268,15 +363,29 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                 stats.memoryWaitMs += std::chrono::duration<double, std::milli>(Clock::now() - item.memoryWaitStart).count();
                 item.memoryWaitStart = {};
             }
+            if (online)
+            {
+                const auto target = tuner->dispatchTarget();
+                item.generation = target == phase.sessions ? generation : 0;
+                item.lane = index;
+                tuner->admitted();
+            }
             stats.memoryExclusiveImages += runWithoutReservation;
             stats.memoryAdmitted += reservation != 0;
-            ++dispatchOpportunity;
+            stats.peakReusedInputBytes = std::max(stats.peakReusedInputBytes, reusedInput);
+            const auto ticket = ++dispatchOpportunity;
             const bool usedCuda = item.pixels && (!isPrimary || policy.primaryUsesCuda());
+            const bool cold = usedCuda && !isPrimary && !lane.resident;
+            const bool shapeChange = usedCuda && lane.lastShape != item.shape;
+            stats.coldAdmissions += cold;
+            stats.shapeChanges += shapeChange;
+            const bool observeIsolated = online && policy.sampleIsolatedMemory && admissionMemory &&
+                admissionMemory->free && running == 0 && (cold || shapeChange);
             const bool ownsDrain = draining;
             const bool reinitialize = ownsDrain && std::exchange(reprobe, false);
             const auto stopDevice = ownsDrain ? std::exchange(deviceFault, std::nullopt) : std::nullopt;
             const bool defer = isPrimary && usedCuda && !ownsDrain && !item.retry &&
-                               (phase.sessions > 1 || std::any_of(lanes.begin() + 1, lanes.end(), [](const Lane &other)
+                               (online || phase.sessions > 1 || std::any_of(lanes.begin() + 1, lanes.end(), [](const Lane &other)
                                {
                                    return other.busy || other.resident;
                                }));
@@ -300,6 +409,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             changed.notify_all();
             lock.unlock();
 
+            const auto inferenceStart = online && usedCuda ? Clock::now() : Clock::time_point{};
             std::optional<SmartCropError> retry;
             try
             {
@@ -340,8 +450,33 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                 policy.deferPrimaryFault(false);
             }
 
+            if (online && item.cuda)
+            {
+                item.inferSeconds = std::chrono::duration<double>(Clock::now() - inferenceStart).count();
+            }
+            const auto retainedInput = online && item.cuda && policy.reusableInputBytes ? policy.reusableInputBytes(index) : 0;
             lock.lock();
             lane.busy = false;
+            if (observeIsolated && dispatchOpportunity == ticket && item.cuda)
+            {
+                const auto after = policy.memory();
+                if (after.free)
+                {
+                    // Other applications may still affect this device-wide observation.
+                    const auto growth = admissionMemory->free - std::min(admissionMemory->free, after.free);
+                    ++stats.isolatedMemorySamples;
+                    stats.largestIsolatedGrowth = std::max(stats.largestIsolatedGrowth, growth);
+                    if (cold)
+                    {
+                        stats.largestColdGrowth = std::max(stats.largestColdGrowth, growth);
+                    }
+                }
+            }
+            if (item.pixels)
+            {
+                lane.lastShape = item.cuda ? item.shape : cv::Size{};
+                lane.reusableInput = retainedInput;
+            }
             lane.resident |= !isPrimary;
             stats.peakResident = std::max(stats.peakResident, int(policy.primaryUsesCuda()) +
                 static_cast<int>(std::count_if(lanes.begin() + 1, lanes.end(), [](const Lane &other)
@@ -365,13 +500,26 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             if (retry)
             {
                 ++stats.retries;
-                stats.limit = isPrimary ? 1 : std::max(1, stats.limit - 1);
+                stats.limit = online || isPrimary ? 1 : std::max(1, stats.limit - 1);
                 sample.interrupted = true;
-                if (tuner)
+                const auto fault = retry->cudaFault();
+                if (online && fault == SmartCropCudaFault::OutOfMemory && ++onlineOoms == 1)
                 {
+                    const auto now = Clock::now();
+                    resumeAuxiliaryAt = now + std::chrono::seconds(5);
+                    tuner->pauseOnlineForMemory(now);
+                }
+                else if (tuner)
+                {
+                    resumeAuxiliaryAt = {};
                     tuner->limitTo(stats.limit);
                 }
-                if (retry->cudaFault() == SmartCropCudaFault::RestartRequired)
+                if (online)
+                {
+                    phase.sessions = 1;
+                    ++generation;
+                }
+                if (fault == SmartCropCudaFault::RestartRequired)
                 {
                     ++stats.deviceFaults;
                     stats.limit = 1;
@@ -464,15 +612,76 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                 consumerBackpressure += elapsed;
                 stats.writerBackpressureMs += elapsed;
             }
-            const auto extension = std::string_view(item.paths.second).substr(item.paths.second.find_last_of('.') + 1);
-            sample.workload.add(item.pixels, extension.size() == 3 && std::tolower(static_cast<unsigned char>(extension[0])) == 'p' &&
-                                             std::tolower(static_cast<unsigned char>(extension[1])) == 'n' &&
-                                             std::tolower(static_cast<unsigned char>(extension[2])) == 'g');
+            const auto outputFormat = cropFormat(item.paths.second);
+            if (online)
+            {
+                const bool old = item.pixels && item.generation != generation;
+                if (sample.mixed && item.pixels && !old)
+                {
+                    // Close the old tail at its real write boundary without holding the reader or inference lanes.
+                    const auto now = Clock::now();
+                    accountActive(now);
+                    tuner->discardOnlineTail(sample.processed);
+                    sample = {};
+                    phaseStart = now;
+                    readerIdle = writerBackpressure = consumerBackpressure = 0;
+                }
+                sample.mixed |= old;
+                ++sample.processed;
+                const auto inputFormat = cropFormat(item.paths.first);
+                ++sample.inputFormats[inputFormat];
+                ++sample.outputFormats[outputFormat];
+                sample.workload.add(item.pixels, inputFormat == 1);
+                if (item.cuda)
+                {
+                    ++sample.laneImages[item.lane];
+                    if (!old && phase.sessions == 1)
+                    {
+                        const auto bucket = CudaCropWorkload::bucket(item.pixels);
+                        sample.soloSeconds[bucket] += item.inferSeconds;
+                        ++sample.soloImages[bucket];
+                    }
+                }
+            }
+            else
+            {
+                sample.workload.add(item.pixels, outputFormat == 1);
+            }
             sample.saved += saved;
             sample.cudaImages += item.cuda;
             bytes -= item.bytes;
             pending.pop_front();
-            if (tuner && index + 1 == phaseEnd)
+            if (online)
+            {
+                const auto now = Clock::now();
+                if (resumeAuxiliaryAt != Clock::time_point{} && now >= resumeAuxiliaryAt && !draining &&
+                    policy.primaryUsesCuda() && sample.cudaImages)
+                {
+                    // The next auxiliary job still has to pass normal per-image admission.
+                    stats.limit = static_cast<int>(lanes.size());
+                    resumeAuxiliaryAt = {};
+                }
+                const auto elapsed = std::chrono::duration<double>(now - phaseStart).count();
+                if (tuner->onlineWindowComplete(sample.processed, elapsed))
+                {
+                    accountActive(now);
+                    sample.seconds = elapsed;
+                    sample.decoderStarved = readerIdle > elapsed * 500;
+                    sample.writerBlocked = std::max(writerBackpressure, consumerBackpressure) > elapsed * 500;
+                    tuner->completeOnline(sample, now);
+                    const int target = tuner->desiredSessions();
+                    if (phase.sessions != target)
+                    {
+                        phase.sessions = target;
+                        ++generation;
+                        ++dispatchOpportunity;
+                    }
+                    sample = {};
+                    phaseStart = now;
+                    readerIdle = writerBackpressure = consumerBackpressure = 0;
+                }
+            }
+            else if (tuner && index + 1 == phaseEnd)
             {
                 const auto now = Clock::now();
                 sample.seconds = std::chrono::duration<double>(now - phaseStart).count();
