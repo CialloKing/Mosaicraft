@@ -2585,6 +2585,12 @@ TEST_CASE("progressive crop tuning validates a profile before reusing it")
     CHECK(slowerHost.selected() == 2);
     CHECK_FALSE(slowerHost.next().tuning);
 
+    cache.save(*cached.profileWorkload(), cached.performance(), false, true);
+    const auto throttled = lookup(*cached.profileWorkload());
+    REQUIRE(throttled);
+    CHECK(throttled->sessions == 2);
+    CHECK(throttled->memoryLimits > 0);
+
     cache.save(*cached.profileWorkload(), cached.performance(), false);
     const auto fallback = lookup(*cached.profileWorkload());
     REQUIRE(fallback);

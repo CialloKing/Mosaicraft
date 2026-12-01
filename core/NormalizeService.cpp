@@ -400,7 +400,7 @@ detail::CudaCropMemory cudaCropMemory(int device)
 }
 
 std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &properties, int threads,
-                                                  const BuildRequest &request, uint64_t featureReserve)
+                                                  const BuildRequest &request, uint64_t featureReserve, bool online)
 {
     int driver = 0, runtime = 0;
     const auto size = GetEnvironmentVariableW(L"LOCALAPPDATA", nullptr, 0);
@@ -421,9 +421,22 @@ std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &propert
     static const auto models = picosha2::hash256_hex_string(std::string(kSmartCropModelManifest));
     const auto uuid = picosha2::bytes_to_hex_string(std::begin(properties.uuid.bytes), std::end(properties.uuid.bytes));
     // 显存余量会改变实际能跑到的并发档位，旧档案需要重新测量。
-    auto key = nlohmann::json::array({uuid, properties.major, properties.minor, driver, runtime, backend, models,
-                                           kVersion, kApiVersion, threads, request.normalizeWidth, request.normalizeHeight,
-                                           mode, "per-image-memory", detail::kCudaCropSafetyBytes});
+    auto key = nlohmann::json::array({uuid, properties.major, properties.minor, driver, runtime, backend, models});
+    if (online)
+    {
+        // 只有影响 CUDA 性能证据的改动才需要更新此版本。
+        key.push_back("online-per-image-1");
+    }
+    else
+    {
+        key.push_back(kVersion);
+        key.push_back(kApiVersion);
+    }
+    for (const auto &field : nlohmann::json::array({threads, request.normalizeWidth, request.normalizeHeight,
+                                                   mode, "per-image-memory", detail::kCudaCropSafetyBytes}))
+    {
+        key.push_back(field);
+    }
     if (const auto precision = crop::requestedPrecision(); precision != crop::ConvPrecision::Fp32)
     {
         key.push_back(crop::precisionName(precision));
@@ -488,23 +501,20 @@ void detail::CudaCropSchedule::configure(const BuildRequest &request, SmartCropS
     }
     if (!requested && m_sessions > 1)
     {
-        if (!online)
+        try
         {
-            try
-            {
-                m_cache = cudaCropCache(properties, threads, request, featureReserve);
-            }
-            catch (...)
-            {
-                // 本地档位不可用时，在线调优仍可正常运行。
-            }
+            m_cache = cudaCropCache(properties, threads, request, featureReserve, online);
+        }
+        catch (...)
+        {
+            // 本地档位不可用时，在线调优仍可正常运行。
         }
         // 动漫只在已经验收的中批次上启用。独立归一化沿用自己的选档策略。
         const bool adaAnimeBatch = request.cropMode == CropMode::SmartAnime && count < 1024 &&
                                    properties.major == 8 && properties.minor == 9;
         const bool progressiveDefault = !request.normalizeOnly && (request.cropMode == CropMode::SmartReal || adaAnimeBatch);
         CudaCropTuner::ProfileLookup profiles;
-        if (mode ? std::string_view(mode) == "progressive" : progressiveDefault)
+        if (online || (mode ? std::string_view(mode) == "progressive" : progressiveDefault))
         {
             profiles = [this, retune = request.cudaRetune](const CudaCropWorkload &workload)
             {
@@ -623,6 +633,14 @@ void detail::CudaCropSchedule::save() const
 {
     if (!m_tuner || !m_cache)
     {
+        return;
+    }
+    if (m_tuner->online())
+    {
+        if (const auto &workload = m_tuner->profileWorkload())
+        {
+            m_cache->save(*workload, m_tuner->performance(), !m_stats.deviceFaults, true);
+        }
         return;
     }
     const auto result = m_tuner->result();
