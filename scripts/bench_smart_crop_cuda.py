@@ -497,6 +497,8 @@ def main():
     parser.add_argument("--cuda-input-lanes", choices=(1, 2), type=int, default=2, help="fixed lane count for the CUDA input study")
     parser.add_argument("--session-count", choices=SESSION_VARIANTS, action="append",
                         help="CUDA session candidate (repeatable, compares with one session)")
+    parser.add_argument("--session-reference", choices=("1", "same-1", "auto"), default="1",
+                        help="first CUDA session variant and correctness reference")
     parser.add_argument("--session-threads", type=int, default=0, help="thread budget for the CUDA session study")
     parser.add_argument("--session-input", choices=("fused", "pinned", "legacy"), default="fused")
     parser.add_argument("--session-operation", choices=("normalize", "build"), default="normalize")
@@ -542,7 +544,8 @@ def main():
     if args.study in {"same-cuda", "cuda-input"} and (os.name != "nt" or args.mode != "smart-anime"):
         parser.error(f"the {args.study} study requires Windows and smart-anime")
     if args.study != "cuda-sessions" and (args.session_count or args.session_threads or args.session_input != "fused"
-                                         or args.session_operation != "normalize" or args.session_build_backend != "cuda"):
+                                         or args.session_operation != "normalize" or args.session_build_backend != "cuda"
+                                         or args.session_reference != "1"):
         parser.error("session options require the cuda-sessions study")
     if args.session_threads < 0:
         parser.error("--session-threads must be nonnegative")
@@ -591,7 +594,8 @@ def main():
         variants = {label: [("cuda", True, args.input, None)] for label in ("legacy", *candidates)}
     elif args.study == "cuda-sessions":
         variants = {label: [("cuda", True, args.input, None)]
-                    for label in ("1", *(args.session_count or ("same-1", "2", "legacy", "progressive", "online", "auto")),
+                    for label in (args.session_reference,
+                                  *(args.session_count or ("1", "same-1", "2", "legacy", "progressive", "online", "auto")),
                                   *(() if args.session_count or len(args.sources) < 1024 else ("3",)))}
         report["sessions"] = {"operation": args.session_operation, "cudaInput": args.session_input,
                               "precision": "fp32", "threads": args.session_threads, "jpgQuality": 100,
