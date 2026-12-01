@@ -165,6 +165,8 @@ def run(args, name, parts, *, reuse_weights=None, executable=None, dual_max_pixe
                 env["MOSAICRAFT_SMART_CROP_TRACE_ROI"] = "1"
                 # OpenCV graph fallback can happen below the app's CUDA session metrics.
                 env["OPENCV_LOG_LEVEL"] = "INFO"
+                if session_variant is not None:
+                    env["MOSAICRAFT_BENCH_CROP_ROI_FILE"] = str(prefix.with_suffix(".roi"))
             threads = "1" if args.study == "devices" else "4" if hetero or cuda_lanes is not None else "3"
             if args.study == "cuda-sessions":
                 threads = str(args.session_threads)
@@ -271,8 +273,10 @@ def run(args, name, parts, *, reuse_weights=None, executable=None, dual_max_pixe
         # Keep the original CPU/CUDA report's per-run fields for existing consumers.
         result.update(children[0], passed=result["passed"])
     if trace:
-        # OpenCV can prefix a crop trace on the same stderr line.
-        trace_bytes = (args.work / f"{name}.log").read_bytes()
+        trace_path = args.work / f"{name}.roi"
+        # Older comparison binaries still publish crop traces on stderr.
+        trace_bytes = (trace_path if session_variant is not None and trace_path.is_file()
+                       else args.work / f"{name}.log").read_bytes()
         result["cropRois"] = [box.decode("ascii") for box in re.findall(rb"smart-crop-roi(?: -?\d+){6}", trace_bytes)]
         if build:
             # The build consumer verifies association through ordered database rows and encoded hashes.
