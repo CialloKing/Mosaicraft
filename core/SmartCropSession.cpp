@@ -130,6 +130,12 @@ void SmartCropSession::releaseCuda(std::size_t lane) noexcept
     m_cudaLanes[lane - 1].session.reset();
 }
 
+std::uint64_t SmartCropSession::reusableCudaInputBytes(std::size_t lane) const noexcept
+{
+    const auto *session = lane ? m_cudaLanes[lane - 1].session.get() : m_session.get();
+    return session ? session->reusableCudaInputBytes() : 0;
+}
+
 void SmartCropSession::retryPrimaryCuda()
 {
 #if MOSAICRAFT_SMART_CROP_CUDA

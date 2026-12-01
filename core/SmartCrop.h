@@ -200,6 +200,7 @@ public:
     SmartCropInference(const SmartCropModelPair &models, CropDevice device, std::optional<int> vulkan = {});
     ~SmartCropInference();
     void probe();
+    std::uint64_t reusableCudaInputBytes() const noexcept;
     SmartCropAnalysis analyze(const cv::Mat &image);
 
 private:
