@@ -418,12 +418,25 @@ TEST_CASE("online CUDA crop bounds lookahead and gives the blocked head an exclu
             // The second session's newly resident allocations reduce the live free reading.
             return CudaCropMemory{(auxiliaryWarm ? 1700ull : 2048ull) * 1024 * 1024};
         },
-        [] { return true; },
-        [](std::size_t) {},
-        [](bool) {},
-        [] {},
-        [](const SmartCropError &) {},
-        [] {}};
+        []()
+        {
+            return true;
+        },
+        [](std::size_t)
+        {
+        },
+        [](bool)
+        {
+        },
+        []()
+        {
+        },
+        [](const SmartCropError &)
+        {
+        },
+        []()
+        {
+        }};
     ImageNormalizer::StandaloneTimings timings;
     CudaCropPipelineStats stats;
     std::vector<std::size_t> published;
