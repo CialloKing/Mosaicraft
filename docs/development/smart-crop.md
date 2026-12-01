@@ -166,6 +166,11 @@ Windows x64 CUTLASS 构建的真人和动漫智能裁剪在 `--crop-device auto`
 
 真人智能建库默认使用渐进选档。Ada 显卡上的动漫智能建库在 128–1,023 张时也使用渐进选档。该策略优先短窗复验可信档案，再根据当前负载和吞吐试探相邻档位。可用 `MOSAICRAFT_BENCH_CROP_TUNER=legacy|progressive` 对照两种策略。
 
+实验策略 `MOSAICRAFT_BENCH_CROP_TUNER=online` 适用于 Windows CUTLASS 的 FP32 自动会话，在独立归一化和新建图库中均可对照。生产默认沿用原来的选择。在线策略从单会话起步，用实际交付速度和有效并发评估相邻档位。被显存、解码或写出限制的窗口允许复试。读入继续使用有界队列，推理可有限地越过暂时放不进显存的队首，输出和建库交付按原序号进行。在线档案与旧档案使用不同的兼容键，`--crop-cuda-retune` 跳过档案读取。
+
+`--study cuda-sessions` 可对照通用与同卡单会话、固定双会话及各自动策略。独立归一化以文件哈希和裁剪框验证输出。添加 `--session-operation build --session-build-backend cuda` 会测到新建库提交完成，并校验库内图片哈希、逻辑记录和实际特征后端。模板 CUDA 的 LAB 浮点原子累加可能因执行顺序出现舍入差异，逐项绝对容差为 0.001，其他字段按原值核对。`sessionGate` 给出在线档对最佳可行固定档和旧自动档的墙钟比值。使用 `--session-threads 8` 可固定对照的应用线程预算。归一化中的 PNG 跨版本写入设置应通过同一二进制保持一致。
+
+
 同卡调度沿用原始输出编号。并发 OOM 会收束并降低会话上限，然后在主会话重试。`smartCropCudaMaxSessions`、`smartCropCudaOptimalSessions` 和 `smartCropCudaPeakActiveSessions` 分别记录搜索上限、选定档位和峰值实际并发。`smartCropCudaLaneOverlapMs` 计量至少两条推理线程重叠的时间。`smartCropCudaMemoryThrottles`、`smartCropCudaLaneRetries` 和 `smartCropCudaTuningImages` 用于检查限流、重试和调优消耗。
 
 调优档案按真人、动漫以及归一化、建库独立记录。建库调优包含素材写出和特征管线背压。裁剪结果按源图编号交付，PNG 可复用裁剪像素，有损素材使用实际写出字节的解码像素。`smartCropCudaFeatureReserveBytes` 表示给同卡特征提取预留的显存，`smartCropCudaPeakReservedBytes` 表示裁剪调度器的峰值预约估算。实际显存使用可在建库时用 `--resource-monitor` 采样。
