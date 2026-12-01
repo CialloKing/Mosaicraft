@@ -311,6 +311,11 @@ void requireCropInputCuda(cudaError_t status)
 class AnimeCudaInput
 {
 public:
+    std::uint64_t reusableBytes() const noexcept
+    {
+        return m_raw.capacityBytes();
+    }
+
     template <class Pad>
     std::optional<cv::Mat> forward(cv::dnn::Net &net, const cv::Mat &image, cv::Size size, cv::Point padding, Pad &&pad)
     {
@@ -820,4 +825,13 @@ void SmartCropInference::probe()
 #endif
 
 SmartCropInference::~SmartCropInference() = default;
+
+std::uint64_t SmartCropInference::reusableCudaInputBytes() const noexcept
+{
+#if MOSAICRAFT_SMART_CROP_CUTLASS && defined(CV_DNN_MOSAICRAFT_CUDA_INPUT)
+    return m_impl->cudaInput.reusableBytes();
+#else
+    return 0;
+#endif
+}
 }

@@ -24,6 +24,7 @@ public:
         return m_cudaDevice;
     }
     void releaseCuda(std::size_t lane) noexcept;
+    std::uint64_t reusableCudaInputBytes(std::size_t lane) const noexcept;
     void deferPrimaryFault(bool defer) noexcept
     {
         m_deferPrimaryFault = defer;
