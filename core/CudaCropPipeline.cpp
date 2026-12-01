@@ -34,6 +34,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
         State state = State::Waiting;
         bool ok = false, exclusive = false, retry = false, cuda = false;
         Clock::time_point memoryWaitStart{};
+        std::array<std::size_t, kCudaCropMaxSessions> deniedAt{};
     };
     struct Lane
     {
@@ -54,6 +55,8 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
     auto phaseStart = Clock::now();
     Clock::time_point overlapStart{}, decodeIdleStart{};
     auto phaseEnd = phase.images;
+    auto activeSince = phaseStart;
+    std::size_t dispatchOpportunity = 1;
     std::size_t firstFailure = count, bytes = 0;
     double readerIdle = 0, writerBackpressure = 0, consumerBackpressure = 0;
     std::uint64_t reserved = 0;
@@ -62,6 +65,12 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
     std::exception_ptr failure;
     std::optional<SmartCropError> deviceFault;
     stats.limit = static_cast<int>(lanes.size());
+
+    const auto accountActive = [&](Clock::time_point now)
+    {
+        stats.activeSeconds[gpuRunning] += std::chrono::duration<double>(now - activeSince).count();
+        activeSince = now;
+    };
 
     const auto updateDecodeIdle = [&]()
     {
@@ -148,6 +157,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                 const bool writerIsBackingUp = !pending.empty() && pending.front().state == State::Done;
                 BenchmarkTimer timer(&timings.waitOutputMs);
                 BenchmarkTimer pressure(writerIsBackingUp ? &writerBackpressure : nullptr);
+                BenchmarkTimer totalPressure(writerIsBackingUp ? &stats.writerBackpressureMs : nullptr);
                 changed.wait(lock, [&]()
                 {
                     return canceled() || pending.empty() || (!item.exclusive && bytes <= queueLimit &&
@@ -215,6 +225,12 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                 sample.peakDeviceBytes = std::max(sample.peakDeviceBytes, memory.observedDeviceBytes);
                 if (reservation && !cudaCropMemoryFits(memory, reserved, reservation))
                 {
+                    // Repeated condition-variable wakeups do not create new admission opportunities.
+                    if (item.deniedAt[index] != dispatchOpportunity)
+                    {
+                        item.deniedAt[index] = dispatchOpportunity;
+                        ++stats.memoryDenied;
+                    }
                     sample.memoryLimited |= target > 1;
                     if (item.memoryWaitStart == Clock::time_point{} && target > 1)
                     {
@@ -242,6 +258,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                 policy.release(index);
                 lock.lock();
                 lane.resident = lane.retire = false;
+                ++dispatchOpportunity;
                 changed.notify_all();
                 continue;
             }
@@ -252,6 +269,8 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                 item.memoryWaitStart = {};
             }
             stats.memoryExclusiveImages += runWithoutReservation;
+            stats.memoryAdmitted += reservation != 0;
+            ++dispatchOpportunity;
             const bool usedCuda = item.pixels && (!isPrimary || policy.primaryUsesCuda());
             const bool ownsDrain = draining;
             const bool reinitialize = ownsDrain && std::exchange(reprobe, false);
@@ -267,6 +286,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             ++running;
             if (usedCuda)
             {
+                accountActive(Clock::now());
                 ++gpuRunning;
                 if (gpuRunning == 2)
                 {
@@ -323,6 +343,17 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             lock.lock();
             lane.busy = false;
             lane.resident |= !isPrimary;
+            stats.peakResident = std::max(stats.peakResident, int(policy.primaryUsesCuda()) +
+                static_cast<int>(std::count_if(lanes.begin() + 1, lanes.end(), [](const Lane &other)
+                {
+                    return other.resident;
+                })));
+            stats.laneImages[index] += item.cuda;
+            if (usedCuda)
+            {
+                accountActive(Clock::now());
+            }
+            ++dispatchOpportunity;
             --running;
             if (usedCuda && gpuRunning == 2)
             {
@@ -429,7 +460,9 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             if (tuner && library)
             {
                 // accept() waits for downstream capacity once the feature queue fills.
-                consumerBackpressure += std::chrono::duration<double, std::milli>(consumeEnd - consumeStart).count();
+                const auto elapsed = std::chrono::duration<double, std::milli>(consumeEnd - consumeStart).count();
+                consumerBackpressure += elapsed;
+                stats.writerBackpressureMs += elapsed;
             }
             const auto extension = std::string_view(item.paths.second).substr(item.paths.second.find_last_of('.') + 1);
             sample.workload.add(item.pixels, extension.size() == 3 && std::tolower(static_cast<unsigned char>(extension[0])) == 'p' &&
@@ -459,6 +492,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             }
             changed.notify_all();
         }
+        accountActive(Clock::now());
         stopped = true;
         updateDecodeIdle();
         changed.notify_all();
