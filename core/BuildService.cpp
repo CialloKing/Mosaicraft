@@ -1638,6 +1638,8 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
     if (cropScheduleRequested)
     {
+        runtime.metric("smartCropLibraryProcessedImages", normalizationProcessed.load());
+        runtime.metric("smartCropLibrarySavedImages", normDone.load());
         cropSchedule.report(runtime, cropTimings);
         if (useCropSchedule)
         {

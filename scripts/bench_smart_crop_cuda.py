@@ -211,7 +211,11 @@ def run(args, name, parts, *, reuse_weights=None, executable=None, dual_max_pixe
                 paths = [row[0] for row in db.execute("SELECT file_path FROM images ORDER BY id")]
             outputs = {path: sha256(prefix / path) for path in paths}
             # Deduplication may intentionally reduce saved rows.
-            complete = bool(paths) and payload.get("warningCount") == 0 and metrics.get("normalizedPixelsReused") == expected
+            feature_backend = runtime.get("featureBackend", "")
+            complete = (bool(paths) and payload.get("warningCount") == 0
+                        and metrics.get("smartCropLibraryProcessedImages") == expected
+                        and metrics.get("smartCropLibrarySavedImages") == expected
+                        and ("cuda" in feature_backend if args.session_build_backend == "cuda" else feature_backend == "cpu"))
         else:
             before = len(outputs)
             # Key the report by input index so checksums compare across both naming schemes.
