@@ -33,6 +33,11 @@ struct CudaCropPipelineStats
     std::size_t memoryExclusiveImages = 0;
     double memoryWaitMs = 0;
     uint64_t peakReservedBytes = 0;
+    int peakResident = 0;
+    std::size_t memoryAdmitted = 0, memoryDenied = 0;
+    double writerBackpressureMs = 0;
+    std::array<std::size_t, kCudaCropMaxSessions> laneImages{};
+    std::array<double, kCudaCropMaxSessions + 1> activeSeconds{};
 };
 
 struct CudaCropLibraryOutput
@@ -77,7 +82,7 @@ public:
     }
 
 private:
-    int m_sessions = 1;
+    int m_sessions = 1, m_requested = 0;
     bool m_benchmarkSingle = false;
     uint64_t m_featureReserve = 0;
     uint64_t m_precisionWeightReserve = 0;

@@ -452,6 +452,7 @@ void detail::CudaCropSchedule::configure(const BuildRequest &request, SmartCropS
     const auto *value = std::getenv("MOSAICRAFT_SMART_CROP_CUDA_LANES");
     const int requested = request.cudaSessions.value_or(request.cudaRetune ? 0 :
                           parseCudaCropSessions(value ? value : "").value_or(0));
+    m_requested = requested;
     const auto *single = std::getenv("MOSAICRAFT_BENCH_CROP_PIPELINE_SINGLE");
     m_benchmarkSingle = requested == 1 && threads >= 3 && single && std::string_view(single) == "1";
     const auto device = session.cudaDevice();
@@ -550,6 +551,7 @@ void detail::CudaCropSchedule::run(const BuildRequest &request, SmartCropSession
 
 void detail::CudaCropSchedule::report(RuntimeContext &runtime, const ImageNormalizer::StandaloneTimings &timings) const
 {
+    runtime.metric("smartCropCudaRequestedSessions", m_requested);
     runtime.metric("smartCropCudaMaxSessions", m_stats.limit);
     runtime.metric("smartCropCudaOptimalSessions", m_tuner ? m_tuner->selected() : m_stats.limit);
     if (usesPipeline())
@@ -557,6 +559,21 @@ void detail::CudaCropSchedule::report(RuntimeContext &runtime, const ImageNormal
         runtime.metric("smartCropCudaLanes", m_stats.peak);
         runtime.metric("smartCropCudaLaneOverlapMs", timings.dualOverlapMs);
         runtime.metric("smartCropCudaPeakActiveSessions", m_stats.peak);
+        runtime.metric("smartCropCudaPeakResidentSessions", m_stats.peakResident);
+        runtime.metric("smartCropCudaMemoryAdmissions", static_cast<double>(m_stats.memoryAdmitted));
+        runtime.metric("smartCropCudaMemoryDenials", static_cast<double>(m_stats.memoryDenied));
+        runtime.metric("smartCropCudaWriterBackpressureMs", m_stats.writerBackpressureMs);
+        double busy = 0, laneSeconds = 0;
+        for (int lane = 0; lane < m_sessions; ++lane)
+        {
+            const auto seconds = m_stats.activeSeconds[lane + 1];
+            busy += seconds;
+            laneSeconds += (lane + 1) * seconds;
+            runtime.metric("smartCropCudaActive" + std::to_string(lane + 1) + "Ms", seconds * 1000);
+            runtime.metric("smartCropCudaLane" + std::to_string(lane + 1) + "Images",
+                           static_cast<double>(m_stats.laneImages[lane]));
+        }
+        runtime.metric("smartCropCudaAverageBusySessions", busy > 0 ? laneSeconds / busy : 0);
         runtime.metric("smartCropCudaMemoryThrottles", static_cast<double>(m_stats.memoryThrottles));
         runtime.metric("smartCropCudaMemoryWaitMs", m_stats.memoryWaitMs);
         runtime.metric("smartCropCudaMemoryExclusiveImages", static_cast<double>(m_stats.memoryExclusiveImages));
