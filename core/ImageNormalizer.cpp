@@ -17,6 +17,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 #include <string_view>
 #include <utility>
@@ -195,8 +196,20 @@ std::size_t ImageNormalizer::PreparedImage::bufferBytes() const
 
 void ImageNormalizer::CropTrace::emit([[maybe_unused]] const std::string &outputPath) const
 {
-    std::fprintf(stderr, "smart-crop-roi %d %d %d %d %d %d\n", covered.width, covered.height,
-                 roi.x, roi.y, roi.width, roi.height);
+    // OpenCV can write concurrently to stderr, including between fields of one diagnostic record.
+    static const auto roiFile = []
+    {
+        using File = std::unique_ptr<std::FILE, decltype(&std::fclose)>;
+#ifdef _WIN32
+        const auto *path = _wgetenv(L"MOSAICRAFT_BENCH_CROP_ROI_FILE");
+        return File(path && *path ? _wfopen(path, L"wb") : nullptr, std::fclose);
+#else
+        const auto *path = std::getenv("MOSAICRAFT_BENCH_CROP_ROI_FILE");
+        return File(path && *path ? std::fopen(path, "wb") : nullptr, std::fclose);
+#endif
+    }();
+    std::fprintf(roiFile ? roiFile.get() : stderr, "smart-crop-roi %d %d %d %d %d %d\n",
+                 covered.width, covered.height, roi.x, roi.y, roi.width, roi.height);
 #if MOSAICRAFT_SMART_CROP_CUTLASS
     if (!outputPath.empty() && !foreground.empty())
     {
