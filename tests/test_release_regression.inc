@@ -316,7 +316,7 @@ TEST_CASE("same-device crop drains before a large image and retries CUDA faults 
         [&]()
         {
             const auto free = enoughMemory ? 8ull * 1024 * 1024 * 1024 : 1ull * 1024 * 1024 * 1024;
-            return detail::CudaCropMemory{free, 8ull * 1024 * 1024 * 1024};
+            return detail::CudaCropMemory{free};
         },
         [&]()
         {
@@ -361,14 +361,19 @@ TEST_CASE("same-device crop drains before a large image and retries CUDA faults 
 TEST_CASE("CUDA crop tuning respects short budgets and selects the smallest near-best eligible lane count")
 {
     using namespace detail;
-    constexpr std::uint64_t gib = 1024ull * 1024 * 1024;
-    CHECK(cudaCropSessionLimit(127, 0, 16, 128, true, {32 * gib, 32 * gib}) == 1);
-    CHECK(cudaCropSessionLimit(128, 0, 16, 128, true, {32 * gib, 32 * gib}) == 2);
-    CHECK(cudaCropSessionLimit(1024, 0, 16, 128, true, {32 * gib, 32 * gib}) == 8);
-    CHECK(cudaCropSessionLimit(1024, 0, 4, 128, true, {32 * gib, 32 * gib}) == 2);
-    CHECK(cudaCropSessionLimit(1024, 0, 16, 24, true, {32 * gib, 32 * gib}) == 3);
-    CHECK(cudaCropSessionLimit(1024, 0, 16, 128, false, {32 * gib, 32 * gib}) == 1);
-    CHECK_FALSE(cudaCropMemoryFits({3 * gib, 8 * gib}, gib, 1));
+    constexpr std::uint64_t mib = 1024ull * 1024, gib = 1024 * mib;
+    CHECK(cudaCropSessionLimit(127, 0, 16, 128, true, {32 * gib}) == 1);
+    CHECK(cudaCropSessionLimit(128, 0, 16, 128, true, {32 * gib}) == 2);
+    CHECK(cudaCropSessionLimit(1024, 0, 16, 128, true, {32 * gib}) == 8);
+    CHECK(cudaCropSessionLimit(1024, 0, 4, 128, true, {32 * gib}) == 2);
+    CHECK(cudaCropSessionLimit(1024, 0, 16, 24, true, {32 * gib}) == 3);
+    CHECK(cudaCropSessionLimit(1024, 0, 16, 128, false, {32 * gib}) == 1);
+    constexpr auto dispatchBudget = gib + 512 * mib + 256 * mib;
+    CHECK(cudaCropMemoryFits({dispatchBudget}, gib, 512 * mib));
+    CHECK_FALSE(cudaCropMemoryFits({dispatchBudget - 1}, gib, 512 * mib));
+    const auto startupBudget = 2 * cudaCropImageBytes(4'000'000) + kCudaCropSessionBytes + 256 * mib;
+    CHECK(cudaCropSessionLimit(1024, 0, 16, 128, true, {startupBudget}) == 2);
+    CHECK(cudaCropSessionLimit(1024, 0, 16, 128, true, {startupBudget - 1}) == 1);
 
     const std::array<double, 9> fps{0, 12.5, 19.8, 18.0, 27.6, 28.1, 27.8, 26.2, 24.3};
     for (const auto total : {127u, 128u, 129u, 1023u, 1024u, 4096u})
@@ -527,7 +532,7 @@ TEST_CASE("eight CUDA crop workers preserve the published prefix after an out-of
     const detail::CudaCropPipelinePolicy policy{
         [gib]()
         {
-            return detail::CudaCropMemory{32 * gib, 32 * gib};
+            return detail::CudaCropMemory{32 * gib};
         },
         []()
         {
