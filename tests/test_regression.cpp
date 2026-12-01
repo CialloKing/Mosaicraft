@@ -2485,7 +2485,7 @@ TEST_CASE("library crop retries a secondary OOM and delivers stored pixels in or
     const detail::CudaCropPipelinePolicy policy{
         []()
         {
-            return detail::CudaCropMemory{8ULL << 30, 8ULL << 30};
+            return detail::CudaCropMemory{8ULL << 30};
         },
         []()
         {

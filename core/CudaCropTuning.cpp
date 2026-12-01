@@ -28,11 +28,6 @@ std::optional<int> parseCudaCropSessions(std::string_view value)
     return std::nullopt;
 }
 
-std::uint64_t cudaCropReserveBytes(std::uint64_t total)
-{
-    return std::max<std::uint64_t>(2ull * 1024 * 1024 * 1024, total / 10);
-}
-
 std::uint64_t cudaCropImageBytes(std::uint64_t pixels, std::uint64_t extraSessionBytes)
 {
     constexpr auto max = std::numeric_limits<std::uint64_t>::max();
@@ -42,8 +37,8 @@ std::uint64_t cudaCropImageBytes(std::uint64_t pixels, std::uint64_t extraSessio
 
 bool cudaCropMemoryFits(CudaCropMemory memory, std::uint64_t reserved, std::uint64_t additional)
 {
-    const auto safety = cudaCropReserveBytes(memory.total);
-    return memory.free >= safety && memory.free - safety >= reserved && memory.free - safety - reserved >= additional;
+    return memory.free >= kCudaCropSafetyBytes && memory.free - kCudaCropSafetyBytes >= reserved &&
+           memory.free - kCudaCropSafetyBytes - reserved >= additional;
 }
 
 int cudaCropSessionLimit(std::size_t images, int requested, int workers, int smCount, bool concurrent,
@@ -55,7 +50,7 @@ int cudaCropSessionLimit(std::size_t images, int requested, int workers, int smC
     }
     // Estimate the startup search range before decoding. Dispatch checks each actual image.
     const auto image = cudaCropImageBytes(4'000'000, extraSessionBytes);
-    const auto first = cudaCropReserveBytes(memory.total) + image;
+    const auto first = kCudaCropSafetyBytes + image;
     const auto extra = memory.free > first ? (memory.free - first) / (image + kCudaCropSessionBytes) : 0;
     return std::min({kCudaCropMaxSessions, requested ? requested : images < 1024 ? 2 : kCudaCropMaxSessions,
                      (smCount - 1) / 8 + 1, std::max(1, workers - 2),

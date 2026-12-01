@@ -396,7 +396,7 @@ detail::CudaCropMemory cudaCropMemory(int device)
     {
         return {};
     }
-    return {free, total, total - std::min(total, free)};
+    return {free, total - std::min(total, free)};
 }
 
 std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &properties, int threads,
@@ -420,9 +420,10 @@ std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &propert
     static const auto backend = picosha2::hash256_hex_string(cv::getBuildInformation());
     static const auto models = picosha2::hash256_hex_string(std::string(kSmartCropModelManifest));
     const auto uuid = picosha2::bytes_to_hex_string(std::begin(properties.uuid.bytes), std::end(properties.uuid.bytes));
+    // 显存余量会改变实际能跑到的并发档位，旧档案需要重新测量。
     auto key = nlohmann::json::array({uuid, properties.major, properties.minor, driver, runtime, backend, models,
                                            kVersion, kApiVersion, threads, request.normalizeWidth, request.normalizeHeight,
-                                           mode, "per-image-memory"});
+                                           mode, "per-image-memory", detail::kCudaCropSafetyBytes});
     if (const auto precision = crop::requestedPrecision(); precision != crop::ConvPrecision::Fp32)
     {
         key.push_back(crop::precisionName(precision));

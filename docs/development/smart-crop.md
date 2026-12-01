@@ -160,7 +160,7 @@ python scripts/bench_smart_crop_cuda.py <cli> <input> <new-work-dir> --mode smar
 
 ### 同卡 CUDA 会话调优
 
-Windows x64 CUTLASS 构建的真人和动漫智能裁剪在 `--crop-device auto` 下默认在线选档，适用于独立归一化和新建图库。`--crop-cuda-sessions auto|1…8` 也可手动指定目标，优先于 `MOSAICRAFT_SMART_CROP_CUDA_LANES`。`1` 选择原有单会话，旧的环境变量 `=2` 仍有效。`MOSAICRAFT_SMART_CROP_PIPELINE=0` 强制串行。搜索上限受 SM、应用线程和显存约束。派发时按补齐到 32 的倍数后的尺寸估算逐图显存。并发预算不足时，等待已有推理释放预约后立即复查。单图仍无法通过估算时，释放空闲的额外会话，再由主会话独占尝试。解码队列的主机内存额度仍适用。
+Windows x64 CUTLASS 构建的真人和动漫智能裁剪在 `--crop-device auto` 下默认在线选档，适用于独立归一化和新建图库。`--crop-cuda-sessions auto|1…8` 也可手动指定目标，优先于 `MOSAICRAFT_SMART_CROP_CUDA_LANES`。`1` 选择原有单会话，旧的环境变量 `=2` 仍有效。`MOSAICRAFT_SMART_CROP_PIPELINE=0` 强制串行。搜索上限受 SM、应用线程和显存约束。启动估算和运行时派发都留出固定的 256 MiB 显存安全余量。派发时按补齐到 32 的倍数后的尺寸估算逐图显存。并发预算不足时，等待已有推理释放预约后立即复查。单图仍无法通过估算时，释放空闲的额外会话，再由主会话独占尝试。解码队列的主机内存额度仍适用。
 
 少于 128 张的自动任务直接使用单会话。128–1,023 张比较单、双会话，至少 1,024 张可逐档测试到上限。调优使用正常生产输入，最多占四分之一，且至多 2,048 张。较长任务选择达到最高有效写出吞吐 97% 的最小档。缓存位于 `%LOCALAPPDATA%/Mosaicraft/cuda-crop-tuning.sqlite3`，为相似负载提供优先试档。`--crop-cuda-retune` 跳过缓存读取，完成后仍可记录新的有效结果。
 
