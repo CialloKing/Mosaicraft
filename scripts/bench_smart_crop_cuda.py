@@ -3,12 +3,15 @@
 
 import argparse
 from array import array
-from contextlib import closing, ExitStack
+from contextlib import ExitStack
 import csv
 import hashlib
 import json
+from itertools import zip_longest
+import math
 import os
 from pathlib import Path
+import re
 import shutil
 import statistics
 import subprocess
@@ -16,7 +19,7 @@ from tempfile import TemporaryDirectory
 import time
 
 from benchmark import peak_rss
-from benchmark_library_build import logical_rows
+from benchmark_library_build import library_image_rows, logical_rows
 from study_paths import readonly_database
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}
@@ -70,6 +73,27 @@ def keeps_source_names(executable, work):
         if names not in ({"probe.bmp"}, {"0.bmp"}):
             raise ValueError(f"unexpected normalization probe output from {executable}: {names}")
         return "probe.bmp" in names
+
+
+def template_library_equivalent(reference, candidate):
+    # The template CUDA kernel sums LAB floats with unordered atomic adds.
+    # Keep filenames, order, deduplication, edge, tiny and LBP comparisons exact.
+    tolerance = 0.001
+    peak = 0.0
+    with readonly_database(reference / "mosaicraft.db") as old, readonly_database(candidate / "mosaicraft.db") as new:
+        for a, b in zip_longest(library_image_rows(old, reference), library_image_rows(new, candidate)):
+            if a is None or b is None or a[:3] != b[:3] or a[6:9] != b[6:9] or a[10:] != b[10:]:
+                return False, None
+            if len(a[9]) != len(b[9]) or len(a[9]) % 4:
+                return False, None
+            x, y = array("f"), array("f")
+            x.frombytes(a[9])
+            y.frombytes(b[9])
+            for first, second in zip((*a[3:6], *x), (*b[3:6], *y), strict=True):
+                if not math.isfinite(first) or not math.isfinite(second):
+                    return False, None
+                peak = max(peak, abs(first - second))
+    return peak <= tolerance, peak
 
 
 def run(args, name, parts, *, reuse_weights=None, executable=None, dual_max_pixels=None,
@@ -195,6 +219,7 @@ def run(args, name, parts, *, reuse_weights=None, executable=None, dual_max_pixe
         except (ValueError, OSError):
             runtime = {}
         actual = runtime.get("device")
+        device_matches = actual == device or (build and isinstance(actual, str) and actual.startswith(device + ":"))
         metrics = runtime.get("metrics", {})
         saved = {p.relative_to(prefix).as_posix(): p for p in prefix.rglob("*")
                  if p.is_file() and not p.name.endswith(".mask-f32")}
@@ -207,7 +232,7 @@ def run(args, name, parts, *, reuse_weights=None, executable=None, dual_max_pixe
         logical = None
         if build and (prefix / "mosaicraft.db").is_file() and payload.get("ok"):
             logical, _, _ = logical_rows(prefix)
-            with closing(readonly_database(prefix / "mosaicraft.db")) as db:
+            with readonly_database(prefix / "mosaicraft.db") as db:
                 paths = [row[0] for row in db.execute("SELECT file_path FROM images ORDER BY id")]
             outputs = {path: sha256(prefix / path) for path in paths}
             # Deduplication may intentionally reduce saved rows.
@@ -227,9 +252,9 @@ def run(args, name, parts, *, reuse_weights=None, executable=None, dual_max_pixe
         children.append({"device": device, "actualDevice": actual, "exit": "timeout" if timed_out else process.returncode,
                          "saved": len(outputs) if build else len(saved), "metrics": metrics,
                          "failed": max(0, expected - len(saved)) if not build else int(not complete),
-                         "logicalSha256": logical,
+                         "logicalSha256": logical, "featureBackend": runtime.get("featureBackend"),
                          "peakWorkingSetBytes": peak or None,
-                         "passed": not timed_out and not opencv_cpu_fallback and process.returncode == 0 and actual == device
+                         "passed": not timed_out and not opencv_cpu_fallback and process.returncode == 0 and device_matches
                          and complete and payload.get("ok") and all(metrics.get(k, 0) > 0 for k in
                                                            ("smartCropSaliencyMs", "smartCropFaceMs"))
                          and (build or args.study in {"devices", "cuda-precision"}
@@ -246,9 +271,9 @@ def run(args, name, parts, *, reuse_weights=None, executable=None, dual_max_pixe
         # Keep the original CPU/CUDA report's per-run fields for existing consumers.
         result.update(children[0], passed=result["passed"])
     if trace:
-        # The standalone writer publishes ROI traces in input order.
-        result["cropRois"] = [line.decode("ascii") for line in (args.work / f"{name}.log").read_bytes().splitlines()
-                              if line.startswith(b"smart-crop-roi ")]
+        # OpenCV can prefix a crop trace on the same stderr line.
+        trace_bytes = (args.work / f"{name}.log").read_bytes()
+        result["cropRois"] = [box.decode("ascii") for box in re.findall(rb"smart-crop-roi(?: -?\d+){6}", trace_bytes)]
         if build:
             # The build consumer verifies association through ordered database rows and encoded hashes.
             result["cropRois"].sort()
@@ -265,8 +290,11 @@ def run(args, name, parts, *, reuse_weights=None, executable=None, dual_max_pixe
             limit = metrics.get("smartCropCudaMaxSessions", 1)
             result["requestedSessions"] = cuda_lanes
             result["actualPeakSessions"] = actual_lanes
+            result["sameCudaPipeline"] = "smartCropCudaMemoryAdmissions" in metrics
             result["feasible"] = (1 <= actual_lanes <= 8 if cuda_lanes == "auto"
                                   else limit == actual_lanes == cuda_lanes)
+            if session_variant in {"1", "same-1"}:
+                result["passed"] &= result["sameCudaPipeline"] == (session_variant == "same-1")
             if session_variant == "online":
                 result["passed"] &= metrics.get("smartCropCudaOnlineTuning") == 1
         result["passed"] &= metrics.get("smartCropCudaImages") == len(result["cropRois"])
@@ -513,8 +541,9 @@ def main():
         parser.error("the cuda-sessions study requires Windows")
     if args.study in {"same-cuda", "cuda-input"} and (os.name != "nt" or args.mode != "smart-anime"):
         parser.error(f"the {args.study} study requires Windows and smart-anime")
-    if (args.session_count or args.session_threads) and args.study != "cuda-sessions":
-        parser.error("--session-count and --session-threads require the cuda-sessions study")
+    if args.study != "cuda-sessions" and (args.session_count or args.session_threads or args.session_input != "fused"
+                                         or args.session_operation != "normalize" or args.session_build_backend != "cuda"):
+        parser.error("session options require the cuda-sessions study")
     if args.session_threads < 0:
         parser.error("--session-threads must be nonnegative")
     if args.precision_fixtures and (args.study != "cuda-precision" or args.size != "180x320"):
@@ -601,11 +630,12 @@ def main():
     labels = list(variants)
     reference = None
     reference_rois = None
-    reference_logical = None
+    reference_library = None
     report_path = args.work / "report.json"
     reference_by_device = {}
+    order_span = min(args.rounds, len(labels))
     for cycle in range(args.rounds):
-        offset = cycle % len(labels)
+        offset = (cycle % order_span) * len(labels) // order_span if args.study == "cuda-sessions" else cycle % len(labels)
         for label in labels[offset:] + labels[:offset]:
             name = f"{cycle + 1}-{label}"
             reuse_weights = label == "reuse-weights" if args.study == "weights" else None
@@ -632,7 +662,7 @@ def main():
                 reference = outputs
                 report["referenceOutputSha256"] = reference
                 reference_rois = result.get("cropRois")
-                reference_logical = result["children"][0]["logicalSha256"]
+                reference_library = (args.work / name, result["children"][0])
             result.update(variant=label, round=cycle + 1, identical=outputs == reference,
                           differingOutputs=sorted(k for k in reference.keys() | outputs.keys()
                                                   if reference.get(k) != outputs.get(k)))
@@ -641,9 +671,17 @@ def main():
                 result["identical"] &= result["identicalCropRois"]
                 result["differingOutputSha256"] = {key: outputs.get(key) for key in result["differingOutputs"]}
             if args.study == "cuda-sessions" and args.session_operation == "build":
-                result["identicalLibrary"] = bool(reference_logical) and (
-                    result["children"][0]["logicalSha256"] == reference_logical)
-                result["identical"] &= result["identicalLibrary"]
+                reference_path, reference_child = reference_library
+                child = result["children"][0]
+                exact = bool(reference_child["logicalSha256"]) and child["logicalSha256"] == reference_child["logicalSha256"]
+                matching = exact
+                if not exact and child["logicalSha256"] and reference_child["logicalSha256"] and (
+                        child["featureBackend"] == reference_child["featureBackend"] == "template_cuda"):
+                    matching, delta = template_library_equivalent(reference_path, args.work / name)
+                    result["maxLibraryLabAbsDelta"] = delta
+                result["identicalLibrary"] = exact
+                result["equivalentLibrary"] = matching
+                result["identical"] &= matching
             if args.study == "heterogeneous":
                 if cycle == 0 and label in {"cpu", "cuda"}:
                     reference_by_device[label] = outputs, result["cropRois"]
@@ -681,8 +719,13 @@ def main():
             old = "auto" if "auto" in grouped else "legacy" if "legacy" in grouped else None
             report["sessionGate"] = {"bestFeasibleFixed": best, "vsBestFixed": medians["online"] / medians[best],
                                      "vsPreviousDefault": medians["online"] / medians[old] if old else None}
-            report["sessionGate"]["passed"] = (gates and all(run["feasible"] for run in grouped["online"])
-                and report["sessionGate"]["vsBestFixed"] <= 1.03
+            parallel = len(args.sources) >= 1024 and "2" in fixed and all(
+                run["children"][0]["metrics"].get("smartCropCudaLane2Images", 0) >= 16 for run in grouped["2"])
+            valid_trials = all(run["children"][0]["metrics"].get("smartCropCudaTuningTrials", 0) > 0
+                               for run in grouped["online"])
+            report["sessionGate"]["validTrials"] = valid_trials
+            report["sessionGate"]["passed"] = (gates and report["inputUnchanged"] and all(run["feasible"] for run in grouped["online"])
+                and (not parallel or valid_trials) and report["sessionGate"]["vsBestFixed"] <= 1.03
                 and (old is None or report["sessionGate"]["vsPreviousDefault"] <= 1.03))
     elif args.study in {"same-cuda", "cuda-input"}:
         vram = {label: [((b["gpuSampledPeakMiB"] - b["gpuBaselineMiB"]) -

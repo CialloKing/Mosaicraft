@@ -44,6 +44,11 @@
 
 | 指标 | 含义 |
 | --- | --- |
+| `smartCropCudaRequestedSessions`、`smartCropCudaMaxSessions`、`smartCropCudaOptimalSessions` | 请求值（0 为自动）、有效上限、选定档位。 |
+| `smartCropCudaPeakResidentSessions`、`smartCropCudaActive<N>Ms`、`smartCropCudaLane<N>Images`、`smartCropCudaAverageBusySessions` | 常驻会话峰值、宿主侧恰有 N 路推理在途的时长、第 N 路完成的图数，以及推理忙时平均并发。 |
+| `smartCropCudaMemoryAdmissions`、`smartCropCudaMemoryDenials`、`smartCropCudaMemoryBypasses` | 按实际调度机会计数的显存准入、拒绝和越过阻塞队首次数。 |
+| `smartCropCudaColdAdmissions`、`smartCropCudaShapeChanges`、`smartCropCudaIsolatedMemorySamples` | 辅助会话冷启动准入、尺寸变化和独占阶段显存观察次数。其显存增长仍是设备级采样。 |
+| `smartCropCudaPeakReusedInputBytes`、`smartCropCudaWriterBackpressureMs` | 已证实复用的输入设备缓冲峰值，以及写出或特征消费端的背压。 |
 | `smartCropCudaTuningImages`、`smartCropCudaTuningTrials` | 用于试档的生产图片总数（包含热身）和有效对照数。 |
 | `smartCropCudaTuningRejectedWorkload`、`smartCropCudaTuningRejectedConcurrency` | 图像负载不可比或未达到该窗口计划的实际并发。 |
 | `smartCropCudaTuningRejectedDecode`、`smartCropCudaTuningRejectedWrite` | 解码供给不足、写出阻塞或建库特征队列背压。一个窗口可同时触发多个原因。 |
