@@ -358,6 +358,145 @@ TEST_CASE("same-device crop drains before a large image and retries CUDA faults 
     CHECK(stats.retries == (fault == SmartCropCudaFault::None ? 0 : 1));
 }
 
+TEST_CASE("online CUDA crop bounds lookahead and gives the blocked head an exclusive turn")
+{
+    if (!smartCropAvailable())
+    {
+        return;
+    }
+    using namespace detail;
+    TempWorkspace workspace;
+    const auto smallPath = workspace.inputDir() / "small.png";
+    const auto largePath = workspace.inputDir() / "large.png";
+    requireWriteImage(smallPath, cv::Mat(32, 48, CV_8UC3, cv::Scalar(1, 2, 3)));
+    requireWriteImage(largePath, cv::Mat(2300, 1800, CV_8UC3, cv::Scalar(2, 3, 4)));
+
+    CudaCropTuner tuner(128, 2, {}, {}, true);
+    CudaCropSample baseline;
+    baseline.processed = baseline.saved = baseline.cudaImages = 8;
+    baseline.seconds = 1;
+    for (int i = 0; i < 8; ++i)
+    {
+        baseline.workload.add(1024, true);
+    }
+    tuner.completeOnline(baseline, CudaCropTuner::Clock::now());
+    REQUIRE(tuner.desiredSessions() == 2);
+
+    std::promise<void> fourthBypass;
+    auto ready = fourthBypass.get_future();
+    std::atomic<int> inAuxiliary{0};
+    std::atomic<bool> auxiliaryWarm{false};
+    int bypasses = 0;
+    bool started = false, largeWasExclusive = false, fourBypassesObserved = false;
+    std::vector<ImageNormalizer> lanes;
+    lanes.emplace_back(16, 16, [&](const cv::Mat &image)
+    {
+        if (!std::exchange(started, true))
+        {
+            fourBypassesObserved = ready.wait_for(std::chrono::seconds(3)) == std::future_status::ready;
+        }
+        if (image.rows == 2300)
+        {
+            largeWasExclusive = inAuxiliary == 0;
+        }
+        return SmartCropAnalysis{};
+    });
+    lanes.emplace_back(16, 16, [&](const cv::Mat &)
+    {
+        ++inAuxiliary;
+        auxiliaryWarm = true;
+        if (++bypasses == 4)
+        {
+            fourthBypass.set_value();
+        }
+        --inAuxiliary;
+        return SmartCropAnalysis{};
+    });
+    const CudaCropPipelinePolicy policy{
+        [&]()
+        {
+            // The second session's newly resident allocations reduce the live free reading.
+            return CudaCropMemory{(auxiliaryWarm ? 1700ull : 2048ull) * 1024 * 1024};
+        },
+        [] { return true; },
+        [](std::size_t) {},
+        [](bool) {},
+        [] {},
+        [](const SmartCropError &) {},
+        [] {}};
+    ImageNormalizer::StandaloneTimings timings;
+    CudaCropPipelineStats stats;
+    std::vector<std::size_t> published;
+    const LibraryEncodingOptions encoding;
+    const CudaCropLibraryOutput library{encoding, [&](std::size_t index, cv::Mat pixels)
+    {
+        if (!pixels.empty())
+        {
+            published.push_back(index);
+        }
+    }};
+    runCudaCropPipeline(lanes, 10, [&](std::size_t index)
+    {
+        return NormalizePaths{utf8(index == 1 ? largePath : smallPath),
+                              utf8(workspace.outputDir() / (std::to_string(index) + ".png"))};
+    }, {}, timings, policy, stats, &tuner, 256ull * 1024 * 1024, &library);
+    CHECK(fourBypassesObserved);
+    CHECK(stats.memoryBypasses == 4);
+    CHECK(largeWasExclusive);
+    CHECK(published == std::vector<std::size_t>{0, 1, 2, 3, 4, 5, 6, 7, 8, 9});
+}
+
+TEST_CASE("online CUDA tuning retries inconclusive windows and requires sustained parallelism")
+{
+    using namespace detail;
+    using namespace std::chrono_literals;
+    CudaCropTuner tuner(256, 2, {}, {}, true);
+    const auto sample = [](double seconds, bool parallel)
+    {
+        CudaCropSample window;
+        window.processed = window.saved = window.cudaImages = 16;
+        window.seconds = seconds;
+        window.activeSeconds[parallel ? 2 : 1] = seconds;
+        window.peak = 2; // A brief spike alone must not qualify a comparison.
+        window.laneImages[0] = parallel ? 8 : 16;
+        window.laneImages[1] = parallel ? 8 : 0;
+        window.inputFormats[1] = window.outputFormats[1] = 16;
+        window.soloSeconds[1] = seconds;
+        window.soloImages[1] = 16;
+        for (int i = 0; i < 16; ++i)
+        {
+            window.workload.add(1'000'000, true);
+        }
+        return window;
+    };
+    const auto now = CudaCropTuner::Clock::time_point{};
+    CHECK(tuner.desiredSessions() == 1);
+    tuner.completeOnline(sample(2.0, false), now);
+    REQUIRE(tuner.desiredSessions() == 2);
+    for (int i = 0; i < 16; ++i)
+    {
+        tuner.admitted();
+    }
+    tuner.completeOnline(sample(1.0, false), now + 1s);
+    CHECK(tuner.validTrials() == 0);
+    CHECK(tuner.desiredSessions() == 1);
+    tuner.completeOnline(sample(2.0, false), now + 5s);
+    CHECK(tuner.desiredSessions() == 1);
+    tuner.completeOnline(sample(2.0, false), now + 6s);
+    REQUIRE(tuner.desiredSessions() == 2);
+    for (int window = 0; window < 2; ++window)
+    {
+        for (int i = 0; i < 16; ++i)
+        {
+            tuner.admitted();
+        }
+        tuner.completeOnline(sample(1.5, true), now + (8 + window) * 1s);
+        CHECK(tuner.validTrials() == static_cast<std::size_t>(window));
+    }
+    CHECK(tuner.selected() == 2);
+    CHECK(tuner.positions() == 48);
+}
+
 TEST_CASE("CUDA crop tuning respects short budgets and selects the smallest near-best eligible lane count")
 {
     using namespace detail;
