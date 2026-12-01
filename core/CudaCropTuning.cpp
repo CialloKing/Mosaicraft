@@ -487,11 +487,7 @@ void CudaCropTuner::admitted()
 bool CudaCropTuner::onlineWindowComplete(std::size_t images, double seconds) const
 {
     const auto minimum = m_short ? (m_images < 256 ? 8u : 16u) : 16u;
-    // An 8-image first window keeps the initial baseline inexpensive on short batches.
-    if (m_completed == 0 && m_short)
-    {
-        return images >= 8;
-    }
+    // Use a full baseline window so a few early formats or image sizes cannot dominate the comparison.
     return images >= minimum && (m_short || seconds >= 5 || images >= 64);
 }
 

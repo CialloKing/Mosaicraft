@@ -294,12 +294,6 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                         item.deniedAt[index] = dispatchOpportunity;
                         ++stats.memoryDenied;
                     }
-                    sample.memoryLimited |= target > 1;
-                    if (item.memoryWaitStart == Clock::time_point{} && target > 1)
-                    {
-                        ++stats.memoryThrottles;
-                        item.memoryWaitStart = Clock::now();
-                    }
                     return false;
                 };
 
@@ -308,6 +302,16 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                 const bool headFits = fits(head);
                 if (!headFits)
                 {
+                    if (target > 1 && head.deniedAt[index] == dispatchOpportunity)
+                    {
+                        sample.memoryLimited = true;
+                        // A speculative lookahead rejection does not start an actual queue-head wait.
+                        if (head.memoryWaitStart == Clock::time_point{})
+                        {
+                            ++stats.memoryThrottles;
+                            head.memoryWaitStart = Clock::now();
+                        }
+                    }
                     if (online && running && !oneLane && head.memoryWaitStart != Clock::time_point{} &&
                         !head.retry && head.bypasses < 4 && target > 1)
                     {
