@@ -464,19 +464,19 @@ TEST_CASE("online CUDA tuning retries inconclusive windows and requires sustaine
     using namespace detail;
     using namespace std::chrono_literals;
     CudaCropTuner tuner(256, 2, {}, {}, true);
-    const auto sample = [](double seconds, bool parallel)
+    const auto sample = [](double seconds, bool parallel, int images = 16)
     {
         CudaCropSample window;
-        window.processed = window.saved = window.cudaImages = 16;
+        window.processed = window.saved = window.cudaImages = images;
         window.seconds = seconds;
         window.activeSeconds[parallel ? 2 : 1] = seconds;
         window.peak = 2; // A brief spike alone must not qualify a comparison.
-        window.laneImages[0] = parallel ? 8 : 16;
-        window.laneImages[1] = parallel ? 8 : 0;
-        window.inputFormats[1] = window.outputFormats[1] = 16;
+        window.laneImages[0] = parallel ? images / 2 : images;
+        window.laneImages[1] = parallel ? images / 2 : 0;
+        window.inputFormats[1] = window.outputFormats[1] = images;
         window.soloSeconds[1] = seconds;
-        window.soloImages[1] = 16;
-        for (int i = 0; i < 16; ++i)
+        window.soloImages[1] = images;
+        for (int i = 0; i < images; ++i)
         {
             window.workload.add(1'000'000, true);
         }
@@ -508,6 +508,22 @@ TEST_CASE("online CUDA tuning retries inconclusive windows and requires sustaine
     }
     CHECK(tuner.selected() == 2);
     CHECK(tuner.positions() == 48);
+
+    tuner.completeOnline(sample(2.0, true), now + 14s);
+    tuner.completeOnline(sample(2.0, true), now + 15s);
+    REQUIRE(tuner.desiredSessions() == 1);
+    CHECK(tuner.onlineWindowComplete(8, 1.0));
+    for (int window = 0; window < 2; ++window)
+    {
+        for (int i = 0; i < 8; ++i)
+        {
+            tuner.admitted();
+        }
+        tuner.completeOnline(sample(1.0, false, 8), now + (16 + window) * 1s);
+    }
+    CHECK(tuner.selected() == 1);
+    CHECK(tuner.slowdowns() == 1);
+    CHECK(tuner.positions() == 64);
 }
 
 TEST_CASE("CUDA crop tuning respects short budgets and selects the smallest near-best eligible lane count")

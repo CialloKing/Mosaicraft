@@ -486,7 +486,7 @@ void CudaCropTuner::admitted()
 
 bool CudaCropTuner::onlineWindowComplete(std::size_t images, double seconds) const
 {
-    const auto minimum = m_short ? (m_images < 256 ? 8u : 16u) : 16u;
+    const auto minimum = m_short && (m_images < 256 || (m_candidate && m_candidate < m_selected)) ? 8u : 16u;
     // Use a full baseline window so a few early formats or image sizes cannot dominate the comparison.
     return images >= minimum && (m_short || seconds >= 5 || images >= 64);
 }
@@ -637,13 +637,19 @@ void CudaCropTuner::completeOnline(const CudaCropSample &sample, Clock::time_poi
         }
     }
     const auto ratio = m_onlineAnchor ? onlineRatio(*m_onlineAnchor, sample) : std::nullopt;
-    const bool shifted = m_onlineAnchor && !m_onlineAnchor->workload.comparable(sample.workload);
+    const bool shifted = m_onlineAnchor && (!ratio || !m_onlineAnchor->workload.comparable(sample.workload));
     m_changed = shifted ? m_changed + 1 : 0;
-    if (!m_onlineAnchor || !ratio || m_changed >= 2)
+    if (!m_onlineAnchor || m_changed >= 2)
     {
+        m_onlineRecheckLower |= m_selected > 1 && m_changed >= 2;
         m_onlineAnchor = sample;
         m_onlineProbed = false;
         m_slow = m_changed = 0;
+    }
+    else if (!ratio)
+    {
+        m_slow = 0;
+        return;
     }
     else
     {
@@ -652,6 +658,7 @@ void CudaCropTuner::completeOnline(const CudaCropSample &sample, Clock::time_poi
         {
             // Compare the lower tier against a recent window, even if both are slower than history.
             m_onlineAnchor = sample;
+            m_onlineRecheckLower |= m_selected > 1;
         }
     }
     rememberOnline(sample, m_selected, m_onlineSelectedRate * ratio.value_or(1.0));
@@ -673,14 +680,15 @@ void CudaCropTuner::completeOnline(const CudaCropSample &sample, Clock::time_poi
         m_onlineProbed = false;
     }
     m_onlinePressure = sample.memoryLimited;
-    const auto window = m_short && m_images < 256 ? 8u : 16u;
+    const auto window = m_short && (m_images < 256 || m_onlineRecheckLower) ? 8u : 16u;
     if (now < m_onlineRetryAt || m_budget - m_positions < 2 * window || m_images - m_completed < 3 * window)
     {
         return;
     }
-    if (m_selected > 1 && m_slow >= 2)
+    if (m_onlineRecheckLower)
     {
         m_candidate = m_selected - 1;
+        m_onlineRecheckLower = false;
     }
     else if (!m_onlineProbed && m_selected < m_limit)
     {
@@ -696,7 +704,7 @@ void CudaCropTuner::pauseOnlineForMemory(Clock::time_point now)
     m_onlineSamples = 0;
     m_onlineRatio = 0;
     m_onlineSelectedRate = 1;
-    m_onlineProbed = false;
+    m_onlineProbed = m_onlineRecheckLower = false;
     m_slow = m_changed = 0;
     m_onlineRetryAt = now + std::chrono::seconds(5);
 }

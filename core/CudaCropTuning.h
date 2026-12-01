@@ -195,7 +195,7 @@ private:
     CudaCropPerformance m_trial;
     double m_anchorThroughput = 0;
 
-    bool m_online, m_onlineProbed = false, m_onlinePressure = false;
+    bool m_online, m_onlineProbed = false, m_onlinePressure = false, m_onlineRecheckLower = false;
     unsigned m_onlineSamples = 0;
     int m_onlineHistory = 0;
     double m_onlineRatio = 0, m_onlineSelectedRate = 1;
