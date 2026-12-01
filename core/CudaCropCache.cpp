@@ -208,7 +208,7 @@ void CudaCropCache::save(const CudaCropTuner::Result &result) const noexcept
 
 void CudaCropCache::save(const CudaCropWorkload &workload,
                         const std::array<CudaCropPerformance, kCudaCropMaxSessions + 1> &performance,
-                        bool healthy) const noexcept
+                        bool healthy, bool separateMemoryLimits) const noexcept
 {
     if (std::none_of(performance.begin(), performance.end(), [healthy](const auto &sample)
     {
@@ -242,8 +242,17 @@ void CudaCropCache::save(const CudaCropWorkload &workload,
                 continue;
             }
             auto &[row, combined] = records[sample.sessions];
-            combined.merge(healthy ? sample : CudaCropPerformance{sample.sessions, 0, 0, sample.memoryLimits,
-                                                                  0, 0, sample.peakDeviceBytes});
+            if (separateMemoryLimits && (!healthy || !sample.windows) && combined.windows)
+            {
+                // A resource-limited run says nothing about the tier's measured speed.
+                combined.memoryLimits += sample.memoryLimits;
+                combined.peakDeviceBytes = std::max(combined.peakDeviceBytes, sample.peakDeviceBytes);
+            }
+            else
+            {
+                combined.merge(healthy ? sample : CudaCropPerformance{sample.sessions, 0, 0, sample.memoryLimits,
+                                                                      0, 0, sample.peakDeviceBytes});
+            }
             if (row)
             {
                 sqlite3_bind_int64(erase.get(), 1, row);
