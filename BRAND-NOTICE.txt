@@ -1,0 +1,15 @@
+Mosaicraft 品牌资产声明
+
+Mosaicraft 名称、软件图标、工程文件图标及相关图形标识均为项目私有的品牌资产。
+项目权利人保留全部权利。上述资产的独立使用、复制、修改或再分发均须事先取得项目权利人的书面许可。
+
+图标资产包括 desktop/resources/ 下 mosaicraft-icon 和 mosaicraft-project-icon 的图稿及其衍生图像。
+程序源码的许可条款见 LICENSE。
+
+Mosaicraft Brand Asset Notice
+
+The Mosaicraft name, application icons, project file icons, and related graphic marks are proprietary project brand assets.
+All rights are reserved. Separate use, reproduction, modification, or redistribution of these assets requires prior written permission from the project rights holder.
+
+The icon assets include the artwork and derivatives of mosaicraft-icon and mosaicraft-project-icon in desktop/resources/.
+See LICENSE for the software source code license.

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Package>
+    <DisplayName>Mosaicraft Desktop</DisplayName>
+    <Description>The Mosaicraft desktop application and its runtime dependencies</Description>
+    <Version>@version@</Version>
+    <ForcedInstallation>true</ForcedInstallation>
+    <Script>installscript.qs</Script>
+    <Licenses>
+        <License name="GNU General Public License v3.0" file="LICENSE" />
+    </Licenses>
+</Package>

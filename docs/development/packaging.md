@@ -85,7 +85,7 @@ cmake -DRUNTIME=cuda -DCUDA_VALIDATION=Required -DCUDAToolkit_ROOT=<sdk> -P cmak
 
 | 平台 | 附件后缀 | 解压后启动 |
 | --- | --- | --- |
-| Windows x64 | `_windows-x64_qt_cuda-vulkan.zip` | `bin/MosaicraftDesktop.exe` |
+| Windows x64 | `_windows-x64_qt_cuda-vulkan.zip`、`_windows-x64_qt_cuda-vulkan_setup.exe` | `bin/MosaicraftDesktop.exe` 或运行安装器 |
 | Linux x64 | `_linux-x64_qt_cuda-vulkan.tar.gz` | `./bin/MosaicraftDesktop` |
 | macOS ARM64 | `_macos-arm64_qt.tar.gz` | `MosaicraftDesktop.app` |
 
@@ -108,6 +108,8 @@ cmake "-DQT_ROOT=build/tools/qt-sdk/6.12.0" -P cmake/ReleaseDesktop.cmake
 
 Windows/Linux 双后端构建另需准备锁定的 CUDA SDK、Vulkan 头文件和离线着色器编译器（见 `Native packages`），然后传入 `-DRUNTIME=cuda-vulkan`；默认要求实机验证。没有 GPU 验收环境时显式加 `-DGPU_VALIDATION=BuildOnly`；Linux 冒烟测试还需 `xvfb` 与 `xauth`。
 
+Windows 的标签构建也会从验收通过的桌面归档内容生成离线安装器。本机打包可先运行 `cmake -DMODE=QtIfw -P cmake/PrepareRelease.cmake`，再向 `ReleaseDesktop.cmake` 传入 `-DQT_IFW_BIN_DIR=build/tools/qt-ifw/4.11.0/bin`。安装器在当前用户下注册 `.mscproj` 工程关联和开始菜单快捷方式，通过维护工具卸载时清理。Windows GPU 候选的安装器带 `_candidate_setup.exe` 后缀，正式安装器使用实机验收包的内容。[Qt 离线安装器](https://doc.qt.io/qtinstallerframework/ifw-offline-installers.html)
+
 产物位于 `build/archives-qt/`。在 Windows/Linux 本机可给验包入口加 `-DRUN_SMOKE=ON` 执行归档中的 GUI；双后端包还检查禁用 GPU 后的回退，加 `-DREQUIRE_GPU=ON` 则同时要求实机通过两个后端。对外分发时保留包内许可证和源码来源说明，并随发布提供与锁定 Qt 版本对应的源码获取方式。
 
 ## 独立包验收
@@ -116,7 +118,7 @@ Windows/Linux 双后端构建另需准备锁定的 CUDA SDK、Vulkan 头文件�
 
 用 [独立原生验包器](releasing.md#使用原生验包器)验收本地归档或已发布的附件。历史包缺少新 GPU 证据字段时仍可普通验收；要求指定验收状态时，则必须匹配该状态。
 
-正式发布后，手动运行 `Verify published release` 并传入版本标签，可下载并验收真实 Release 上的六个正式附件。该流程只读取 Release，不上传或修改附件。
+正式发布后，手动运行 `Verify published release` 并传入版本标签，可下载并验收 Release 上的归档和 Windows 安装器。该流程只读取 Release，不上传或修改附件。
 
 历史测量与旧环境说明已移至[CI 与打包历史采样](../archive/performance/packaging-20261108.md)。
 

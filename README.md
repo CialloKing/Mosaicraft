@@ -58,4 +58,6 @@ GitHub Actions 每天北京时间 03:17 记录 Star 数量。首批历史按采�
 
 ## 许可证
 
-本项目采用 GNU 通用公共许可证第 3 版（GPL-3.0-only）。[许可证全文](LICENSE)
+程序源码采用 GNU 通用公共许可证第 3 版（GPL-3.0-only）。[许可证全文](LICENSE)
+
+Mosaicraft 的图标与品牌标识保留所有权利，独立使用须经书面许可。[品牌资产声明](BRAND-NOTICE.txt)

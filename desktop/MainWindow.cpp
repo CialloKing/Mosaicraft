@@ -15,6 +15,7 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QGraphicsScene>
+#include <QIcon>
 #include <QImageReader>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -121,6 +122,7 @@ MainWindow::MainWindow(QSettings &settings, QWidget *parent)
       network(new QNetworkAccessManager(this)), process(new QProcess(this)), editor(new QProcess(this))
 {
     ui->setupUi(this);
+    ui->brandMark->setPixmap(windowIcon().pixmap(ui->brandMark->size(), ui->brandMark->devicePixelRatioF()));
     setAcceptDrops(true);
     recentFiles = settings.value("general/recentFiles").toStringList();
     setupMenu();
@@ -133,7 +135,6 @@ MainWindow::MainWindow(QSettings &settings, QWidget *parent)
     setupTaskDialog();
     showDocument(-1);
     appendLog(tr("就绪"));
-    QTimer::singleShot(0, this, &MainWindow::updateLogWindow);
 }
 
 MainWindow::~MainWindow()
@@ -558,6 +559,12 @@ void MainWindow::updateRecentMenu()
 
 bool MainWindow::eventFilter(QObject *object, QEvent *event)
 {
+    if (object == startupWindow.get() && event->type() == QEvent::Close && busy())
+    {
+        event->ignore();
+        if (!closing) stopTasks();
+        return true;
+    }
     if (object == ui->workspaceRoot && (event->type() == QEvent::Resize || event->type() == QEvent::Move))
     {
         taskDialog->setGeometry(ui->workspaceRoot->geometry());
@@ -684,7 +691,8 @@ void MainWindow::showAbout()
 {
     QMessageBox::about(this, tr("关于 Mosaicraft"),
         tr("Mosaicraft Desktop %1\n\nQt Widgets 本地桌面工作区。\n使用 Mosaicraft CLI 建库、匹配和导出。")
-            .arg(QCoreApplication::applicationVersion()));
+            .arg(QCoreApplication::applicationVersion())
+        + QStringLiteral("\n\n") + tr("Mosaicraft 对图标与品牌标识保留所有权利，独立使用须经书面许可。"));
 }
 
 void MainWindow::checkUpdates()

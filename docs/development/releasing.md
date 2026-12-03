@@ -17,25 +17,25 @@ git status --short --branch
 
 ## 构建和回归
 
-六个附件来自同一提交。原生包运行 CTest、Web UI/API smoke 和独立附件验收，Qt 包运行桌面归档检查。工程变更另覆盖离线 HTML 浏览、回导、资源检查、ZIP64 与覆盖回滚；CLI/Web UI 参数改动检查命令生成。
+六个归档和 Windows 桌面安装器使用同一提交。原生包运行 CTest、Web UI/API smoke 和独立附件验收，Qt 包运行桌面归档检查。工程变更另覆盖离线 HTML 浏览、回导、资源检查、ZIP64 与覆盖回滚；CLI/Web UI 参数改动检查命令生成。
 
 ```powershell
 ctest --test-dir build/windows-x64 -C Release --output-on-failure
 node tests/test_command_shell.js
 ```
 
-## 六个发布附件
+## 发布附件
 
 | 平台 | CLI / Web UI | Qt 客户端 |
 | --- | --- | --- |
-| Windows x64 | CUDA + Vulkan 智能裁剪 ZIP | CUDA + Vulkan Qt ZIP |
+| Windows x64 | CUDA + Vulkan 智能裁剪 ZIP | CUDA + Vulkan Qt ZIP 和离线安装器 |
 | Linux x64 | CUDA + Vulkan 智能裁剪 tar.gz | CUDA + Vulkan Qt tar.gz |
 | macOS ARM64 | CPU 智能裁剪 tar.gz | CPU Qt tar.gz |
 
-`cmake/release-packages.json` 是构建与独立验包共用的矩阵。将六个正式归档及其同名 `.sha256` 旁文件放入同一目录，运行以下命令检查文件名和校验值并生成 `SHA256SUMS.txt`。将示例标签和目录替换为实际值。
+`cmake/release-packages.json` 是构建与独立验包共用的矩阵。将正式归档、安装器及其同名 `.sha256` 旁文件放入同一目录，运行以下命令检查文件名和校验值并生成 `SHA256SUMS.txt`。将示例标签和目录替换为实际值。安装器引入前的标签可省略 `-DREQUIRE_DESKTOP_INSTALLER=ON`。
 
 ```sh
-cmake -DTAG=v1.15.19 "-DARCHIVE_DIR=build/正式附件" -P cmake/VerifyReleaseSet.cmake
+cmake -DTAG=v1.15.19 -DREQUIRE_DESKTOP_INSTALLER=ON "-DARCHIVE_DIR=build/正式附件" -P cmake/VerifyReleaseSet.cmake
 ```
 
 核对 Actions 下载的候选集合时加上 `-DHOSTED=ON`，此时 Windows 两个包应带 `_candidate` 后缀。发布后可用 `gh release view v1.15.19 --json assets > release-assets.json` 获取附件清单，并用 `-DASSETS_FILE=release-assets.json` 代替 `-DARCHIVE_DIR` 来核对文件名。旧运行时仍可单独构建以复查历史包。
@@ -70,10 +70,10 @@ cmake "-DTAG=v1.15.10" -DASSET=<release-asset-name> -DCHECK_TOOL=<native-check> 
 
 ## 发布与复核
 
-只有已授权的版本发布才创建并推送 v* 标签，触发 Native packages。收集三份智能裁剪包和三份 [Qt 桌面包](packaging.md#qt-桌面发布包) 的 SHA-256 和验收日志。以同提交的实机验收产物替换两个 Windows 候选，再核对正式六件套。发布时提供 Qt 许可证和对应源码来源。
+只有已授权的版本发布才创建并推送 v* 标签，触发 Native packages。收集智能裁剪包、[Qt 桌面包](packaging.md#qt-桌面发布包)和 Windows 安装器的 SHA-256 和验收日志。用同提交的实机验收产物替换 Windows 候选，再核对正式附件集。发布时提供 Qt 许可证和对应源码来源。
 
 为既有 Release 补发双后端桌面包时，手动运行 Native packages 并填 `desktop_release_tag`。该流程只构建和验包，不发布；核对两个归档的源提交均与原标签一致后，再追加附件并更新校验清单和发布说明，不移动标签。SDK 准备使用当前发布工具，产品和依赖锁仍取自原标签；Windows 正式包仍须实机验收。
 
 如需在发布前重新独立验收整套原生 Actions 归档，运行 `Verify published release` 并填写原标签与完整打包的 `artifact_run` ID。它检查原标签提交，不把 Windows 云端 CUDA 候选当作正式包。
 
-发布后运行 Verify published release 校验六个实际附件，并核对驱动及 not-run 说明。撤下候选时保留真实历史验收记录，更新[版本状态](../releases.md)，不要伪装为从未执行过测试。
+发布后运行 Verify published release 校验实际附件，并核对驱动及 not-run 说明。撤下候选时保留真实历史验收记录，更新[版本状态](../releases.md)，不要伪装为从未执行过测试。

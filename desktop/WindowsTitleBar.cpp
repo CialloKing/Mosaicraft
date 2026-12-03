@@ -2,6 +2,8 @@
 
 #include <QGuiApplication>
 #include <QHBoxLayout>
+#include <QIcon>
+#include <QLabel>
 #include <QMenuBar>
 #include <QStyleHints>
 #include <QToolButton>
@@ -20,6 +22,13 @@ void MainWindow::setupWindowsTitleBar()
     const auto style = GetWindowLongPtrW(hwnd, GWL_STYLE);
     SetWindowLongPtrW(hwnd, GWL_STYLE, style | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX);
     SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+
+    auto icon = new QLabel(menuBar());
+    icon->setFixedWidth(30);
+    icon->setAlignment(Qt::AlignCenter);
+    icon->setAttribute(Qt::WA_TransparentForMouseEvents);
+    icon->setPixmap(windowIcon().pixmap(QSize(20, 20), icon->devicePixelRatioF()));
+    menuBar()->setCornerWidget(icon, Qt::TopLeftCorner);
 
     auto controls = new QWidget(menuBar());
     controls->setObjectName(QStringLiteral("captionControls"));

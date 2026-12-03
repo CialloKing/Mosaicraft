@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag using the six-package matrix
+        description: Release tag using the native and desktop package matrix
         required: true
         type: string
       artifact_run:
@@ -89,3 +89,20 @@ jobs:
           [[ "$digest" =~ ^[0-9a-fA-F]{64}$ ]]
           cmake "-DARCHIVE=build/download/$ASSET" "-DEXPECTED_SHA256=$digest" \
             "-DEXPECTED_COMMIT=$EXPECTED_COMMIT" -P cmake/VerifyDesktopPackage.cmake
+          if [[ "$ASSET" == *_windows-x64_*.zip ]]; then
+            installer="${ASSET%.zip}_setup.exe"
+            if [[ -n "$ARTIFACT_RUN" ]]; then
+              if [[ -f "build/download/$installer" ]]; then
+                read -r installer_digest name < "build/download/$installer.sha256"
+                [[ "$name" == "$installer" && "$installer_digest" =~ ^[0-9a-fA-F]{64}$ ]]
+                printf '%s  %s\n' "$installer_digest" "$installer" | (cd build/download && sha256sum --check -)
+              fi
+            else
+              installer_digest=$(gh release view "$TAG" --json assets | jq -r --arg asset "$installer" '
+                .assets[] | select(.name == $asset) | .digest | select(startswith("sha256:")) | sub("^sha256:";"")')
+              if [[ -n "$installer_digest" ]]; then
+                gh release download "$TAG" --pattern "$installer" --dir build/download
+                printf '%s  %s\n' "$installer_digest" "$installer" | (cd build/download && sha256sum --check -)
+              fi
+            fi
+          fi

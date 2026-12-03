@@ -5,6 +5,10 @@
 #include "PreviewImage.h"
 #include "ui_MainWindow.h"
 
+#ifdef Q_OS_WIN
+#include "WindowsProjectAssociation.h"
+#endif
+
 #include <QApplication>
 #include <QDir>
 #include <QElapsedTimer>
@@ -98,9 +102,19 @@ int MainWindow::smokeTest(const QString &captureDirectory)
         QApplication::processEvents();
         return captureDirectory.isEmpty() || widget->grab().save(QDir(captureDirectory).filePath(name + ".png"));
     };
-    if (!require(!windowIcon().pixmap(32, 32).isNull(), "embedded application icon"))
+    if (!require(!windowIcon().pixmap(32, 32).isNull(), "embedded application icon") ||
+        !require(!ui->brandMark->pixmap().isNull(), "workspace application icon"))
     {
         return 1;
+    }
+    if (QApplication::platformName() == QStringLiteral("windows"))
+    {
+        const auto icon = qobject_cast<QLabel *>(ui->menuBar->cornerWidget(Qt::TopLeftCorner));
+        if (!require(icon && !icon->pixmap().isNull() && icon->testAttribute(Qt::WA_TransparentForMouseEvents),
+                     "left caption icon with mouse pass-through"))
+        {
+            return 1;
+        }
     }
     if (!require(!findChild<QStatusBar *>() && logWindow->isHidden(), "status bar removed and log window closed by default"))
     {
@@ -148,6 +162,29 @@ int MainWindow::smokeTest(const QString &captureDirectory)
         return 1;
     }
     const QDir root(scratch.path());
+#ifdef Q_OS_WIN
+    if (scratch.isValid())
+    {
+        QSettings classes(root.filePath("project-association.ini"), QSettings::IniFormat);
+        const auto first = root.filePath(QStringLiteral("旧版 安装/MosaicraftDesktop.exe"));
+        const auto second = root.filePath(QStringLiteral("新版 安装/MosaicraftDesktop.exe"));
+        const auto handler = QStringLiteral(".mscproj/Default");
+        const auto command = QStringLiteral("Mosaicraft.Project/shell/open/command/Default");
+        const auto icon = QStringLiteral("Mosaicraft.Project/DefaultIcon/Default");
+        if (!require(setProjectFileAssociation(classes, first, true) && classes.value(handler).toString() == "Mosaicraft.Project" &&
+                     classes.value(command).toString() == ('"' + QDir::toNativeSeparators(first) + "\" \"%1\"") &&
+                     classes.value(icon).toString().endsWith("mosaicraft-project-icon.ico\",0"),
+                     "project association quotes Unicode paths and uses the project icon") ||
+            !require(setProjectFileAssociation(classes, second, true) && setProjectFileAssociation(classes, first, false) &&
+                     classes.value(command).toString().contains(QDir::toNativeSeparators(second)),
+                     "uninstalling an older copy preserves the current project handler") ||
+            !require(setProjectFileAssociation(classes, second, false) && !classes.contains(handler) && !classes.contains(command),
+                     "uninstalling removes the project's registered handler"))
+        {
+            return 1;
+        }
+    }
+#endif
     const auto target = root.filePath(QStringLiteral("目标图 · 蓝调.png"));
     const auto library = root.filePath(QStringLiteral("素材图库"));
     resize(1440, 900);
@@ -352,13 +389,8 @@ int MainWindow::smokeTest(const QString &captureDirectory)
     settings.setValue("general/cli", QFileInfo(cli).absoluteFilePath());
     settings.setValue("preferences/backend", "cpu");
     settings.setValue("preferences/threads", 2);
-    const auto waitForWork = [&](const auto &start, bool waitForLibrary = false)
+    const auto waitUntil = [&](const auto &start, const auto &done)
     {
-        // 便携预览完成和排队的图库检查启动之间有一个事件循环间隙。
-        const auto done = [&]()
-        {
-            return !busy() && (!waitForLibrary || !libraryCheckPending);
-        };
         QEventLoop wait;
         QTimer poll;
         connect(&poll, &QTimer::timeout, &wait, [&] {
@@ -376,6 +408,11 @@ int MainWindow::smokeTest(const QString &captureDirectory)
             wait.exec();
         }
         return done();
+    };
+    const auto waitForWork = [&](const auto &start, bool waitForLibrary = false)
+    {
+        // 便携预览完成和排队的图库检查启动之间有一个事件循环间隙。
+        return waitUntil(start, [&] { return !busy() && (!waitForLibrary || !libraryCheckPending); });
     };
     const auto source = root.filePath(QStringLiteral("原始素材"));
     const auto built = root.filePath(QStringLiteral("默认素材库"));
@@ -435,7 +472,7 @@ int MainWindow::smokeTest(const QString &captureDirectory)
                      resize(sizeBeforeCheck);
                  }) && blockedDuringLibraryCheck && taskDialog->isHidden() && ui->workspaceRoot->isEnabled() &&
                  ui->fileMenu->menuAction()->isEnabled() && activeLibrary() == firstLibrary &&
-                 libraryStatus == tr("素材库完整性检查通过。"), "startup reuses an unchanged, healthy library"))
+                 libraryStatus == tr("素材库完整性检查通过。"), "in-app check reuses an unchanged, healthy library"))
     {
         qWarning().noquote() << libraryStatus;
         return 1;
@@ -456,11 +493,44 @@ int MainWindow::smokeTest(const QString &captureDirectory)
         return 1;
     }
     bitmapFile.close();
-    if (!require(checkLibraryAndWait() && activeLibrary() != firstLibrary && indexedImages().size() == 2 &&
-                 !firstGeneration.exists(), "changed source bytes replace the old generation including its index cache"))
     {
-        qWarning().noquote() << libraryStatus;
-        return 1;
+        MainWindow startup(settings);
+        bool checkedInSplash = false;
+        connect(startup.process, &QProcess::stateChanged, &startup, [&](QProcess::ProcessState state) {
+            if (state != QProcess::Starting) return;
+            checkedInSplash = startup.startupWindow && startup.startupWindow->isVisible() && !startup.isVisible() &&
+                startup.taskDialog->isHidden() && startup.activeDocument == -1 &&
+                startup.startupMessage->text() == tr("正在检查素材库，必要时会重建…");
+            if (checkedInSplash && !captureDirectory.isEmpty())
+            {
+                checkedInSplash = startup.startupWindow->grab().save(QDir(captureDirectory).filePath("12-startup.png"));
+            }
+        });
+        if (!require(waitUntil([&] { startup.start(target); }, [&] { return startup.activeDocument == 0; }) &&
+                     checkedInSplash && startup.isVisible() && !startup.startupWindow && !startup.busy() &&
+                     startup.documents[0].target == target && startup.libraryStatus == tr("素材库已重建。") &&
+                     activeLibrary() != firstLibrary && indexedImages().size() == 2 && !firstGeneration.exists(),
+                     "startup checks and rebuilds the library before opening the requested image"))
+        {
+            qWarning().noquote() << startup.libraryStatus;
+            return 1;
+        }
+    }
+    {
+        MainWindow startup(settings);
+        QElapsedTimer closingTime;
+        connect(startup.process, &QProcess::started, &startup, [&] {
+            closingTime.start();
+            startup.startupWindow->close();
+        });
+        if (!require(waitUntil([&] { startup.start(target); }, [&] {
+                         return startup.startupWindow && startup.startupWindow->isHidden();
+                     }) && closingTime.isValid() && closingTime.elapsed() < 5000 && !startup.isVisible() &&
+                     startup.activeDocument == -1 && startup.process->state() == QProcess::NotRunning,
+                     "closing the splash stops the library check without opening the workspace"))
+        {
+            return 1;
+        }
     }
     auto previous = activeLibrary();
     const auto missing = QFileInfo(previous).dir().filePath(indexedImages().front());
