@@ -4,6 +4,7 @@
 #include <QCommandLineParser>
 #include <QDir>
 #include <QFont>
+#include <QIcon>
 #include <QLibraryInfo>
 #include <QLocale>
 #include <QPalette>
@@ -17,6 +18,7 @@ int main(int argc, char *argv[])
     app.setApplicationName("Mosaicraft Desktop");
     app.setOrganizationName("Mosaicraft");
     app.setApplicationVersion(MOSAICRAFT_DESKTOP_VERSION);
+    app.setWindowIcon(QIcon(QStringLiteral(":/icons/mosaicraft-icon.png")));
     app.setStyle("Fusion");
 
     QPalette palette;
