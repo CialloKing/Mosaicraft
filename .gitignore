@@ -13,6 +13,7 @@ third_party/vcpkg_installed/
 # Images (test inputs/outputs)
 *.jpg
 *.png
+!/desktop/resources/mosaicraft-icon.png
 *.webp
 *.bmp
 *.tiff

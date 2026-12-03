@@ -38,9 +38,26 @@ qt_add_executable(MosaicraftDesktop WIN32 MACOSX_BUNDLE
     ui/SettingsDialog.ui
 )
 target_link_libraries(MosaicraftDesktop PRIVATE Qt6::Widgets Qt6::Network)
+
+set(mosaicraft_icon_dir "${CMAKE_CURRENT_SOURCE_DIR}/resources")
+qt_add_resources(MosaicraftDesktop mosaicraft_app_icon
+    PREFIX "/icons"
+    BASE "${mosaicraft_icon_dir}"
+    FILES "${mosaicraft_icon_dir}/mosaicraft-icon.png"
+)
 if(WIN32)
-    target_sources(MosaicraftDesktop PRIVATE WindowsTitleBar.cpp)
+    set(icon_rc "${CMAKE_CURRENT_BINARY_DIR}/mosaicraft-icon.rc")
+    configure_file("${mosaicraft_icon_dir}/mosaicraft-icon.rc.in" "${icon_rc}" @ONLY)
+    set_source_files_properties("${icon_rc}" PROPERTIES
+        OBJECT_DEPENDS "${mosaicraft_icon_dir}/mosaicraft-icon.ico"
+    )
+    target_sources(MosaicraftDesktop PRIVATE WindowsTitleBar.cpp "${icon_rc}")
     target_link_libraries(MosaicraftDesktop PRIVATE user32)
+elseif(APPLE)
+    set(bundle_icon "${mosaicraft_icon_dir}/mosaicraft-icon.icns")
+    set_source_files_properties("${bundle_icon}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    target_sources(MosaicraftDesktop PRIVATE "${bundle_icon}")
+    set_target_properties(MosaicraftDesktop PROPERTIES MACOSX_BUNDLE_ICON_FILE mosaicraft-icon.icns)
 endif()
 target_include_directories(MosaicraftDesktop PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_compile_definitions(MosaicraftDesktop PRIVATE

@@ -12,6 +12,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGraphicsScene>
+#include <QIcon>
 #include <QJsonDocument>
 #include <QLineF>
 #include <QLinearGradient>
@@ -97,6 +98,10 @@ int MainWindow::smokeTest(const QString &captureDirectory)
         QApplication::processEvents();
         return captureDirectory.isEmpty() || widget->grab().save(QDir(captureDirectory).filePath(name + ".png"));
     };
+    if (!require(!windowIcon().pixmap(32, 32).isNull(), "embedded application icon"))
+    {
+        return 1;
+    }
     if (!require(!findChild<QStatusBar *>() && logWindow->isHidden(), "status bar removed and log window closed by default"))
     {
         return 1;
