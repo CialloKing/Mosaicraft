@@ -14,6 +14,7 @@ third_party/vcpkg_installed/
 *.jpg
 *.png
 !/desktop/resources/mosaicraft-icon.png
+!/desktop/resources/mosaicraft-project-icon.png
 *.webp
 *.bmp
 *.tiff
