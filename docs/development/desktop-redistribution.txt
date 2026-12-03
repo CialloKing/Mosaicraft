@@ -8,6 +8,8 @@ macOS: open MosaicraftDesktop.app. The bundle is ad-hoc signed, not notarized.
 No system Qt installation is required. This archive does not supply a display
 server, graphics drivers, or a replacement for the host operating system libraries.
 
+See BRAND-NOTICE.txt for the terms covering the Mosaicraft name, icons, and brand marks.
+
 Qt @QT_VERSION@ is distributed as shared libraries or frameworks with its plugins.
 The applicable Qt LGPL version 3 and GPL version 3 texts are in licenses/qt and
 LICENSE. The SDK's third-party component inventories are also in licenses/qt;

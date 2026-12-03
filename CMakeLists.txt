@@ -35,29 +35,6 @@ if(DEFINED MOSAICRAFT_LINUX_ARCH)
     endif()
 endif()
 configure_file(cmake/Contracts.h.in generated/MosaicraftContracts.h @ONLY)
-set(commandShellScript "${CMAKE_CURRENT_SOURCE_DIR}/tools/command-builder/command-shell.js")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${commandShellScript}")
-file(READ "${commandShellScript}" commandShellUiScript)
-set(previewScript "${CMAKE_CURRENT_SOURCE_DIR}/tools/command-builder/preview.js")
-set(previewPickerScript "${CMAKE_CURRENT_SOURCE_DIR}/tools/command-builder/preview-picker.js")
-set(resultAnalysisScript "${CMAKE_CURRENT_SOURCE_DIR}/tools/command-builder/result-analysis.js")
-set(outputPlanningScript "${CMAKE_CURRENT_SOURCE_DIR}/tools/command-builder/output-planning.js")
-set(libraryVisualsScript "${CMAKE_CURRENT_SOURCE_DIR}/tools/command-builder/library-visuals.js")
-set(previewInsightsScript "${CMAKE_CURRENT_SOURCE_DIR}/tools/command-builder/preview-insights.js")
-set(taskMetricsScript "${CMAKE_CURRENT_SOURCE_DIR}/tools/command-builder/task-metrics.js")
-set(comparisonScript "${CMAKE_CURRENT_SOURCE_DIR}/tools/command-builder/comparison.js")
-set(localPathScript "${CMAKE_CURRENT_SOURCE_DIR}/tools/command-builder/local-path-browser.js")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${previewScript}" "${previewPickerScript}" "${resultAnalysisScript}" "${outputPlanningScript}" "${libraryVisualsScript}" "${previewInsightsScript}" "${taskMetricsScript}" "${comparisonScript}")
-file(READ "${previewScript}" interactivePreviewScript)
-file(READ "${previewPickerScript}" interactivePreviewPickerScript)
-file(READ "${resultAnalysisScript}" taskResultAnalysisScript)
-file(READ "${outputPlanningScript}" mosaicOutputPlanningScript)
-file(READ "${libraryVisualsScript}" libraryVisualsUiScript)
-file(READ "${previewInsightsScript}" mosaicPreviewInsightsScript)
-file(READ "${taskMetricsScript}" taskMetricsUiScript)
-file(READ "${comparisonScript}" comparisonUiScript)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${localPathScript}")
-file(READ "${localPathScript}" localPathUiScript)
 set(viewportScript "${CMAKE_CURRENT_SOURCE_DIR}/tools/command-builder/viewer-core.js")
 set(portableScript "${CMAKE_CURRENT_SOURCE_DIR}/tools/command-builder/portable-viewer.js")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${viewportScript}" "${portableScript}")
@@ -67,18 +44,6 @@ configure_file(cmake/PortableViewer.h.in generated/PortableViewer.h @ONLY)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cli-options.json")
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/cli-options.json" mosaicCliOptionsJson)
 configure_file(cmake/CliOptionsData.h.in generated/CliOptionsData.h @ONLY)
-# Keep the Web UI's presets in sync with the compiled CUDA dispatch table.
-set(cudaTemplateSizeFile "${CMAKE_CURRENT_SOURCE_DIR}/compute/TemplateFeatureSizes.h")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${cudaTemplateSizeFile}")
-file(READ "${cudaTemplateSizeFile}" cudaTemplateSizeSource)
-string(REGEX MATCHALL "X\\([0-9]+, *[0-9]+\\)" cudaTemplateSizeRows "${cudaTemplateSizeSource}")
-set(cudaTemplateSizeValues)
-foreach(row IN LISTS cudaTemplateSizeRows)
-    string(REGEX REPLACE "X\\(([0-9]+), *([0-9]+)\\)" "\"\\1x\\2\"" size "${row}")
-    list(APPEND cudaTemplateSizeValues "${size}")
-endforeach()
-string(JOIN ", " cudaTemplateSizesJson ${cudaTemplateSizeValues})
-configure_file(tools/command-builder/index.html generated/index.html @ONLY)
 
 # C++17
 set(CMAKE_CXX_STANDARD 17)
@@ -500,31 +465,10 @@ target_link_libraries(mosaicraft PRIVATE
 # Windows 13.5 uses the hybrid loader from CUDA::cudart. Its driver runtime
 # is not an SDK DLL dependency; Packaging.cmake deploys actual non-driver imports.
 
-# ============================================================
-# Web UI / HTTP API 入口（独立进程，复用 core 服务，保留旧命令兼容）
-# ============================================================
-add_executable(MosaicraftWebUI
-    src/server.cpp
-)
-target_link_libraries(MosaicraftWebUI PRIVATE
-    mosaicraft_core
-    mosaicraft_cuda
-)
-
+if(NOT _desktop_worker_enabled)
+    include(cmake/WebUI.cmake)
+endif()
 include(cmake/Packaging.cmake)
-target_include_directories(MosaicraftWebUI PRIVATE
-    ${CMAKE_SOURCE_DIR}
-    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/cpp-httplib
-)
-# HTML 或脚本单独更新时也要同步到 exe 同目录。
-add_custom_target(mosaicraft_webui_html
-    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:MosaicraftWebUI>"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${CMAKE_BINARY_DIR}/generated/index.html"
-        "$<TARGET_FILE_DIR:MosaicraftWebUI>/index.html"
-    VERBATIM
-)
-add_dependencies(MosaicraftWebUI mosaicraft_webui_html)
 
 # ============================================================
 # 单元测试 (doctest — 单头文件，跨平台)
@@ -581,13 +525,16 @@ set(_test_targets_default)
 if(TESTS)
     set(_test_targets_default ALL)
 endif()
-add_custom_target(mosaicraft_test_targets ${_test_targets_default} DEPENDS mosaicraft MosaicraftWebUI
+add_custom_target(mosaicraft_test_targets ${_test_targets_default} DEPENDS mosaicraft
     mosaicraft_tests mosaicraft_regression_tests mosaicraft_release_check)
 add_test(NAME documentation_native COMMAND mosaicraft_release_check --docs "${CMAKE_SOURCE_DIR}")
 add_test(NAME cuda_build_info_native COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_SOURCE_DIR}/tests/test_cuda_build_info.cmake")
-add_test(NAME webui_native_smoke COMMAND mosaicraft_release_check
-    "$<TARGET_FILE:MosaicraftWebUI>" "${CMAKE_SOURCE_DIR}/contracts.json" --current)
-set_tests_properties(webui_native_smoke PROPERTIES TIMEOUT 240)
+if(TARGET MosaicraftWebUI)
+    add_dependencies(mosaicraft_test_targets MosaicraftWebUI)
+    add_test(NAME webui_native_smoke COMMAND mosaicraft_release_check
+        "$<TARGET_FILE:MosaicraftWebUI>" "${CMAKE_SOURCE_DIR}/contracts.json" --current)
+    set_tests_properties(webui_native_smoke PROPERTIES TIMEOUT 240)
+endif()
 if(MOSAICRAFT_PYTHON_TESTS)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     add_test(NAME portable_library COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/portable_library.py"

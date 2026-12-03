@@ -22,7 +22,6 @@ QFrame#editorCanvasPanel, QFrame#exportPreviewPanel, QFrame#exportDetailsPanel {
 }
 QFrame#modeRail { background: #303030; border: 1px solid #464646; border-radius: 3px; }
 QWidget#canvasEmpty, QGraphicsView { background: #171717; border: none; }
-QLabel#brandMark { background: #494949; color: #f4f4f4; border: 1px solid #626262; border-radius: 3px; font-size: 17px; font-weight: bold; }
 QLabel#brandName { font-size: 18px; font-weight: bold; letter-spacing: 0.5px; }
 QLabel[sectionTitle="true"] { color: #eeeeee; font-size: 15px; font-weight: bold; }
 QLabel[muted="true"] { color: #b0b0b0; }
@@ -104,7 +103,7 @@ QProgressBar::chunk { background: #a0a0a0; }
        <property name="spacing"><number>8</number></property>
        <property name="topMargin"><number>6</number></property>
        <property name="bottomMargin"><number>6</number></property>
-       <item><widget class="QLabel" name="brandMark"><property name="minimumSize"><size><width>30</width><height>30</height></size></property><property name="maximumSize"><size><width>30</width><height>30</height></size></property><property name="text"><string notr="true">M</string></property><property name="alignment"><set>Qt::AlignmentFlag::AlignCenter</set></property></widget></item>
+       <item><widget class="QLabel" name="brandMark"><property name="minimumSize"><size><width>30</width><height>30</height></size></property><property name="maximumSize"><size><width>30</width><height>30</height></size></property><property name="alignment"><set>Qt::AlignmentFlag::AlignCenter</set></property></widget></item>
        <item><widget class="QLabel" name="brandName"><property name="text"><string notr="true">Mosaicraft</string></property></widget></item>
        <item><spacer name="brandSpacing"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeType"><enum>QSizePolicy::Policy::Fixed</enum></property><property name="sizeHint" stdset="0"><size><width>24</width><height>0</height></size></property></spacer></item>
        <item><widget class="QToolButton" name="editWorkspaceButton"><property name="text"><string>编辑</string></property><property name="checkable"><bool>true</bool></property><property name="checked"><bool>true</bool></property><property name="autoExclusive"><bool>true</bool></property><property name="workspaceButton" stdset="0"><bool>true</bool></property></widget></item>

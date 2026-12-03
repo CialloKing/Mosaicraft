@@ -138,8 +138,13 @@ void MainWindow::setupTaskDialog()
 void MainWindow::setTaskMessage(const QString &message)
 {
     refreshPreviewMemory();
-    taskMessage->setText(message);
     appendLog(message);
+    if (startupMessage)
+    {
+        startupMessage->setText(message);
+        return;
+    }
+    taskMessage->setText(message);
     if (!taskDialog->isHidden()) return;
 
     for (auto action : ui->menuBar->actions()) action->setEnabled(false);
@@ -212,7 +217,8 @@ void MainWindow::finishClosing()
     closing = false;
     updateEditorControls();
     updateOutputControls();
-    close();
+    if (startupWindow) startupWindow->close();
+    else close();
 }
 
 void MainWindow::setupJobProcess()

@@ -60,7 +60,11 @@ void help(const std::string &group, const std::string &command, bool all)
                      "  project pack <project>     Store a complete project as ZIP64\n"
                      "  inspect <target>           Image features and grid coverage\n"
                      "  devices --json             Enumerate compute devices and capabilities\n"
-                     "Use '<command> --help' or '--help-all'. Web UI: MosaicraftWebUI.\n";
+                     "Use '<command> --help' or '--help-all'."
+#ifndef MOSAICRAFT_DESKTOP_WORKER
+                     " Web UI: MosaicraftWebUI."
+#endif
+                     "\n";
         return;
     }
     std::cout << "Usage: mosaicraft " << (group.empty() ? "" : group + " ") << command

@@ -120,13 +120,36 @@ cmake --build build/windows-desktop --config Release --target MosaicraftDesktop 
 
 Windows 桌面构建会把 Qt DLL、`qt.conf` 和 `plugins/` 放在可执行文件旁，可直接启动程序。需要 WebP 和 TIFF 预览时，请在构建用的 Qt SDK 中安装 Qt Image Formats 组件。
 
-桌面构建将素材库维护和编辑会话编入 `mosaicraft` 的内部 `desktop-worker` 模式。桌面端也用同一个程序执行 `render` 等普通 CLI 命令。若在「设置 → 通用设置」指定程序路径，请选择桌面构建产出的 `build/<preset>/Release/bin/mosaicraft.exe`。
+启用 `MOSAICRAFT_BUILD_DESKTOP` 会构建 `MosaicraftDesktop` 和包含内部 `desktop-worker` 模式的 `mosaicraft`。Web UI 由标准 CLI/Web UI 构建提供。桌面端也用同一个 `mosaicraft` 执行 `render` 等普通命令。若在「设置 → 通用设置」指定程序路径，请选择桌面构建产出的 `build/<preset>/Release/bin/mosaicraft.exe`。
 
 在「设置 → 素材库设置」选择原始素材目录和素材库目录。素材库目录留空时，程序将生成的素材库存放在本机应用数据目录。每次启动会检查素材图片和数据库中的特征数据，并核对原图内容与建库设置。首次创建、出现损坏或检测到变化时会构建新的版本，校验通过后再启用。只选择已有图库目录时，启动会检查该图库的完整性，自动重建需要设置原始素材目录。
 
 「保存」将本地文件引用、参数和手动换图记录写入 `.mscproj` 工程文件。导出 HTML 可将最终排列和素材打包为便携工程目录。从目录、`index.html` 或 `project.json` 打开便携工程时，桌面版会载入包内目标图和参数，并按保存的素材排列恢复成品预览。ZIP 需先解压。
 
 Windows 构建完成后，运行 `ctest --test-dir build/windows-desktop -C Release -R "^desktop_smoke$" --output-on-failure`。根构建会自动为测试提供 CLI 路径，覆盖真实建库、预览、换图、保存、重开和导出。也可使用 `cmake -S desktop` 单独构建 GUI，独立构建时可设置 `MOSAICRAFT_DESKTOP_SMOKE_CLI` 为配有 worker 的 CLI 完整路径来启用同样的端到端检查。
+
+### Windows 源码安装
+
+在已配置的桌面构建目录启用 `MOSAICRAFT_DEPLOY_QT`。安装使用带 Qt Image Formats 组件的 Qt 6.10+，会把桌面程序、CLI 和 Qt 运行库安装到指定目录，并为当前用户登记 `.mscproj` 工程图标和打开命令。也可以用 `cmake -DMODE=Qt -P cmake/PrepareRelease.cmake` 准备带 WebP 和 TIFF 插件的固定版本，并通过 `CMAKE_PREFIX_PATH` 选择脚本输出的 SDK 路径。
+
+```powershell
+cmake -S . -B build/windows-desktop -DMOSAICRAFT_DEPLOY_QT=ON
+cmake --build build/windows-desktop --config Release
+cmake --install build/windows-desktop --config Release --prefix "$env:LOCALAPPDATA/Programs/Mosaicraft"
+```
+
+手动删除源码安装目录前，从该目录运行 `MosaicraftDesktop.exe --unregister-project-file`，即可清理该副本的文件关联。
+
+要从同一个构建目录生成可分发的离线安装器，先准备 Qt Installer Framework，再构建 `mosaicraft_desktop_installer` 目标。
+
+```powershell
+cmake -DMODE=QtIfw -P cmake/PrepareRelease.cmake
+$ifwBin = (Resolve-Path build/tools/qt-ifw/4.11.0/bin).Path
+cmake -S . -B build/windows-desktop "-DMOSAICRAFT_QT_IFW_BIN_DIR=$ifwBin"
+cmake --build build/windows-desktop --config Release --target mosaicraft_desktop_installer
+```
+
+安装器和 SHA-256 旁文件会生成在 `build/windows-desktop/`。安装器自带维护工具，卸载时清理该安装的工程文件关联。[Qt Installer Framework](https://doc.qt.io/qtinstallerframework/ifw-offline-installers.html)
 
 ## 构建和运行测试
 

@@ -1,0 +1,10 @@
+function Component() {}
+
+Component.prototype.createOperations = function()
+{
+    component.createOperations();
+    var program = "@ifw_program@";
+    component.addOperation("CreateShortcut", program, "@ifw_shortcut@", "workingDirectory=@ifw_app_dir@");
+    component.addOperation("Execute", program, "--register-project-file",
+                           "UNDOEXECUTE", program, "--unregister-project-file");
+};

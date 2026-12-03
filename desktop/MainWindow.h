@@ -35,6 +35,7 @@ class MainWindow : public QMainWindow
 public:
     explicit MainWindow(QSettings &settings, QWidget *parent = nullptr);
     ~MainWindow() override;
+    void start(const QString &path);
     bool openPath(const QString &path);
     void checkLibrary();
     int smokeTest(const QString &captureDirectory);
@@ -96,6 +97,7 @@ private:
     void setupExport();
     void setupDocumentOptions();
     void setupJobProcess();
+    void finishStartup();
     void setupLogWindow();
     void updateLogWindow();
     void appendLog(const QString &text, bool completeLine = true);
@@ -176,6 +178,9 @@ private:
     QPlainTextEdit *logOutput = nullptr;
     QStringDecoder jobOutputDecoder{QStringDecoder::Utf8};
     QStringDecoder editorOutputDecoder{QStringDecoder::Utf8};
+    std::unique_ptr<QWidget> startupWindow;
+    QLabel *startupMessage = nullptr;
+    QString startupPath;
     QWidget *taskDialog = nullptr;
     QLabel *taskMessage = nullptr;
     QTimer *shutdownTimer = nullptr;

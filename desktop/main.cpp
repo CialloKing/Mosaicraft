@@ -12,8 +12,23 @@
 #include <QTemporaryDir>
 #include <QTranslator>
 
+#ifdef Q_OS_WIN
+#include "WindowsProjectAssociation.h"
+#endif
+
 int main(int argc, char *argv[])
 {
+#ifdef Q_OS_WIN
+    if (argc == 2)
+    {
+        const QByteArray option(argv[1]);
+        if (option == "--register-project-file" || option == "--unregister-project-file")
+        {
+            const QCoreApplication app(argc, argv);
+            return updateWindowsProjectAssociation(option == "--register-project-file");
+        }
+    }
+#endif
     QApplication app(argc, argv);
     app.setApplicationName("Mosaicraft Desktop");
     app.setOrganizationName("Mosaicraft");
@@ -78,15 +93,11 @@ int main(int argc, char *argv[])
     }
 
     MainWindow window(*settings);
-    window.show();
     if (smoke)
     {
+        window.show();
         return window.smokeTest(parser.value("capture-dir"));
     }
-    if (!parser.positionalArguments().isEmpty())
-    {
-        window.openPath(parser.positionalArguments().front());
-    }
-    window.checkLibrary();
+    window.start(parser.positionalArguments().value(0));
     return app.exec();
 }

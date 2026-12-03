@@ -41,6 +41,7 @@ void MainWindow::checkLibrary()
         defaultLibraryDatabase(settings).isEmpty())
     {
         libraryStatus.clear();
+        finishStartup();
         return;
     }
     const auto cli = resolveCli();
@@ -79,6 +80,7 @@ void MainWindow::finishLibraryCheck(bool ok, const QJsonObject &result, const QS
     updateSummaries();
     updateEditorControls();
     updateOutputControls();
+    finishStartup();
 }
 
 QString MainWindow::documentLibrary(const Document &document) const

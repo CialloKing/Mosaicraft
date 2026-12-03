@@ -691,6 +691,10 @@ A local Qt Widgets workspace.
 Uses the Mosaicraft CLI for library builds, matching, and exports.</translation>
     </message>
     <message>
+        <source>Mosaicraft 对图标与品牌标识保留所有权利，独立使用须经书面许可。</source>
+        <translation>All rights reserved for the Mosaicraft icons and brand marks. Separate use requires prior written permission.</translation>
+    </message>
+    <message>
         <source>正在检查更新…</source>
         <translation>Checking for updates…</translation>
     </message>
@@ -733,6 +737,17 @@ Uses the Mosaicraft CLI for library builds, matching, and exports.</translation>
     <message>
         <source>素材库完整性检查通过。</source>
         <translation>Library integrity check passed.</translation>
+    </message>
+</context>
+<context>
+    <name>StartupWindow</name>
+    <message>
+        <source>正在启动…</source>
+        <translation>Starting…</translation>
+    </message>
+    <message>
+        <source>启动进度</source>
+        <translation>Startup progress</translation>
     </message>
 </context>
 <context>
