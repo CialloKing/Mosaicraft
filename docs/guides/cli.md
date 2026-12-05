@@ -108,6 +108,6 @@ CUDA + Vulkan 智能裁剪包的独立归一化支持 `--crop-device vulkan`（�
 
 `--random-top` 默认 10。`--reuse-penalty` 默认 0（关闭），匹配不读取图库的历史使用计数；设为正数才启用历史复用惩罚。邻域惩罚与生成后的使用统计不受影响。`--candidates`、`--l-range`、邻域与权重参数仍可用。`inspect <target> -l library` 分别提供整图特征和按正式预处理计算的网格覆盖。
 
-`--neighbor-window` 和 `--neighbor-penalty` 控制近期选图的频次惩罚。已选网格中，距当前瓦片不超过 3 格的同一素材另加固定排序惩罚。距离按二维格坐标计算，跨行两端不会因扫描顺序相邻而触发这项惩罚。
+`--neighbor-window` 和 `--neighbor-penalty` 控制近期选图的频次惩罚。若同一素材已出现在距当前瓦片不超过 3 格的二维邻域内，该候选的排序分额外加 500 分。它仍参与排序，即使只有一个候选也能正常选用。距离按二维格坐标计算，跨行两端不会因扫描顺序相邻而触发这项惩罚。
 
 完整选项以 `cli-options.json` 生成的 --help-all 为准。设备与精度见[GPU 后端](gpu-backends.md)，离线 HTML 和回导见[便携工程](portable-projects.md)，图库复制见[搬移图库](portable-libraries.md)。

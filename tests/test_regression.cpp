@@ -2147,6 +2147,7 @@ TEST_CASE("interactive selection is read-only and pins the exported tiles and an
     REQUIRE(previewCandidates(different, edited, cache, 1, 1, fromCache).ok);
     REQUIRE(fromCache.candidates.size() == 1);
     CHECK(fromCache.candidates.front().imageId == editedRank[0]);
+    CHECK(std::find(editedRank.begin(), editedRank.end(), replacement) != editedRank.end());
 
     auto weighted = different;
     weighted.config.labWeight += 0.1;
@@ -2226,6 +2227,36 @@ TEST_CASE("interactive selection is read-only and pins the exported tiles and an
                        "UPDATE images SET use_count = 100 WHERE id = (SELECT MIN(id) FROM images)") == SQLITE_OK);
     CHECK(MosaicEngine::selectionCurrent(request.inputPath, request.dbPath, request.config, selection));
     CHECK_FALSE(MosaicEngine::selectionCurrent(penalized.inputPath, penalized.dbPath, penalized.config, withHistory));
+}
+
+TEST_CASE("nearby repeat penalty keeps the only matching asset eligible")
+{
+    TempWorkspace workspace;
+    const cv::Scalar color(40, 90, 140);
+    requireWriteImage(workspace.inputDir() / "tile.png", cv::Mat(64, 36, CV_8UC3, color));
+    REQUIRE(BuildService().run(makeBuildRequest(workspace)).ok);
+
+    auto request = makeMosaicRequest(workspace);
+    request.config.outH = request.config.tileH;
+    request.config.candidates = 1;
+    request.config.neighborPenalty = 0;
+    requireWriteImage(workspace.targetPath(), cv::Mat(request.config.outH, request.config.outW, CV_8UC3, color));
+
+    PreviewWorkspace cache;
+    std::atomic_bool canceled(false);
+    MosaicSelection selection;
+    REQUIRE(MosaicService().preview(request, 42, cache, canceled, selection).ok);
+    REQUIRE(selection.imageIds.size() == 2);
+    REQUIRE(selection.imageIds[0] > 0);
+    CHECK(selection.imageIds[1] == selection.imageIds[0]);
+
+    PreviewCandidateRow row;
+    REQUIRE(previewCandidates(request, selection, cache, 1, 1, row).ok);
+    REQUIRE(row.candidates.size() == 1);
+    const auto &repeat = row.candidates.front();
+    CHECK(repeat.imageId == selection.imageIds[0]);
+    // Grid 相似惩罚可能叠加，空间惩罚至少贡献 500 分。
+    CHECK(repeat.rankScore >= repeat.baseScore + 500.0);
 }
 
 TEST_CASE("interactive preview returns the full selection above 160000 tiles")
