@@ -124,6 +124,11 @@ file(WRITE "${front}/qt.conf" "[Paths]\nPrefix=.\nPlugins=plugins\n")
 file(WRITE "${front}/version.txt" "${version}\n")
 configure_file("${config}/mosaicraft-icon.png" "${front}/icon.png" COPYONLY)
 configure_file("${SOURCE_DIR}/LICENSE" "${front}/LICENSE" COPYONLY)
+# A release payload already has the notices for the shared Qt runtime.
+if(PAYLOAD_DIR)
+    file(COPY "${PAYLOAD_DIR}/desktop-redistribution.txt" DESTINATION "${front}")
+    file(COPY "${PAYLOAD_DIR}/licenses/qt" DESTINATION "${front}/licenses")
+endif()
 file(GLOB entries RELATIVE "${front}" "${front}/*")
 execute_process(COMMAND "${CMAKE_COMMAND}" -E tar cf "${archive}" --format=zip -- ${entries}
     WORKING_DIRECTORY "${front}" COMMAND_ERROR_IS_FATAL ANY)

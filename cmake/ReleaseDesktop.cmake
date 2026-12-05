@@ -219,7 +219,12 @@ file(COPY "${repo}/third_party/qt-notices/LGPL-3.0-only.txt" DESTINATION "${noti
 if(platform STREQUAL "linux")
     file(COPY "${repo}/third_party/qt-notices/ICU-73.2.txt" DESTINATION "${notices}")
 endif()
-foreach(module IN ITEMS qtbase qtimageformats qttranslations)
+set(qt_modules qtbase qtimageformats qttranslations)
+# The Windows installer uses Qt SVG. Older SDK locks may omit that module.
+if(platform STREQUAL "windows" AND EXISTS "${QT_ROOT}/sbom/qtsvg-${qt_version}.cdx.json")
+    list(APPEND qt_modules qtsvg)
+endif()
+foreach(module IN LISTS qt_modules)
     file(COPY "${QT_ROOT}/sbom/${module}-${qt_version}.cdx.json" DESTINATION "${notices}")
 endforeach()
 file(WRITE "${package}/BUILD_INFO.txt" "${info}")
