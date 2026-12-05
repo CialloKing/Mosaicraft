@@ -1,6 +1,6 @@
 # 版本状态
 
-自 v1.15.19 起采用[六附件矩阵](development/releasing.md#六个发布附件)。下列版本保留各自发布时的附件范围。
+自 v1.15.19 起采用[六个归档的发布矩阵](development/releasing.md#发布附件)。下列版本保留各自发布时的附件范围。
 
 本页区分当前源码与公开安装包，详细历史记录见[历史档案](archive/README.md)。软件与数据版本的唯一来源是根目录 contracts.json；安装后的实际能力以该包 BUILD_INFO.txt、contracts.json 和 --help-all 为准。
 

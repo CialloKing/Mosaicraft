@@ -8,7 +8,7 @@
 | Linux x64 | CUDA + Vulkan tar.gz | CUDA + Vulkan Qt tar.gz |
 | macOS ARM64 | CPU tar.gz | CPU Qt tar.gz |
 
-智能裁剪包提供 CLI 和 Web UI。Windows/Linux 的包以 CUDA 优先的自动策略生成马赛克，Vulkan 可显式选择。智能裁剪推理可选 CPU、CUDA 或 Vulkan，Vulkan 用于独立归一化。macOS 智能裁剪使用 CPU。公开附件与候选的区别、六件套校验和标注正例设置见[发布清单](releasing.md#六个发布附件)。
+智能裁剪包提供 CLI 和 Web UI。Windows/Linux 的包以 CUDA 优先的自动策略生成马赛克，Vulkan 可显式选择。智能裁剪推理可选 CPU、CUDA 或 Vulkan，Vulkan 用于独立归一化。macOS 智能裁剪使用 CPU。公开附件与候选的区别、发布附件校验和标注正例设置见[发布清单](releasing.md#发布附件)。
 
 原生支持基线为 Windows 10 22H2 x64、Ubuntu 22.04/glibc 2.35、macOS 13 ARM64。macOS 包使用 ad-hoc 签名。
 
