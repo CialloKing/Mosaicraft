@@ -3,6 +3,7 @@
     <DisplayName>Mosaicraft Desktop</DisplayName>
     <Description>The Mosaicraft desktop application and its runtime dependencies</Description>
     <Version>@version@</Version>
+    <ReleaseDate>@release_date@</ReleaseDate>
     <ForcedInstallation>true</ForcedInstallation>
     <Script>installscript.qs</Script>
     <Licenses>

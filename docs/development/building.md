@@ -140,16 +140,22 @@ cmake --install build/windows-desktop --config Release --prefix "$env:LOCALAPPDA
 
 手动删除源码安装目录前，从该目录运行 `MosaicraftDesktop.exe --unregister-project-file`，即可清理该副本的文件关联。
 
-要从同一个构建目录生成可分发的离线安装器，先准备 Qt Installer Framework，再构建 `mosaicraft_desktop_installer` 目标。
+要从同一个构建目录生成 Windows 离线安装包，将 `MOSAICRAFT_QT_IFW_BIN_DIR` 指向本机 Qt Installer Framework 的 `bin` 目录，再构建 `mosaicraft_desktop_installer` 目标。例如 Qt 安装在 `C:\Qt` 时可运行以下命令。
 
 ```powershell
-cmake -DMODE=QtIfw -P cmake/PrepareRelease.cmake
-$ifwBin = (Resolve-Path build/tools/qt-ifw/4.11.0/bin).Path
+$ifwBin = 'C:/Qt/Tools/QtInstallerFramework/4.11/bin'
 cmake -S . -B build/windows-desktop "-DMOSAICRAFT_QT_IFW_BIN_DIR=$ifwBin"
 cmake --build build/windows-desktop --config Release --target mosaicraft_desktop_installer
 ```
 
-安装器和 SHA-256 旁文件会生成在 `build/windows-desktop/`。安装器自带维护工具，卸载时清理该安装的工程文件关联。[Qt Installer Framework](https://doc.qt.io/qtinstallerframework/ifw-offline-installers.html)
+若个人预设 `my-windows-x64-cuda-vulkan` 已配置 Qt、IFW 和桌面运行库部署，可以直接运行以下命令。
+
+```powershell
+cmake --preset my-windows-x64-cuda-vulkan
+cmake --build --preset my-windows-x64-cuda-vulkan --target mosaicraft_desktop_installer --parallel 4
+```
+
+安装包 `Mosaicraft_v<版本>_desktop_setup.exe` 和同名 `.sha256` 文件位于所用预设的构建目录。安装包内含 Qt 向导、维护工具和本地组件仓库，安装及升级均可离线完成。安装过旧版的用户可以选择“快速安装”沿用安装位置、用户范围和快捷方式设置。
 
 ## 构建和运行测试
 

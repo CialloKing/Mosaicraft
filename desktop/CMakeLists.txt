@@ -182,6 +182,8 @@ if(MOSAICRAFT_DEPLOY_QT)
                 add_custom_target(mosaicraft_desktop_installer
                     COMMAND "${CMAKE_COMMAND}" "-DBUILD_DIR=${CMAKE_BINARY_DIR}" "-DBUILD_CONFIG=$<CONFIG>"
                         "-DQT_IFW_BIN_DIR=${MOSAICRAFT_QT_IFW_BIN_DIR}"
+                        "-DSETUP_QT_DIR=${Qt6_DIR}" "-DSETUP_GENERATOR=${CMAKE_GENERATOR}"
+                        "-DSETUP_PLATFORM=${CMAKE_GENERATOR_PLATFORM}" "-DSETUP_COMPILER=${CMAKE_CXX_COMPILER}"
                         "-DOUTPUT_FILE=${CMAKE_BINARY_DIR}/Mosaicraft_v${mosaicraft_version}_desktop_setup.exe"
                         -P "${CMAKE_CURRENT_SOURCE_DIR}/../cmake/MakeDesktopInstaller.cmake"
                     DEPENDS MosaicraftDesktop

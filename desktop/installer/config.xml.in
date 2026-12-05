@@ -2,7 +2,7 @@
 <Installer>
     <Name>Mosaicraft Desktop</Name>
     <Version>@version@</Version>
-    <Title>Mosaicraft Desktop Setup</Title>
+    <Title>Mosaicraft Desktop</Title>
     <Publisher>Mosaicraft</Publisher>
     <ProductUrl>https://github.com/CialloKing/Mosaicraft</ProductUrl>
     <InstallerApplicationIcon>mosaicraft-icon</InstallerApplicationIcon>
@@ -12,6 +12,6 @@
     <RunProgram>@ifw_program@</RunProgram>
     <MaintenanceToolName>MosaicraftMaintenance</MaintenanceToolName>
     <AllowNonAsciiCharacters>true</AllowNonAsciiCharacters>
-    <AllowRepositoriesForOfflineInstaller>false</AllowRepositoriesForOfflineInstaller>
+    <SupportsModify>false</SupportsModify>
     <RemoveTargetDir>false</RemoveTargetDir>
 </Installer>

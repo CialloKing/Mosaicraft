@@ -1,10 +1,45 @@
-function Component() {}
+function Component()
+{
+    if (installer.value("AllUsers", "false") === "true")
+        component.setValue("RequiresAdminRights", "true");
+}
 
 Component.prototype.createOperations = function()
 {
     component.createOperations();
     var program = "@ifw_program@";
-    component.addOperation("CreateShortcut", program, "@ifw_shortcut@", "workingDirectory=@ifw_app_dir@");
-    component.addOperation("Execute", program, "--register-project-file",
-                           "UNDOEXECUTE", program, "--unregister-project-file");
+    var shared = installer.value("AllUsers", "false") === "true";
+    var menu = installer.value("MosaicraftStartMenu", "true");
+    var desktop = installer.value("MosaicraftDesktopShortcut", "false");
+    function shortcut(path) {
+        if (shared)
+            component.addElevatedOperation("CreateShortcut", program, path, "workingDirectory=@ifw_app_dir@");
+        else
+            component.addOperation("CreateShortcut", program, path, "workingDirectory=@ifw_app_dir@");
+    }
+    if (menu === "true")
+        shortcut(installer.value(shared ? "AllUsersStartMenuProgramsPath" : "UserStartMenuProgramsPath") + "/Mosaicraft/Mosaicraft.lnk");
+    if (desktop === "true") {
+        var folder = shared ? installer.value("HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Folders\\Common Desktop",
+                                               installer.environmentVariable("PUBLIC") + "/Desktop")
+                            : installer.value("DesktopDir");
+        shortcut(folder + "/Mosaicraft.lnk");
+    }
+    var settings = "path=" + installer.value("TargetDir") + "/mosaicraft-install.ini";
+    component.addOperation("Settings", settings, "method=set", "key=StartMenu", "value=" + menu);
+    component.addOperation("Settings", settings, "method=set", "key=DesktopShortcut", "value=" + desktop);
+    if (shared) {
+        var classes = "HKEY_LOCAL_MACHINE\\Software\\Classes\\";
+        var exe = installer.toNativeSeparators(installer.value("TargetDir") + "@ifw_relative_program@");
+        var icon = exe.slice(0, exe.lastIndexOf("\\") + 1) + "mosaicraft-project-icon.ico";
+        component.addElevatedOperation("GlobalConfig", classes + "Mosaicraft.Project", "Default", "Mosaicraft Project");
+        component.addElevatedOperation("GlobalConfig", classes + "Mosaicraft.Project\\DefaultIcon", "Default", '"' + icon + '",0');
+        component.addElevatedOperation("GlobalConfig", classes + "Mosaicraft.Project\\shell\\open\\command", "Default", '"' + exe + '" "%1"');
+        component.addElevatedOperation("GlobalConfig", classes + ".mscproj\\OpenWithProgids", "Mosaicraft.Project", "");
+        if (!installer.value(classes + ".mscproj\\Default", ""))
+            component.addElevatedOperation("GlobalConfig", classes + ".mscproj", "Default", "Mosaicraft.Project");
+    } else {
+        component.addOperation("Execute", program, "--register-project-file",
+                               "UNDOEXECUTE", program, "--unregister-project-file");
+    }
 };
