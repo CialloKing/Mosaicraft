@@ -4,6 +4,13 @@
 
 本页区分当前源码与公开安装包，详细历史记录见[历史档案](archive/README.md)。软件与数据版本的唯一来源是根目录 contracts.json；安装后的实际能力以该包 BUILD_INFO.txt、contracts.json 和 --help-all 为准。
 
+## v1.15.24
+
+- Web UI 和 Qt 客户端的手动换图候选只按匹配质量排序。自动选图按瓦片的二维邻域计算重复惩罚，重复素材仍可选中。[命令行参数](guides/cli.md)
+- Windows Qt 客户端改进启动和工程文件图标，新增离线安装器。安装器为当前用户注册 `.mscproj` 工程关联和开始菜单快捷方式。[桌面打包](development/packaging.md#qt-桌面发布包)
+- Windows x64 CUDA 智能裁剪根据当前负载和输出吞吐在线试档，并按逐图显存预算调度。发布包保留手动会话档位。[会话调优](development/smart-crop.md#同卡-cuda-会话调优)
+- HTTP API 为 1.11，图库格式为 1。
+
 ## v1.15.23
 
 - Windows x64 CUTLASS 智能裁剪按逐图显存预算派发。超过 400 万像素的图片在预算充足时可并发，显存预约释放后立即重新检查待处理图片。[会话调优](development/smart-crop.md#同卡-cuda-会话调优)
