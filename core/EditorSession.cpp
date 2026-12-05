@@ -408,7 +408,7 @@ public:
             bool containsCurrent = false;
             for (const auto &candidate : row.candidates)
             {
-                append(candidate.imageId, 1.0 / (1.0 + std::max(0.0, candidate.rankScore)));
+                append(candidate.imageId, 1.0 / (1.0 + std::max(0.0, candidate.matchScore)));
                 containsCurrent = containsCurrent || candidate.imageId == current;
             }
             if (!containsCurrent && current > 0)

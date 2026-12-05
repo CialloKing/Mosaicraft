@@ -2126,14 +2126,13 @@ TEST_CASE("interactive selection is read-only and pins the exported tiles and an
         const auto &expected = fromCache.candidates[i];
         const auto &actual = recomputed.candidates[i];
         CHECK(actual.imageId == expected.imageId);
-        CHECK(actual.baseScore == doctest::Approx(expected.baseScore).epsilon(1e-6));
-        CHECK(actual.rankScore == doctest::Approx(expected.rankScore).epsilon(1e-6));
+        CHECK(actual.matchScore == doctest::Approx(expected.matchScore).epsilon(1e-6));
     }
 
-    // 将下一格的首选放到上一格，必须重新施加近距离重复惩罚。
+    // 改变下一格的首选是否在上一格出现，推荐顺序仍应相同。
     const auto originalRank = cached.recommendationsAt(1);
-    const int replacement = originalRank[0];
-    REQUIRE(replacement != cached.imageIds[0]);
+    const int replacement = originalRank[originalRank[0] == cached.imageIds[0] ? 1 : 0];
+    REQUIRE(replacement > 0);
     const auto *asset = cached.catalog->find(replacement);
     REQUIRE(asset);
     const auto version = previewAsset(*asset).version();
@@ -2142,12 +2141,11 @@ TEST_CASE("interactive selection is read-only and pins the exported tiles and an
     CHECK(edited.replaceAsset(0, replacement, version) == PreviewEditResult::Unchanged);
     CHECK(edited.manualEdits == 1);
     const auto editedRank = edited.recommendationsAt(1);
-    CHECK(editedRank[0] != replacement);
+    CHECK(editedRank == originalRank);
     CHECK(cached.recommendationsAt(1) == originalRank);
     REQUIRE(previewCandidates(different, edited, cache, 1, 1, fromCache).ok);
     REQUIRE(fromCache.candidates.size() == 1);
     CHECK(fromCache.candidates.front().imageId == editedRank[0]);
-    CHECK(std::find(editedRank.begin(), editedRank.end(), replacement) != editedRank.end());
 
     auto weighted = different;
     weighted.config.labWeight += 0.1;
@@ -2222,11 +2220,32 @@ TEST_CASE("interactive selection is read-only and pins the exported tiles and an
     MosaicSelection withHistory;
     REQUIRE(MosaicService().preview(penalized, 42, cache, canceled, withHistory).ok);
     CHECK(MosaicEngine::selectionCurrent(penalized.inputPath, penalized.dbPath, penalized.config, withHistory));
-    // 只提高首条记录的历史计数，验证关闭惩罚时连候选行序也不受影响。
+    const int bestMatch = withHistory.recommendationsAt(0)[0];
+    REQUIRE(bestMatch > 0);
+    // 提高匹配首选的历史计数，自动选图应避开它，手动推荐仍将它排在首位。
     REQUIRE(fixtureSql(workspace.dbPath(),
-                       "UPDATE images SET use_count = 100 WHERE id = (SELECT MIN(id) FROM images)") == SQLITE_OK);
+                       "UPDATE images SET use_count = 100 WHERE id = " + std::to_string(bestMatch)) == SQLITE_OK);
     CHECK(MosaicEngine::selectionCurrent(request.inputPath, request.dbPath, request.config, selection));
     CHECK_FALSE(MosaicEngine::selectionCurrent(penalized.inputPath, penalized.dbPath, penalized.config, withHistory));
+
+    penalized.config.analyze = false;
+    penalized.config.topNRandom = 1;
+    penalized.config.usePenalty = 1000;
+    MosaicSelection penalizedSelection, reranked;
+    REQUIRE(MosaicService().preview(penalized, 42, cache, canceled, penalizedSelection).ok);
+    CHECK(penalizedSelection.imageIds[0] != bestMatch);
+    CHECK(penalizedSelection.recommendationsAt(0) == withHistory.recommendationsAt(0));
+    REQUIRE(previewCandidates(penalized, penalizedSelection, cache, 0, 1, fromCache).ok);
+    REQUIRE(previewCandidates(penalized, penalizedSelection, coldCandidates, 0, 1, recomputed).ok);
+    REQUIRE(fromCache.candidates.size() == 1);
+    REQUIRE(recomputed.candidates.size() == 1);
+    CHECK(fromCache.candidates.front().imageId == bestMatch);
+    CHECK(recomputed.candidates.front().imageId == bestMatch);
+    CHECK(recomputed.candidates.front().matchScore == doctest::Approx(fromCache.candidates.front().matchScore));
+    const auto historyReplay = MosaicService().preview(penalized, 42, cache, canceled, reranked);
+    REQUIRE(historyReplay.ok);
+    CHECK(historyReplay.runtime.metrics.at("previewScoresReused") == 1);
+    CHECK(reranked.imageIds == penalizedSelection.imageIds);
 }
 
 TEST_CASE("nearby repeat penalty keeps the only matching asset eligible")
@@ -2249,14 +2268,15 @@ TEST_CASE("nearby repeat penalty keeps the only matching asset eligible")
     REQUIRE(selection.imageIds.size() == 2);
     REQUIRE(selection.imageIds[0] > 0);
     CHECK(selection.imageIds[1] == selection.imageIds[0]);
+    REQUIRE(selection.decisions.size() == 2);
+    CHECK(selection.decisions[1].neighborPenalty >= 500.0);
 
     PreviewCandidateRow row;
     REQUIRE(previewCandidates(request, selection, cache, 1, 1, row).ok);
     REQUIRE(row.candidates.size() == 1);
     const auto &repeat = row.candidates.front();
     CHECK(repeat.imageId == selection.imageIds[0]);
-    // Grid 相似惩罚可能叠加，空间惩罚至少贡献 500 分。
-    CHECK(repeat.rankScore >= repeat.baseScore + 500.0);
+    CHECK(repeat.matchScore == doctest::Approx(0));
 }
 
 TEST_CASE("interactive preview returns the full selection above 160000 tiles")

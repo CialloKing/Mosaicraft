@@ -36,8 +36,9 @@ struct PreviewScores
 
     int candidates = 0;
     std::vector<int> indices;
+    // 保存纯匹配分，供手动推荐以及自动选图时重新叠加惩罚使用。
     std::vector<double> values;
-    std::vector<ImageRecord> records;
+    std::vector<int> imageIds;
 
     size_t bytes() const
     {
@@ -111,7 +112,7 @@ struct MosaicSelection
     SelectionAnalysis analysis;
 
     PreviewEditResult replaceAsset(size_t position, int imageId, std::string_view version);
-    void deferRecommendations(std::shared_ptr<const PreviewScores> scores, int window, double penalty);
+    void deferRecommendations(std::shared_ptr<const PreviewScores> scores);
     std::array<int, recommendationLimit> recommendationsAt(size_t position) const;
 
   private:

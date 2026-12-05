@@ -9,86 +9,55 @@
 #include "MosaicPlanning.h"
 #include "MosaicSelection.h"
 #include "MosaicService.h"
-#include "NeighborhoodState.h"
 #include "TileFeatures.h"
 #include "UnicodeIO.h"
 
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <mutex>
-#include <optional>
-#include <tuple>
 
 namespace mosaicraft
 {
 namespace detail
 {
-BaseScoreRow cachedBaseScoreRow(const PreviewScores &scores, size_t position)
+void rankPreviewCandidates(std::vector<PreviewCandidate> &candidates, size_t limit)
+{
+    // 同分保留候选原顺序，不按素材属性再次排序。
+    std::stable_sort(candidates.begin(), candidates.end(),
+        [](const PreviewCandidate &left, const PreviewCandidate &right)
+        {
+            return left.matchScore < right.matchScore;
+        });
+    candidates.resize(std::min(limit, candidates.size()));
+}
+
+bool cachedPreviewCandidates(const PreviewScores &scores, size_t position, size_t limit,
+                             std::vector<PreviewCandidate> &candidates)
 {
     if (scores.candidates <= 0)
     {
-        return {};
+        return false;
     }
     const auto count = static_cast<size_t>(scores.candidates);
     if (position >= std::min(scores.indices.size(), scores.values.size()) / count)
     {
-        return {};
+        return false;
     }
+    candidates.reserve(count);
     const auto offset = position * count;
-    return {scores.indices.data() + offset, scores.values.data() + offset, count};
-}
-
-std::vector<PreviewCandidate> rankPreviewCandidates(BaseScoreRow scores, const std::vector<ImageRecord> &records,
-    const MosaicSelection &selection, size_t position, int window, double penalty, size_t limit)
-{
-    if (!scores.count || !limit)
-    {
-        return {};
-    }
-    // 排序分只使用此快照的前序选择；基础分不因编辑而失效。
-    NeighborhoodState neighborhood(records, selection.columns, window, penalty);
-    const int tile = static_cast<int>(position);
-    neighborhood.replay(selection.indices, tile);
-    struct Ranked
-    {
-        double rankScore, baseScore;
-        int index;
-    };
-    std::vector<Ranked> ranked;
-    ranked.reserve(scores.count);
-    for (size_t i = 0; i < scores.count; ++i)
+    for (size_t i = offset; i < offset + count; ++i)
     {
         const int index = scores.indices[i];
         if (index >= 0)
         {
-            double rankScore = scores.values[i];
-            neighborhood.applyPenalty(rankScore, index);
-            ranked.push_back({rankScore, scores.values[i], index});
+            candidates.push_back({scores.imageIds[index], scores.values[i]});
         }
     }
-    const auto less = [](const Ranked &a, const Ranked &b)
-    {
-        return std::tie(a.rankScore, a.index) < std::tie(b.rankScore, b.index);
-    };
-    const size_t count = std::min(limit, ranked.size());
-    if (count < ranked.size())
-    {
-        std::partial_sort(ranked.begin(), ranked.begin() + count, ranked.end(), less);
-    }
-    else
-    {
-        std::sort(ranked.begin(), ranked.end(), less);
-    }
-    std::vector<PreviewCandidate> result;
-    result.reserve(count);
-    for (size_t i = 0; i < count; ++i)
-    {
-        const auto &candidate = ranked[i];
-        result.push_back({records[candidate.index].id, candidate.baseScore, candidate.rankScore});
-    }
-    return result;
+    rankPreviewCandidates(candidates, limit);
+    return true;
 }
 } // namespace detail
 
@@ -198,20 +167,10 @@ try
     {
         return ServiceResult::success();
     }
-    const auto rank = [&](detail::BaseScoreRow row, const std::vector<ImageRecord> &records)
+    if (workspace.scores && workspace.scores->candidates == config.candidates &&
+        detail::cachedPreviewCandidates(*workspace.scores, position, limit, result.candidates))
     {
-        const int window = detail::resolveNeighborWindow(config.neighborWindow, selection.columns, records.size());
-        result.candidates = detail::rankPreviewCandidates(row, records, selection, position, window,
-                                                           config.neighborPenalty, limit);
-    };
-    if (workspace.scores && workspace.scores->candidates == config.candidates)
-    {
-        const auto row = detail::cachedBaseScoreRow(*workspace.scores, position);
-        if (row.count)
-        {
-            rank(row, workspace.scores->records);
-            return ServiceResult::success();
-        }
+        return ServiceResult::success();
     }
 
     std::lock_guard<std::mutex> lock(pipelineMutex());
@@ -271,28 +230,26 @@ try
     setWeights(buffers, config);
     LibraryFeatureStore::Reader reader(database, records, 32ULL * 1024 * 1024);
     reader.prepare(indices);
-    std::optional<RowHistory> history;
-    if (config.scoreMode == ScoreMode::Fast)
+    result.candidates.reserve(count);
+    for (const int index : indices)
     {
-        history.emplace(indices.data(), config.candidates, records, config.usePenalty);
-    }
-    std::vector<double> values(count);
-    for (size_t i = 0; i < count; ++i)
-    {
-        const int index = indices[i];
         if (index >= 0)
         {
             const auto &asset = records[index];
             const auto &features = reader.get(index);
-            values[i] = history
-                ? history->combine(weightedFastScore(buffers, 0, compute::fp32Distances(buffers, 0, asset, features)),
-                                   asset.useCount, config.usePenalty)
-                : cpuBaseScore(buffers, 0, asset, features, config.usePenalty);
+            const double score = config.scoreMode == ScoreMode::Fast
+                ? weightedFastScore(buffers, 0, compute::fp32Distances(buffers, 0, asset, features))
+                : cpuBaseScore(buffers, 0, asset, features, 0);
+            if (!std::isfinite(score))
+            {
+                throw std::runtime_error("non-finite feature score");
+            }
+            result.candidates.push_back({asset.id, score});
         }
     }
     // 补算使用 CPU，不能将它标成原 GPU 预览的分数。
     result.source = PreviewScoreSource::CpuRecomputed;
-    rank({indices.data(), values.data(), values.size()}, records);
+    detail::rankPreviewCandidates(result.candidates, limit);
     return ServiceResult::success();
 }
 catch (const InvalidLibraryFeatures &error)

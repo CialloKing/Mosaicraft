@@ -20,6 +20,7 @@
 #include "MosaicPlanning.h"
 #include "MosaicSelection.h"
 #include "NeighborhoodState.h"
+#include "PreviewCandidates.h"
 #include "ProjectService.h"
 #include "RequestValidation.h"
 #include "RuntimeContext.h"
@@ -314,7 +315,9 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
     {
         m_selectionObserver->clear();
     }
-    const double scoreUsePenalty = m_selectionOptions.enabled() ? 0.0 : cfg.usePenalty;
+    // 预览缓存保留纯匹配分，自动选图时再叠加历史惩罚。
+    const double scoreUsePenalty = m_selectionOptions.enabled() || m_preview ? 0.0 : cfg.usePenalty;
+    const double previewUsePenalty = m_preview ? cfg.usePenalty : 0.0;
 
     // Benchmark 计时变量
     using Clock = std::chrono::steady_clock;
@@ -928,10 +931,51 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
     std::string featureKey, candidateKey;
     bool reuseTileFeatures = false, reuseCandidates = false, publishScores = false, publishDistances = false;
     double recommendationSortMs = 0;
-    if (m_preview && !reusedScores && !newScores)
+    const bool eagerRecommendations = m_preview && !reusedScores && !newScores;
+    std::vector<PreviewCandidate> recommendationRow;
+    if (eagerRecommendations)
     {
         m_preview->recommendations.resize(totalTiles);
+        recommendationRow.reserve(N);
     }
+    const auto rememberMatchScore = [&](size_t offset, int index, double score)
+    {
+        if (newScores)
+        {
+            newScores->values[offset] = score;
+        }
+        else if (eagerRecommendations)
+        {
+            recommendationRow.push_back({allRecords[index].id, score});
+        }
+    };
+    const auto saveRecommendations = [&](int tile)
+    {
+        if (eagerRecommendations)
+        {
+            const auto start = Clock::now();
+            detail::rankPreviewCandidates(recommendationRow, MosaicSelection::recommendationLimit);
+            auto &row = m_preview->recommendations[tile];
+            for (size_t i = 0; i < recommendationRow.size(); ++i)
+            {
+                row[i] = recommendationRow[i].imageId;
+            }
+            recommendationRow.clear();
+            recommendationSortMs += Ms(Clock::now() - start).count();
+        }
+    };
+    const auto automaticScore = [&](double score, int index, const std::optional<RowHistory> &history)
+    {
+        if (history)
+        {
+            return history->combine(static_cast<float>(score), allRecords[index].useCount, cfg.usePenalty);
+        }
+        if (previewUsePenalty > 0)
+        {
+            return score + allRecords[index].useCount * previewUsePenalty;
+        }
+        return score;
+    };
     std::unique_ptr<detail::SelectionPolicy> selection;
     // 超出原有固定缓存的部分先从匹配预算扣除，再决定可用批次大小。
     size_t selectionBytes = GridDuplicateCache::extraBytes(trialOptions.slots) + neighborhood.filterBytes();
@@ -1043,11 +1087,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
     int adaptiveSmoothCount = 0, adaptiveEdgeCount = 0, adaptiveTextureCount = 0, adaptiveNormalCount = 0;
     std::vector<double> edgeDistribution, entropyDistribution;
     std::mt19937 seededRng(m_seed);
-    // Cached scores serve recommendations on demand, so CPU fast replay only needs its selection prefix.
-    const bool cachedCpuFast = reusedScores && backends.features == FeatureBackend::Cpu &&
-        backends.scoring == ScoreBackend::Cpu && cfg.scoreMode == ScoreMode::Fast;
-    const int rankLimit = std::min(N, std::max(cfg.topNRandom, m_preview && !newScores && !cachedCpuFast
-        ? MosaicSelection::recommendationLimit : 0));
+    const int rankLimit = std::min(N, cfg.topNRandom);
     // 诊断和实验需要所有候选的真实分数；普通路径只需要能进入有序前缀的候选。
     const bool pruneGrid = !cfg.analyze && !selection && rankLimit < N &&
                            size_t(rankLimit) <= hostBudget / sizeof(double) / 16;
@@ -1137,15 +1177,21 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
             const size_t offset = static_cast<size_t>(tile) * N;
             const int *indices = reusedScores->indices.data() + offset;
             const double *scores = reusedScores->values.data() + offset;
+            std::optional<RowHistory> history;
+            if (cfg.scoreMode == ScoreMode::Fast && previewUsePenalty > 0)
+            {
+                history.emplace(indices, N, allRecords, cfg.usePenalty);
+            }
             rankBound.reset();
             ranked.clear();
             neighborhood.prepareTile(bestLibIdx, tile);
             int valid = 0;
             for (int j = 0; j < N; ++j)
             {
-                values[j] = scores[j];
+                values[j] = std::numeric_limits<double>::max();
                 if (indices[j] >= 0)
                 {
+                    values[j] = automaticScore(scores[j], indices[j], history);
                     neighborhood.applyPenalty(values[j], indices[j], bound);
                     ++valid;
                     if (!templateCuda)
@@ -2333,10 +2379,6 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                 metrics.scoreTimings.peakTemporaryBytes =
                     std::max(metrics.scoreTimings.peakTemporaryBytes, batchTimings.peakTemporaryBytes);
                 metrics.msGPUScore += Ms(Clock::now() - scoreStart).count();
-                if (newScores && !fastScore)
-                {
-                    std::copy(allScores.begin(), allScores.end(), newScores->values.begin() + scoreOffset);
-                }
                 startPrefetch();
                 const auto selectionStart = Clock::now();
                 if (cfg.analyze)
@@ -2352,19 +2394,12 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                     const size_t rowOffset = static_cast<size_t>(local) * static_cast<size_t>(N);
                     const int *indices = &allIndices[rowOffset];
                     double *scores = fastScore ? fastSelectionRow.data() : &allScores[rowOffset];
+                    std::optional<RowHistory> history;
                     if (fastScore)
                     {
-                        const RowHistory history(indices, N, allRecords, scoreUsePenalty);
-                        wideHistoryRows += history.wide;
-                        for (int j = 0; j < N; ++j)
-                        {
-                            scores[j] = indices[j] < 0 ? std::numeric_limits<double>::max()
-                                : history.combine(buffers.fastScores[rowOffset + j], allRecords[indices[j]].useCount, scoreUsePenalty);
-                        }
-                        if (newScores)
-                        {
-                            std::copy_n(scores, N, newScores->values.begin() + scoreOffset + rowOffset);
-                        }
+                        history.emplace(indices, N, allRecords, cfg.usePenalty);
+                        wideHistoryRows += history->wide;
+                        std::fill_n(scores, N, std::numeric_limits<double>::max());
                     }
                     if (selection)
                     {
@@ -2404,6 +2439,9 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                         {
                             continue;
                         }
+                        const double score = fastScore ? buffers.fastScores[rowOffset + j] : scores[j];
+                        rememberMatchScore(scoreOffset + rowOffset + j, libIdx, score);
+                        scores[j] = automaticScore(score, libIdx, history);
                         neighborhood.applyPenalty(scores[j], libIdx, bound);
                     }
                     // Top-N 随机选取：从前 topN 个最佳候选中随机选择
@@ -2578,25 +2616,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                             analyzeGridCellSum[ci] += std::sqrt(dl * dl + da * da + db * db);
                         }
                     }
-                    if (m_preview && !newScores)
-                    {
-                        const auto recommendStart = Clock::now();
-                        const int limit = std::min(MosaicSelection::recommendationLimit, validCount);
-                        // 自动选图已结束。独立排序推荐项，避免改变 Top-N 平分顺序。
-                        std::partial_sort(idxs.begin(), idxs.begin() + limit, idxs.end(), [&](int left, int right)
-                        {
-                            if (indices[left] < 0 || indices[right] < 0)
-                            {
-                                return indices[left] >= 0;
-                            }
-                            return std::tie(scores[left], indices[left]) < std::tie(scores[right], indices[right]);
-                        });
-                        for (int rank = 0; rank < limit; ++rank)
-                        {
-                            m_preview->recommendations[ti][rank] = allRecords[indices[idxs[rank]]].id;
-                        }
-                        recommendationSortMs += Ms(Clock::now() - recommendStart).count();
-                    }
+                    saveRecommendations(ti);
                     neighborhood.recordSelection(chosenLibIdx);
                 }
 
@@ -2657,7 +2677,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                             else
                             {
                                 allScores[pos] = cpuBaseScore(buffers, local, allRecords[index],
-                                                              *featureReader->preparedRow(index), cfg.usePenalty);
+                                                              *featureReader->preparedRow(index), scoreUsePenalty);
                             }
                         }
                     });
@@ -2711,12 +2731,10 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                         wideHistoryRows += history->wide;
                     }
                     const auto scoreStart = cfg.benchmark ? Clock::now() : Clock::time_point{};
-                    const auto rankCandidate = [&](size_t j, int index, double value)
+                    const auto rankCandidate = [&](size_t j, int index, double score)
                     {
-                        if (newScores)
-                        {
-                            newScores->values[scoreOffset + begin + j] = value;
-                        }
+                        rememberMatchScore(scoreOffset + begin + j, index, score);
+                        double value = automaticScore(score, index, history);
                         BenchmarkTimer neighborTimer(cfg.benchmark, metrics.msNeighbor);
                         neighborhood.applyPenalty(value, index, bound);
                         scored.push_back({value, index});
@@ -2729,9 +2747,8 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                             if (index >= 0)
                             {
                                 rankCandidate(j, index, fastScore
-                                    ? history->combine(preparedScores ? buffers.fastScores[begin + j]
-                                        : weightedFastScore(buffers, local, reusedDistances->data[scoreOffset + begin + j]),
-                                        allRecords[index].useCount, cfg.usePenalty)
+                                    ? (preparedScores ? buffers.fastScores[begin + j]
+                                        : weightedFastScore(buffers, local, reusedDistances->data[scoreOffset + begin + j]))
                                     : allScores[begin + j]);
                             }
                         }
@@ -2744,9 +2761,8 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                         {
                             const auto &record = allRecords[index];
                             rankCandidate(j, index, fastScore
-                                ? history->combine(fastDistance(buffers, local, index, scoreOffset + begin + j, row),
-                                                   record.useCount, cfg.usePenalty)
-                                : cpuBaseScore(buffers, local, record, row, cfg.usePenalty));
+                                ? fastDistance(buffers, local, index, scoreOffset + begin + j, row)
+                                : cpuBaseScore(buffers, local, record, row, scoreUsePenalty));
                         });
                     }
                     if (cfg.benchmark)
@@ -2761,18 +2777,11 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                     }
                     const int scoredCount = static_cast<int>(scored.size());
                     const int topN = std::min(cfg.topNRandom, scoredCount);
-                    const int recommended = m_preview && !newScores
-                        ? std::min(MosaicSelection::recommendationLimit, scoredCount) : 0;
-                    const auto sortStart = cfg.benchmark || recommended > 0 ? Clock::now() : Clock::time_point{};
-                    // 分数相同按图库下标排序。共用一个有序前缀，Top-N 和推荐次序保持一致。
-                    std::partial_sort(scored.begin(), scored.begin() + std::max(topN, recommended), scored.end());
+                    const auto sortStart = cfg.benchmark ? Clock::now() : Clock::time_point{};
+                    std::partial_sort(scored.begin(), scored.begin() + topN, scored.end());
                     if (cfg.benchmark)
                     {
                         metrics.msSort += Ms(Clock::now() - sortStart).count();
-                    }
-                    if (recommended > 0)
-                    {
-                        recommendationSortMs += Ms(Clock::now() - sortStart).count();
                     }
                     thread_local std::mt19937 rng2(std::random_device{}());
                     const int rankPos = std::uniform_int_distribution<int>(0, topN - 1)(m_fixedSeed ? seededRng : rng2);
@@ -2805,10 +2814,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                         analyzeGridD.push_back(wGridD);
                         analyzeEdgeD.push_back(wEdgeD);
                     }
-                    for (int rank = 0; rank < recommended; ++rank)
-                    {
-                        m_preview->recommendations[ti][rank] = allRecords[scored[rank].second].id;
-                    }
+                    saveRecommendations(ti);
                     neighborhood.recordSelection(pickIdx);
                 }
 
@@ -2991,7 +2997,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
         }
         if (reusedScores || newScores)
         {
-            m_preview->deferRecommendations(reusedScores ? reusedScores : newScores, cfg.neighborWindow, cfg.neighborPenalty);
+            m_preview->deferRecommendations(reusedScores ? reusedScores : newScores);
         }
         if (publishScores)
         {

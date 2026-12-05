@@ -66,7 +66,7 @@ std::shared_ptr<PreviewScores> PreviewScores::create(size_t tiles, int candidate
                                                      const PreviewCachePolicy &policy, PreviewCacheMiss &miss)
 {
     constexpr size_t cellBytes = sizeof(int) + sizeof(double);
-    constexpr size_t rowBytes = sizeof(ImageRecord) + 192 * sizeof(float);
+    constexpr size_t rowBytes = sizeof(int);
     const size_t limit = policy.limits[static_cast<size_t>(PreviewCacheKind::Scores)];
     if (policy.tier == PreviewCachePolicy::Tier::Disabled)
     {
@@ -90,15 +90,13 @@ std::shared_ptr<PreviewScores> PreviewScores::create(size_t tiles, int candidate
         scores->candidates = candidates;
         scores->indices.resize(cells);
         scores->values.resize(cells);
-        scores->records.resize(records.size());
-        size_t bytes = sizeof(PreviewScores) + scores->indices.capacity() * sizeof(int) +
-            scores->values.capacity() * sizeof(double) + scores->records.capacity() * sizeof(ImageRecord);
+        scores->imageIds.resize(records.size());
         for (size_t i = 0; i < records.size(); ++i)
         {
-            scores->records[i].id = records[i].id;
-            scores->records[i].gridLab = records[i].gridLab;
-            bytes += scores->records[i].gridLab.capacity() * sizeof(float);
+            scores->imageIds[i] = records[i].id;
         }
+        const size_t bytes = sizeof(PreviewScores) + scores->indices.capacity() * sizeof(int) +
+            scores->values.capacity() * sizeof(double) + scores->imageIds.capacity() * rowBytes;
         return scores->storage.grow(bytes, policy, miss) ? scores : nullptr;
     }
     catch (const std::bad_alloc &)
@@ -112,23 +110,16 @@ class PreviewRecommendationCache
 {
     using Row = std::array<int, MosaicSelection::recommendationLimit>;
     std::shared_ptr<const PreviewScores> m_scores;
-    int m_window;
-    double m_penalty;
     std::mutex m_mutex;
     std::list<std::pair<size_t, Row>> m_recent;
 
   public:
-    PreviewRecommendationCache(std::shared_ptr<const PreviewScores> scores, int window, double penalty)
-        : m_scores(std::move(scores)), m_window(window), m_penalty(penalty)
+    explicit PreviewRecommendationCache(std::shared_ptr<const PreviewScores> scores)
+        : m_scores(std::move(scores))
     {
     }
 
-    std::shared_ptr<PreviewRecommendationCache> withoutRanking() const
-    {
-        return std::make_shared<PreviewRecommendationCache>(m_scores, m_window, m_penalty);
-    }
-
-    Row get(const MosaicSelection &selection, size_t position)
+    Row get(size_t position)
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         const auto hit = std::find_if(m_recent.begin(), m_recent.end(), [position](const auto &entry)
@@ -141,9 +132,8 @@ class PreviewRecommendationCache
             return hit->second;
         }
 
-        const auto scores = detail::cachedBaseScoreRow(*m_scores, position);
-        const auto ranked = detail::rankPreviewCandidates(scores, m_scores->records, selection, position,
-            m_window, m_penalty, MosaicSelection::recommendationLimit);
+        std::vector<PreviewCandidate> ranked;
+        detail::cachedPreviewCandidates(*m_scores, position, MosaicSelection::recommendationLimit, ranked);
         Row row{};
         for (size_t i = 0; i < ranked.size(); ++i)
         {
@@ -183,20 +173,16 @@ PreviewEditResult MosaicSelection::replaceAsset(size_t position, int imageId, st
         return PreviewEditResult::Unchanged;
     }
 
-    // 编辑副本不能清掉原快照的排序，但两者仍可共用只读基础分。
-    auto unranked = m_recommendations ? m_recommendations->withoutRanking() : nullptr;
     assets.insert_or_assign(entry->id, std::move(asset));
     indices[position] = entry->index;
     imageIds[position] = entry->id;
     ++manualEdits;
-    m_recommendations = std::move(unranked);
-    recommendations.clear();
     return PreviewEditResult::Applied;
 }
 
-void MosaicSelection::deferRecommendations(std::shared_ptr<const PreviewScores> scores, int window, double penalty)
+void MosaicSelection::deferRecommendations(std::shared_ptr<const PreviewScores> scores)
 {
-    m_recommendations = std::make_shared<PreviewRecommendationCache>(std::move(scores), window, penalty);
+    m_recommendations = std::make_shared<PreviewRecommendationCache>(std::move(scores));
 }
 
 std::array<int, MosaicSelection::recommendationLimit> MosaicSelection::recommendationsAt(size_t position) const
@@ -207,7 +193,7 @@ std::array<int, MosaicSelection::recommendationLimit> MosaicSelection::recommend
     }
     if (m_recommendations)
     {
-        return m_recommendations->get(*this, position);
+        return m_recommendations->get(position);
     }
     return position < recommendations.size() ? recommendations[position] : std::array<int, recommendationLimit>{};
 }
