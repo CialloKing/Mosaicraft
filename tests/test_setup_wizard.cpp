@@ -1,0 +1,354 @@
+#include "SetupPlan.h"
+#include "SetupWizard.h"
+
+#include <QApplication>
+#include <QCheckBox>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QEventLoop>
+#include <QFile>
+#include <QFrame>
+#include <QLabel>
+#include <QLineEdit>
+#include <QLocale>
+#include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QRadioButton>
+#include <QProgressBar>
+#include <QStackedWidget>
+#include <QTemporaryDir>
+#include <QTextBlock>
+#include <QTextEdit>
+#include <QThread>
+#include <QTimer>
+#include <QUuid>
+#include <QtMath>
+#include <cmath>
+#include <cstdio>
+#include <stdexcept>
+
+namespace {
+void check(bool ok, const char *message)
+{
+    if (!ok) throw std::runtime_error(message);
+}
+
+QStringList requested;
+BOOL WINAPI cancelApproval(SHELLEXECUTEINFOW *request)
+{
+    check(request->hwnd && std::wstring(request->lpVerb) == L"runas" &&
+          sameDirectory(QString::fromWCharArray(request->lpFile), QCoreApplication::applicationFilePath()) &&
+          (request->fMask & SEE_MASK_NOCLOSEPROCESS), "Approval did not target the original installer.");
+    requested = QString::fromWCharArray(request->lpParameters).split(' ');
+    SetLastError(ERROR_CANCELLED);
+    return FALSE;
+}
+
+BOOL WINAPI startLogWriter(SHELLEXECUTEINFOW *request)
+{
+    cancelApproval(request);
+    const auto program = QDir::toNativeSeparators(QCoreApplication::applicationFilePath()).toStdWString();
+    std::wstring command = L"\"" + program + L"\" --test-log-writer " + requested.at(1).toStdWString();
+    if (requested.at(2) == "install") command += L" " + requested.at(4).toStdWString();
+    STARTUPINFOW startup{sizeof(STARTUPINFOW)};
+    PROCESS_INFORMATION process{};
+    if (!CreateProcessW(program.c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
+                        nullptr, nullptr, &startup, &process)) return FALSE;
+    CloseHandle(process.hThread);
+    request->hProcess = process.hProcess;
+    return TRUE;
+}
+
+QByteArray readBytes(const QString &path)
+{
+    QFile file(path);
+    check(file.open(QIODevice::ReadOnly), "Missing test input file.");
+    return file.readAll();
+}
+
+void writeBytes(const QString &path, const QByteArray &data)
+{
+    QFile file(path);
+    check(file.open(QIODevice::WriteOnly) && file.write(data) == data.size(), "Cannot write test data.");
+}
+
+int writeTestLog(const QString &id, const QString &directoryToken)
+{
+    if (QUuid(id).isNull()) return 1;
+    const auto pipe = std::wstring(L"\\\\.\\pipe\\Mosaicraft.Setup.") + id.toStdWString();
+    HANDLE stream = CreateFileW(pipe.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+                                SECURITY_SQOS_PRESENT | SECURITY_ANONYMOUS, nullptr);
+    if (stream == INVALID_HANDLE_VALUE) return 2;
+    const QByteArray line("Extracting test component\n");
+    DWORD written = 0;
+    WriteFile(stream, line.constData(), DWORD(line.size()), &written, nullptr);
+    FlushFileBuffers(stream);
+    CloseHandle(stream);
+    if (written != line.size()) return 3;
+    if (directoryToken.isEmpty()) return 42;
+    QThread::msleep(550);
+    const QDir destination(QString::fromUtf8(QByteArray::fromBase64(directoryToken.toLatin1(), QByteArray::Base64UrlEncoding)));
+    const auto version = readBytes(setupFile("version.txt")).trimmed();
+    writeBytes(destination.filePath("components.xml"), "<Packages><Package><Name>org.mosaicraft.desktop</Name><Version>"
+        + version + "</Version></Package></Packages>");
+    writeBytes(destination.filePath("InstallationLog.txt"), line);
+    writeBytes(destination.filePath("MosaicraftDesktop.exe"), "fixture");
+    return 0;
+}
+
+void checkBorder(QWidget &wizard, QPushButton &button)
+{
+    const auto capture = wizard.grab();
+    const auto im = capture.toImage();
+    const qreal scale = capture.devicePixelRatio();
+    const auto at = button.mapTo(&wizard, QPoint());
+    const int left = qRound(at.x() * scale), right = qRound((at.x() + button.width()) * scale);
+    const int top = qRound(at.y() * scale), bottom = qRound((at.y() + button.height()) * scale);
+    const int mx = (left + right) / 2, my = (top + bottom) / 2;
+    auto coverage = [&](int x, int y) {
+        const auto color = im.pixelColor(x, y);
+        return qMax(0.0, (color.green() - color.red()) / 169.0);
+    };
+    qreal west = 0, east = 0, north = 0, south = 0;
+    for (int i = -2; i < qCeil(3 * scale) + 1; ++i) {
+        west += coverage(left + i, my);
+        east += coverage(right - 1 - i, my);
+        north += coverage(mx, top + i);
+        south += coverage(mx, bottom - 1 - i);
+    }
+    const int edge = qMax(1, qRound(scale));
+    check(qAbs(west-edge) < 0.2 && qAbs(east-west) < 0.16 &&
+          qAbs(north-edge) < 0.2 && qAbs(south-north) < 0.16, "Unequal button border coverage.");
+}
+
+void checkPageFrame(QWidget &wizard, QWidget &page, QPushButton &next)
+{
+    const auto heading = page.findChild<QLabel *>("heading");
+    const auto hint = page.findChild<QLabel *>("pageHint");
+    const auto divider = page.findChild<QFrame *>("setupDivider");
+    const auto body = page.findChild<QFrame *>("pageContent");
+    const auto footer = wizard.findChild<QFrame *>("pageFooter");
+    check(heading && hint && divider && body && footer, "Wizard page is missing its common frame.");
+    const auto footerLine = footer->findChild<QFrame *>("setupDivider");
+    auto top = [&](const QWidget *w) { return w->mapTo(&wizard, QPoint()).y(); };
+    check(footerLine && divider->width() == wizard.width() && footerLine->width() == wizard.width() &&
+          top(heading) < top(hint) && top(hint) + hint->height() <= top(divider) &&
+          top(divider) < top(body) && top(body) + body->height() <= top(footerLine) &&
+          top(footerLine) < top(&next), "Title, body and footer are not separated.");
+}
+
+QString displayText(QString caption) { return caption.remove(u'&'); }
+
+void exercise(const QString &captures)
+{
+    QTemporaryDir destination(QDir::tempPath() + QStringLiteral("/Mosaicraft 安装 测试-XXXXXX"));
+    check(destination.isValid(), "Cannot create a temporary destination.");
+    qputenv("MOSAICRAFT_SETUP_MEDIA", QCoreApplication::applicationFilePath().toUtf8());
+    auto wizard = makeSetupWizard({"fr-FR", "zh-Hans-CN"}, {}, cancelApproval);
+    wizard->setAttribute(Qt::WA_DontShowOnScreen);
+    wizard->show();
+    auto stack = wizard->findChild<QStackedWidget *>();
+    auto next = wizard->findChild<QPushButton *>("primary");
+    auto back = wizard->findChild<QPushButton *>("back");
+    auto cancel = wizard->findChild<QPushButton *>("cancel");
+    check(stack && next && back && wizard->windowTitle().contains(QStringLiteral("安装向导")), "Language or navigation missing.");
+    auto page = [&](int number, const char *file) {
+        QApplication::processEvents();
+        check(stack->currentIndex() == number, "Wrong page order.");
+        if (number) checkPageFrame(*wizard, *stack->currentWidget(), *next);
+        if (!captures.isEmpty())
+            check(wizard->grab().save(QDir(captures).filePath(QString::fromLatin1(file) + ".png")), "Cannot save capture.");
+    };
+    page(0, "welcome");
+    const auto welcome = wizard->grab();
+    const auto image = welcome.toImage();
+    const qreal scale = welcome.devicePixelRatio();
+    for (int x : {50, 150, 200, 230, 255, 270, 285}) {
+        const qreal fraction = qBound(0.0, (x - 104.344) / (277.834 - 104.344), 1.0);
+        const int red = qRound(24 + 231 * std::pow(fraction, 4.97729));
+        check(qAbs(image.pixelColor(qRound(x * scale), qRound(10 * scale)).red() - red) <= 5,
+              "Welcome background does not follow the reference shading.");
+    }
+    checkBorder(*wizard, *cancel);
+    next->click();
+    page(1, "components");
+    checkBorder(*wizard, *back);
+    auto menu = wizard->findChild<QCheckBox *>("startMenuShortcut");
+    auto desktop = wizard->findChild<QCheckBox *>("desktopShortcut");
+    auto shared = wizard->findChild<QRadioButton *>("allUsers");
+    auto personal = wizard->findChild<QRadioButton *>("currentUser");
+    check(menu && desktop && shared && personal, "Missing component or scope choices.");
+    check(stack->currentWidget()->findChild<QLabel *>("bodyHint")->text().contains(displayText(next->text())),
+          "Component instructions use a different button caption.");
+    check(menu->mapTo(wizard.get(), menu->rect().topRight()).x() <
+          shared->mapTo(wizard.get(), shared->rect().topLeft()).x(), "Components and installation scope overlap.");
+    shared->setChecked(true);
+    menu->setChecked(false);
+    desktop->setChecked(true);
+    back->click();
+    next->click();
+    check(shared->isChecked() && !menu->isChecked() && desktop->isChecked(), "Going back discarded component choices.");
+    next->click();
+    page(2, "license");
+    auto accept = wizard->findChild<QCheckBox *>("acceptAgreement");
+    auto license = wizard->findChild<QTextEdit *>("licenseText");
+    check(accept && license && !next->isEnabled() && accept->height() >= accept->sizeHint().height(),
+          "License acceptance is clipped or not enforced.");
+    check(license->mapTo(wizard.get(), license->rect().bottomLeft()).y() <
+          accept->mapTo(wizard.get(), accept->rect().topLeft()).y(), "License text overlaps the checkbox.");
+    check(license->document()->firstBlock().blockFormat().alignment() == Qt::AlignHCenter &&
+          license->toPlainText().simplified() == QString::fromUtf8(readBytes(setupFile("LICENSE"))).simplified(),
+          "License formatting lost its centered title or changed the license text.");
+    const auto licenseHint = stack->currentWidget()->findChild<QLabel *>("pageHint")->text();
+    check(licenseHint.contains(displayText(next->text())) && licenseHint.contains(displayText(accept->text())) &&
+          accept->shortcut() == QKeySequence("Alt+A"),
+          "License instructions use different control captions.");
+    accept->click();
+    check(next->isEnabled(), "Accepting the license did not enable Next.");
+    next->click();
+    page(3, "location");
+    auto edit = wizard->findChild<QLineEdit *>();
+    check(edit && sameDirectory(edit->text(), defaultDirectory(true)), "Wrong all-users target.");
+    const auto browse = wizard->findChild<QPushButton *>("browse");
+    const auto locationHint = stack->currentWidget()->findChild<QLabel *>("bodyHint")->text();
+    check(locationHint.contains(displayText(next->text())) && locationHint.contains(displayText(browse->text())),
+          "Location instructions use different button captions.");
+    edit->setText("relative/path");
+    next->click();
+    check(stack->currentIndex() == 3 && !next->isEnabled() &&
+          wizard->findChild<QLabel *>("locationProblem")->isVisible(), "Invalid location was accepted.");
+    edit->setText(destination.path());
+    back->click();
+    next->click();
+    check(next->isEnabled() && sameDirectory(edit->text(), destination.path()), "Going back discarded the entered path.");
+    const auto available = availableInstallBytes(destination.filePath("new/deeper/folder"));
+    check(available > 0 && wizard->findChild<QLabel *>("availableSpace")->text().contains(
+          QLocale(QLocale::Chinese).formattedDataSize(available, 1, QLocale::DataSizeTraditionalFormat)),
+          "Target volume space missing.");
+    next->click();
+    page(4, "ready");
+    auto summaryComponents = wizard->findChild<QLabel *>("summaryComponents");
+    auto summaryDirectory = wizard->findChild<QLabel *>("summaryDirectory");
+    auto summaryMenu = wizard->findChild<QLabel *>("summaryMenu");
+    auto summaryDesktop = wizard->findChild<QLabel *>("summaryDesktop");
+    check(summaryComponents && summaryDirectory && summaryMenu && summaryDesktop &&
+          summaryComponents->text().contains("Mosaicraft Desktop") &&
+          sameDirectory(summaryDirectory->text(), destination.path()) && summaryDesktop->isVisible() &&
+          sameDirectory(summaryDesktop->text(), shortcutLocation(true, true)) && !summaryMenu->isVisible(),
+          "Incorrect install summary.");
+    bool openedConfirmation = false;
+    QTimer::singleShot(0, wizard.get(), [&] {
+        if (auto box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+            openedConfirmation = true;
+            box->defaultButton()->click();
+        }
+    });
+    cancel->click();
+    check(openedConfirmation && wizard->isVisible(), "Cancel did not offer to continue setup.");
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        next->click();
+        check(stack->currentIndex() == 4 && next->isEnabled() &&
+              !wizard->findChild<QLabel *>("permissionNote")->text().isEmpty(), "Cancelling UAC did not allow retry.");
+        check(requested.size() == 5 && requested[0] == "--machine-install" && !QUuid(requested[1]).isNull() &&
+              requested[2] == "install" && requested[3] == "2" &&
+              QString::fromUtf8(QByteArray::fromBase64(requested[4].toLatin1(), QByteArray::Base64UrlEncoding)) == destination.path(),
+              "Machine install lost the directory or shortcut choices.");
+    }
+    back->click(); back->click(); back->click();
+    personal->click(); menu->setChecked(true); desktop->setChecked(false);
+    next->click(); next->click();
+    check(sameDirectory(edit->text(), defaultDirectory(false)), "Wrong current-user target.");
+    edit->setText(destination.path());
+    next->click();
+    page(4, "ready-user");
+    check(summaryMenu->isVisible() && sameDirectory(summaryMenu->text(), shortcutLocation(false, false)) &&
+          !summaryDesktop->isVisible(), "Stale shortcut choices.");
+    MachineInstall machine(startLogWriter);
+    QEventLoop wait;
+    QByteArray log;
+    DWORD exit = STILL_ACTIVE;
+    QObject::connect(&machine, &MachineInstall::output, &wait, [&](const auto &chunk){ log += chunk; });
+    QObject::connect(&machine, &MachineInstall::finished, &wait, [&](DWORD code){ exit = code; wait.quit(); });
+    machine.start({destination.path(), true, true, false}, true, reinterpret_cast<HWND>(wizard->winId()));
+    QTimer::singleShot(10000, &wait, &QEventLoop::quit);
+    if (exit == STILL_ACTIVE) wait.exec();
+    check(requested.value(2) == "update" && requested.value(3) == "1" && exit == 42 &&
+          log == "Extracting test component\n", "The machine update lost its diagnostics or exit status.");
+    wizard.reset();
+    auto english = makeSetupWizard({"en-GB", "zh-CN"});
+    check(english->windowTitle() == "Mosaicraft Desktop Setup", "English display language not selected.");
+    QTemporaryDir media;
+    check(media.isValid() && QDir(media.path()).mkdir("repository"), "Could not create test installer metadata.");
+    writeBytes(media.filePath("repository/Updates.xml"),
+        "<Updates><PackageUpdate><Name>org.mosaicraft.desktop</Name><UpdateFile UncompressedSize=\"1024\"/></PackageUpdate></Updates>");
+    writeBytes(media.filePath("engine.exe"), "test");
+    check(requiredInstallBytes(media.path()) == 1028, "Required space did not include the maintenance tool.");
+    check(olderVersion("1.9.11","1.10.0") && !olderVersion("1.10","1.10.0") &&
+          !olderVersion("2.0","1.9"), "Incorrect upgrade version comparison.");
+}
+
+void exerciseCompletion(const QString &captures)
+{
+    QTemporaryDir destination;
+    check(destination.isValid(), "Cannot create a temporary install directory.");
+    auto wizard = makeSetupWizard({"zh-CN"}, {}, startLogWriter);
+    wizard->setAttribute(Qt::WA_DontShowOnScreen);
+    wizard->show();
+    auto stack = wizard->findChild<QStackedWidget *>();
+    auto next = wizard->findChild<QPushButton *>("primary");
+    next->click();
+    wizard->findChild<QRadioButton *>("allUsers")->click();
+    next->click();
+    wizard->findChild<QCheckBox *>("acceptAgreement")->click();
+    next->click();
+    wizard->findChild<QLineEdit *>("installDirectory")->setText(destination.path());
+    next->click();
+    next->click();
+    auto details = wizard->findChild<QPlainTextEdit *>("installDetails");
+    auto toggle = wizard->findChild<QPushButton *>("detailsToggle");
+    check(stack->currentIndex() == 5 && !next->isEnabled() && !details->isVisible() && !wizard->close(),
+          "The wizard can close while the installer is active.");
+    auto capture = [&](const QString &name) {
+        QApplication::processEvents();
+        checkPageFrame(*wizard, *stack->currentWidget(), *next);
+        if (!captures.isEmpty()) check(wizard->grab().save(QDir(captures).filePath(name + ".png")), "Cannot save capture.");
+    };
+    capture("installing");
+    toggle->click();
+    check(details->isVisible(), "Show details did not display the live log.");
+    QElapsedTimer timer;
+    timer.start();
+    while (details->toPlainText().isEmpty() && timer.elapsed() < 5000) {
+        QApplication::processEvents();
+        QThread::msleep(10);
+    }
+    check(details->toPlainText().contains("Extracting test component") &&
+          wizard->findChild<QProgressBar *>("installProgress")->value() >= 1, "Installation output did not reach the progress page.");
+    if (stack->currentIndex() == 5) capture("installing-details");
+    while (stack->currentIndex() == 5 && timer.elapsed() < 5000) {
+        QApplication::processEvents();
+        QThread::msleep(10);
+    }
+    check(stack->currentIndex() == 6 && wizard->findChild<QPushButton *>("viewInstallLog")->isVisible(),
+          "Finished page or install log is missing.");
+    check(stack->currentWidget()->findChild<QLabel *>("bodyHint")->text().contains(displayText(next->text())),
+          "Finish instructions use a different button caption.");
+    capture("finished");
+}
+}
+
+int main(int argc, char **argv)
+{
+    if (argc >= 3 && QByteArray(argv[1]) == "--test-log-writer") {
+        QCoreApplication app(argc, argv);
+        return writeTestLog(app.arguments().at(2), app.arguments().value(3));
+    }
+    QApplication app(argc, argv);
+    try {
+        exercise(app.arguments().value(1));
+        exerciseCompletion(app.arguments().value(1));
+    }
+    catch (const std::exception &e) { std::fprintf(stderr, "%s\n", e.what()); return 1; }
+    return 0;
+}

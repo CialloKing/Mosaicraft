@@ -13,18 +13,32 @@ endif()
 if(NOT DEFINED QT_IFW_BIN_DIR)
     set(QT_IFW_BIN_DIR "$ENV{MOSAICRAFT_QT_IFW_BIN_DIR}")
 endif()
+if(NOT SETUP_QT_DIR AND BUILD_DIR)
+    load_cache("${BUILD_DIR}" READ_WITH_PREFIX desktop_ Qt6_DIR)
+    set(SETUP_QT_DIR "${desktop_Qt6_DIR}")
+endif()
+if(NOT SETUP_QT_DIR)
+    find_path(SETUP_QT_DIR Qt6Config.cmake HINTS "${QT_ROOT}" "$ENV{MOSAICRAFT_QT_ROOT}"
+        "$ENV{Qt6_ROOT}" ENV CMAKE_PREFIX_PATH PATH_SUFFIXES lib/cmake/Qt6)
+endif()
+if(NOT EXISTS "${SETUP_QT_DIR}/Qt6Config.cmake")
+    message(FATAL_ERROR "Set SETUP_QT_DIR to the desktop Qt SDK's lib/cmake/Qt6 directory")
+endif()
 if(NOT QT_IFW_BIN_DIR OR NOT OUTPUT_FILE MATCHES "[.]exe$")
     message(FATAL_ERROR "Set QT_IFW_BIN_DIR to the Qt Installer Framework bin directory and OUTPUT_FILE to an .exe path")
 endif()
 cmake_path(ABSOLUTE_PATH QT_IFW_BIN_DIR NORMALIZE)
 cmake_path(ABSOLUTE_PATH OUTPUT_FILE NORMALIZE)
 set(creator "${QT_IFW_BIN_DIR}/binarycreator.exe")
+set(repogen "${QT_IFW_BIN_DIR}/repogen.exe")
 set(installer_base "${QT_IFW_BIN_DIR}/installerbase.exe")
 release_file("${creator}")
+release_file("${repogen}")
 release_file("${installer_base}")
 
 file(READ "${SOURCE_DIR}/contracts.json" contracts)
 string(JSON version GET "${contracts}" softwareVersion)
+string(TIMESTAMP release_date "%Y-%m-%d" UTC)
 get_filename_component(output_dir "${OUTPUT_FILE}" DIRECTORY)
 get_filename_component(name "${OUTPUT_FILE}" NAME)
 string(RANDOM LENGTH 16 ALPHABET 0123456789abcdef nonce)
@@ -67,19 +81,60 @@ file(COPY "${SOURCE_DIR}/desktop/resources/mosaicraft-icon.ico" "${SOURCE_DIR}/d
 
 set(ifw_default_dir "@HomeDir@/AppData/Local/Programs/Mosaicraft")
 set(ifw_program "${ifw_app_dir}/MosaicraftDesktop.exe")
-set(ifw_shortcut "@StartMenuDir@/Mosaicraft.lnk")
+string(REPLACE "@TargetDir@" "" ifw_relative_program "${ifw_program}")
 set(templates "${CMAKE_CURRENT_LIST_DIR}/../desktop/installer")
 configure_file("${templates}/config.xml.in" "${config}/config.xml" @ONLY)
 configure_file("${templates}/package.xml.in" "${component}/meta/package.xml" @ONLY)
 configure_file("${templates}/installscript.qs.in" "${component}/meta/installscript.qs" @ONLY)
-execute_process(COMMAND "${creator}" --offline-only --template "${installer_base}"
-    --config "${config}/config.xml" --packages "${work}/packages" "${work}/${name}"
+# Both fresh installs and the previous version's maintenance tool consume this local repository.
+set(front "${work}/frontend")
+file(MAKE_DIRECTORY "${front}")
+execute_process(COMMAND "${repogen}" --packages "${work}/packages" "${front}/repository"
+    COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${creator}" --online-only --template "${installer_base}"
+    --config "${config}/config.xml" --packages "${work}/packages" "${front}/engine.exe"
     COMMAND_ERROR_IS_FATAL ANY)
 
+set(generator)
+if(SETUP_GENERATOR)
+    list(APPEND generator -G "${SETUP_GENERATOR}")
+endif()
+if(SETUP_PLATFORM)
+    list(APPEND generator -A "${SETUP_PLATFORM}")
+elseif(SETUP_COMPILER)
+    list(APPEND generator "-DCMAKE_CXX_COMPILER=${SETUP_COMPILER}")
+endif()
+set(native "${work}/native")
+set(archive "${work}/setup.zip")
+execute_process(COMMAND "${CMAKE_COMMAND}" -S "${templates}" -B "${native}" ${generator}
+    "-DQt6_DIR=${SETUP_QT_DIR}" "-DSETUP_ARCHIVE=${archive}" -DCMAKE_BUILD_TYPE=Release COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${CMAKE_COMMAND}" --build "${native}" --config Release --target SetupWizard --parallel 4
+    COMMAND_ERROR_IS_FATAL ANY)
+file(COPY "${native}/bin/SetupWizard.exe" DESTINATION "${front}")
+cmake_path(GET SETUP_QT_DIR PARENT_PATH qt_cmake)
+cmake_path(GET qt_cmake PARENT_PATH qt_lib)
+cmake_path(GET qt_lib PARENT_PATH qt_prefix)
+execute_process(COMMAND "${qt_prefix}/bin/windeployqt.exe" --no-translations --no-compiler-runtime --no-opengl-sw
+    --dir "${front}" --plugindir "${front}/plugins" "${front}/SetupWizard.exe" COMMAND_ERROR_IS_FATAL ANY)
+file(GLOB crt "${bin}/msvcp*.dll" "${bin}/vcruntime*.dll" "${bin}/concrt*.dll")
+if(crt)
+    file(COPY ${crt} DESTINATION "${front}")
+endif()
+file(WRITE "${front}/qt.conf" "[Paths]\nPrefix=.\nPlugins=plugins\n")
+file(WRITE "${front}/version.txt" "${version}\n")
+configure_file("${config}/mosaicraft-icon.png" "${front}/icon.png" COPYONLY)
+configure_file("${SOURCE_DIR}/LICENSE" "${front}/LICENSE" COPYONLY)
+file(GLOB entries RELATIVE "${front}" "${front}/*")
+execute_process(COMMAND "${CMAKE_COMMAND}" -E tar cf "${archive}" --format=zip -- ${entries}
+    WORKING_DIRECTORY "${front}" COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${CMAKE_COMMAND}" --build "${native}" --config Release --target SetupHost --parallel 4
+    COMMAND_ERROR_IS_FATAL ANY)
+configure_file("${native}/bin/SetupHost.exe" "${work}/${name}" COPYONLY)
 release_file("${work}/${name}")
-execute_process(COMMAND "${work}/${name}" --cache-path "${work}/cache" --type package search org.mosaicraft.desktop
+execute_process(COMMAND "${work}/${name}" --cache-path "${work}/cache" --type package search
     RESULT_VARIABLE result OUTPUT_VARIABLE packages ERROR_VARIABLE diagnostics)
-if(NOT result STREQUAL "0" OR NOT "${packages}${diagnostics}" MATCHES "org[.]mosaicraft[.]desktop")
+# IFW can exit successfully after a metadata error. Require an actual search result.
+if(NOT result STREQUAL "0" OR NOT packages MATCHES "<package name=\"org[.]mosaicraft[.]desktop\"")
     message(FATAL_ERROR "Could not verify the embedded desktop package: ${packages}${diagnostics}")
 endif()
 file(SHA256 "${work}/${name}" sha256)

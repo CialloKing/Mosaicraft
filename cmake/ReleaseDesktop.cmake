@@ -235,6 +235,7 @@ endif()
 if(platform STREQUAL "windows" AND QT_IFW_BIN_DIR)
     set(installer "${stem}_setup.exe")
     execute_process(COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${repo}" "-DPAYLOAD_DIR=${package}"
+        "-DSETUP_QT_DIR=${QT_ROOT}/lib/cmake/Qt6" "-DSETUP_GENERATOR=Visual Studio 18 2026" "-DSETUP_PLATFORM=x64"
         "-DQT_IFW_BIN_DIR=${QT_IFW_BIN_DIR}" "-DOUTPUT_FILE=${work}/${installer}"
         -P "${CMAKE_CURRENT_LIST_DIR}/MakeDesktopInstaller.cmake" COMMAND_ERROR_IS_FATAL ANY)
 endif()
