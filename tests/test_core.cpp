@@ -797,7 +797,7 @@ TEST_CASE("mean LAB ordering preserves gray threshold hue wrap and brightness tr
 // labDistance
 // ============================================================
 
-TEST_CASE("neighborhood penalties retain frequency gap and independent window boundaries")
+TEST_CASE("neighborhood penalties retain frequency and Grid windows and detect spatial repeats")
 {
     using namespace mosaicraft;
     std::vector<ImageRecord> records(3);
@@ -812,43 +812,64 @@ TEST_CASE("neighborhood penalties retain frequency gap and independent window bo
         const double expected[] = {210, 240, 300, 300};
         for (int i = 0; i < 4; ++i)
         {
-            state.recordSelection(0, i);
+            state.recordSelection(0);
             double score = 0;
-            state.applyPenalty(score, 0, 100);
+            state.applyPenalty(score, 0);
             CHECK(score == expected[i]);
         }
         double similar = 0;
-        state.applyPenalty(similar, 2, 100);
+        state.applyPenalty(similar, 2);
         CHECK(similar == 200);
     }
-    SUBCASE("minimum gap is strict and spans at least one row")
+    SUBCASE("spatial repeats use all prior positions in a clipped circle")
     {
-        for (const int width : {1, 80})
+        detail::NeighborhoodState state(records, 10, 10, 100);
+        std::vector<int> selected(50, -1);
+        selected[14] = 1; // 距中心正上方三格。
+        selected[34] = selected[39] = 0; // 距离最近的一次选图在扫描顺序上更早。
+        selected[17] = 2; // 分别相差三行三列，位于圆外。
+        selected[45] = 2; // 后序位置不参与单格推荐。
+        const auto penalty = [&](int index)
         {
-            detail::NeighborhoodState state(records, width, 10, 100);
-            state.recordSelection(0, 0);
-            double before = 0, boundary = 0;
-            state.applyPenalty(before, 0, std::max(50, width) - 1);
-            state.applyPenalty(boundary, 0, std::max(50, width));
-            CHECK(before == 710);
-            CHECK(boundary == 210);
-        }
+            double score = 0;
+            state.applyPenalty(score, index);
+            return score;
+        };
+        state.prepareTile(selected, 44);
+        CHECK(penalty(0) == 500);
+        CHECK(penalty(1) == 500);
+        CHECK(penalty(2) == 0);
+        selected[34] = -1;
+        state.prepareTile(selected, 40);
+        CHECK(penalty(0) == 0); // 上一行最右端与下一行最左端不相邻。
+        CHECK(penalty(1) == 0); // 上一格的标记已失效。
+    }
+    SUBCASE("replay finds vertical repeats beyond the frequency and Grid histories")
+    {
+        detail::NeighborhoodState state(records, 60, 2, 100);
+        std::vector<int> selected(61, 1);
+        selected[0] = 0;
+        selected[1] = -1;
+        state.replay(selected, 60);
+        double score = 0;
+        state.applyPenalty(score, 0);
+        CHECK(score == 500);
     }
     SUBCASE("frequency and Grid windows expire independently")
     {
         detail::NeighborhoodState state(records, 1, 2, 100);
-        state.recordSelection(0, 0);
-        state.recordSelection(1, 1);
-        state.recordSelection(1, 2);
+        state.recordSelection(0);
+        state.recordSelection(1);
+        state.recordSelection(1);
         double recentGrid = 0;
-        state.applyPenalty(recentGrid, 0, 100);
+        state.applyPenalty(recentGrid, 0);
         CHECK(recentGrid == 200);
         for (int tile = 3; tile <= 50; ++tile)
         {
-            state.recordSelection(1, tile);
+            state.recordSelection(1);
         }
         double expiredGrid = 0;
-        state.applyPenalty(expiredGrid, 0, 100);
+        state.applyPenalty(expiredGrid, 0);
         CHECK(expiredGrid == 0);
     }
 }
@@ -872,11 +893,13 @@ TEST_CASE("bounded grid filter preserves full penalties through wraparound and r
     std::vector<int> history(140, -1);
     for (int i = 0; i < 140; ++i)
     {
+        full.prepareTile(history, i);
+        filtered.prepareTile(history, i);
         for (int id = 0; id < static_cast<int>(records.size()); ++id)
         {
             double a = 1.25, b = a;
-            full.applyPenalty(a, id, i);
-            filtered.applyPenalty(b, id, i);
+            full.applyPenalty(a, id);
+            filtered.applyPenalty(b, id);
             REQUIRE(a == b);
         }
         if (i % 7 != 0)
@@ -886,17 +909,18 @@ TEST_CASE("bounded grid filter preserves full penalties through wraparound and r
             {
                 history[i] = i == 1 ? 14 : 0;
             }
-            full.recordSelection(history[i], i);
-            filtered.recordSelection(history[i], i);
+            full.recordSelection(history[i]);
+            filtered.recordSelection(history[i]);
         }
     }
     detail::NeighborhoodState replay(records, 7, 5, 100, nullptr, 65536, 1, true);
+    full.prepareTile(history, 140);
     replay.replay(history, 140);
     for (int id = 0; id < static_cast<int>(records.size()); ++id)
     {
         double a = 0, b = 0;
-        full.applyPenalty(a, id, 140);
-        replay.applyPenalty(b, id, 140);
+        full.applyPenalty(a, id);
+        replay.applyPenalty(b, id);
         CHECK(a == b);
     }
 }
@@ -965,7 +989,7 @@ TEST_CASE("spatial selection covers row edges and relaxes distance before qualit
     SUBCASE("row seam is not a false spatial neighbor and old gap is absent")
     {
         selected[4] = 0;
-        legacy.recordSelection(0, 4);
+        legacy.recordSelection(0);
         policy.add(0, 1);
         policy.add(2, 1.01);
         CHECK(policy.choose(5, 1, rng, d) == 0);

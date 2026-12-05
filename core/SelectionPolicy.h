@@ -217,7 +217,7 @@ class SelectionPolicy
             if (!m_options.spatial)
             {
                 // 二维策略整体替换旧的三个扫描惩罚，不能悄悄保留固定间隔惩罚。
-                m_legacy.applyPenalty(candidate.cost, candidate.index, tile);
+                m_legacy.applyPenalty(candidate.cost, candidate.index);
             }
         }
         std::sort(m_pool.begin(), m_pool.end(), [&](size_t a, size_t b)

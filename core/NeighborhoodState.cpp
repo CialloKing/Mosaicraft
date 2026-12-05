@@ -13,6 +13,19 @@ namespace
 constexpr double gridThreshold = 0.010;
 constexpr double gridPenalty = 200.0;
 constexpr int gridWindow = 50;
+constexpr int repeatRadius = 3;
+constexpr auto repeatHalfWidths = []
+{
+    std::array<int, repeatRadius + 1> widths{};
+    for (int dy = 1; dy <= repeatRadius; ++dy)
+    {
+        for (int dx = 1; dx * dx + dy * dy <= repeatRadius * repeatRadius; ++dx)
+        {
+            widths[dy] = dx;
+        }
+    }
+    return widths;
+}();
 } // namespace
 
 int resolveNeighborWindow(int requested, int columns, size_t records)
@@ -134,12 +147,42 @@ size_t NeighborhoodState::filterBytes() const
 NeighborhoodState::NeighborhoodState(const std::vector<ImageRecord> &records, int tilesX, int window, double penalty,
                                      NeighborCounters *counters, unsigned slots, unsigned ways, bool filterGrids)
     : m_filter(filterGrids ? std::make_unique<RecentGridFilter>(records) : nullptr),
-      m_duplicateCache(records, counters, slots, ways), m_counters(counters), m_window(window), m_minGap(std::max(50, tilesX)), m_penalty(penalty),
-      m_frequency(records.size()), m_lastUsedAt(records.size(), -1)
+      m_duplicateCache(records, counters, slots, ways), m_counters(counters), m_window(window),
+      m_columns(tilesX), m_penalty(penalty), m_frequency(records.size()), m_nearbyStamp(records.size())
 {
 }
 
-void NeighborhoodState::applyPenalty(double &score, int libraryIndex, int tile, RankBound *bound)
+void NeighborhoodState::prepareTile(const std::vector<int> &indices, int tile)
+{
+    if (++m_stamp == 0)
+    {
+        std::fill(m_nearbyStamp.begin(), m_nearbyStamp.end(), 0);
+        ++m_stamp;
+    }
+    const int x = tile % m_columns;
+    const int previousRows = std::min(tile / m_columns, repeatRadius);
+    const auto mark = [&](int first, int end)
+    {
+        for (int position = first; position < end; ++position)
+        {
+            const int index = indices[position];
+            if (index >= 0)
+            {
+                m_nearbyStamp[index] = m_stamp;
+            }
+        }
+    };
+    // 按行裁剪圆形邻域，避免跨行误判。当前行只读左侧，已选前序才能参与排序。
+    mark(tile - std::min(x, repeatRadius), tile);
+    for (int dy = 1; dy <= previousRows; ++dy)
+    {
+        const int center = tile - dy * m_columns;
+        const int halfWidth = repeatHalfWidths[dy];
+        mark(center - std::min(x, halfWidth), center + std::min(m_columns - x, halfWidth + 1));
+    }
+}
+
+void NeighborhoodState::applyPenalty(double &score, int libraryIndex, RankBound *bound)
 {
     if (m_counters)
     {
@@ -159,8 +202,7 @@ void NeighborhoodState::applyPenalty(double &score, int libraryIndex, int tile, 
     {
         score += m_penalty * 0.1;
     }
-    const int previous = m_lastUsedAt[libraryIndex];
-    if (previous >= 0 && tile - previous < m_minGap)
+    if (m_nearbyStamp[libraryIndex] == m_stamp)
     {
         score += 500.0;
     }
@@ -188,12 +230,11 @@ void NeighborhoodState::applyPenalty(double &score, int libraryIndex, int tile, 
     }
 }
 
-void NeighborhoodState::recordSelection(int libraryIndex, int tile)
+void NeighborhoodState::recordSelection(int libraryIndex)
 {
     // 下标只在当前图库快照内有效；不依赖持久化 ID 连续或从零开始。
     m_recentIndices.push_back(libraryIndex);
     ++m_frequency[libraryIndex];
-    m_lastUsedAt[libraryIndex] = tile;
     if (m_filter)
     {
         m_filter->push(libraryIndex);
@@ -215,11 +256,11 @@ void NeighborhoodState::recordSelection(int libraryIndex, int tile)
 
 void NeighborhoodState::replay(const std::vector<int> &indices, int tile)
 {
-    // 频次和相似度窗口按成功选图计数，最小间距按实际格子位置计数。
+    // 频次和相似度按成功选图计数；空间惩罚直接读取原网格，保留空格的实际距离。
     int first = tile;
     int selected = 0;
     const int recent = std::max(m_window, gridWindow);
-    while (first > 0 && (selected < recent || tile - first < m_minGap - 1))
+    while (first > 0 && selected < recent)
     {
         selected += indices[--first] >= 0;
     }
@@ -227,8 +268,9 @@ void NeighborhoodState::replay(const std::vector<int> &indices, int tile)
     {
         if (indices[position] >= 0)
         {
-            recordSelection(indices[position], position);
+            recordSelection(indices[position]);
         }
     }
+    prepareTile(indices, tile);
 }
 } // namespace mosaicraft::detail

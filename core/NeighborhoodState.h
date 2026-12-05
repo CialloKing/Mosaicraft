@@ -1,6 +1,7 @@
 #pragma once
 #include "GridDuplicateCache.h"
 #include <algorithm>
+#include <cstdint>
 #include <deque>
 #include <memory>
 #include <vector>
@@ -54,9 +55,11 @@ class NeighborhoodState
     ~NeighborhoodState();
     size_t filterBytes() const;
 
+    // 一格只扫描一次已经选定的前序位置，候选随后共用这份邻域。
+    void prepareTile(const std::vector<int> &indices, int tile);
     // 只接收已验证的图库索引，不排序、不取随机数，也不改变选图窗口。
-    void applyPenalty(double &score, int libraryIndex, int tile, RankBound *bound = nullptr);
-    void recordSelection(int libraryIndex, int tile);
+    void applyPenalty(double &score, int libraryIndex, RankBound *bound = nullptr);
+    void recordSelection(int libraryIndex);
     void replay(const std::vector<int> &indices, int tile);
 
   private:
@@ -65,10 +68,12 @@ class NeighborhoodState
     GridDuplicateCache m_duplicateCache;
     NeighborCounters *m_counters;
     int m_window;
-    int m_minGap;
+    int m_columns;
     double m_penalty;
     std::deque<int> m_recentIndices;
-    std::vector<int> m_frequency, m_lastUsedAt;
+    std::vector<int> m_frequency;
+    std::vector<uint32_t> m_nearbyStamp;
+    uint32_t m_stamp = 1;
     std::deque<int> m_recentGrids;
 };
 } // namespace mosaicraft::detail

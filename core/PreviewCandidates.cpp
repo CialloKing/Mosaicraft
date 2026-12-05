@@ -64,7 +64,7 @@ std::vector<PreviewCandidate> rankPreviewCandidates(BaseScoreRow scores, const s
         if (index >= 0)
         {
             double rankScore = scores.values[i];
-            neighborhood.applyPenalty(rankScore, index, tile);
+            neighborhood.applyPenalty(rankScore, index);
             ranked.push_back({rankScore, scores.values[i], index});
         }
     }

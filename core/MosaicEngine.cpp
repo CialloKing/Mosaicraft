@@ -949,7 +949,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
         if (m_preview && !m_preview->decisions.empty())
         {
             double neighbor = 0;
-            neighborhood.applyPenalty(neighbor, index, position);
+            neighborhood.applyPenalty(neighbor, index);
             m_preview->decisions[position] = {static_cast<uint16_t>(rank + 1), static_cast<uint16_t>(topN),
                                               static_cast<float>(neighbor)};
         }
@@ -1139,13 +1139,14 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
             const double *scores = reusedScores->values.data() + offset;
             rankBound.reset();
             ranked.clear();
+            neighborhood.prepareTile(bestLibIdx, tile);
             int valid = 0;
             for (int j = 0; j < N; ++j)
             {
                 values[j] = scores[j];
                 if (indices[j] >= 0)
                 {
-                    neighborhood.applyPenalty(values[j], indices[j], tile, bound);
+                    neighborhood.applyPenalty(values[j], indices[j], bound);
                     ++valid;
                     if (!templateCuda)
                     {
@@ -1178,7 +1179,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
             }
             bestLibIdx[tile] = chosen;
             rememberDecision(tile, chosen, rank, topN);
-            neighborhood.recordSelection(chosen, tile);
+            neighborhood.recordSelection(chosen);
         }
         metrics.msSelect = Ms(Clock::now() - matchingStart).count();
         reportMatching(totalTiles);
@@ -2251,6 +2252,10 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                 }
                 SelectionDiagnostic diagnostic;
                 thread_local std::mt19937 rng(std::random_device{}());
+                if (!m_selectionOptions.spatial)
+                {
+                    neighborhood.prepareTile(bestLibIdx, ti);
+                }
                 const int chosen = selection->choose(ti, cfg.topNRandom, m_fixedSeed ? seededRng : rng, diagnostic);
                 diagnostic.initialCandidates = initial.candidates;
                 diagnostic.initialMinimum = initial.minimum;
@@ -2271,7 +2276,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                 hasCandidates = true;
                 if (!m_selectionOptions.spatial)
                 {
-                    neighborhood.recordSelection(chosen, ti);
+                    neighborhood.recordSelection(chosen);
                 }
                 return true;
             };
@@ -2391,6 +2396,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                     }
                     // 频次分级惩罚：1次轻微、2次中等、3+次重度（上限封顶）
                     const auto neighborStart = cfg.benchmark ? Clock::now() : Clock::time_point{};
+                    neighborhood.prepareTile(bestLibIdx, ti);
                     for (int j = 0; j < N; ++j)
                     {
                         int libIdx = indices[j];
@@ -2398,7 +2404,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                         {
                             continue;
                         }
-                        neighborhood.applyPenalty(scores[j], libIdx, ti, bound);
+                        neighborhood.applyPenalty(scores[j], libIdx, bound);
                     }
                     // Top-N 随机选取：从前 topN 个最佳候选中随机选择
                     // 8, 8 vs 4, 4 Grid 对比实验（--analyze 模式）
@@ -2591,7 +2597,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                         }
                         recommendationSortMs += Ms(Clock::now() - recommendStart).count();
                     }
-                    neighborhood.recordSelection(chosenLibIdx, ti);
+                    neighborhood.recordSelection(chosenLibIdx);
                 }
 
                 metrics.msSelect += Ms(Clock::now() - selectionStart).count();
@@ -2694,6 +2700,10 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                     }
                     rankBound.reset();
                     scored.clear();
+                    {
+                        BenchmarkTimer neighborTimer(cfg.benchmark, metrics.msNeighbor);
+                        neighborhood.prepareTile(bestLibIdx, ti);
+                    }
                     std::optional<RowHistory> history;
                     if (fastScore)
                     {
@@ -2708,7 +2718,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                             newScores->values[scoreOffset + begin + j] = value;
                         }
                         BenchmarkTimer neighborTimer(cfg.benchmark, metrics.msNeighbor);
-                        neighborhood.applyPenalty(value, index, ti, bound);
+                        neighborhood.applyPenalty(value, index, bound);
                         scored.push_back({value, index});
                     };
                     if (preparedScores || reusedDistances)
@@ -2799,7 +2809,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                     {
                         m_preview->recommendations[ti][rank] = allRecords[scored[rank].second].id;
                     }
-                    neighborhood.recordSelection(pickIdx, ti);
+                    neighborhood.recordSelection(pickIdx);
                 }
 
                 metrics.msSelect += Ms(Clock::now() - selectionStart).count();
