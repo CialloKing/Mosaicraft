@@ -29,6 +29,8 @@ qt_add_executable(MosaicraftDesktop WIN32 MACOSX_BUNDLE
     MainWindow.h
     MainWindowJobs.cpp
     MainWindowLibrary.cpp
+    LibraryPage/LibraryRegistry.cpp
+    LibraryPage/MainWindowLibraryPage.cpp
     MainWindowStartup.cpp
     ../tests/test_desktop.cpp
     Dialogs.cpp
@@ -37,7 +39,6 @@ qt_add_executable(MosaicraftDesktop WIN32 MACOSX_BUNDLE
     LibraryLocation.h
     ui/MainWindow.ui
     ui/SettingsDialog.ui
-    ui/StartupWindow.ui
 )
 target_link_libraries(MosaicraftDesktop PRIVATE Qt6::Widgets Qt6::Network)
 

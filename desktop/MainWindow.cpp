@@ -1,6 +1,5 @@
 #include "MainWindow.h"
 #include "LibraryLocation.h"
-#include "core/ManagedLibrary.h"
 #include "Dialogs.h"
 #include "EditPage/DimensionEdit.h"
 #include "ui_MainWindow.h"
@@ -28,7 +27,6 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QSignalBlocker>
-#include <QTimer>
 #include <QUrl>
 #include <QVersionNumber>
 
@@ -117,7 +115,7 @@ QPixmap loadPreviewImage(const QString &path, QSize limit, QSize *sourceSize)
 }
 
 MainWindow::MainWindow(QSettings &settings, QWidget *parent)
-    : QMainWindow(parent), ui(std::make_unique<Ui::MainWindow>()), settings(settings),
+    : QMainWindow(parent), ui(std::make_unique<Ui::MainWindow>()), settings(settings), libraries(settings),
       canvasScene(new QGraphicsScene(this)), compareScene(new QGraphicsScene(this)),
       network(new QNetworkAccessManager(this)), process(new QProcess(this)), editor(new QProcess(this))
 {
@@ -128,6 +126,7 @@ MainWindow::MainWindow(QSettings &settings, QWidget *parent)
     setupMenu();
     setupEditor();
     setupExport();
+    setupLibraryPage();
     setupLogWindow();
     setupDocumentOptions();
     setupJobProcess();
@@ -164,9 +163,8 @@ void MainWindow::setupMenu()
     connect(ui->actionSaveAs, &QAction::triggered, this, [this] { saveDocument(activeDocument, true); });
     connect(ui->actionExport, &QAction::triggered, this, [this] { switchWorkspace(Workspace::Export); });
     const auto openSettings = [this](SettingsPage page) {
-        const auto previous = libraryMaintenanceRequest();
         const auto cli = resolveCli();
-        if (editSettings(this, settings, page, libraryStatus, cli))
+        if (editSettings(this, settings, page, cli))
         {
             updateRecentMenu();
             updateEditorControls();
@@ -174,33 +172,39 @@ void MainWindow::setupMenu()
             updateSummaries();
             appendLog(tr("设置已保存"));
             updateLogWindow();
-            if (page == SettingsPage::Library || previous != libraryMaintenanceRequest() || cli != resolveCli())
+            if (cli != resolveCli())
             {
-                checkLibrary();
+                librarySummaries.clear();
             }
         }
     };
     connect(ui->actionGeneralSettings, &QAction::triggered, this, [openSettings] { openSettings(SettingsPage::General); });
     connect(ui->actionPreferences, &QAction::triggered, this, [openSettings] { openSettings(SettingsPage::Preferences); });
     connect(ui->actionLanguage, &QAction::triggered, this, [openSettings] { openSettings(SettingsPage::Language); });
-    connect(ui->actionLibrarySettings, &QAction::triggered, this, [openSettings] { openSettings(SettingsPage::Library); });
+    connect(ui->actionLibrarySettings, &QAction::triggered, this, [this] { switchWorkspace(Workspace::Library); });
     connect(ui->actionDeveloperOptions, &QAction::triggered, this, [openSettings] { openSettings(SettingsPage::Developer); });
     connect(ui->actionAbout, &QAction::triggered, this, &MainWindow::showAbout);
     connect(ui->actionCheckUpdates, &QAction::triggered, this, &MainWindow::checkUpdates);
     connect(ui->editWorkspaceButton, &QToolButton::clicked, this, [this] { switchWorkspace(Workspace::Edit); });
     connect(ui->exportWorkspaceButton, &QToolButton::clicked, this, [this] { switchWorkspace(Workspace::Export); });
+    connect(ui->libraryWorkspaceButton, &QToolButton::clicked, this, [this] { switchWorkspace(Workspace::Library); });
     updateRecentMenu();
 }
 
 void MainWindow::switchWorkspace(Workspace workspace)
 {
     ui->workspaces->setCurrentIndex(static_cast<int>(workspace));
-    const QList<QToolButton *> buttons{ui->editWorkspaceButton, ui->exportWorkspaceButton};
+    const QList<QToolButton *> buttons{ui->editWorkspaceButton, ui->exportWorkspaceButton, ui->libraryWorkspaceButton};
     buttons[static_cast<int>(workspace)]->setChecked(true);
     if (workspace == Workspace::Export)
     {
         updateSummaries();
         refreshExportPreview();
+    }
+    else if (workspace == Workspace::Library)
+    {
+        refreshLibraryPage();
+        loadLibrarySummaries();
     }
 }
 
@@ -211,23 +215,10 @@ void MainWindow::newDocument()
         tr("图片 (*.png *.jpg *.jpeg *.webp *.tif *.tiff *.bmp);;所有文件 (*)"));
     if (path.isEmpty()) return;
 
-    const auto directory = defaultLibraryDirectory(settings);
-    const auto chosen = QFileDialog::getExistingDirectory(this, tr("选择工程素材库（取消则使用默认素材库）"), directory);
-    const bool useDefault = chosen.isEmpty() || QFileInfo(chosen).canonicalFilePath() == QFileInfo(directory).canonicalFilePath();
-    const auto database = useDefault ? QString{} : QDir(chosen).absoluteFilePath(mosaicraft::managed_library::databaseFile);
-    if (!useDefault && !QFileInfo(database).isFile())
+    LibraryEntry selected;
+    if (chooseProjectLibrary(selected, true, libraries.defaultId()))
     {
-        QMessageBox::warning(this, windowTitle(), tr("该目录没有 mosaicraft.db。可在「设置 → 素材库设置」选择原始素材目录并建库。"));
-        return;
-    }
-    if (openPath(path) && !useDefault)
-    {
-        const auto fallback = defaultLibraryDatabase(settings);
-        if (fallback.isEmpty() || QFileInfo(database).canonicalFilePath() != QFileInfo(fallback).canonicalFilePath())
-        {
-            documents[activeDocument].library = database;
-        }
-        updateSummaries();
+        openBoundPath(path, &selected);
     }
 }
 
@@ -335,9 +326,12 @@ bool MainWindow::saveDocument(int index, bool saveAs)
         }
     }
     QSaveFile file(path);
+    const auto database = documentLibrary(document);
     const auto body = QJsonDocument(QJsonObject{{"type", projectType}, {"schemaVersion", 1},
                                                 {"target", document.target}, {"portableProject", document.manifest},
-                                                {"library", document.library}, {"layout", document.layout},
+                                                {"library", database.isEmpty() ? document.library : database},
+                                                {"libraryId", document.libraryId}, {"libraryRoot", document.libraryRoot},
+                                                {"libraryManaged", document.libraryManaged}, {"layout", document.layout},
                                                 {"edits", document.edits}, {"options", document.options}}).toJson();
     if (!file.open(QIODevice::WriteOnly) || file.write(body) != body.size() || !file.commit())
     {
@@ -366,6 +360,11 @@ void MainWindow::chooseDocument()
 
 bool MainWindow::openPath(const QString &path)
 {
+    return openBoundPath(path, nullptr);
+}
+
+bool MainWindow::openBoundPath(const QString &path, const LibraryEntry *binding)
+{
     if (busy())
     {
         return false;
@@ -382,6 +381,7 @@ bool MainWindow::openPath(const QString &path)
 
     Document document;
     const auto absolute = info.absoluteFilePath();
+    bool hasStoredBinding = false;
     if (desktopProject)
     {
         const auto body = readDocument(absolute, 16LL * 1024 * 1024);
@@ -395,6 +395,22 @@ bool MainWindow::openPath(const QString &path)
         document.manifest = body["portableProject"].toString();
         document.options = body["options"].toObject();
         document.library = body["library"].toString();
+        document.libraryId = body["libraryId"].toString();
+        document.libraryRoot = body["libraryRoot"].toString();
+        hasStoredBinding = body.contains("libraryRoot");
+        document.libraryManaged = body["libraryManaged"].toBool();
+        if (!document.library.isEmpty() && document.libraryRoot.isEmpty())
+        {
+            document.libraryRoot = QFileInfo(document.library).isDir()
+                ? normalizedLibraryPath(document.library) : libraryRootForDatabase(document.library);
+            document.libraryManaged = isManagedLibraryRoot(document.libraryRoot) ||
+                (!QFileInfo(document.library).isDir() &&
+                 !sameLibraryPath(QFileInfo(document.library).absolutePath(), document.libraryRoot));
+            if (const auto *entry = libraries.findRoot(document.libraryRoot))
+            {
+                document.libraryId = entry->id;
+            }
+        }
         document.edits = body["edits"].toArray();
         document.layout = body["layout"].toString();
     }
@@ -453,6 +469,14 @@ bool MainWindow::openPath(const QString &path)
         return false;
     }
     const bool restorePreview = !document.manifest.isEmpty();
+    if (!restorePreview && document.libraryRoot.isEmpty() && document.library.isEmpty() &&
+        !hasStoredBinding)
+    {
+        if (const auto *entry = binding ? binding : libraries.find(libraries.defaultId()))
+        {
+            bindLibrary(document, *entry);
+        }
+    }
     addDocument(std::move(document));
     rememberFile(absolute);
     if (restorePreview) generatePreview();
@@ -509,7 +533,6 @@ void MainWindow::closeEvent(QCloseEvent *event)
         if (!confirmClose(index))
         {
             event->ignore();
-            if (libraryCheckPending) QTimer::singleShot(0, this, &MainWindow::checkLibrary);
             return;
         }
     }
@@ -560,12 +583,6 @@ void MainWindow::updateRecentMenu()
 
 bool MainWindow::eventFilter(QObject *object, QEvent *event)
 {
-    if (object == startupWindow.get() && event->type() == QEvent::Close && busy())
-    {
-        event->ignore();
-        if (!closing) stopTasks();
-        return true;
-    }
     if (object == ui->workspaceRoot && (event->type() == QEvent::Resize || event->type() == QEvent::Move))
     {
         taskDialog->setGeometry(ui->workspaceRoot->geometry());

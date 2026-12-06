@@ -1,5 +1,8 @@
 #pragma once
 
+#include "LibraryPage/LibraryRegistry.h"
+
+#include <QHash>
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QMainWindow>
@@ -18,6 +21,10 @@ class QGraphicsScene;
 class QGraphicsView;
 class QLabel;
 class QListWidgetItem;
+class QListWidget;
+class QPushButton;
+class QStackedWidget;
+class QTableWidget;
 class QNetworkAccessManager;
 class QPlainTextEdit;
 class QProcess;
@@ -37,7 +44,6 @@ public:
     ~MainWindow() override;
     void start(const QString &path);
     bool openPath(const QString &path);
-    void checkLibrary();
     int smokeTest(const QString &captureDirectory);
 
 protected:
@@ -50,8 +56,8 @@ protected:
 #endif
 
 private:
-    enum class Workspace { Edit, Export };
-    enum class Job { None, Export, PortablePreview, LibraryCheck };
+    enum class Workspace { Edit, Export, Library };
+    enum class Job { None, Export, PortablePreview, Library };
     enum class ViewMode { Target, Result, Compare };
 
     struct Document
@@ -60,6 +66,9 @@ private:
         QString manifest;
         QString target;
         QString library;
+        QString libraryId;
+        QString libraryRoot;
+        bool libraryManaged = false;
         QString resultImage;
         QString outputLocation;
         QString resultMessage;
@@ -87,6 +96,9 @@ private:
         QString destination;
         QByteArray response;
         QString diagnostics;
+        QString libraryOperation;
+        LibraryEntry libraryEntry;
+        bool makeDefault = false;
     };
 
     void setupMenu();
@@ -97,7 +109,7 @@ private:
     void setupExport();
     void setupDocumentOptions();
     void setupJobProcess();
-    void finishStartup();
+    void setupLibraryPage();
     void setupLogWindow();
     void updateLogWindow();
     void appendLog(const QString &text, bool completeLine = true);
@@ -110,6 +122,7 @@ private:
     void finishClosing();
     void switchWorkspace(Workspace workspace);
     void newDocument();
+    bool openBoundPath(const QString &path, const LibraryEntry *binding);
     void addDocument(Document document);
     void showDocument(int index);
     QString documentName(const Document &document) const;
@@ -160,8 +173,17 @@ private:
     void finishExport(const JobState &completed, bool ok, const QJsonObject &body);
     void runJob(Job type, const QStringList &args, const QString &destination);
     void finishJob(bool processSucceeded, const QString &failure = {});
-    QJsonObject libraryMaintenanceRequest() const;
-    void finishLibraryCheck(bool ok, const QJsonObject &result, const QString &message);
+    void refreshLibraryPage(const QString &select = {});
+    void updateLibraryActions();
+    void loadLibrarySummaries();
+    void importLibrary();
+    bool runLibraryTask(const QString &operation, const QJsonObject &request, const QString &message,
+                        const LibraryEntry &entry = {}, bool makeDefault = false);
+    void finishLibraryTask(const JobState &task, bool ok, const QJsonObject &result, const QString &message);
+    void bindLibrary(Document &document, const LibraryEntry &entry) const;
+    QString documentLibraryRoot(const Document &document) const;
+    bool chooseProjectLibrary(LibraryEntry &entry, bool allowEmpty, const QString &selected = {});
+    bool ensureDocumentLibrary(Document &document);
     QString documentLibrary(const Document &document) const;
     QString resolveCli() const;
     void showAbout();
@@ -169,6 +191,7 @@ private:
 
     std::unique_ptr<Ui::MainWindow> ui;
     QSettings &settings;
+    LibraryRegistry libraries;
     QGraphicsScene *canvasScene;
     QGraphicsScene *compareScene;
     QNetworkAccessManager *network;
@@ -178,9 +201,6 @@ private:
     QPlainTextEdit *logOutput = nullptr;
     QStringDecoder jobOutputDecoder{QStringDecoder::Utf8};
     QStringDecoder editorOutputDecoder{QStringDecoder::Utf8};
-    std::unique_ptr<QWidget> startupWindow;
-    QLabel *startupMessage = nullptr;
-    QString startupPath;
     QWidget *taskDialog = nullptr;
     QLabel *taskMessage = nullptr;
     QTimer *shutdownTimer = nullptr;
@@ -190,7 +210,13 @@ private:
     QList<QWidget *> fields;
     QVector<Document> documents;
     QJsonObject defaultOptions;
-    QString libraryStatus;
+    QListWidget *libraryList = nullptr;
+    QLabel *libraryHeading = nullptr;
+    QLabel *libraryFeedback = nullptr;
+    QPushButton *libraryOpen = nullptr;
+    QPushButton *libraryDefault = nullptr;
+    QPushButton *libraryRemove = nullptr;
+    QHash<QString, QJsonObject> librarySummaries;
     QStringList recentFiles;
     JobState job;
     QPointF canvasCenter;
@@ -206,7 +232,6 @@ private:
     int nextDocumentId = 0;
     int activeDocument = -1;
     bool fitView = true;
-    bool libraryCheckPending = false;
     bool closing = false;
 };
 

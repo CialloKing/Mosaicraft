@@ -196,8 +196,8 @@ int MainWindow::smokeTest(const QString &captureDirectory)
                  ui->rootLayout->itemAt(0)->widget() == ui->workspaceBar &&
                  ui->workspaceBarLayout->itemAt(3)->widget() == ui->editWorkspaceButton &&
                  ui->workspaceBarLayout->itemAt(4)->widget() == ui->exportWorkspaceButton &&
-                 ui->workspaces->count() == 2 && !findChild<QWidget *>("libraryWorkspaceButton"),
-                 "menu and workspace positions with only editor and export") ||
+                 ui->workspaces->count() == 3 && ui->workspaceBarLayout->itemAt(5)->widget() == ui->libraryWorkspaceButton,
+                 "menu and three workspace positions") ||
         !require(capture("00-empty", this), "empty editor capture") ||
         !require(scratch.isValid() && makeFixture(0, {960, 720}).save(target) && QDir().mkpath(library), "image fixture") ||
         !require(containedFile(library, "../" + QFileInfo(target).fileName()).isEmpty(), "portable project directory boundary") ||
@@ -225,7 +225,7 @@ int MainWindow::smokeTest(const QString &captureDirectory)
         return 1;
     }
 
-    documents[activeDocument].library = library;
+    documents[activeDocument].libraryRoot = library;
     if (!require(ui->targetWidth->value() == 960 && ui->targetHeight->value() == 720 &&
                  ui->targetLock->isChecked() && ui->targetWidth->text() == "960",
                  "source dimensions and aspect lock"))
@@ -349,9 +349,8 @@ int MainWindow::smokeTest(const QString &captureDirectory)
         if (!require(result["ok"].toBool(), "CLI capabilities JSON")) return 1;
         expectedCapabilities = result["data"].toObject();
     }
-    const auto features = expectedCapabilities["features"].toArray();
     const QList<QAction *> settingActions{ui->actionGeneralSettings, ui->actionPreferences, ui->actionLanguage,
-                                          ui->actionLibrarySettings, ui->actionDeveloperOptions};
+                                          ui->actionDeveloperOptions};
     for (int index = 0; index < settingActions.size(); ++index)
     {
         bool correctPage = false;
@@ -388,32 +387,6 @@ int MainWindow::smokeTest(const QString &captureDirectory)
                 }
                 if (index == 3)
                 {
-                    if (auto probe = dialog->findChild<QProcess *>(); probe && probe->state() != QProcess::NotRunning)
-                        probe->waitForFinished(10000);
-                    const auto crop = dialog->findChild<QComboBox *>("libraryCropMode");
-                    const auto device = dialog->findChild<QComboBox *>("libraryCropDevice");
-                    const bool smartCrop = features.contains("smart-crop-build");
-                    correctPage = correctPage && pages->currentWidget()->objectName() == "librarySettingsPage" &&
-                                  pages->currentWidget()->findChild<QSpinBox *>("normalizeWidth") &&
-                                  dialog->findChild<QLineEdit *>("librarySource") &&
-                                  dialog->findChild<QLineEdit *>("libraryDirectory") && crop && device &&
-                                  crop->isVisible() == smartCrop && !device->isVisible();
-                    if (correctPage && smartCrop)
-                    {
-                        crop->setCurrentIndex(crop->findData("smart-real"));
-                        correctPage = crop->currentData().toString() == "smart-real" && crop->findData("smart-anime") > 0 &&
-                                      device->isVisible() && device->findData("cpu") > 0 &&
-                                      (device->findData("cuda") > 0) == features.contains("smart-crop-cuda");
-                    }
-                    correctPage = correctPage && capture("05-library-settings", dialog);
-                    if (correctPage && smartCrop)
-                    {
-                        correctPage = crop->height() >= crop->fontMetrics().height() &&
-                                      device->height() >= device->fontMetrics().height();
-                    }
-                }
-                if (index == 4)
-                {
                     const auto option = dialog->findChild<QCheckBox *>("openLogWindow");
                     correctPage = correctPage && option && !option->isChecked();
                     if (option) option->setChecked(true);
@@ -434,6 +407,14 @@ int MainWindow::smokeTest(const QString &captureDirectory)
     {
         return 1;
     }
+    ui->actionLibrarySettings->trigger();
+    if (!require(ui->workspaces->currentWidget() == ui->libraryPage &&
+                 ui->libraryWorkspaceButton->isChecked() && capture("05-library-workspace", this),
+                 "图库 menu opens the third workspace"))
+    {
+        return 1;
+    }
+    switchWorkspace(Workspace::Edit);
     if (cli.isEmpty())
     {
         return 0;
@@ -460,10 +441,9 @@ int MainWindow::smokeTest(const QString &captureDirectory)
         }
         return done();
     };
-    const auto waitForWork = [&](const auto &start, bool waitForLibrary = false)
+    const auto waitForWork = [&](const auto &start)
     {
-        // 便携预览完成和排队的图库检查启动之间有一个事件循环间隙。
-        return waitUntil(start, [&] { return !busy() && (!waitForLibrary || !libraryCheckPending); });
+        return waitUntil(start, [&] { return !busy(); });
     };
     const auto source = root.filePath(QStringLiteral("原始素材"));
     const auto built = root.filePath(QStringLiteral("默认素材库"));
@@ -474,26 +454,32 @@ int MainWindow::smokeTest(const QString &captureDirectory)
     {
         return 1;
     }
-    QTimer::singleShot(0, this, [&] {
-        if (auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
-        {
-            dialog->findChild<QLineEdit *>("librarySource")->setText(source);
-            dialog->findChild<QLineEdit *>("libraryDirectory")->setText(built);
-            dialog->accept();
-        }
-    });
-    const auto activeLibrary = [&] { return defaultLibraryDatabase(settings); };
-    const auto checkLibraryAndWait = [&] { return waitForWork([&] { checkLibrary(); }); };
-    const auto indexedImages = [&] {
-        return QFileInfo(activeLibrary()).dir().entryList({"*.png"}, QDir::Files);
+    auto managed = LibraryRegistry::draft(built, true);
+    managed.source = source;
+    const auto activeLibrary = [&] { return libraryDatabaseAt(built, true); };
+    const auto update = [&] {
+        runLibraryTask("maintain-library", {{"inputDir", source}, {"outputDir", built}, {"recursive", true},
+                       {"normalizeWidth", 180}, {"normalizeHeight", 320}, {"backend", "cpu"}, {"threads", 2}},
+                       tr("正在同步来源…"), managed);
     };
-    if (!require(waitForWork([&] { ui->actionLibrarySettings->trigger(); }) &&
-                 settings.value("library/source").toString() == source &&
-                 settings.value("library/directory").toString() == built && QFileInfo(activeLibrary()).isFile() &&
-                 indexedImages().size() == 2, "saving library settings builds the default library"))
+    if (!require(waitForWork(update) && QFileInfo(activeLibrary()).isFile() && libraries.store(managed, true),
+                 "managed library is built and registered"))
     {
-        qWarning().noquote() << libraryStatus;
+        qWarning().noquote() << logOutput->toPlainText();
         return 1;
+    }
+    const auto firstLibrary = activeLibrary();
+    {
+        MainWindow startup(settings);
+        bool started = false;
+        connect(startup.process, &QProcess::started, &startup, [&] { started = true; });
+        if (!require(waitUntil([&] { startup.start(target); }, [&] { return startup.activeDocument == 0; }) &&
+                     !started && startup.isVisible() && !startup.busy() &&
+                     startup.documents[0].libraryId == managed.id && activeLibrary() == firstLibrary &&
+                     !startup.libraries.error().size(), "startup loads the saved binding without maintenance"))
+        {
+            return 1;
+        }
     }
     if (!require(logOutput->toPlainText().contains("Found 2 image(s)") &&
                  capture("11-developer-log", logWindow), "library process diagnostics appear in the log window"))
@@ -506,122 +492,9 @@ int MainWindow::smokeTest(const QString &captureDirectory)
     {
         return 1;
     }
-    const auto firstLibrary = activeLibrary();
-    bool blockedDuringLibraryCheck = false;
-    const auto positionBeforeCheck = pos();
-    const auto sizeBeforeCheck = size();
-    if (!require(waitForWork([&] {
-                     checkLibrary();
-                     resize(sizeBeforeCheck + QSize(32, 24));
-                     move(positionBeforeCheck + QPoint(12, 10));
-                     const auto caption = menuBar()->cornerWidget();
-                     blockedDuringLibraryCheck = taskDialog->isVisible() && taskDialog->geometry() == ui->workspaceRoot->geometry() &&
-                         !ui->workspaceRoot->isEnabled() && !ui->fileMenu->menuAction()->isEnabled() &&
-                         isEnabled() && menuBar()->isEnabled() && (!caption || caption->isEnabled()) &&
-                         !QApplication::activeModalWidget() && !openPath(target) && capture("10-library-check", this);
-                     move(positionBeforeCheck);
-                     resize(sizeBeforeCheck);
-                 }) && blockedDuringLibraryCheck && taskDialog->isHidden() && ui->workspaceRoot->isEnabled() &&
-                 ui->fileMenu->menuAction()->isEnabled() && activeLibrary() == firstLibrary &&
-                 libraryStatus == tr("素材库完整性检查通过。"), "in-app check reuses an unchanged, healthy library"))
-    {
-        qWarning().noquote() << libraryStatus;
-        return 1;
-    }
-    const QFileInfo bitmapBefore(bitmap);
-    const auto firstGeneration = QFileInfo(firstLibrary).dir();
-    QFile indexCache(firstGeneration.filePath("index/lib.ann196"));
-    if (!require(firstGeneration.mkpath("index") && indexCache.open(QIODevice::WriteOnly), "optional index cache fixture"))
-        return 1;
-    indexCache.close();
-    const auto bitmapBytes = bitmapBefore.size();
-    const auto bitmapTime = bitmapBefore.lastModified();
-    QFile bitmapFile(bitmap);
-    if (!require(makeFixture(5, {320, 240}).save(bitmap) && QFileInfo(bitmap).size() == bitmapBytes &&
-                 bitmapFile.open(QIODevice::ReadWrite) && bitmapFile.setFileTime(bitmapTime, QFileDevice::FileModificationTime),
-                 "change source contents while keeping its size and timestamp"))
-    {
-        return 1;
-    }
-    bitmapFile.close();
-    {
-        MainWindow startup(settings);
-        bool checkedInSplash = false;
-        connect(startup.process, &QProcess::stateChanged, &startup, [&](QProcess::ProcessState state) {
-            if (state != QProcess::Starting) return;
-            checkedInSplash = startup.startupWindow && startup.startupWindow->isVisible() && !startup.isVisible() &&
-                startup.taskDialog->isHidden() && startup.activeDocument == -1 &&
-                startup.startupMessage->text() == tr("正在检查素材库，必要时会重建…");
-            if (checkedInSplash && !captureDirectory.isEmpty())
-            {
-                checkedInSplash = startup.startupWindow->grab().save(QDir(captureDirectory).filePath("12-startup.png"));
-            }
-        });
-        if (!require(waitUntil([&] { startup.start(target); }, [&] { return startup.activeDocument == 0; }) &&
-                     checkedInSplash && startup.isVisible() && !startup.startupWindow && !startup.busy() &&
-                     startup.documents[0].target == target && startup.libraryStatus == tr("素材库已重建。") &&
-                     activeLibrary() != firstLibrary && indexedImages().size() == 2 && !firstGeneration.exists(),
-                     "startup checks and rebuilds the library before opening the requested image"))
-        {
-            qWarning().noquote() << startup.libraryStatus;
-            return 1;
-        }
-    }
-    {
-        MainWindow startup(settings);
-        QElapsedTimer closingTime;
-        connect(startup.process, &QProcess::started, &startup, [&] {
-            closingTime.start();
-            startup.startupWindow->close();
-        });
-        if (!require(waitUntil([&] { startup.start(target); }, [&] {
-                         return startup.startupWindow && startup.startupWindow->isHidden();
-                     }) && closingTime.isValid() && closingTime.elapsed() < 5000 && !startup.isVisible() &&
-                     startup.activeDocument == -1 && startup.process->state() == QProcess::NotRunning,
-                     "closing the splash stops the library check without opening the workspace"))
-        {
-            return 1;
-        }
-    }
-    auto previous = activeLibrary();
-    const auto missing = QFileInfo(previous).dir().filePath(indexedImages().front());
-    if (!require(QFile::remove(missing) && checkLibraryAndWait() && activeLibrary() != previous &&
-                 indexedImages().size() == 2, "deep verification repairs missing generated materials"))
-    {
-        qWarning().noquote() << libraryStatus;
-        return 1;
-    }
-    previous = activeLibrary();
-    if (!require(QFile::remove(second) && checkLibraryAndWait() && activeLibrary() != previous &&
-                 indexedImages().size() == 1, "removed originals are removed from the library"))
-    {
-        qWarning().noquote() << libraryStatus;
-        return 1;
-    }
-    previous = activeLibrary();
-    const auto corruptSource = QDir(source).filePath("corrupt.png");
-    QFile corrupt(corruptSource);
-    if (!require(corrupt.open(QIODevice::WriteOnly) && corrupt.write("bad image") == 9, "corrupt source fixture")) return 1;
-    corrupt.close();
-    if (!require(checkLibraryAndWait() && activeLibrary() == previous && QFileInfo(previous).isFile() &&
-                 libraryStatus.startsWith(tr("素材库检查或重建失败。%1").arg(QString{})), "failed rebuild keeps the published library") ||
-        !require(QFile::remove(corruptSource) && QFile::remove(bitmap) && checkLibraryAndWait() &&
-                 activeLibrary() != previous && QFileInfo(activeLibrary()).isFile() && indexedImages().isEmpty(),
-                 "removing all originals publishes a valid empty library"))
-    {
-        qWarning().noquote() << libraryStatus;
-        return 1;
-    }
-    if (!require(makeFixture(2, {320, 240}).save(bitmap) && makeFixture(9, {180, 320}).save(second) &&
-                 checkLibraryAndWait() && indexedImages().size() == 2 && documentLibrary(documents[activeDocument]) == library,
-                 "adding originals rebuilds and existing project library paths are preserved"))
-    {
-        qWarning().noquote() << libraryStatus;
-        return 1;
-    }
-    documents[activeDocument].library.clear();
+    bindLibrary(documents[activeDocument], managed);
     switchWorkspace(Workspace::Edit);
-    if (!require(documentLibrary(documents[activeDocument]) == activeLibrary(), "default projects use the current library")) return 1;
+    if (!require(documentLibrary(documents[activeDocument]) == activeLibrary(), "project resolves its bound library")) return 1;
     ui->targetWidth->setValue(96);
     ui->lightnessRange->setValue(255);
     ui->reusePenalty->setValue(0.01);
@@ -787,17 +660,13 @@ int MainWindow::smokeTest(const QString &captureDirectory)
         qWarning().noquote() << logOutput->toPlainText();
         return 1;
     }
-    const auto openPortable = [&](const QString &path, bool checkLibraryAtStartup) {
+    const auto openPortable = [&](const QString &path) {
         bool previewStarted = false;
         const auto finished = waitForWork([&] {
             previewStarted = openPath(path) && job.type == Job::PortablePreview && taskDialog->isVisible();
-            if (checkLibraryAtStartup)
-            {
-                checkLibrary();
-            }
-        }, checkLibraryAtStartup);
+        });
         const auto &document = documents[activeDocument];
-        return finished && previewStarted && !libraryCheckPending && document.manifest == manifest &&
+        return finished && previewStarted && document.manifest == manifest &&
             QFileInfo(document.target).dir() == QDir(portableExport) && document.view == ViewMode::Result &&
             document.preview && document.preview->size() == QSize(192, 160) && ui->exportPreview->hasImage() &&
             ui->targetWidth->value() == 96 && ui->targetHeight->value() == 72 &&
@@ -805,7 +674,7 @@ int MainWindow::smokeTest(const QString &captureDirectory)
             ui->tileWidth->value() == 24 && ui->tileHeight->value() == 32 &&
             ui->seedEdit->text() == "1024" && ui->targetBlend->value() == 0.35;
     };
-    if (!require(openPortable(entry, true), "open index.html with saved parameters and automatic preview"))
+    if (!require(openPortable(entry), "open index.html with saved parameters and automatic preview"))
     {
         qWarning().noquote() << logOutput->toPlainText();
         return 1;
@@ -814,7 +683,7 @@ int MainWindow::smokeTest(const QString &captureDirectory)
     ui->targetModeButton->click();
     if (!require(canvasScene->sceneRect().size() == QSizeF(960, 720), "portable project retains the original target")) return 1;
     closeDocument(activeDocument);
-    if (!require(openPortable(manifest, false) &&
+    if (!require(openPortable(manifest) &&
                  nativePreviewTile(*documents[activeDocument].preview, {24, 32}) == htmlPreview,
                  "open project.json with the same preview and parameters"))
     {

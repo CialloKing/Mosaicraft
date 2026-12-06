@@ -4,6 +4,7 @@
 #include "ApiRequestParser.h"
 #include "Base64.h"
 #include "BrightnessAdjustment.h"
+#include "Database.h"
 #include "ImageCache.h"
 #include "DesktopPreviewMemory.h"
 #include "LibraryMaintenance.h"
@@ -277,6 +278,24 @@ public:
     json dispatch(const json &payload, RuntimeContext &runtime)
     {
         const auto operation = payload.at("op").get<std::string>();
+        if (operation == "library-summary" || operation == "library-import")
+        {
+            const auto path = payload.at("request").at("dbPath").get<std::string>();
+            Database database(path, Database::OpenMode::ReadOnly);
+            int width = 0, height = 0;
+            if (!database.isOpen())
+            {
+                return {{"ok", false}, {"database", path}, {"code", database.errorCode()},
+                        {"message", database.error()}};
+            }
+            if (!readLibraryDimensions(database, width, height))
+            {
+                return {{"ok", false}, {"database", path}, {"code", "library_incompatible"},
+                        {"message", "invalid library feature dimensions"}};
+            }
+            return {{"ok", true}, {"database", path}, {"width", width}, {"height", height},
+                    {"total", database.totalCount()}};
+        }
         if (operation == "maintain-library")
         {
             return maintainDesktopLibrary(payload, runtime);

@@ -139,11 +139,6 @@ void MainWindow::setTaskMessage(const QString &message)
 {
     refreshPreviewMemory();
     appendLog(message);
-    if (startupMessage)
-    {
-        startupMessage->setText(message);
-        return;
-    }
     taskMessage->setText(message);
     if (!taskDialog->isHidden()) return;
 
@@ -160,12 +155,7 @@ void MainWindow::dismissTaskDialog()
     taskDialog->hide();
     ui->workspaceRoot->setEnabled(true);
     for (auto action : ui->menuBar->actions()) action->setEnabled(true);
-    if (libraryCheckPending && !closing)
-    {
-        QTimer::singleShot(0, this, [this] {
-            if (libraryCheckPending && !closing && isVisible()) checkLibrary();
-        });
-    }
+
 }
 
 void MainWindow::prepareTaskProcess(QProcess *child)
@@ -199,11 +189,6 @@ void MainWindow::finishClosing()
     if (!closing || process->state() != QProcess::NotRunning || editor->state() != QProcess::NotRunning) return;
 
     shutdownTimer->stop();
-    if (job.type == Job::LibraryCheck)
-    {
-        libraryStatus.clear();
-        libraryCheckPending = true;
-    }
     job = {};
     editorCommand.clear();
     editorResponse.clear();
@@ -217,8 +202,7 @@ void MainWindow::finishClosing()
     closing = false;
     updateEditorControls();
     updateOutputControls();
-    if (startupWindow) startupWindow->close();
-    else close();
+    close();
 }
 
 void MainWindow::setupJobProcess()
@@ -237,8 +221,7 @@ void MainWindow::setupJobProcess()
     connect(process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart)
         {
-            finishJob(false, job.type == Job::LibraryCheck ? process->errorString()
-                                                          : tr("无法启动 Mosaicraft CLI：%1").arg(process->errorString()));
+            finishJob(false, tr("无法启动 Mosaicraft CLI：%1").arg(process->errorString()));
         }
     });
     connect(process, &QProcess::finished, this, [this](int exitCode, QProcess::ExitStatus status) {
@@ -306,9 +289,9 @@ void MainWindow::finishJob(bool processSucceeded, const QString &failure)
     {
         message = completed.diagnostics.trimmed().isEmpty() ? tr("未收到有效的任务结果。") : completed.diagnostics.trimmed().right(1400);
     }
-    if (completed.type == Job::LibraryCheck)
+    if (completed.type == Job::Library)
     {
-        finishLibraryCheck(ok, body, message);
+        finishLibraryTask(completed, ok, body, message);
         return;
     }
     if (completed.type == Job::PortablePreview)

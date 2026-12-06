@@ -500,7 +500,10 @@ void MainWindow::generatePreview()
 {
     if (busy() || activeDocument < 0) return;
     auto &document = documents[activeDocument];
-    if (!QFileInfo(document.target).isFile()) return;
+    if (!QFileInfo(document.target).isFile() || !ensureDocumentLibrary(document))
+    {
+        return;
+    }
     if (!previewFiles) previewFiles = std::make_unique<QTemporaryDir>();
     if (previewFiles->isValid())
     {

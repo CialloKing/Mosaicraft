@@ -1,5 +1,4 @@
 #include "Dialogs.h"
-#include "LibraryLocation.h"
 #include "ui_SettingsDialog.h"
 
 #include <QCoreApplication>
@@ -55,61 +54,14 @@ void populateGpuDevices(QComboBox *control, const QJsonArray &devices, const QSt
     control->setEnabled(control->count() > 1);
 }
 
-void populateLibrarySettings(Ui::SettingsDialog &form, const QSettings &settings)
-{
-    const auto options = libraryBuildOptions(settings);
-    form.librarySource->setText(QDir::toNativeSeparators(settings.value("library/source").toString()));
-    form.libraryDirectory->setText(QDir::toNativeSeparators(settings.value("library/directory").toString()));
-    form.libraryDirectory->setPlaceholderText(QDir::toNativeSeparators(defaultLibraryDirectory(settings)));
-    form.normalizeWidth->setValue(options.size.width());
-    form.normalizeHeight->setValue(options.size.height());
-    form.recursiveImport->setChecked(options.recursive);
-    form.libraryJpegQuality->setValue(options.jpegQuality);
-    form.libraryPngLevel->setValue(options.pngLevel);
-    form.libraryWebpQuality->setValue(options.webpQuality);
-    chooseData(form.libraryCropMode, {"center", "smart-real", "smart-anime"}, options.cropMode);
+
 }
 
-void saveLibrarySettings(const Ui::SettingsDialog &form, QSettings &settings, bool smartCropAvailable)
-{
-    const auto source = form.librarySource->text().trimmed();
-    const auto directory = form.libraryDirectory->text().trimmed();
-    settings.setValue("library/source", source.isEmpty() ? QString{} : QFileInfo(source).absoluteFilePath());
-    settings.setValue("library/directory", directory.isEmpty() ? QString{} : QFileInfo(directory).absoluteFilePath());
-    settings.setValue("library/width", form.normalizeWidth->value());
-    settings.setValue("library/height", form.normalizeHeight->value());
-    settings.setValue("library/recursive", form.recursiveImport->isChecked());
-    settings.setValue("library/jpegQuality", form.libraryJpegQuality->value());
-    settings.setValue("library/pngLevel", form.libraryPngLevel->value());
-    settings.setValue("library/webpQuality", form.libraryWebpQuality->value());
-    if (smartCropAvailable)
-    {
-        settings.setValue("library/cropMode", form.libraryCropMode->currentData().toString());
-        settings.setValue("library/cropDevice", form.libraryCropDevice->currentData().toString());
-    }
-}
-}
-
-bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const QString &libraryStatus, const QString &cli)
+bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const QString &cli)
 {
     QDialog dialog(parent);
     Ui::SettingsDialog form;
     form.setupUi(&dialog);
-    populateLibrarySettings(form, settings);
-    form.libraryStatus->setTextFormat(Qt::PlainText);
-    form.libraryStatus->setText(libraryStatus);
-    form.libraryStatus->setVisible(!libraryStatus.isEmpty());
-    const auto browseDirectory = [&dialog](QPushButton *button, QLineEdit *field, const QString &title) {
-        QObject::connect(button, &QPushButton::clicked, &dialog, [&dialog, field, title] {
-            const auto initial = field->text().isEmpty() ? field->placeholderText() : field->text();
-            const auto folder = QFileDialog::getExistingDirectory(&dialog, title, initial);
-            if (!folder.isEmpty()) field->setText(QDir::toNativeSeparators(folder));
-        });
-    };
-    browseDirectory(form.browseLibrarySource, form.librarySource,
-                    QCoreApplication::translate("SettingsDialog", "选择原始素材目录"));
-    browseDirectory(form.browseLibraryDirectory, form.libraryDirectory,
-                    QCoreApplication::translate("SettingsDialog", "选择素材库目录"));
     const auto configuredCli = settings.value("general/cli").toString().trimmed();
     form.cliExecutable->setText(configuredCli);
     form.defaultOutputFolder->setText(settings.value("general/outputFolder").toString());
@@ -145,40 +97,15 @@ bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const
     });
 
     QJsonObject capabilities;
-    auto preferredCropDevice = settings.value("library/cropDevice", "auto").toString();
     const auto useConfiguredCli = [&] { return form.cliExecutable->text().trimmed() == configuredCli; };
-    const auto hasFeature = [&](const char *feature) {
-        return useConfiguredCli() && capabilities["features"].toArray().contains(QString::fromLatin1(feature));
-    };
-    const auto showCropRows = [&] {
-        const bool cropAvailable = hasFeature("smart-crop-build");
-        form.normalizationForm->setRowVisible(form.libraryCropMode, cropAvailable);
-        form.normalizationForm->setRowVisible(form.libraryCropDevice,
-                                              cropAvailable && form.libraryCropMode->currentData().toString() != "center");
-    };
     const auto refreshGpu = [&] {
         const auto devices = useConfiguredCli() ? capabilities["devices"].toArray() : QJsonArray{};
         populateGpuDevices(form.defaultDevice, devices, form.defaultBackend->currentData().toString(), preferredGpu);
     };
-    const auto refreshCapabilities = [&] {
-        refreshGpu();
-        const bool cudaAvailable = hasFeature("smart-crop-cuda");
-        form.libraryCropDevice->clear();
-        form.libraryCropDevice->addItem(cudaAvailable ? QCoreApplication::translate("SettingsDialog", "自动（CUDA 优先）")
-                                                      : QCoreApplication::translate("SettingsDialog", "自动"), "auto");
-        form.libraryCropDevice->addItem(QCoreApplication::translate("SettingsDialog", "仅 CPU"), "cpu");
-        if (cudaAvailable) form.libraryCropDevice->addItem(QCoreApplication::translate("SettingsDialog", "仅 CUDA"), "cuda");
-        selectData(form.libraryCropDevice, preferredCropDevice);
-        showCropRows();
-    };
     QObject::connect(form.defaultBackend, &QComboBox::currentIndexChanged, &dialog, refreshGpu);
     QObject::connect(form.defaultDevice, &QComboBox::activated, &dialog, [&] { preferredGpu = form.defaultDevice->currentData().toString(); });
-    QObject::connect(form.libraryCropMode, &QComboBox::currentIndexChanged, &dialog, showCropRows);
-    QObject::connect(form.libraryCropDevice, &QComboBox::activated, &dialog, [&] {
-        preferredCropDevice = form.libraryCropDevice->currentData().toString();
-    });
-    QObject::connect(form.cliExecutable, &QLineEdit::textChanged, &dialog, refreshCapabilities);
-    refreshCapabilities();
+    QObject::connect(form.cliExecutable, &QLineEdit::textChanged, &dialog, refreshGpu);
+    refreshGpu();
 
     QProcess probe(&dialog);
     if (!cli.isEmpty())
@@ -188,7 +115,7 @@ bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const
             const auto result = QJsonDocument::fromJson(probe.readAllStandardOutput()).object();
             if (!result["ok"].toBool()) return;
             capabilities = result["data"].toObject();
-            refreshCapabilities();
+            refreshGpu();
         });
         probe.setStandardErrorFile(QProcess::nullDevice());
         probe.start(cli, {"devices", "--json"}, QIODevice::ReadOnly);
@@ -204,7 +131,6 @@ bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const
     auto device = form.defaultDevice->currentData().toString();
     if (useConfiguredCli() && capabilities.isEmpty() && (backend == "auto" || preferredGpu.startsWith(backend + ':')))
         device = preferredGpu;
-    const bool smartCropAvailable = hasFeature("smart-crop-build");
     settings.setValue("general/cli", form.cliExecutable->text().trimmed());
     settings.setValue("general/outputFolder", form.defaultOutputFolder->text().trimmed());
     settings.setValue("general/recentLimit", form.recentLimit->value());
@@ -214,7 +140,6 @@ bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const
     settings.setValue("preferences/confirmOverwrite", form.confirmOverwrite->isChecked());
     settings.setValue("language/locale", form.interfaceLanguage->currentData().toString());
     settings.setValue(openLogWindowSetting, form.openLogWindow->isChecked());
-    saveLibrarySettings(form, settings, smartCropAvailable);
     return true;
 }
 

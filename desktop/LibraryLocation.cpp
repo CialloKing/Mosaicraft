@@ -25,21 +25,84 @@ QString defaultLibraryDirectory(const QSettings &settings)
     return library;
 }
 
-QString defaultLibraryDatabase(const QSettings &settings)
+QString normalizedLibraryPath(const QString &path)
 {
-    const QDir library(defaultLibraryDirectory(settings));
-    const QDir managed(library.filePath(managedDirectory));
-    QFile pointer(managed.filePath(activeLibraryFile));
-    if (pointer.open(QIODevice::ReadOnly))
+    if (path.isEmpty())
     {
-        const auto name = pointer.read(64);
-        if (isLibraryGeneration(name.toStdString()))
+        return {};
+    }
+    const QFileInfo info(path);
+    const auto canonical = info.canonicalFilePath();
+    return QDir::cleanPath(canonical.isEmpty() ? info.absoluteFilePath() : canonical);
+}
+
+bool sameLibraryPath(const QString &a, const QString &b)
+{
+#ifdef Q_OS_WIN
+    constexpr auto sensitivity = Qt::CaseInsensitive;
+#else
+    constexpr auto sensitivity = Qt::CaseSensitive;
+#endif
+    return normalizedLibraryPath(a).compare(normalizedLibraryPath(b), sensitivity) == 0;
+}
+
+bool isManagedLibraryRoot(const QString &root)
+{
+    if (root.isEmpty())
+    {
+        return false;
+    }
+    return QFileInfo::exists(QDir(root).filePath(QString(managedDirectory) + '/' + activeLibraryFile));
+}
+
+QString libraryDatabaseAt(const QString &root, std::optional<bool> managed)
+{
+    if (root.isEmpty())
+    {
+        return {};
+    }
+    const QDir library(root);
+    const QDir generations(library.filePath(managedDirectory));
+    QFile pointer(generations.filePath(activeLibraryFile));
+    if (managed.value_or(true) && pointer.exists())
+    {
+        if (pointer.open(QIODevice::ReadOnly))
         {
-            return managed.filePath(QString::fromLatin1(name) + '/' + databaseFile);
+            const auto name = pointer.read(64);
+            if (pointer.atEnd() && isLibraryGeneration(name.toStdString()))
+            {
+                return containedFile(library.absolutePath(),
+                                     QString(managedDirectory) + '/' + QString::fromLatin1(name) + '/' + databaseFile);
+            }
+        }
+        return {};
+    }
+    return containedFile(library.absolutePath(), databaseFile);
+}
+
+QString libraryRootForDatabase(const QString &database)
+{
+    if (database.isEmpty())
+    {
+        return {};
+    }
+    auto dir = QFileInfo(database).absoluteDir();
+    const auto generation = dir.dirName();
+    if (isLibraryGeneration(generation.toStdString()))
+    {
+        // Use the path structure even after maintenance has removed this generation.
+        const QDir parent(QFileInfo(dir.absolutePath()).absolutePath());
+        if (parent.dirName() == managedDirectory)
+        {
+            return normalizedLibraryPath(QFileInfo(parent.absolutePath()).absolutePath());
         }
     }
-    const auto existing = library.filePath(databaseFile);
-    return QFileInfo(existing).isFile() ? existing : QString{};
+    return normalizedLibraryPath(dir.absolutePath());
+}
+
+QString defaultLibraryDatabase(const QSettings &settings)
+{
+    return libraryDatabaseAt(defaultLibraryDirectory(settings));
 }
 
 QString containedFile(const QString &directory, const QString &relativePath)

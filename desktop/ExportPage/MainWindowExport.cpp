@@ -170,10 +170,9 @@ void MainWindow::updateSummaries()
         ui->summaryCanvas->setText(tr("%1 × %2 px").arg(QLocale().toString(columns * ui->tileWidth->value()),
                                                         QLocale().toString(rows * ui->tileHeight->value())));
     }
-    const auto library = document.library.isEmpty() && !defaultLibraryDatabase(settings).isEmpty()
-        ? defaultLibraryDirectory(settings) : document.library;
+    const auto library = documentLibraryRoot(document);
     ui->summaryLibrary->setText(portable ? tr("包内素材")
-                                        : (library.isEmpty() ? tr("默认图库") : QDir::toNativeSeparators(library)));
+                                        : (library.isEmpty() ? tr("未绑定图库") : QDir::toNativeSeparators(library)));
 }
 
 void MainWindow::refreshExportPreview()
@@ -368,6 +367,10 @@ void MainWindow::exportDocument()
 {
     if (busy() || activeDocument < 0 || !QFileInfo(documents[activeDocument].target).isFile()) return;
     auto &document = documents[activeDocument];
+    if (!ensureDocumentLibrary(document))
+    {
+        return;
+    }
     const auto seed = ui->seedEdit->text();
     if (document.manifest.isEmpty() && !seed.isEmpty() && seed.toULongLong() > 4294967295ULL)
     {

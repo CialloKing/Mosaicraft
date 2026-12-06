@@ -6,7 +6,7 @@
 class QSettings;
 class QWidget;
 
-enum class SettingsPage { General, Preferences, Language, Library, Developer };
+enum class SettingsPage { General, Preferences, Language, Developer };
 
 inline constexpr auto openLogWindowSetting = "developer/openLogWindow";
 
@@ -21,5 +21,5 @@ struct LibraryBuildOptions
     QString cropDevice = QStringLiteral("auto");
 };
 
-bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const QString &libraryStatus, const QString &cli);
+bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const QString &cli);
 LibraryBuildOptions libraryBuildOptions(const QSettings &settings);
