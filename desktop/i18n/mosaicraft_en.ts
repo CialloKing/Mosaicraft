@@ -738,6 +738,398 @@ Uses the Mosaicraft CLI for library builds, matching, and exports.</translation>
         <source>素材库完整性检查通过。</source>
         <translation>Library integrity check passed.</translation>
     </message>
+    <message>
+        <source>%1 · 图库报告 · %L2 张素材</source>
+        <translation>%1 · Library Report · %L2 assets</translation>
+    </message>
+    <message>
+        <source>%1 × %2 · %L3 张素材</source>
+        <translation>%1 × %2 · %L3 assets</translation>
+    </message>
+    <message>
+        <source>%1（不可用）</source>
+        <translation>%1 (Unavailable)</translation>
+    </message>
+    <message>
+        <source>%1（默认）</source>
+        <translation>%1 (Default)</translation>
+    </message>
+    <message>
+        <source>不可用</source>
+        <translation>Unavailable</translation>
+    </message>
+    <message>
+        <source>中性色</source>
+        <translation>Neutral</translation>
+    </message>
+    <message>
+        <source>亮度 L* 与色系覆盖</source>
+        <translation>L* Lightness and Hue Coverage</translation>
+    </message>
+    <message>
+        <source>从列表移除“%1”？图库文件会保留。</source>
+        <translation>Remove “%1” from the list? Its files will remain on disk.</translation>
+    </message>
+    <message>
+        <source>任务已取消。</source>
+        <translation>Task canceled.</translation>
+    </message>
+    <message>
+        <source>占比</source>
+        <translation>Share</translation>
+    </message>
+    <message>
+        <source>原始素材目录不可用。请在图库设置中选择来源。</source>
+        <translation>The source folder is unavailable. Choose a source in Library Settings.</translation>
+    </message>
+    <message>
+        <source>发现文件或特征异常，详情见图库报告。</source>
+        <translation>File or feature issues were found. See the Library Report for details.</translation>
+    </message>
+    <message>
+        <source>取消任务</source>
+        <translation>Cancel Task</translation>
+    </message>
+    <message>
+        <source>同步来源</source>
+        <translation>Sync Source</translation>
+    </message>
+    <message>
+        <source>品红色</source>
+        <translation>Magenta</translation>
+    </message>
+    <message>
+        <source>图库</source>
+        <translation>Libraries</translation>
+    </message>
+    <message>
+        <source>图库完整性检查通过。</source>
+        <translation>The library passed its integrity check.</translation>
+    </message>
+    <message>
+        <source>图库已同步。</source>
+        <translation>Library synced.</translation>
+    </message>
+    <message>
+        <source>图库已建成。</source>
+        <translation>Library built.</translation>
+    </message>
+    <message>
+        <source>图库已建成，可重新导入。%1</source>
+        <translation>The library was built and can be imported. %1</translation>
+    </message>
+    <message>
+        <source>图库报告</source>
+        <translation>Library Report</translation>
+    </message>
+    <message>
+        <source>图库没有可统计的素材。</source>
+        <translation>There are no assets to report.</translation>
+    </message>
+    <message>
+        <source>图库管理</source>
+        <translation>Manage Libraries</translation>
+    </message>
+    <message>
+        <source>图库结构不兼容或已损坏。旧版文件式图库请在新目录重建。%1</source>
+        <translation>The library is incompatible or damaged. Rebuild legacy file-based libraries in a new folder. %1</translation>
+    </message>
+    <message>
+        <source>图库维护</source>
+        <translation>Maintenance</translation>
+    </message>
+    <message>
+        <source>图库设置…</source>
+        <translation>Library Settings…</translation>
+    </message>
+    <message>
+        <source>图库设置已保存。</source>
+        <translation>Library settings saved.</translation>
+    </message>
+    <message>
+        <source>完整性检查</source>
+        <translation>Integrity Check</translation>
+    </message>
+    <message>
+        <source>导入图库…</source>
+        <translation>Import Library…</translation>
+    </message>
+    <message>
+        <source>将素材追加到“%1”？已有编号文件名可能重排，素材 ID 和使用统计会保留。</source>
+        <translation>Add assets to “%1”? Existing numbered files may be renamed. Asset IDs and usage statistics will be preserved.</translation>
+    </message>
+    <message>
+        <source>尚未检查</source>
+        <translation>Unchecked</translation>
+    </message>
+    <message>
+        <source>工程的图库不可用。请选择可用的图库后继续。</source>
+        <translation>The project's library is unavailable. Choose an available library to continue.</translation>
+    </message>
+    <message>
+        <source>已导入图库。</source>
+        <translation>Library imported.</translation>
+    </message>
+    <message>
+        <source>已移除图库。</source>
+        <translation>Library removed.</translation>
+    </message>
+    <message>
+        <source>已设置默认图库。</source>
+        <translation>Default library updated.</translation>
+    </message>
+    <message>
+        <source>平均 LAB 色相分布</source>
+        <translation>Mean LAB Hue Distribution</translation>
+    </message>
+    <message>
+        <source>待更新</source>
+        <translation>Pending Sync</translation>
+    </message>
+    <message>
+        <source>待读取摘要</source>
+        <translation>Waiting for Summary</translation>
+    </message>
+    <message>
+        <source>我的图库</source>
+        <translation>My Libraries</translation>
+    </message>
+    <message>
+        <source>我的图库 · %L1 个</source>
+        <translation>My Libraries · %L1</translation>
+    </message>
+    <message>
+        <source>打开目录</source>
+        <translation>Open Folder</translation>
+    </message>
+    <message>
+        <source>托管图库</source>
+        <translation>Managed Library</translation>
+    </message>
+    <message>
+        <source>数量</source>
+        <translation>Count</translation>
+    </message>
+    <message>
+        <source>新建图库…</source>
+        <translation>New Library…</translation>
+    </message>
+    <message>
+        <source>新建或导入图库即可开始。</source>
+        <translation>Create or import a library to get started.</translation>
+    </message>
+    <message>
+        <source>无法创建图库任务的临时目录。</source>
+        <translation>Could not create a temporary folder for the library task.</translation>
+    </message>
+    <message>
+        <source>无法打开图库目录。</source>
+        <translation>Could not open the library folder.</translation>
+    </message>
+    <message>
+        <source>暂不选择</source>
+        <translation>Choose Later</translation>
+    </message>
+    <message>
+        <source>最近一次检查 · 缺失 %L1 · 不可读 %L2 · 无效特征 %L3 · 未使用 %L4</source>
+        <translation>Last check · %L1 missing · %L2 unreadable · %L3 invalid features · %L4 unused</translation>
+    </message>
+    <message>
+        <source>未绑定图库</source>
+        <translation>No Library Selected</translation>
+    </message>
+    <message>
+        <source>来源未变更。</source>
+        <translation>The source is unchanged.</translation>
+    </message>
+    <message>
+        <source>检查有异常</source>
+        <translation>Issues Found</translation>
+    </message>
+    <message>
+        <source>检查通过</source>
+        <translation>Check Passed</translation>
+    </message>
+    <message>
+        <source>橙色</source>
+        <translation>Orange</translation>
+    </message>
+    <message>
+        <source>正在发布新图库…</source>
+        <translation>Publishing the new library…</translation>
+    </message>
+    <message>
+        <source>正在取消图库任务…</source>
+        <translation>Canceling the library task…</translation>
+    </message>
+    <message>
+        <source>正在同步来源…</source>
+        <translation>Syncing the source…</translation>
+    </message>
+    <message>
+        <source>正在完成建库…</source>
+        <translation>Finishing the library build…</translation>
+    </message>
+    <message>
+        <source>正在建库…</source>
+        <translation>Building the library…</translation>
+    </message>
+    <message>
+        <source>正在归一化素材并提取特征…</source>
+        <translation>Normalizing assets and extracting features…</translation>
+    </message>
+    <message>
+        <source>正在扫描来源目录…</source>
+        <translation>Scanning the source folder…</translation>
+    </message>
+    <message>
+        <source>正在整理素材编号…</source>
+        <translation>Renumbering asset files…</translation>
+    </message>
+    <message>
+        <source>正在核对来源素材…</source>
+        <translation>Checking source assets…</translation>
+    </message>
+    <message>
+        <source>正在检查图库文件和特征…</source>
+        <translation>Checking library files and features…</translation>
+    </message>
+    <message>
+        <source>正在统计图库覆盖…</source>
+        <translation>Calculating library coverage…</translation>
+    </message>
+    <message>
+        <source>正在统计目录占用…</source>
+        <translation>Calculating folder size…</translation>
+    </message>
+    <message>
+        <source>正在读取图库…</source>
+        <translation>Reading the library…</translation>
+    </message>
+    <message>
+        <source>正在追加素材…</source>
+        <translation>Adding assets…</translation>
+    </message>
+    <message>
+        <source>正在验证图库参数…</source>
+        <translation>Validating library options…</translation>
+    </message>
+    <message>
+        <source>浏览目录…</source>
+        <translation>Browse Folders…</translation>
+    </message>
+    <message>
+        <source>独立图库</source>
+        <translation>Standalone Library</translation>
+    </message>
+    <message>
+        <source>玫红色</source>
+        <translation>Rose</translation>
+    </message>
+    <message>
+        <source>移除图库</source>
+        <translation>Remove Library</translation>
+    </message>
+    <message>
+        <source>移除图库…</source>
+        <translation>Remove Library…</translation>
+    </message>
+    <message>
+        <source>素材已追加。</source>
+        <translation>Assets added.</translation>
+    </message>
+    <message>
+        <source>素材操作</source>
+        <translation>Assets</translation>
+    </message>
+    <message>
+        <source>紫色</source>
+        <translation>Purple</translation>
+    </message>
+    <message>
+        <source>红色</source>
+        <translation>Red</translation>
+    </message>
+    <message>
+        <source>绿色</source>
+        <translation>Green</translation>
+    </message>
+    <message>
+        <source>色系</source>
+        <translation>Hue</translation>
+    </message>
+    <message>
+        <source>蓝紫色</source>
+        <translation>Blue-violet</translation>
+    </message>
+    <message>
+        <source>蓝色</source>
+        <translation>Blue</translation>
+    </message>
+    <message>
+        <source>覆盖不足 0.1%</source>
+        <translation>Less than 0.1% coverage</translation>
+    </message>
+    <message>
+        <source>设为默认</source>
+        <translation>Set as Default</translation>
+    </message>
+    <message>
+        <source>该图库已在列表中。</source>
+        <translation>This library is already listed.</translation>
+    </message>
+    <message>
+        <source>该目录没有可用的图库。</source>
+        <translation>This folder has no available library.</translation>
+    </message>
+    <message>
+        <source>运行完整性检查可查看文件和特征状态。</source>
+        <translation>Run an integrity check to see file and feature status.</translation>
+    </message>
+    <message>
+        <source>返回图库</source>
+        <translation>Back to Libraries</translation>
+    </message>
+    <message>
+        <source>追加素材</source>
+        <translation>Add Assets</translation>
+    </message>
+    <message>
+        <source>追加素材…</source>
+        <translation>Add Assets…</translation>
+    </message>
+    <message>
+        <source>选择图库目录</source>
+        <translation>Choose Library Folder</translation>
+    </message>
+    <message>
+        <source>选择工程图库</source>
+        <translation>Choose Project Library</translation>
+    </message>
+    <message>
+        <source>选择要导入的图库目录</source>
+        <translation>Choose the Library Folder to Import</translation>
+    </message>
+    <message>
+        <source>选择要追加的素材目录</source>
+        <translation>Choose a Folder of Assets to Add</translation>
+    </message>
+    <message>
+        <source>青绿色</source>
+        <translation>Teal</translation>
+    </message>
+    <message>
+        <source>青色</source>
+        <translation>Cyan</translation>
+    </message>
+    <message>
+        <source>黄绿色</source>
+        <translation>Yellow-green</translation>
+    </message>
+    <message>
+        <source>黄色</source>
+        <translation>Yellow</translation>
+    </message>
 </context>
 <context>
     <name>StartupWindow</name>
@@ -943,6 +1335,164 @@ Uses the Mosaicraft CLI for library builds, matching, and exports.</translation>
     <message>
         <source>选择素材库目录</source>
         <translation>Choose library folder</translation>
+    </message>
+</context>
+<context>
+    <name>LibraryDialog</name>
+    <message>
+        <source>JPEG 质量</source>
+        <translation>JPEG Quality</translation>
+    </message>
+    <message>
+        <source>PNG 压缩等级</source>
+        <translation>PNG Compression Level</translation>
+    </message>
+    <message>
+        <source>WebP 质量（0 为无损）</source>
+        <translation>WebP Quality (0 for Lossless)</translation>
+    </message>
+    <message>
+        <source>中心裁剪</source>
+        <translation>Center Crop</translation>
+    </message>
+    <message>
+        <source>从原始素材目录建库，之后在图库页手动同步来源。</source>
+        <translation>Build from a source folder and sync it manually in Libraries.</translation>
+    </message>
+    <message>
+        <source>原始素材目录</source>
+        <translation>Source Image Folder</translation>
+    </message>
+    <message>
+        <source>图库名称</source>
+        <translation>Library Name</translation>
+    </message>
+    <message>
+        <source>图库目录</source>
+        <translation>Library Folder</translation>
+    </message>
+    <message>
+        <source>图库类型</source>
+        <translation>Library Type</translation>
+    </message>
+    <message>
+        <source>图库设置</source>
+        <translation>Library Settings</translation>
+    </message>
+    <message>
+        <source>宽度</source>
+        <translation>Width</translation>
+    </message>
+    <message>
+        <source>建库后可从其他目录增量追加素材。</source>
+        <translation>Add assets incrementally from other folders after building.</translation>
+    </message>
+    <message>
+        <source>建库完成后设为默认图库</source>
+        <translation>Set as the default library after building</translation>
+    </message>
+    <message>
+        <source>开始建库</source>
+        <translation>Build Library</translation>
+    </message>
+    <message>
+        <source>归一化尺寸</source>
+        <translation>Normalized Size</translation>
+    </message>
+    <message>
+        <source>托管图库</source>
+        <translation>Managed Library</translation>
+    </message>
+    <message>
+        <source>推理设备</source>
+        <translation>Inference Device</translation>
+    </message>
+    <message>
+        <source>新图库目录</source>
+        <translation>New Library Folder</translation>
+    </message>
+    <message>
+        <source>新建图库</source>
+        <translation>New Library</translation>
+    </message>
+    <message>
+        <source>智能裁剪 · 动漫</source>
+        <translation>Smart Crop · Anime</translation>
+    </message>
+    <message>
+        <source>智能裁剪 · 真人</source>
+        <translation>Smart Crop · Real</translation>
+    </message>
+    <message>
+        <source>浏览…</source>
+        <translation>Browse…</translation>
+    </message>
+    <message>
+        <source>独立图库</source>
+        <translation>Standalone Library</translation>
+    </message>
+    <message>
+        <source>编码设置</source>
+        <translation>Encoding</translation>
+    </message>
+    <message>
+        <source>自动</source>
+        <translation>Automatic</translation>
+    </message>
+    <message>
+        <source>裁剪方式</source>
+        <translation>Crop Mode</translation>
+    </message>
+    <message>
+        <source>请输入图库名称。</source>
+        <translation>Enter a library name.</translation>
+    </message>
+    <message>
+        <source>请选择存在的原始素材目录。</source>
+        <translation>Choose an existing source folder.</translation>
+    </message>
+    <message>
+        <source>请选择尚不存在的新图库目录。</source>
+        <translation>Choose a new library folder that does not already exist.</translation>
+    </message>
+    <message>
+        <source>输入尚不存在的目录，或浏览选择父目录</source>
+        <translation>Enter a new folder or browse for its parent</translation>
+    </message>
+    <message>
+        <source>递归扫描子目录</source>
+        <translation>Scan Subfolders</translation>
+    </message>
+    <message>
+        <source>高度</source>
+        <translation>Height</translation>
+    </message>
+</context>
+<context>
+    <name>LibraryRegistry</name>
+    <message>
+        <source>其他窗口已更改图库列表。列表已刷新，请重试。</source>
+        <translation>Another window changed the library list. The list was refreshed. Try again.</translation>
+    </message>
+    <message>
+        <source>另一个窗口正在写入，请重试。</source>
+        <translation>Another window is saving. Try again.</translation>
+    </message>
+    <message>
+        <source>图库列表已在外部更改。请重新启动。</source>
+        <translation>The library list changed externally. Restart the application.</translation>
+    </message>
+    <message>
+        <source>无法保存图库列表。%1</source>
+        <translation>Could not save the library list. %1</translation>
+    </message>
+    <message>
+        <source>无法读取图库列表。%1</source>
+        <translation>Could not read the library list. %1</translation>
+    </message>
+    <message>
+        <source>该图库已在列表中。</source>
+        <translation>This library is already listed.</translation>
     </message>
 </context>
 </TS>

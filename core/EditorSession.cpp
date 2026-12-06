@@ -377,7 +377,10 @@ public:
             runtime.stage("checking_library");
             const auto result = service.health(request, &runtime);
             auto reply = serviceResultToJson(result.status);
-            reply["health"] = databaseHealthToJson(result.health);
+            if (result.status.ok || result.status.runtime.diagnostic.code == "library_integrity_failed")
+            {
+                reply["health"] = databaseHealthToJson(result.health);
+            }
             runtime.stage("counting_library_bytes");
             uintmax_t bytes = 0;
             std::error_code error;

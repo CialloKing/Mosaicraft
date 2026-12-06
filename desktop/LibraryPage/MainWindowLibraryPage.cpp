@@ -12,21 +12,24 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
-#include <QListWidget>
+#include <QItemSelectionModel>
+#include <QListView>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QStackedWidget>
+#include <QStandardItemModel>
 #include <QTableWidget>
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include <numeric>
+
 namespace
 {
-QString selection(const QListWidget *list)
+QString selection(const QListView *list)
 {
-    const auto *item = list->currentItem();
-    return item ? item->data(Qt::UserRole).toString() : QString{};
+    return list->currentIndex().data(Qt::UserRole).toString();
 }
 
 QJsonObject libraryStamp(const QString &database)
@@ -89,12 +92,15 @@ void MainWindow::setupLibraryPage()
     libraryHeading = new QLabel(ui->libraryPage);
     libraryHeading->setProperty("sectionTitle", true);
     items->addWidget(libraryHeading);
-    libraryList = new QListWidget(ui->libraryPage);
+    libraryList = new QListView(libraryOverview);
+    libraryModel = new QStandardItemModel(libraryList);
+    libraryList->setModel(libraryModel);
+    libraryList->setEditTriggers(QAbstractItemView::NoEditTriggers);
     libraryList->setObjectName("libraryList");
     libraryList->setAccessibleName(tr("我的图库"));
     libraryList->setWordWrap(true);
     libraryList->setSpacing(5);
-    libraryList->setStyleSheet("QListWidget::item { padding: 9px 14px; border-radius: 5px; }");
+    libraryList->setStyleSheet("QListView::item { padding: 9px 14px; border-radius: 5px; }");
     items->addWidget(libraryList, 1);
     libraryFeedback = new QLabel(ui->libraryPage);
     libraryFeedback->setTextFormat(Qt::PlainText);
@@ -155,7 +161,7 @@ void MainWindow::setupLibraryPage()
     connect(librarySync, &QPushButton::clicked, this, &MainWindow::syncLibrary);
     connect(libraryReport, &QPushButton::clicked, this, &MainWindow::showLibraryReport);
     connect(libraryCheck, &QPushButton::clicked, this, &MainWindow::checkSelectedLibrary);
-    connect(libraryList, &QListWidget::currentItemChanged, this, &MainWindow::updateLibraryActions);
+    connect(libraryList->selectionModel(), &QItemSelectionModel::currentChanged, this, &MainWindow::updateLibraryActions);
     connect(libraryOpen, &QPushButton::clicked, this, [this] {
         if (const auto *entry = libraries.find(selection(libraryList)))
         {
@@ -207,8 +213,8 @@ void MainWindow::refreshLibraryPage(const QString &select)
         libraryViews->setCurrentWidget(libraryOverview);
     }
     const auto selected = select.isEmpty() ? selection(libraryList) : select;
-    const QSignalBlocker blocker(libraryList);
-    libraryList->clear();
+    const QSignalBlocker blocker(libraryList->selectionModel());
+    libraryModel->clear();
     for (const auto &entry : libraries.entries())
     {
         const auto name = entry.id == libraries.defaultId() ? tr("%1（默认）").arg(entry.name) : entry.name;
@@ -223,8 +229,14 @@ void MainWindow::refreshLibraryPage(const QString &select)
         }
         else if (!db.isEmpty() && summary.contains("total"))
         {
-            detail = tr("%1 × %2 · %L3 张素材").arg(summary["width"].toInt())
-                         .arg(summary["height"].toInt()).arg(summary["total"].toInteger());
+            const auto width = summary["width"].toInt();
+            const auto height = summary["height"].toInt();
+            const auto divisor = std::gcd(width, height);
+            detail = tr("%1 × %2 · %L3 张素材").arg(width).arg(height).arg(summary["total"].toInteger());
+            if (divisor > 0)
+            {
+                detail += QStringLiteral(" · %1:%2").arg(width / divisor).arg(height / divisor);
+            }
         }
         QString checked = tr("尚未检查");
         const auto check = entry.check;
@@ -238,23 +250,30 @@ void MainWindow::refreshLibraryPage(const QString &select)
                 checked += tr(" · %1").arg(QLocale().formattedDataSize(check["bytes"].toInteger()));
             }
         }
-        auto *item = new QListWidgetItem(tr("%1\n%2\n%3 · %4\n%5")
-            .arg(name, displayPath(entry.root), type, detail, checked), libraryList);
+        auto *item = new QStandardItem(tr("%1\n%2\n%3 · %4\n%5")
+            .arg(name, displayPath(entry.root), type, detail, checked));
         item->setToolTip(displayPath(entry.root));
-        item->setData(Qt::UserRole, entry.id);
+        item->setData(entry.id, Qt::UserRole);
+        libraryModel->appendRow(item);
         if (entry.id == selected)
         {
-            libraryList->setCurrentItem(item);
+            libraryList->setCurrentIndex(item->index());
         }
     }
-    if (libraryList->count() && !libraryList->currentItem())
+    const auto count = libraryModel->rowCount();
+    if (count && !libraryList->currentIndex().isValid())
     {
-        libraryList->setCurrentRow(0);
+        libraryList->setCurrentIndex(libraryModel->index(0, 0));
     }
-    libraryHeading->setText(tr("我的图库 · %L1 个").arg(libraryList->count()));
-    if (libraryList->count() == 0 && libraryFeedback->text().isEmpty())
+    libraryHeading->setText(tr("我的图库 · %L1 个").arg(count));
+    const auto emptyHint = tr("新建或导入图库即可开始。");
+    if (count == 0 && libraryFeedback->text().isEmpty())
     {
-        libraryFeedback->setText(tr("新建或导入图库即可开始。"));
+        libraryFeedback->setText(emptyHint);
+    }
+    else if (count != 0 && libraryFeedback->text() == emptyHint)
+    {
+        libraryFeedback->clear();
     }
     updateLibraryActions();
 }
@@ -329,7 +348,12 @@ void MainWindow::finishLibraryTask(const JobState &task, bool ok, const QJsonObj
     }
     else if (operation == "library-import" || operation == "build-library" || operation == "create-managed-library")
     {
-        if (ok && libraries.store(entry, task.makeDefault))
+        auto registered = entry;
+        if (operation == "library-import")
+        {
+            registered.options.size = {result["width"].toInt(), result["height"].toInt()};
+        }
+        if (ok && libraries.store(registered, task.makeDefault))
         {
             if (operation == "library-import")
             {
@@ -348,7 +372,6 @@ void MainWindow::finishLibraryTask(const JobState &task, bool ok, const QJsonObj
             refreshLibraryPage();
         }
     }
-
     else if (operation == "maintain-library" || operation == "append-library")
     {
         const bool appended = operation == "append-library";
@@ -389,8 +412,8 @@ void MainWindow::finishLibraryTask(const JobState &task, bool ok, const QJsonObj
     {
         if (ok)
         {
-            libraryReports.insert(entry.id, result["stats"].toObject());
-            renderLibraryReport(entry, libraryReports.value(entry.id));
+            libraryReports.insert(entry.id, {{"stamp", libraryStamp(task.destination)}, {"stats", result["stats"]}});
+            renderLibraryReport(entry, result["stats"].toObject());
             libraryFeedback->clear();
         }
         else
@@ -415,12 +438,12 @@ void MainWindow::finishLibraryTask(const JobState &task, bool ok, const QJsonObj
             refreshLibraryPage(checked.id);
             if (libraryViews->currentWidget() == libraryReportPage && libraryReports.contains(checked.id))
             {
-                renderLibraryReport(checked, libraryReports.value(checked.id));
+                renderLibraryReport(checked, libraryReports.value(checked.id)["stats"].toObject());
             }
         }
         else
         {
-            libraryFeedback->setText(message);
+            libraryFeedback->setText(libraryFailure(result, message));
         }
     }
     updateEditorControls();
@@ -529,9 +552,17 @@ void MainWindow::showLibraryReport()
     if (const auto *entry = libraries.find(selection(libraryList)))
     {
         const auto database = libraryDatabaseAt(entry->root, entry->managed);
-        if (!database.isEmpty())
+        if (database.isEmpty())
         {
-            runLibraryTask("report-library", {{"dbPath", database}}, tr("正在统计图库覆盖…"), *entry);
+            return;
         }
+        const auto cached = libraryReports.value(entry->id);
+        if (cached["stamp"] == libraryStamp(database))
+        {
+            renderLibraryReport(*entry, cached["stats"].toObject());
+            updateLibraryActions();
+            return;
+        }
+        runLibraryTask("report-library", {{"dbPath", database}}, tr("正在统计图库覆盖…"), *entry);
     }
 }

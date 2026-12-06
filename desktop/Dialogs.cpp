@@ -124,7 +124,11 @@ bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const
 
     const auto accepted = dialog.exec() == QDialog::Accepted;
     probe.disconnect(&dialog);
-    if (probe.state() != QProcess::NotRunning) probe.kill();
+    if (probe.state() != QProcess::NotRunning)
+    {
+        probe.kill();
+        probe.waitForFinished(1000);
+    }
     if (!accepted) return false;
 
     backend = form.defaultBackend->currentData().toString();

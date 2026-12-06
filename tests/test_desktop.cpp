@@ -31,6 +31,7 @@
 #include <QStatusBar>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QTableWidget>
 #include <QTranslator>
 #include <QWheelEvent>
 
@@ -157,7 +158,8 @@ int MainWindow::smokeTest(const QString &captureDirectory)
     QTemporaryDir scratch(scratchPattern);
     QTranslator english;
     if (!require(english.load(":/i18n/mosaicraft_en.qm") && english.translate("MainWindow", "文件") == "File" &&
-                 english.translate("SettingsDialog", "原始素材目录") == "Source image folder",
+                 english.translate("SettingsDialog", "通用设置") == "General" &&
+                 english.translate("MainWindow", "图库") == "Libraries",
                  "English translations"))
     {
         return 1;
@@ -457,18 +459,37 @@ int MainWindow::smokeTest(const QString &captureDirectory)
     auto managed = LibraryRegistry::draft(built, true);
     managed.source = source;
     const auto activeLibrary = [&] { return libraryDatabaseAt(built, true); };
-    const auto update = [&] {
-        runLibraryTask("maintain-library", {{"inputDir", source}, {"outputDir", built}, {"recursive", true},
-                       {"normalizeWidth", 180}, {"normalizeHeight", 320}, {"backend", "cpu"}, {"threads", 2}},
-                       tr("正在同步来源…"), managed);
-    };
-    if (!require(waitForWork(update) && QFileInfo(activeLibrary()).isFile() && libraries.store(managed, true),
-                 "managed library is built and registered"))
+    if (!require(waitForWork([&] {
+                     runLibraryTask("create-managed-library", libraryBuildRequest(managed),
+                                    tr("正在建库…"), managed, true);
+                 }) && QFileInfo(activeLibrary()).isFile() && libraries.defaultId() == managed.id,
+                 "managed library is published and registered"))
     {
         qWarning().noquote() << logOutput->toPlainText();
         return 1;
     }
     const auto firstLibrary = activeLibrary();
+    const auto migrationFolder = root.filePath("legacy-config");
+    {
+        QSettings previous(QDir(migrationFolder).filePath("settings.ini"), QSettings::IniFormat);
+        previous.setValue("library/source", source);
+        previous.setValue("library/directory", built);
+        previous.setValue("library/width", 256);
+        LibraryRegistry migrated(previous);
+        const auto *entry = migrated.find(migrated.defaultId());
+        if (!require(entry && entry->managed && entry->options.size.width() == 256 &&
+                     sameLibraryPath(entry->root, built) && migrated.findRoot(built + "/.") == entry &&
+                     previous.value("library/width").toInt() == 256, "legacy configuration migrates once and keeps the old values"))
+        {
+            return 1;
+        }
+        const auto migratedId = entry->id;
+        LibraryRegistry reopened(previous);
+        if (!require(reopened.defaultId() == migratedId && reopened.entries().size() == 1, "migration retains a stable library ID"))
+        {
+            return 1;
+        }
+    }
     {
         MainWindow startup(settings);
         bool started = false;
@@ -476,7 +497,7 @@ int MainWindow::smokeTest(const QString &captureDirectory)
         if (!require(waitUntil([&] { startup.start(target); }, [&] { return startup.activeDocument == 0; }) &&
                      !started && startup.isVisible() && !startup.busy() &&
                      startup.documents[0].libraryId == managed.id && activeLibrary() == firstLibrary &&
-                     !startup.libraries.error().size(), "startup loads the saved binding without maintenance"))
+                     startup.libraries.error().isEmpty(), "startup loads the saved binding without maintenance"))
         {
             return 1;
         }
@@ -493,8 +514,116 @@ int MainWindow::smokeTest(const QString &captureDirectory)
         return 1;
     }
     bindLibrary(documents[activeDocument], managed);
+    const auto independent = LibraryRegistry::draft(root.filePath("independent"), false);
+    auto independentBuild = independent;
+    independentBuild.source = source;
+    const auto independentDb = QDir(independent.root).filePath("mosaicraft.db");
+    if (!require(waitForWork([&] {
+                     runLibraryTask("build-library", libraryBuildRequest(independentBuild),
+                                    tr("正在建库…"), independentBuild, true);
+                 }) && QFileInfo(independentDb).isFile() && libraries.defaultId() == independent.id &&
+                 documentLibrary(documents[activeDocument]) == firstLibrary,
+                 "changing the default leaves the open project's binding intact"))
+    {
+        return 1;
+    }
+    auto invalid = LibraryRegistry::draft(root.filePath("invalid"), false);
+    const auto invalidDb = QDir(invalid.root).filePath("mosaicraft.db");
+    QFile incompatible(invalidDb);
+    if (!require(QDir().mkpath(invalid.root) && incompatible.open(QIODevice::WriteOnly) &&
+                 incompatible.write("broken database") == 15, "incompatible library fixture"))
+    {
+        return 1;
+    }
+    incompatible.close();
+    if (!require(waitForWork([&] {
+                     runLibraryTask("library-import", {{"dbPath", invalidDb}}, tr("正在读取图库…"), invalid);
+                 }) && !libraries.find(invalid.id), "an incompatible database is rejected without registration"))
+    {
+        return 1;
+    }
+    refreshLibraryPage(independent.id);
+    const auto appendInput = root.filePath("append-input");
+    auto append = independent;
+    append.source = appendInput;
+    if (!require(QDir().mkpath(appendInput) && makeFixture(7, {180, 320}).save(QDir(appendInput).filePath("new.png")) &&
+                 waitForWork([&] {
+                     runLibraryTask("append-library", libraryBuildRequest(append, true), tr("正在追加素材…"), append);
+                 }) && librarySummaries.value(independent.id)["total"].toInt() == 3,
+                 "append inherits dimensions and updates the card count"))
+    {
+        return 1;
+    }
+    switchWorkspace(Workspace::Library);
+    if (!require(waitForWork([&] { checkSelectedLibrary(); }) &&
+                 libraries.find(independent.id)->check["ok"].toBool(), "checks the selected standalone library"))
+    {
+        return 1;
+    }
+    auto canceled = independentBuild;
+    canceled.root = root.filePath("canceled-build");
+    if (!require(waitForWork([&] {
+                     runLibraryTask("build-library", libraryBuildRequest(canceled), tr("正在建库…"), canceled);
+                     cancelLibraryTask();
+                 }) && !QFileInfo::exists(canceled.root) && libraries.find(independent.id) &&
+                 libraryFeedback->text() == tr("任务已取消。"), "cancellation leaves no published library and releases the task"))
+    {
+        return 1;
+    }
+    const auto asset = QFileInfo(independentDb).dir().filePath("000000.png");
+    if (!require(QFile::remove(asset) && waitForWork([&] { checkSelectedLibrary(); }) &&
+                 !libraries.find(independent.id)->check["ok"].toBool() &&
+                 libraries.find(independent.id)->check["health"].toObject()["missingFiles"].toInt() == 1 &&
+                 waitForWork([&] { showLibraryReport(); }) && libraryViews->currentWidget() == libraryReportPage,
+                 "a failed integrity check retains counts and the report opens"))
+    {
+        return 1;
+    }
+    qint64 covered = 0;
+    for (int row = 0; row < reportCoverage->rowCount(); ++row)
+    {
+        for (int column = 0; column < reportCoverage->columnCount(); ++column)
+        {
+            covered += reportCoverage->item(row, column)->data(Qt::UserRole).toLongLong();
+        }
+    }
+    if (!require(covered == 3 && capture("12-library-report", this), "coverage matrix counts every library record"))
+    {
+        return 1;
+    }
+    libraryViews->setCurrentWidget(libraryOverview);
+    refreshLibraryPage(managed.id);
+    const auto badImage = QDir(source).filePath("bad.png");
+    QFile damaged(badImage);
+    if (!require(damaged.open(QIODevice::WriteOnly) && damaged.write("damaged") == 7, "corrupt input fixture"))
+    {
+        return 1;
+    }
+    damaged.close();
+    if (!require(waitForWork([&] { syncLibrary(); }) && activeLibrary() == firstLibrary && QFileInfo(firstLibrary).isFile() &&
+                 QFile::remove(badImage), "failed managed sync keeps the active generation"))
+    {
+        return 1;
+    }
+    if (!require(libraries.remove(independent.id) && libraries.defaultId().isEmpty() && QFileInfo(independentDb).isFile() &&
+                 libraries.store(managed, true), "unregistering removes only the default registration"))
+    {
+        return 1;
+    }
+    const auto imported = LibraryRegistry::draft(independent.root, false);
+    if (!require(waitForWork([&] {
+                     runLibraryTask("library-import", {{"dbPath", independentDb}}, tr("正在读取图库…"), imported);
+                 }) && libraries.findRoot(independent.root + "/.") == libraries.find(imported.id) &&
+                 librarySummaries.value(imported.id)["total"].toInt() == 3,
+                 "import registers the existing standalone library and normalizes its path"))
+    {
+        return 1;
+    }
     switchWorkspace(Workspace::Edit);
-    if (!require(documentLibrary(documents[activeDocument]) == activeLibrary(), "project resolves its bound library")) return 1;
+    if (!require(documentLibrary(documents[activeDocument]) == activeLibrary(), "project resolves its bound library"))
+    {
+        return 1;
+    }
     ui->targetWidth->setValue(96);
     ui->lightnessRange->setValue(255);
     ui->reusePenalty->setValue(0.01);
@@ -509,6 +638,18 @@ int MainWindow::smokeTest(const QString &captureDirectory)
         return 1;
     }
     auto previousPreview = documents[activeDocument].preview;
+    refreshLibraryPage(managed.id);
+    if (!require(previewCurrent() && makeFixture(3, {320, 240}).save(bitmap) &&
+                 waitForWork([&] { switchWorkspace(Workspace::Library); }) &&
+                 waitForWork([&] { syncLibrary(); }) && activeLibrary() != firstLibrary &&
+                 documentLibrary(documents[activeDocument]) == activeLibrary() &&
+                 documents[activeDocument].preview == previousPreview && !previewCurrent(),
+                 "managed sync preserves visible pixels and invalidates the old preview session"))
+    {
+        qWarning().noquote() << logOutput->toPlainText();
+        return 1;
+    }
+    switchWorkspace(Workspace::Edit);
     ui->tileWidth->setValue(24);
     if (!require(waitForWork([&] { generatePreview(); }) && previewCurrent() &&
                  documents[activeDocument].previewGrid == QSize(8, 5) && documents[activeDocument].preview,

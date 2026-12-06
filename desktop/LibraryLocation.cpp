@@ -100,11 +100,6 @@ QString libraryRootForDatabase(const QString &database)
     return normalizedLibraryPath(dir.absolutePath());
 }
 
-QString defaultLibraryDatabase(const QSettings &settings)
-{
-    return libraryDatabaseAt(defaultLibraryDirectory(settings));
-}
-
 QString containedFile(const QString &directory, const QString &relativePath)
 {
     if (relativePath.isEmpty() || relativePath.contains('\\') || relativePath.contains(':') ||
