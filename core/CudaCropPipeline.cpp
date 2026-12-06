@@ -209,6 +209,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             {
                 return;
             }
+            stats.hostExclusiveImages += item.exclusive;
             bytes += item.bytes;
             pending.push_back(std::move(item));
             changed.notify_all();

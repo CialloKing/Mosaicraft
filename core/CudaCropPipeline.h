@@ -14,6 +14,8 @@ class SmartCropSession;
 
 namespace mosaicraft::detail
 {
+inline constexpr std::size_t kCudaCropDefaultQueueBytes = 256ull * 1024 * 1024;
+
 struct CudaCropPipelinePolicy
 {
     std::function<CudaCropMemory()> memory;
@@ -33,6 +35,7 @@ struct CudaCropPipelineStats
     int peak = 0, limit = 1;
     std::size_t memoryThrottles = 0, retries = 0, deviceFaults = 0;
     std::size_t memoryExclusiveImages = 0;
+    std::size_t hostExclusiveImages = 0;
     double memoryWaitMs = 0;
     uint64_t peakReservedBytes = 0;
     int peakResident = 0;
@@ -54,7 +57,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                          const std::function<NormalizePaths(std::size_t)> &paths, const std::function<void(bool)> &complete,
                          ImageNormalizer::StandaloneTimings &timings, const CudaCropPipelinePolicy &policy,
                          CudaCropPipelineStats &stats, CudaCropTuner *tuner = nullptr,
-                         std::size_t queueBytes = 256ull * 1024 * 1024,
+                         std::size_t queueBytes = kCudaCropDefaultQueueBytes,
                          const CudaCropLibraryOutput *library = nullptr);
 
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
@@ -90,6 +93,7 @@ private:
     bool m_benchmarkSingle = false;
     uint64_t m_featureReserve = 0;
     uint64_t m_precisionWeightReserve = 0;
+    std::size_t m_queueBytes = kCudaCropDefaultQueueBytes;
     CudaCropPipelineStats m_stats;
     std::optional<CudaCropCache> m_cache;
     std::optional<CudaCropTuner> m_tuner;

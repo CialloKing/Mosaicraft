@@ -9,6 +9,7 @@
 #include "SmartCropVulkan.h"
 #endif
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
+#include "HostMemory.h"
 #include "SmartCropModels.h"
 #include "Version.h"
 #include "cmake/ports/opencv5/cutlass_crop_precision.hpp"
@@ -400,7 +401,8 @@ detail::CudaCropMemory cudaCropMemory(int device)
 }
 
 std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &properties, int threads,
-                                                  const BuildRequest &request, uint64_t featureReserve, bool online)
+                                                  const BuildRequest &request, uint64_t featureReserve, bool online,
+                                                  std::size_t queueBytes)
 {
     int driver = 0, runtime = 0;
     const auto size = GetEnvironmentVariableW(L"LOCALAPPDATA", nullptr, 0);
@@ -441,6 +443,10 @@ std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &propert
     {
         // 强制 CUDA 的主会话直接在调度线程运行，有独立的吞吐档位。
         key.push_back("strict-cuda");
+    }
+    if (queueBytes != detail::kCudaCropDefaultQueueBytes)
+    {
+        key.push_back(queueBytes);
     }
     if (const auto precision = crop::requestedPrecision(); precision != crop::ConvPrecision::Fp32)
     {
@@ -504,11 +510,26 @@ void detail::CudaCropSchedule::configure(const BuildRequest &request, SmartCropS
             cudaCropSessionLimit(count, requested, threads, properties.multiProcessorCount,
                                  properties.concurrentKernels != 0, memory, m_precisionWeightReserve);
     }
+    if (usesPipeline())
+    {
+        std::uint64_t total = 0;
+        const auto available = availableMemory(&total);
+        const auto budget = std::min(total / 24, available / 6);
+        // 按档分配，让大图解码可以重叠，同时为编解码器和特征工作区留余量。
+        for (const auto size : {4 * kCudaCropDefaultQueueBytes, 2 * kCudaCropDefaultQueueBytes})
+        {
+            if (size <= budget)
+            {
+                m_queueBytes = size;
+                break;
+            }
+        }
+    }
     if (!requested && m_sessions > 1)
     {
         try
         {
-            m_cache = cudaCropCache(properties, threads, request, featureReserve, online);
+            m_cache = cudaCropCache(properties, threads, request, featureReserve, online, m_queueBytes);
         }
         catch (...)
         {
@@ -572,7 +593,7 @@ void detail::CudaCropSchedule::run(const BuildRequest &request, SmartCropSession
             return session.reusableCudaInputBytes(lane);
         }, m_featureReserve == 0};
     runCudaCropPipeline(normalizers, count, paths, complete, timings, limits, m_stats,
-                        m_tuner ? &*m_tuner : nullptr, 256ull * 1024 * 1024, library);
+                        m_tuner ? &*m_tuner : nullptr, m_queueBytes, library);
 }
 
 void detail::CudaCropSchedule::report(RuntimeContext &runtime, const ImageNormalizer::StandaloneTimings &timings) const
@@ -611,6 +632,8 @@ void detail::CudaCropSchedule::report(RuntimeContext &runtime, const ImageNormal
         runtime.metric("smartCropCudaMemoryWaitMs", m_stats.memoryWaitMs);
         runtime.metric("smartCropCudaMemoryExclusiveImages", static_cast<double>(m_stats.memoryExclusiveImages));
         runtime.metric("smartCropWaitDecodeMs", timings.decodeWaitMs);
+        runtime.metric("smartCropHostQueueBytes", static_cast<double>(m_queueBytes));
+        runtime.metric("smartCropHostExclusiveImages", static_cast<double>(m_stats.hostExclusiveImages));
         runtime.metric("smartCropCudaLaneRetries", static_cast<double>(m_stats.retries));
         runtime.metric("smartCropCudaDeviceFaults", static_cast<double>(m_stats.deviceFaults));
         runtime.metric("smartCropCudaPeakReservedBytes", static_cast<double>(m_stats.peakReservedBytes));
