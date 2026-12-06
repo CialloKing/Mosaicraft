@@ -53,6 +53,7 @@
 | `smartCropCudaMemoryAdmissions`、`smartCropCudaMemoryDenials`、`smartCropCudaMemoryBypasses` | 按实际调度机会计数的显存准入、拒绝和越过阻塞队首次数。 |
 | `smartCropCudaColdAdmissions`、`smartCropCudaShapeChanges`、`smartCropCudaIsolatedMemorySamples` | 辅助会话冷启动准入、尺寸变化和独占阶段显存观察次数。其显存增长仍是设备级采样。 |
 | `smartCropCudaPeakReusedInputBytes`、`smartCropCudaWriterBackpressureMs` | 已证实复用的输入设备缓冲峰值，以及写出或特征消费端的背压。 |
+| `smartCropEncodeWorkers`、`smartCropPreencodedImages`、`smartCropPreencodeMs` | 辅助 PNG 编码线程数、提前编码成功的图片数和线程累计耗时。 |
 | `smartCropCudaTuningImages`、`smartCropCudaTuningTrials` | 用于试档的生产图片总数（包含热身）和有效对照数。 |
 | `smartCropCudaTuningRejectedWorkload`、`smartCropCudaTuningRejectedConcurrency` | 图像负载不可比或未达到该窗口计划的实际并发。 |
 | `smartCropCudaTuningRejectedDecode`、`smartCropCudaTuningRejectedWrite` | 解码供给不足、写出阻塞或建库特征队列背压。一个窗口可同时触发多个原因。 |

@@ -52,6 +52,8 @@ Windows x64 CUTLASS 构建的真人和动漫智能裁剪在 `--crop-device auto`
 
 调优档案按真人、动漫以及归一化、建库独立记录。建库调优包含素材写出和特征管线背压。裁剪结果按源图编号交付，PNG 可复用裁剪像素，有损素材使用实际写出字节的解码像素。`smartCropCudaFeatureReserveBytes` 表示给同卡特征提取预留的显存，`smartCropCudaPeakReservedBytes` 表示裁剪调度器的峰值预约估算。实际显存使用可在建库时用 `--resource-monitor` 采样。
 
+对于压缩级别为 9、输出从 518,400 像素起且单张 BGR 缓冲不超过 4 MiB 的 PNG，建库可按空余线程预算使用最多两个辅助编码线程。辅助线程使用同一编码参数，仅准备字节。存盘、去重和入库仍按输入顺序执行。
+
 CUDA 流水线启动时按总物理内存和当前可用内存选择 256 MiB、512 MiB 或 1 GiB 的主机缓冲额度，四分之一留给读图，超过读图额度的图片独占主机队列。`smartCropHostQueueBytes` 记录额度，`smartCropHostExclusiveImages` 记录触发主机独占的图数。`smartCropWaitDecodeMs` 记录没有可执行的推理输入、且读图线程仍在读取或解码时的墙钟等待。多会话的 `smartCropCudaMemoryThrottles` 按遇到显存准入延迟的图计数，`smartCropCudaMemoryWaitMs` 汇总从首次准入失败到派发的时间，`smartCropCudaMemoryExclusiveImages` 记录需要主会话独占尝试的图数。
 
 在带 CUDA 计时补丁的 CUTLASS 构建上，设置 `MOSAICRAFT_SMART_CROP_CUDA_TIMING=1`，运行归一化或建库并查看 `--json` 中的以下指标。

@@ -2579,6 +2579,28 @@ TEST_CASE("library crop retries a secondary OOM and delivers stored pixels in or
     CHECK(delivered[2].second.empty());
 }
 
+TEST_CASE("library pre-encoding preserves the exact PNG written by the ordered saver")
+{
+    TempWorkspace workspace;
+    writeLibraryImages(workspace.inputDir());
+    const auto source = utf8(workspace.inputDir() / "tile_00.png");
+    const auto serial = utf8(workspace.outputDir() / "serial.png");
+    const auto parallel = utf8(workspace.outputDir() / "parallel.png");
+    const LibraryEncodingOptions encoding;
+    ImageNormalizer normalizer(540, 960);
+    ImageNormalizer::StandaloneTimings timings;
+    ImageNormalizer::PreparedImage image;
+    cv::Mat expected, stored;
+    REQUIRE(normalizer.processLibraryImage(source, serial, encoding, &expected, nullptr));
+    REQUIRE(normalizer.prepareLibraryImage(source, parallel, image, timings));
+    REQUIRE(normalizer.cropStandaloneImage(source, parallel, image, timings));
+    ImageNormalizer::preencodeLibraryImage(parallel, image, encoding);
+    REQUIRE_FALSE(image.bytes.empty());
+    REQUIRE(normalizer.saveLibraryImage(source, parallel, image, encoding, stored, timings));
+    CHECK(readBytesUnicode(serial) == readBytesUnicode(parallel));
+    CHECK(cv::norm(expected, stored, cv::NORM_INF) == 0);
+}
+
 TEST_CASE("progressive crop tuning validates a profile before reusing it")
 {
     TempWorkspace workspace;

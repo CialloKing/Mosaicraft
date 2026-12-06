@@ -45,7 +45,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
     using Clock = CudaCropTuner::Clock;
     enum class State
     {
-        Waiting, Running, Done
+        Waiting, Running, Encoding, Done
     };
     struct Work
     {
@@ -55,7 +55,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
         std::size_t index = 0, bytes = 0;
         std::uint64_t pixels = 0;
         State state = State::Waiting;
-        bool ok = false, exclusive = false, retry = false, cuda = false;
+        bool ok = false, exclusive = false, retry = false, cuda = false, triedEncode = false;
         Clock::time_point memoryWaitStart{};
         std::array<std::size_t, kCudaCropMaxSessions> deniedAt{};
         std::size_t generation = 0, lane = 0, bypasses = 0;
@@ -73,6 +73,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
 
     const auto readLimit = queueBytes / 4;
     const auto queueLimit = queueBytes - readLimit;
+    const std::size_t encoders = library ? library->encodeWorkers : 0;
     const auto maxPending = std::max<std::size_t>(8, normalizers.size() + 2);
     auto &primary = normalizers.front();
     std::mutex mutex;
@@ -578,6 +579,67 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
         }
     };
 
+    const auto encode = [&]()
+    {
+        std::unique_lock lock(mutex);
+        for (;;)
+        {
+            auto selected = pending.end();
+            changed.wait(lock, [&]()
+            {
+                if (stopped)
+                {
+                    return true;
+                }
+                if (pending.size() < 3 || bytes >= queueLimit)
+                {
+                    return false;
+                }
+                // 给有序写出线程留出队首和下一项，让它能与辅助编码器并行。
+                selected = std::find_if(std::next(pending.begin(), 2), pending.end(), [&](const Work &item)
+                {
+                    return item.index < firstFailure && item.state == State::Done && item.ok && !item.triedEncode &&
+                        !item.image.copyOriginal && item.bytes <= kCudaCropPreencodeMaxBytes &&
+                        item.bytes <= (queueLimit - bytes) / 2 && cropFormat(item.paths.second) == 1;
+                });
+                return selected != pending.end();
+            });
+            if (stopped)
+            {
+                return;
+            }
+            auto &item = *selected;
+            item.state = State::Encoding;
+            item.triedEncode = true;
+            // 为 PNG 编码输出和容器扩容留出空间，完成后按实际占用记账。
+            const auto reserve = 2 * item.bytes;
+            bytes += reserve;
+            auto image = std::move(item.image);
+            lock.unlock();
+            policy.checkCanceled();
+            double elapsed = 0;
+            try
+            {
+                BenchmarkTimer timer(&elapsed);
+                ImageNormalizer::preencodeLibraryImage(item.paths.second, image, library->encoding);
+            }
+            catch (const std::exception &)
+            {
+                // 有序写出路径统一报告编码失败。
+                std::vector<std::uint8_t>().swap(image.bytes);
+            }
+            lock.lock();
+            stats.preencodeMs += elapsed;
+            stats.preencodedImages += !image.bytes.empty();
+            bytes -= reserve + item.bytes;
+            item.bytes = image.bufferBytes();
+            bytes += item.bytes;
+            item.image = std::move(image);
+            item.state = State::Done;
+            changed.notify_all();
+        }
+    };
+
     const auto write = [&]()
     {
         std::unique_lock lock(mutex);
@@ -599,12 +661,13 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             {
                 std::rethrow_exception(item.error);
             }
+            auto image = std::move(item.image);
             lock.unlock();
             policy.checkCanceled();
             cv::Mat storedPixels;
-            const bool saved = item.ok && (library ? primary.saveLibraryImage(item.paths.first, item.paths.second, item.image,
+            const bool saved = item.ok && (library ? primary.saveLibraryImage(item.paths.first, item.paths.second, image,
                                                                               library->encoding, storedPixels, timings)
-                                                  : primary.saveStandaloneImage(item.paths.first, item.paths.second, item.image, timings));
+                                                  : primary.saveStandaloneImage(item.paths.first, item.paths.second, image, timings));
             const auto consumeStart = tuner ? Clock::now() : Clock::time_point{};
             if (library)
             {
@@ -719,7 +782,8 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
         changed.notify_all();
     };
 
-    const auto roles = lanes.size() + 2;
+    const auto writer = lanes.size() + 1;
+    const auto roles = writer + 1 + encoders;
     WorkerPool workers(static_cast<unsigned>(roles));
     workers.run(roles, [&](std::size_t role)
     {
@@ -729,9 +793,13 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             {
                 read();
             }
-            else if (role == roles - 1)
+            else if (role == writer)
             {
                 write();
+            }
+            else if (role > writer)
+            {
+                encode();
             }
             else
             {
@@ -749,7 +817,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             updateDecodeIdle();
             changed.notify_all();
         }
-        if (role > 1 && role < roles - 1)
+        if (role > 1 && role < writer)
         {
             policy.release(role - 1);
         }

@@ -402,7 +402,7 @@ detail::CudaCropMemory cudaCropMemory(int device)
 
 std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &properties, int threads,
                                                   const BuildRequest &request, uint64_t featureReserve, bool online,
-                                                  std::size_t queueBytes)
+                                                  std::size_t queueBytes, int encodeWorkers)
 {
     int driver = 0, runtime = 0;
     const auto size = GetEnvironmentVariableW(L"LOCALAPPDATA", nullptr, 0);
@@ -467,7 +467,7 @@ std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &propert
         // 建库的编码和特征提取会争抢 CPU 与显存，归一化档位不能直接套用。
         key.push_back(nlohmann::json::array({"build", static_cast<int>(request.backend), request.device,
                                             request.encoding.jpgQuality, request.encoding.pngLevel,
-                                            request.encoding.webpQuality.value_or(-1), featureReserve}));
+                                            request.encoding.webpQuality.value_or(-1), featureReserve, encodeWorkers}));
     }
     return detail::CudaCropCache(std::filesystem::path(local) / L"Mosaicraft" / L"cuda-crop-tuning.sqlite3", key.dump());
 }
@@ -476,7 +476,7 @@ std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &propert
 
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
 void detail::CudaCropSchedule::configure(const BuildRequest &request, SmartCropSession &session, std::size_t count,
-                                          int threads, uint64_t featureReserve)
+                                          int threads, uint64_t featureReserve, bool hasPngOutput)
 {
     const auto *value = std::getenv("MOSAICRAFT_SMART_CROP_CUDA_LANES");
     const int requested = request.cudaSessions.value_or(request.cudaRetune ? 0 :
@@ -520,6 +520,12 @@ void detail::CudaCropSchedule::configure(const BuildRequest &request, SmartCropS
     }
     if (usesPipeline())
     {
+        const auto pixels = static_cast<std::uint64_t>(request.normalizeWidth) * request.normalizeHeight;
+        if (hasPngOutput && request.encoding.pngLevel == 9 && pixels >= 540 * 960 && pixels * 3 <= kCudaCropPreencodeMaxBytes)
+        {
+            // 高压缩的大 PNG 可占满写出线程，按剩余应用线程数分配编码名额。
+            m_encodeWorkers = std::clamp(threads - m_sessions - 2, 0, 2);
+        }
         std::uint64_t total = 0;
         const auto available = availableMemory(&total);
         const auto budget = std::min(total / 24, available / 6);
@@ -537,7 +543,7 @@ void detail::CudaCropSchedule::configure(const BuildRequest &request, SmartCropS
     {
         try
         {
-            m_cache = cudaCropCache(properties, threads, request, featureReserve, online, m_queueBytes);
+            m_cache = cudaCropCache(properties, threads, request, featureReserve, online, m_queueBytes, m_encodeWorkers);
         }
         catch (...)
         {
@@ -619,6 +625,9 @@ void detail::CudaCropSchedule::report(RuntimeContext &runtime, const ImageNormal
         runtime.metric("smartCropCudaMemoryAdmissions", static_cast<double>(m_stats.memoryAdmitted));
         runtime.metric("smartCropCudaMemoryDenials", static_cast<double>(m_stats.memoryDenied));
         runtime.metric("smartCropCudaWriterBackpressureMs", m_stats.writerBackpressureMs);
+        runtime.metric("smartCropEncodeWorkers", m_encodeWorkers);
+        runtime.metric("smartCropPreencodedImages", static_cast<double>(m_stats.preencodedImages));
+        runtime.metric("smartCropPreencodeMs", m_stats.preencodeMs);
         runtime.metric("smartCropCudaMemoryBypasses", static_cast<double>(m_stats.memoryBypasses));
         runtime.metric("smartCropCudaColdAdmissions", static_cast<double>(m_stats.coldAdmissions));
         runtime.metric("smartCropCudaShapeChanges", static_cast<double>(m_stats.shapeChanges));

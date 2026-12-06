@@ -85,6 +85,8 @@ public:
                              PreparedImage &image, StandaloneTimings &timings);
     bool saveLibraryImage(const std::string &inputPath, const std::string &outputPath, PreparedImage &image,
                           const LibraryEncodingOptions &encoding, cv::Mat &storedPixels, StandaloneTimings &timings);
+    static void preencodeLibraryImage(const std::string &outputPath, PreparedImage &image,
+                                      const LibraryEncodingOptions &encoding);
     std::size_t standaloneOutputPixelBytes() const;
     bool requiresSmartCrop(cv::Size input) const noexcept;
 

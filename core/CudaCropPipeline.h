@@ -15,6 +15,7 @@ class SmartCropSession;
 namespace mosaicraft::detail
 {
 inline constexpr std::size_t kCudaCropDefaultQueueBytes = 256ull * 1024 * 1024;
+inline constexpr std::size_t kCudaCropPreencodeMaxBytes = 4ull * 1024 * 1024;
 
 struct CudaCropPipelinePolicy
 {
@@ -41,6 +42,8 @@ struct CudaCropPipelineStats
     uint64_t peakReservedBytes = 0;
     int peakResident = 0;
     std::size_t memoryAdmitted = 0, memoryDenied = 0;
+    std::size_t preencodedImages = 0;
+    double preencodeMs = 0;
     double writerBackpressureMs = 0;
     std::size_t memoryBypasses = 0, coldAdmissions = 0, shapeChanges = 0, isolatedMemorySamples = 0;
     std::uint64_t largestIsolatedGrowth = 0, largestColdGrowth = 0, peakReusedInputBytes = 0;
@@ -52,6 +55,7 @@ struct CudaCropLibraryOutput
 {
     const LibraryEncodingOptions &encoding;
     std::function<void(std::size_t, cv::Mat)> accept;
+    std::size_t encodeWorkers = 0;
 };
 
 void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t count,
@@ -69,10 +73,14 @@ public:
     CudaCropSchedule(const CudaCropSchedule &) = delete;
     CudaCropSchedule &operator=(const CudaCropSchedule &) = delete;
     void configure(const BuildRequest &request, SmartCropSession &session, std::size_t count, int threads,
-                   uint64_t featureReserve = 0);
+                   uint64_t featureReserve = 0, bool hasPngOutput = false);
     int sessions() const
     {
         return m_sessions;
+    }
+    int encodeWorkers() const
+    {
+        return m_encodeWorkers;
     }
     bool usesPipeline() const
     {
@@ -90,7 +98,7 @@ public:
     }
 
 private:
-    int m_sessions = 1, m_requested = 0;
+    int m_sessions = 1, m_requested = 0, m_encodeWorkers = 0;
     bool m_singlePipeline = false;
     uint64_t m_featureReserve = 0;
     uint64_t m_precisionWeightReserve = 0;

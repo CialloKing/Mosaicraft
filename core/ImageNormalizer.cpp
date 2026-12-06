@@ -187,6 +187,12 @@ std::vector<int> standaloneWriteParams(const std::string& format)
     }
     return {};
 }
+
+bool encodeImage(const std::string &outputPath, ImageNormalizer::PreparedImage &image, const std::vector<int> &params)
+{
+    const auto extension = u8path(outputPath).extension().string();
+    return cv::imencode(extension, image.pixels, image.bytes, params);
+}
 } // namespace
 
 std::size_t ImageNormalizer::PreparedImage::bufferBytes() const
@@ -310,11 +316,10 @@ void ImageNormalizer::saveImage(const std::string& outputPath, PreparedImage& im
         }
         return;
     }
-    const auto extension = u8path(outputPath).extension().string();
     const bool encodedOk = [&]()
     {
         BenchmarkTimer timer(timings ? &timings->encode : nullptr);
-        return cv::imencode(extension, image.pixels, image.bytes, writeParams);
+        return !image.bytes.empty() || encodeImage(outputPath, image, writeParams);
     }();
     if (!encodedOk || !write())
     {
@@ -426,6 +431,15 @@ bool ImageNormalizer::saveLibraryImage(const std::string &inputPath, const std::
         const auto params = image.copyOriginal ? std::vector<int>{} : libraryWriteParams(imageFormat(outputPath), encoding);
         saveImage(outputPath, image, params, &storedPixels, false, nullptr);
     });
+}
+
+void ImageNormalizer::preencodeLibraryImage(const std::string &outputPath, PreparedImage &image,
+                                            const LibraryEncodingOptions &encoding)
+{
+    if (!encodeImage(outputPath, image, libraryWriteParams(imageFormat(outputPath), encoding)))
+    {
+        std::vector<std::uint8_t>().swap(image.bytes);
+    }
 }
 
 cv::Mat ImageNormalizer::processToMat(const std::string& inputPath)
