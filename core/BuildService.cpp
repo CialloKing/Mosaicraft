@@ -26,7 +26,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <cctype>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
@@ -433,7 +432,8 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
     };
     size_t nameIndex = 0;
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
-    bool hasPngOutput = false;
+    bool hasPreencodeOutput = false;
+    const auto outputPixelBytes = normalizer.standaloneOutputPixelBytes();
 #endif
     for (size_t i = 0; i < files.size(); ++i)
     {
@@ -445,11 +445,8 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
         fs::path candidate;
         const auto extension = ImageNormalizer::libraryOutputExtension(files[i]);
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
-        constexpr std::string_view png = ".png";
-        hasPngOutput = hasPngOutput || std::equal(extension.begin(), extension.end(), png.begin(), png.end(), [](unsigned char c, char expected)
-        {
-            return std::tolower(c) == expected;
-        });
+        hasPreencodeOutput = hasPreencodeOutput ||
+            detail::canPreencodeCropOutput(extension, outputPixelBytes, request.encoding);
 #endif
         do
         {
@@ -601,7 +598,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
         // 同卡的模板上传缓冲会延后分配，通用特征工作区的设备预算最多 256 MiB。
         const uint64_t featureReserve = preflight.available && preflight.device == smartCrop->cudaDevice()
             ? (gpuOk ? gpuBatch * (pixelsPerImage + 4096) : templatePixelBudget) : 0;
-        cropSchedule.configure(request, *smartCrop, files.size(), cropThreadBudget, featureReserve, hasPngOutput);
+        cropSchedule.configure(request, *smartCrop, files.size(), cropThreadBudget, featureReserve, hasPreencodeOutput);
     }
     const bool useCropSchedule = cropSchedule.usesPipeline();
     const auto runCropSchedule = [&](std::function<void(size_t, cv::Mat)> consume, const std::function<void()> &checkCanceled)

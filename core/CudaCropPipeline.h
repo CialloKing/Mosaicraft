@@ -5,6 +5,7 @@
 #include "NormalizeService.h"
 #include "SmartCrop.h"
 
+#include <string_view>
 #include <vector>
 
 namespace mosaicraft
@@ -15,7 +16,8 @@ class SmartCropSession;
 namespace mosaicraft::detail
 {
 inline constexpr std::size_t kCudaCropDefaultQueueBytes = 256ull * 1024 * 1024;
-inline constexpr std::size_t kCudaCropPreencodeMaxBytes = 4ull * 1024 * 1024;
+
+bool canPreencodeCropOutput(std::string_view path, std::size_t pixelBytes, const LibraryEncodingOptions &encoding);
 
 struct CudaCropPipelinePolicy
 {
@@ -73,7 +75,7 @@ public:
     CudaCropSchedule(const CudaCropSchedule &) = delete;
     CudaCropSchedule &operator=(const CudaCropSchedule &) = delete;
     void configure(const BuildRequest &request, SmartCropSession &session, std::size_t count, int threads,
-                   uint64_t featureReserve = 0, bool hasPngOutput = false);
+                   uint64_t featureReserve = 0, bool hasPreencodeOutput = false);
     int sessions() const
     {
         return m_sessions;

@@ -12,6 +12,8 @@ namespace mosaicraft::detail
 {
 namespace
 {
+constexpr std::size_t kPreencodeMaxBytes = 4ull * 1024 * 1024;
+
 std::size_t cropFormat(std::string_view path)
 {
     const auto dot = path.find_last_of('.');
@@ -30,6 +32,18 @@ std::size_t cropFormat(std::string_view path)
     };
     return equals("jpg") || equals("jpeg") ? 0 : equals("png") ? 1 : equals("webp") ? 2 : 3;
 }
+}
+
+bool canPreencodeCropOutput(std::string_view path, std::size_t pixelBytes, const LibraryEncodingOptions &encoding)
+{
+    if (pixelBytes < 360 * 640 * 3 || pixelBytes > kPreencodeMaxBytes)
+    {
+        return false;
+    }
+    const auto format = cropFormat(path);
+    // 有损 WebP 编码更快，只有在较大的输出尺寸下才值得并行。
+    return (format == 1 && encoding.pngLevel == 9) ||
+           (format == 2 && (!encoding.webpQuality || pixelBytes >= 540 * 960 * 3));
 }
 
 void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t count,
@@ -76,6 +90,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
     const std::size_t encoders = library ? library->encodeWorkers : 0;
     const auto maxPending = std::max<std::size_t>(8, normalizers.size() + 2);
     auto &primary = normalizers.front();
+    const auto outputPixelBytes = primary.standaloneOutputPixelBytes();
     std::mutex mutex;
     std::condition_variable changed;
     std::deque<Work> pending;
@@ -599,8 +614,9 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                 selected = std::find_if(std::next(pending.begin(), 2), pending.end(), [&](const Work &item)
                 {
                     return item.index < firstFailure && item.state == State::Done && item.ok && !item.triedEncode &&
-                        !item.image.copyOriginal && item.bytes <= kCudaCropPreencodeMaxBytes &&
-                        item.bytes <= (queueLimit - bytes) / 2 && cropFormat(item.paths.second) == 1;
+                        !item.image.copyOriginal && item.bytes <= kPreencodeMaxBytes &&
+                        item.bytes <= (queueLimit - bytes) / 2 &&
+                        canPreencodeCropOutput(item.paths.second, outputPixelBytes, library->encoding);
                 });
                 return selected != pending.end();
             });
@@ -611,7 +627,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             auto &item = *selected;
             item.state = State::Encoding;
             item.triedEncode = true;
-            // 为 PNG 编码输出和容器扩容留出空间，完成后按实际占用记账。
+            // 为编码输出和容器扩容留出空间，完成后按实际占用记账。
             const auto reserve = 2 * item.bytes;
             bytes += reserve;
             auto image = std::move(item.image);

@@ -476,7 +476,7 @@ std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &propert
 
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
 void detail::CudaCropSchedule::configure(const BuildRequest &request, SmartCropSession &session, std::size_t count,
-                                          int threads, uint64_t featureReserve, bool hasPngOutput)
+                                        int threads, uint64_t featureReserve, bool hasPreencodeOutput)
 {
     const auto *value = std::getenv("MOSAICRAFT_SMART_CROP_CUDA_LANES");
     const int requested = request.cudaSessions.value_or(request.cudaRetune ? 0 :
@@ -520,10 +520,9 @@ void detail::CudaCropSchedule::configure(const BuildRequest &request, SmartCropS
     }
     if (usesPipeline())
     {
-        const auto pixels = static_cast<std::uint64_t>(request.normalizeWidth) * request.normalizeHeight;
-        if (hasPngOutput && request.encoding.pngLevel == 9 && pixels >= 360 * 640 && pixels * 3 <= kCudaCropPreencodeMaxBytes)
+        if (hasPreencodeOutput)
         {
-            // 360×640 的高压缩 PNG 已能占满写出线程，按剩余应用线程数分配编码名额。
+            // 按剩余应用线程数分配编码名额，避免抢占推理、解码和写出的线程。
             m_encodeWorkers = std::clamp(threads - m_sessions - 2, 0, 2);
         }
         std::uint64_t total = 0;
