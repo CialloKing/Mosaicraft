@@ -85,6 +85,10 @@ void RuntimeContext::stage(const std::string &name) noexcept
             m_lastProgress.clear();
         }
         emit("info", "stage_started", name);
+        if (m_stageHandler)
+        {
+            m_stageHandler(name);
+        }
     }
     catch (...)
     {

@@ -99,6 +99,7 @@ private:
         QString libraryOperation;
         LibraryEntry libraryEntry;
         bool makeDefault = false;
+        bool cancelRequested = false;
     };
 
     void setupMenu();
@@ -177,6 +178,17 @@ private:
     void updateLibraryActions();
     void loadLibrarySummaries();
     void importLibrary();
+    void createLibrary();
+    void editLibrary();
+    void appendLibrary();
+    void syncLibrary();
+    void checkSelectedLibrary();
+    QString libraryFailure(const QJsonObject &result, const QString &message) const;
+    void showLibraryReport();
+    void renderLibraryReport(const LibraryEntry &entry, const QJsonObject &stats);
+    QJsonObject libraryBuildRequest(const LibraryEntry &entry, bool append = false) const;
+    void invalidateLibraryPreviews(const QString &root);
+    void cancelLibraryTask();
     bool runLibraryTask(const QString &operation, const QJsonObject &request, const QString &message,
                         const LibraryEntry &entry = {}, bool makeDefault = false);
     void finishLibraryTask(const JobState &task, bool ok, const QJsonObject &result, const QString &message);
@@ -203,8 +215,10 @@ private:
     QStringDecoder editorOutputDecoder{QStringDecoder::Utf8};
     QWidget *taskDialog = nullptr;
     QLabel *taskMessage = nullptr;
+    QPushButton *taskCancel = nullptr;
     QTimer *shutdownTimer = nullptr;
     std::unique_ptr<QTemporaryDir> taskControl;
+    std::unique_ptr<QTemporaryDir> libraryTaskControl;
     std::unique_ptr<QTemporaryDir> previewFiles;
     std::shared_ptr<QTemporaryDir> pendingPreview;
     QList<QWidget *> fields;
@@ -216,6 +230,21 @@ private:
     QPushButton *libraryOpen = nullptr;
     QPushButton *libraryDefault = nullptr;
     QPushButton *libraryRemove = nullptr;
+    QPushButton *librarySettings = nullptr;
+    QPushButton *libraryAppend = nullptr;
+    QPushButton *librarySync = nullptr;
+    QPushButton *libraryNew = nullptr;
+    QPushButton *libraryImport = nullptr;
+    QPushButton *libraryReport = nullptr;
+    QPushButton *libraryCheck = nullptr;
+    QStackedWidget *libraryViews = nullptr;
+    QWidget *libraryOverview = nullptr;
+    QWidget *libraryReportPage = nullptr;
+    QLabel *reportHeading = nullptr;
+    QLabel *reportHealth = nullptr;
+    QTableWidget *reportColors = nullptr;
+    QTableWidget *reportCoverage = nullptr;
+    QHash<QString, QJsonObject> libraryReports;
     QHash<QString, QJsonObject> librarySummaries;
     QStringList recentFiles;
     JobState job;

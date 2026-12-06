@@ -206,10 +206,12 @@ json maintainDesktopLibrary(const json &payload, RuntimeContext &runtime)
     const auto active = activeGeneration(directory);
     const auto activePath = directory / active;
     const auto database = (active.empty() ? root : activePath) / databaseFile;
+    runtime.stage("checking_library");
     const auto health = verify(database);
     if (request.inputDir.empty()) return verifiedLibrary(database, health, false);
 
     const auto source = fs::canonical(u8path(request.inputDir));
+    runtime.stage("checking_source");
     const auto snapshot = sourceSnapshot(source, directory, request, runtime);
     auto receipt = readJson(activePath / receiptFile);
     if (health.status.ok && !active.empty() && receipt["generation"] == active &&
@@ -244,6 +246,7 @@ json maintainDesktopLibrary(const json &payload, RuntimeContext &runtime)
         if (!visuals || visuals->normalized != snapshot.second)
             throw std::runtime_error("one or more source images could not be normalized");
     }
+    runtime.stage("checking_library");
     const auto rebuilt = verify(stagedDb);
     if (!rebuilt.status.ok) return serviceResultToJson(rebuilt.status);
     if (snapshot != sourceSnapshot(source, directory, request, runtime))
@@ -253,6 +256,7 @@ json maintainDesktopLibrary(const json &payload, RuntimeContext &runtime)
                                       {"records", rebuilt.health.total}}.dump());
     writeFile(stage / activeLibraryFile, generation);
     // The active pointer changes only after the complete library has been verified and moved into place.
+    runtime.stage("publishing_library");
     publication.commit(runtime, [&] {
         fs::rename(directory / generation / activeLibraryFile, directory / activeLibraryFile);
     });

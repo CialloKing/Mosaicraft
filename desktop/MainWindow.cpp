@@ -326,7 +326,7 @@ bool MainWindow::saveDocument(int index, bool saveAs)
         }
     }
     QSaveFile file(path);
-    const auto database = documentLibrary(document);
+    const auto database = document.manifest.isEmpty() ? documentLibrary(document) : QString{};
     const auto body = QJsonDocument(QJsonObject{{"type", projectType}, {"schemaVersion", 1},
                                                 {"target", document.target}, {"portableProject", document.manifest},
                                                 {"library", database.isEmpty() ? document.library : database},
@@ -406,7 +406,9 @@ bool MainWindow::openBoundPath(const QString &path, const LibraryEntry *binding)
             document.libraryManaged = isManagedLibraryRoot(document.libraryRoot) ||
                 (!QFileInfo(document.library).isDir() &&
                  !sameLibraryPath(QFileInfo(document.library).absolutePath(), document.libraryRoot));
-            if (const auto *entry = libraries.findRoot(document.libraryRoot))
+            if (const auto *entry = libraries.findRoot(document.libraryRoot);
+                entry && (document.libraryManaged || QFileInfo(document.library).isDir() ||
+                          sameLibraryPath(document.library, libraryDatabaseAt(entry->root, entry->managed))))
             {
                 document.libraryId = entry->id;
             }
@@ -475,6 +477,11 @@ bool MainWindow::openBoundPath(const QString &path, const LibraryEntry *binding)
         if (const auto *entry = binding ? binding : libraries.find(libraries.defaultId()))
         {
             bindLibrary(document, *entry);
+            // Persist the first binding of a legacy project through its normal save flow.
+            if (desktopProject)
+            {
+                document.dirty = true;
+            }
         }
     }
     addDocument(std::move(document));

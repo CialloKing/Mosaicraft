@@ -30,6 +30,8 @@ qt_add_executable(MosaicraftDesktop WIN32 MACOSX_BUNDLE
     MainWindowJobs.cpp
     MainWindowLibrary.cpp
     LibraryPage/LibraryRegistry.cpp
+    LibraryPage/MainWindowLibraryReport.cpp
+    LibraryPage/LibraryDialog.cpp
     LibraryPage/MainWindowLibraryPage.cpp
     MainWindowStartup.cpp
     ../tests/test_desktop.cpp

@@ -16,6 +16,7 @@
 #include <QPlainTextEdit>
 #include <QProcess>
 #include <QProgressBar>
+#include <QPushButton>
 #include <QScrollBar>
 #include <QSettings>
 #include <QStandardPaths>
@@ -85,7 +86,31 @@ void MainWindow::readTaskOutput(QProcess *child)
     auto &decoder = child == process ? jobOutputDecoder : editorOutputDecoder;
     QString text = decoder(child->readAllStandardError());
     text.replace("\r\n", "\n").replace('\r', '\n');
-    if (child == process) job.diagnostics = (job.diagnostics + text).right(16000);
+    if (child == process)
+    {
+        job.diagnostics = (job.diagnostics + text).right(16000);
+        if (job.type == Job::Library && !job.cancelRequested && !closing && !taskDialog->isHidden())
+        {
+            const auto marker = QStringLiteral("MOSAICRAFT_STAGE ");
+            const auto start = job.diagnostics.lastIndexOf(marker);
+            const auto end = start < 0 ? -1 : job.diagnostics.indexOf('\n', start);
+            if (end >= 0)
+            {
+                const auto stage = job.diagnostics.mid(start + marker.size(), end - start - marker.size());
+                const QHash<QString, QString> labels{
+                    {"validating", tr("正在验证图库参数…")}, {"scanning", tr("正在扫描来源目录…")},
+                    {"preparing_images", tr("正在归一化素材并提取特征…")}, {"reordering_library", tr("正在整理素材编号…")},
+                    {"finalizing", tr("正在完成建库…")}, {"checking_library", tr("正在检查图库文件和特征…")},
+                    {"checking_source", tr("正在核对来源素材…")}, {"publishing_library", tr("正在发布新图库…")},
+                    {"reading_colors", tr("正在统计图库覆盖…")}, {"counting_library_bytes", tr("正在统计目录占用…")}
+                };
+                if (labels.contains(stage))
+                {
+                    taskMessage->setText(labels.value(stage));
+                }
+            }
+        }
+    }
     appendLog(text, false);
 }
 
@@ -114,6 +139,10 @@ void MainWindow::setupTaskDialog()
     progress->setTextVisible(false);
     panelLayout->addWidget(taskMessage);
     panelLayout->addWidget(progress);
+    taskCancel = new QPushButton(tr("取消任务"), panel);
+    taskCancel->hide();
+    panelLayout->addWidget(taskCancel);
+    connect(taskCancel, &QPushButton::clicked, this, &MainWindow::cancelLibraryTask);
     layout->addWidget(panel, 0, 0, Qt::AlignCenter);
     taskDialog->hide();
     ui->workspaceRoot->installEventFilter(this);
@@ -154,6 +183,7 @@ void MainWindow::dismissTaskDialog()
 {
     taskDialog->hide();
     ui->workspaceRoot->setEnabled(true);
+    taskCancel->hide();
     for (auto action : ui->menuBar->actions()) action->setEnabled(true);
 
 }
@@ -162,10 +192,17 @@ void MainWindow::prepareTaskProcess(QProcess *child)
 {
     auto &decoder = child == process ? jobOutputDecoder : editorOutputDecoder;
     decoder.resetState();
-    if (!taskControl) taskControl = std::make_unique<QTemporaryDir>();
-    if (!taskControl->isValid()) return;
+    auto &control = child == process && job.type == Job::Library ? libraryTaskControl : taskControl;
+    if (!control)
+    {
+        control = std::make_unique<QTemporaryDir>();
+    }
+    if (!control->isValid())
+    {
+        return;
+    }
     auto environment = QProcessEnvironment::systemEnvironment();
-    environment.insert("MOSAICRAFT_DESKTOP_CANCEL_FILE", taskControl->filePath(cancellationFile));
+    environment.insert("MOSAICRAFT_DESKTOP_CANCEL_FILE", control->filePath(cancellationFile));
     child->setProcessEnvironment(environment);
 }
 
@@ -174,10 +211,16 @@ void MainWindow::stopTasks()
     closing = true;
     setTaskMessage(tr("正在结束任务…"));
     updateOutputControls();
-    if (taskControl && taskControl->isValid())
+    for (const auto *control : {taskControl.get(), libraryTaskControl.get()})
     {
-        QFile request(taskControl->filePath(cancellationFile));
-        if (request.open(QIODevice::WriteOnly)) request.close();
+        if (control && control->isValid())
+        {
+            QFile request(control->filePath(cancellationFile));
+            if (request.open(QIODevice::WriteOnly))
+            {
+                request.close();
+            }
+        }
     }
     editor->closeWriteChannel();
     shutdownTimer->start(shutdownGraceMs);
@@ -198,6 +241,7 @@ void MainWindow::finishClosing()
     pendingExport.clear();
     pendingPreview.reset();
     taskControl.reset();
+    libraryTaskControl.reset();
     dismissTaskDialog();
     closing = false;
     updateEditorControls();
@@ -291,6 +335,11 @@ void MainWindow::finishJob(bool processSucceeded, const QString &failure)
     }
     if (completed.type == Job::Library)
     {
+        libraryTaskControl.reset();
+        if (completed.cancelRequested && !ok)
+        {
+            message = tr("任务已取消。");
+        }
         finishLibraryTask(completed, ok, body, message);
         return;
     }
@@ -314,4 +363,20 @@ void MainWindow::finishJob(bool processSucceeded, const QString &failure)
     }
     updateEditorControls();
     updateOutputControls();
+}
+
+void MainWindow::cancelLibraryTask()
+{
+    if (job.type != Job::Library || !libraryTaskControl || job.cancelRequested)
+    {
+        return;
+    }
+    QFile request(libraryTaskControl->filePath(cancellationFile));
+    if (request.open(QIODevice::WriteOnly))
+    {
+        request.close();
+        job.cancelRequested = true;
+        taskCancel->setEnabled(false);
+        setTaskMessage(tr("正在取消图库任务…"));
+    }
 }

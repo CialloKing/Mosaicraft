@@ -11,6 +11,9 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QProcess>
+#include <QPushButton>
+#include <QSettings>
+#include <QTemporaryDir>
 #include <QVBoxLayout>
 
 QString MainWindow::documentLibraryRoot(const Document &document) const
@@ -159,19 +162,83 @@ bool MainWindow::runLibraryTask(const QString &operation, const QJsonObject &req
 
     job.type = Job::Library;
     job.libraryOperation = operation;
+    job.destination = request["dbPath"].toString();
     job.libraryEntry = entry;
     job.makeDefault = makeDefault;
+    prepareTaskProcess(process);
+    if (!libraryTaskControl->isValid())
+    {
+        job = {};
+        libraryTaskControl.reset();
+        libraryFeedback->setText(tr("无法创建图库任务的临时目录。"));
+        return false;
+    }
     if (!message.isEmpty())
     {
+        taskCancel->setEnabled(true);
+        taskCancel->show();
         setTaskMessage(message);
     }
     updateEditorControls();
     updateOutputControls();
     updateLibraryActions();
-    prepareTaskProcess(process);
-    const QJsonObject payload{{"op", operation}, {"request", request}};
+    const QJsonObject payload{{"op", operation}, {"request", request}, {"progress", !message.isEmpty()}};
     process->start(cli, {"desktop-worker"}, QIODevice::ReadWrite);
     process->write(QJsonDocument(payload).toJson(QJsonDocument::Compact) + '\n');
     process->closeWriteChannel();
     return true;
+}
+
+QJsonObject MainWindow::libraryBuildRequest(const LibraryEntry &entry, bool append) const
+{
+    const auto &options = entry.options;
+    QJsonObject request{{"inputDir", entry.source}, {"outputDir", entry.root}, {"recursive", options.recursive},
+                        {"jpgQuality", options.jpegQuality}, {"pngLevel", options.pngLevel},
+                        {"threads", qBound(0, settings.value("preferences/threads", 0).toInt(), 256)},
+                        {"backend", settings.value("preferences/backend", "auto").toString()}};
+    const auto device = settings.value("preferences/device").toString();
+    if (!device.isEmpty())
+    {
+        request.insert("device", device);
+    }
+    if (options.webpQuality > 0)
+    {
+        request.insert("webpQuality", options.webpQuality);
+    }
+    if (append)
+    {
+        request.insert("dbPath", libraryDatabaseAt(entry.root, false));
+        request.insert("appendMode", true);
+    }
+    else
+    {
+        request.insert("normalizeWidth", options.size.width());
+        request.insert("normalizeHeight", options.size.height());
+        if (options.cropMode != "center")
+        {
+            request.insert("cropMode", options.cropMode);
+            request.insert("cropDevice", options.cropDevice);
+        }
+    }
+    return request;
+}
+
+void MainWindow::invalidateLibraryPreviews(const QString &root)
+{
+    bool closeSession = false;
+    for (auto &document : documents)
+    {
+        if (document.manifest.isEmpty() && sameLibraryPath(documentLibraryRoot(document), root))
+        {
+            document.previewRequest = {};
+            document.selectedTile = -1;
+            closeSession = closeSession || document.id == editorOwner;
+        }
+    }
+    if (closeSession)
+    {
+        closePreviewSession();
+        refreshCanvas(true);
+    }
+    updateSummaries();
 }

@@ -4,12 +4,16 @@
 #include "ApiRequestParser.h"
 #include "Base64.h"
 #include "BrightnessAdjustment.h"
+#include "BuildService.h"
 #include "Database.h"
+#include "DatabaseService.h"
 #include "ImageCache.h"
 #include "DesktopPreviewMemory.h"
 #include "LibraryMaintenance.h"
+#include "ManagedLibrary.h"
 #include "MosaicPlanning.h"
 #include "MosaicSelection.h"
+#include "OutputPublication.h"
 #include "PreviewCandidates.h"
 #include "TileCompositor.h"
 #include "UnicodeIO.h"
@@ -272,6 +276,65 @@ struct EditorFrame
     }
 };
 
+json buildDesktopLibrary(const std::string &operation, const json &parameters, RuntimeContext &runtime)
+{
+    if (operation == "create-managed-library")
+    {
+        const auto source = parameters.at("inputDir").get<std::string>();
+        if (source.empty())
+        {
+            throw std::invalid_argument("library build requires a source directory");
+        }
+        auto staged = parameters;
+        const auto destination = parameters.at("outputDir").get<std::string>();
+        OutputPublication output(destination, true, false, {source});
+        staged["outputDir"] = output.workPath();
+        auto result = maintainDesktopLibrary({{"request", staged}}, runtime);
+        if (result.value("ok", false))
+        {
+            const auto stage = u8path(output.workPath());
+            const auto database = u8path(result.at("database").get<std::string>());
+            output.commit(runtime);
+            result["database"] = pathToUtf8(u8path(destination) / database.lexically_relative(stage));
+        }
+        return result;
+    }
+
+    BuildRequest request;
+    RequestError error;
+    if (!parseBuildRequestJson(parameters.dump(), request, error))
+    {
+        throw std::invalid_argument(error.message);
+    }
+    request.appendMode = operation == "append-library";
+    request.normalizeOnly = request.forceMode = request.allowPrompt = false;
+    if (request.appendMode)
+    {
+        if (request.inputDir.empty() || request.dbPath.empty() || request.cropMode != CropMode::Center)
+        {
+            throw std::invalid_argument("append requires a source, an existing library and center cropping");
+        }
+        // Desktop adds from separate original material directories.
+        protectOutput(pathToUtf8(u8path(request.dbPath).parent_path()), {request.inputDir});
+        return serviceResultToJson(BuildService().run(request, runtime));
+    }
+    if (request.inputDir.empty() || request.outputDir.empty())
+    {
+        throw std::invalid_argument("library build requires source and output directories");
+    }
+    OutputPublication output(request.outputDir, true, false, {request.inputDir});
+    request.outputDir = output.workPath();
+    request.dbPath.clear();
+    auto result = BuildService().run(request, runtime);
+    if (result.ok)
+    {
+        runtime.stage("publishing_library");
+        output.commit(runtime);
+        result.runtime = runtime.snapshot();
+    }
+    return serviceResultToJson(result);
+}
+
 class EditorSession
 {
 public:
@@ -295,6 +358,52 @@ public:
             }
             return {{"ok", true}, {"database", path}, {"width", width}, {"height", height},
                     {"total", database.totalCount()}};
+        }
+        if (operation == "report-library" || operation == "check-library")
+        {
+            const auto &parameters = payload.at("request");
+            const auto path = parameters.at("dbPath").get<std::string>();
+            const DatabaseRequest request{path};
+            DatabaseService service;
+            if (operation == "report-library")
+            {
+                runtime.stage("reading_colors");
+                const auto result = service.stats(request);
+                auto reply = serviceResultToJson(result.status);
+                reply["stats"] = databaseStatsToJson(result.stats);
+                return reply;
+            }
+
+            runtime.stage("checking_library");
+            const auto result = service.health(request, &runtime);
+            auto reply = serviceResultToJson(result.status);
+            reply["health"] = databaseHealthToJson(result.health);
+            runtime.stage("counting_library_bytes");
+            uintmax_t bytes = 0;
+            std::error_code error;
+            const auto root = u8path(parameters.at("root").get<std::string>());
+            for (auto it = std::filesystem::recursive_directory_iterator(root, error);
+                 !error && it != std::filesystem::recursive_directory_iterator(); it.increment(error))
+            {
+                runtime.checkCanceled();
+                if (std::filesystem::is_regular_file(it->symlink_status(error)) && !error)
+                {
+                    const auto size = it->file_size(error);
+                    if (!error)
+                    {
+                        bytes += size;
+                    }
+                }
+            }
+            if (!error)
+            {
+                reply["bytes"] = bytes;
+            }
+            return reply;
+        }
+        if (operation == "create-managed-library" || operation == "build-library" || operation == "append-library")
+        {
+            return buildDesktopLibrary(operation, payload.at("request"), runtime);
         }
         if (operation == "maintain-library")
         {
@@ -455,23 +564,39 @@ int runEditorSession(std::istream &input, std::ostream &output, const std::files
     std::string line;
     while (std::getline(input, line))
     {
-        RuntimeContext runtime(false, cancelFile);
         try
         {
             if (line.size() > 16 * 1024 * 1024)
             {
                 throw std::invalid_argument("editor request is too large");
             }
+            const auto payload = json::parse(line);
+            RuntimeContext::StageHandler stages;
+            if (payload.value("progress", false))
+            {
+                stages = [](const std::string &name) {
+                    std::cerr << "MOSAICRAFT_STAGE " << name << std::endl;
+                };
+            }
+            RuntimeContext runtime(false, cancelFile, std::move(stages));
             runtime.checkCanceled();
-            const auto result = session.dispatch(json::parse(line), runtime);
+            const auto result = session.dispatch(payload, runtime);
             output << result.dump(-1, ' ', false, json::error_handler_t::replace) << std::endl;
+            if (runtime.cancellationRequested())
+            {
+                break;
+            }
         }
         catch (const std::exception &error)
         {
             output << json{{"ok", false}, {"message", error.what()}}.dump(-1, ' ', false, json::error_handler_t::replace)
                    << std::endl;
         }
-        if (runtime.cancellationRequested()) break;
+        std::error_code error;
+        if (!cancelFile.empty() && std::filesystem::exists(cancelFile, error))
+        {
+            break;
+        }
     }
     return 0;
 }

@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <deque>
 #include <filesystem>
+#include <functional>
+#include <utility>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -90,8 +92,11 @@ struct EventPage
 class RuntimeContext
 {
   public:
-    explicit RuntimeContext(bool console = true, const std::filesystem::path &cancelFile = {})
-        : m_console(console), m_cancelFile(cancelFile) {}
+    using StageHandler = std::function<void(const std::string &)>;
+
+    explicit RuntimeContext(bool console = true, const std::filesystem::path &cancelFile = {},
+                            StageHandler stageHandler = {})
+        : m_console(console), m_cancelFile(cancelFile), m_stageHandler(std::move(stageHandler)) {}
     bool cancellationRequested() const noexcept;
     void checkCanceled();
     void stage(const std::string &name) noexcept;
@@ -124,6 +129,7 @@ class RuntimeContext
   private:
     bool m_console;
     const std::filesystem::path m_cancelFile;
+    const StageHandler m_stageHandler;
     mutable std::atomic<int64_t> m_nextCancelCheck{0};
     mutable std::atomic_bool m_canceled{false};
     std::string m_usageDb, m_usageHash, m_usageTarget;
