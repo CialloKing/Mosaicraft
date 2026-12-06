@@ -40,7 +40,7 @@ Windows x64 CUDA 智能版的 `smart-real` 和 `smart-anime` 默认使用流水�
 
 ### 同卡 CUDA 会话调优
 
-Windows x64 CUTLASS 构建的真人和动漫智能裁剪在 `--crop-device auto` 下默认在线选档，适用于独立归一化和新建图库。`--crop-cuda-sessions auto|1…8` 也可手动指定目标，优先于 `MOSAICRAFT_SMART_CROP_CUDA_LANES`。`1` 选择原有单会话，旧的环境变量 `=2` 仍有效。`MOSAICRAFT_SMART_CROP_PIPELINE=0` 强制串行。搜索上限受 SM、应用线程和显存约束。启动估算和运行时派发都留出固定的 256 MiB 显存安全余量。派发时按补齐到 32 的倍数后的尺寸估算逐图显存。并发预算不足时，等待已有推理释放预约后立即复查。单图仍无法通过估算时，释放空闲的额外会话，再由主会话独占尝试。解码队列的主机内存额度仍适用。
+Windows x64 CUTLASS 构建的真人和动漫智能裁剪在 `--crop-device auto` 选中 CUDA 或显式指定 `--crop-device cuda` 时在线选档，适用于独立归一化和新建图库。`--crop-cuda-sessions auto|1…8` 也可手动指定目标，优先于 `MOSAICRAFT_SMART_CROP_CUDA_LANES`。`1` 选择原有单会话，旧的环境变量 `=2` 仍有效。`MOSAICRAFT_SMART_CROP_PIPELINE=0` 强制串行。搜索上限受 SM、应用线程和显存约束。启动估算和运行时派发都留出固定的 256 MiB 显存安全余量。派发时按补齐到 32 的倍数后的尺寸估算逐图显存。并发预算不足时，等待已有推理释放预约后立即复查。单图仍无法通过估算时，释放空闲的额外会话，再由主会话独占尝试。解码队列的主机内存额度仍适用。
 
 少于 128 张的自动任务直接使用单会话。128–1,023 张比较单、双会话，至少 1,024 张可逐档测试到上限。调优使用正常生产输入，最多占四分之一，且至多 2,048 张。较长任务选择达到最高有效写出吞吐 97% 的最小档。缓存位于 `%LOCALAPPDATA%/Mosaicraft/cuda-crop-tuning.sqlite3`，为相似负载提供优先试档。`--crop-cuda-retune` 跳过缓存读取，完成后仍可记录新的有效结果。
 
@@ -48,7 +48,7 @@ Windows x64 CUTLASS 构建的真人和动漫智能裁剪在 `--crop-device auto`
 
 实验策略 `MOSAICRAFT_BENCH_CROP_TUNER=online` 适用于 Windows CUTLASS 的 FP32 自动会话，在独立归一化和新建图库中均可对照。生产默认沿用原来的选择。在线策略从单会话起步，用实际交付速度和有效并发评估相邻档位。被显存、解码或写出限制的窗口允许复试。读入继续使用有界队列，推理可有限地越过暂时放不进显存的队首，输出和建库交付按原序号进行。在线档案与旧档案使用不同的兼容键，`--crop-cuda-retune` 跳过档案读取。
 
-同卡调度沿用原始输出编号。并发 OOM 会收束并降低会话上限，然后在主会话重试。`smartCropCudaMaxSessions`、`smartCropCudaOptimalSessions` 和 `smartCropCudaPeakActiveSessions` 分别记录搜索上限、选定档位和峰值实际并发。`smartCropCudaLaneOverlapMs` 计量至少两条推理线程重叠的时间。`smartCropCudaMemoryThrottles`、`smartCropCudaLaneRetries` 和 `smartCropCudaTuningImages` 用于检查限流、重试和调优消耗。
+同卡调度沿用原始输出编号。并发 OOM 会收束并降低会话上限，然后在主会话重试。显式 CUDA 在隔离重试仍失败或驱动故障需要重启时报告错误。`smartCropCudaMaxSessions`、`smartCropCudaOptimalSessions` 和 `smartCropCudaPeakActiveSessions` 分别记录搜索上限、选定档位和峰值实际并发。`smartCropCudaLaneOverlapMs` 计量至少两条推理线程重叠的时间。`smartCropCudaMemoryThrottles`、`smartCropCudaLaneRetries` 和 `smartCropCudaTuningImages` 用于检查限流、重试和调优消耗。
 
 调优档案按真人、动漫以及归一化、建库独立记录。建库调优包含素材写出和特征管线背压。裁剪结果按源图编号交付，PNG 可复用裁剪像素，有损素材使用实际写出字节的解码像素。`smartCropCudaFeatureReserveBytes` 表示给同卡特征提取预留的显存，`smartCropCudaPeakReservedBytes` 表示裁剪调度器的峰值预约估算。实际显存使用可在建库时用 `--resource-monitor` 采样。
 

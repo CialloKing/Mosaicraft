@@ -3174,11 +3174,15 @@ TEST_CASE("CUDA crop session options validate and round trip without changing ol
         CHECK_FALSE(parseBuildRequestJson(input.dump(), parsed, detail));
         CHECK(detail.field == "cudaSessions");
     };
-    for (const char *device : {"cpu", "cuda"})
+    for (const char *device : {"cpu", "vulkan", "cuda+vulkan"})
     {
         request["cropDevice"] = device;
         checkInvalidSessions(request);
     }
+    request["cropDevice"] = "cuda";
+    BuildRequest strict;
+    RequestError strictError;
+    CHECK(parseBuildRequestJson(request.dump(), strict, strictError) == smartCropCudaSessionsAvailable());
     request.erase("cropDevice");
     request["cropMode"] = "center";
     checkInvalidSessions(request);

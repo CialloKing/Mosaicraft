@@ -2,6 +2,7 @@
 #include "RuntimeContext.h"
 #if MOSAICRAFT_SMART_CROP_CUDA
 #include "SmartCropCudaRecovery.h"
+#include <opencv2/core/cuda.hpp>
 #endif
 
 namespace mosaicraft
@@ -16,6 +17,9 @@ SmartCropSession::SmartCropSession(CropMode mode, CropDevice policy, RuntimeCont
     if (m_policy == CropDevice::Cuda)
     {
         requireSmartCropDevice(CropDevice::Cuda);
+#if MOSAICRAFT_SMART_CROP_CUDA
+        m_cudaDevice = cv::cuda::getDevice();
+#endif
     }
     m_models = loadSmartCropModelPair(mode);
 #if MOSAICRAFT_SMART_CROP_CUDA
@@ -139,7 +143,16 @@ std::uint64_t SmartCropSession::reusableCudaInputBytes(std::size_t lane) const n
 void SmartCropSession::retryPrimaryCuda()
 {
 #if MOSAICRAFT_SMART_CROP_CUDA
-    m_primaryCuda = m_autoCuda->initialize();
+    if (m_autoCuda)
+    {
+        m_primaryCuda = m_autoCuda->initialize();
+    }
+    else
+    {
+        // 强制 CUDA 也能在释放其他会话后重试，先释放本会话的工作区。
+        m_session.reset();
+        useSession(CropDevice::Cuda);
+    }
 #endif
 }
 
@@ -150,6 +163,10 @@ void SmartCropSession::stopCudaForDeviceFault([[maybe_unused]] const SmartCropEr
     {
         m_primaryCuda = false;
         m_autoCuda->stopForDeviceFault(error);
+    }
+    else
+    {
+        throw error;
     }
 #endif
 }

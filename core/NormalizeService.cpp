@@ -437,6 +437,11 @@ std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &propert
     {
         key.push_back(field);
     }
+    if (request.cropDevice == CropDevice::Cuda)
+    {
+        // 强制 CUDA 的主会话直接在调度线程运行，有独立的吞吐档位。
+        key.push_back("strict-cuda");
+    }
     if (const auto precision = crop::requestedPrecision(); precision != crop::ConvPrecision::Fp32)
     {
         key.push_back(crop::precisionName(precision));
@@ -847,7 +852,7 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
         }
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
         detail::CudaCropSchedule schedule;
-        const bool cudaSessionPolicy = pipeline && !useVulkan && policy == CropDevice::Auto &&
+        const bool cudaSessionPolicy = pipeline && !useVulkan && !dual &&
             smartCrop->initialDevice() == CropDevice::Cuda;
         if (cudaSessionPolicy)
         {
