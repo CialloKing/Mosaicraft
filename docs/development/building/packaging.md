@@ -87,7 +87,7 @@ cmake -DRUNTIME=cuda-vulkan -DSMART_CROP=ON -DSMART_CROP_CUDA=ON `
 
 在 Linux 上为相同的准备模式和打包参数使用 POSIX Shell，`MOSAICRAFT_GLSLANG` 指向系统的 `glslangValidator`，ncnn 配置与许可路径以脚本输出为准。Windows 和 Linux 的无 GPU 构建选项见[发布附件](releasing.md#发布附件)。传 `SMART_CROP_FIXTURE_ROOT` 可用项目锁定的标注正例验收主脸覆盖。
 
-产物及每个归档的 `.sha256` 默认进入 `build/archives/`。Windows 使用 ZIP，Linux 和 macOS 使用保留执行权限与符号链接的 tar.gz。归档包括 `BUILD_INFO.txt`、契约、许可证以及完整的 `docs/`。原生 GPU 打包核对七个 CUDA 原生编译目标及对应 PTX，部署运行库后运行 CTest、Web UI/API 和独立解包验收。 [CUDA 架构与运行库](cuda.md) · [标注验收](releasing.md#使用原生验包器)
+产物及每个归档的 `.sha256` 默认进入 `build/archives/`。Windows 使用 ZIP，Linux 和 macOS 使用保留执行权限与符号链接的 tar.gz。归档包括 `BUILD_INFO.txt`、契约、许可证、README，以及 `cmake/ReleaseDocumentation.cmake` 列出的用户指南和参考文档。所附页面之间沿用相对链接，仓库文档和历史数据可通过固定到发布提交的链接查阅。原生 GPU 打包核对七个 CUDA 原生编译目标及对应 PTX，部署运行库后运行 CTest、Web UI/API 和独立解包验收。 [CUDA 架构与运行库](cuda.md) · [标注验收](releasing.md#使用原生验包器)
 
 ## Qt 桌面发布包
 

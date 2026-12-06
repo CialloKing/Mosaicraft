@@ -175,11 +175,12 @@ Page scan(const fs::path &path)
 }
 } // namespace
 
-int checkDocs(const fs::path &directory)
+int checkDocs(const fs::path &directory, bool packageDocs)
 {
     const auto root = fs::canonical(directory);
     const auto readme = root / "README.md";
-    const auto index = root / "docs" / "README.md";
+    const auto index = packageDocs ? readme : root / "docs" / "README.md";
+    const auto indexName = index.lexically_relative(root).u8string();
     std::map<fs::path, Page> pages{{readme, scan(readme)}};
     for (const auto &entry : fs::recursive_directory_iterator(root / "docs"))
     {
@@ -235,7 +236,7 @@ int checkDocs(const fs::path &directory)
     if (!pages.count(index))
     {
         ++errors;
-        std::cerr << "Missing documentation index: docs/README.md\n";
+        std::cerr << "Missing documentation index: " << indexName << '\n';
     }
     while (!queue.empty())
     {
@@ -251,7 +252,7 @@ int checkDocs(const fs::path &directory)
         if (entry.first != readme && !visited.count(entry.first))
         {
             ++errors;
-            std::cerr << "Not reachable from docs/README.md: " << entry.first.lexically_relative(root).u8string() << '\n';
+            std::cerr << "Not reachable from " << indexName << ": " << entry.first.lexically_relative(root).u8string() << '\n';
         }
     }
     std::cout << "Documentation: " << pages.size() << " pages, " << count << " local links, " << errors << " errors\n";

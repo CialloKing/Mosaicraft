@@ -25,7 +25,7 @@ using Json = nlohmann::json;
 using Clock = std::chrono::steady_clock;
 using namespace std::chrono_literals;
 
-int checkDocs(const fs::path &directory);
+int checkDocs(const fs::path &directory, bool packageDocs);
 
 namespace
 {
@@ -705,9 +705,9 @@ int main(int argc, char **argv)
 {
     try
     {
-        if (argc == 3 && fs::path(argv[1]) == "--docs")
+        if (argc == 3 && (fs::path(argv[1]) == "--docs" || fs::path(argv[1]) == "--package-docs"))
         {
-            return checkDocs(fs::path(argv[2]));
+            return checkDocs(fs::path(argv[2]), fs::path(argv[1]) == "--package-docs");
         }
         if (argc == 3 && fs::path(argv[1]) == "--write-smart-crop-input")
         {

@@ -33,7 +33,7 @@ docs/
 2. 以实现核对行为，以 `cli-options.json` 核对 CLI 参数，以 `contracts.json` 核对版本。发布说明中的附件状态应与实际验收一致。
 3. 历史记录保留当时的版本、环境、输入、样本范围和验收状态。移动后更新导航链接，保存原始数据文件名和内容。哈希锁引用的文件移动后同步更新锁里的路径并校验摘要。
 4. 每篇文档要能从[文档导航](README.md)到达。历史报告由[历史档案](archive/README.md)统一索引。相对链接按所在文档解析，Shell 示例注明命令执行位置。
-5. 第三方依赖的 `SOURCE.md` 与许可证随依赖存放。安装包携带文档树，引用源码时可以写仓库内路径，或链接到对应源码版本。
+5. 第三方依赖的 `SOURCE.md` 与许可证随依赖存放。CLI / Web UI 归档随附用户指南及参考文档。新增指向仅在仓库提供的页面的链接时，将目标加入 `cmake/ReleaseDocumentation.cmake` 的 `online_documents`，供打包时转换。
 
 ## 检查与打包
 
@@ -45,4 +45,4 @@ cmake --build build/check-docs --config Release
 ./build/check-docs/mosaicraft_release_check --docs .
 ```
 
-Visual Studio 生成器下运行 `build/check-docs/Release/mosaicraft_release_check.exe --docs .`。验收已打包的文档时，把 `--docs` 参数改为解包目录。日常 CI 与 CTest 的 `documentation_native` 使用同一个入口。 [打包流程](development/building/packaging.md)
+Visual Studio 生成器下运行 `build/check-docs/Release/mosaicraft_release_check.exe --docs .`。验收精简布局的归档时，用 `--package-docs <解包目录>` 从包内 README 检查页面可达性及本地链接。日常 CI 与 CTest 的 `documentation_native` 使用仓库检查入口。 [打包流程](development/building/packaging.md)
