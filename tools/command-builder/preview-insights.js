@@ -101,7 +101,7 @@ function createPreviewInsights(byId, actions) {
     if (request !== inspectionVersion || plan !== current) return;
     const tile = data.quality?.[0];
     if (!data.ok || !tile) {
-      inspection.textContent = data.message || '单格评分暂不可用。';
+      inspection.textContent = apiFailureMessage(data, '单格评分暂不可用。');
       return;
     }
     const location = `第 ${Math.floor(position / plan.columns) + 1} 行 · 第 ${position % plan.columns + 1} 列`;
@@ -140,7 +140,7 @@ function createPreviewInsights(byId, actions) {
         return;
       } else {
         unavailableView = viewKey;
-        status.textContent = data.message || '当前区域无法读取误差。';
+        status.textContent = apiFailureMessage(data, '当前区域无法读取误差。');
       }
     }
     actions.repaint();

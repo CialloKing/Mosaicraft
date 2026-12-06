@@ -109,7 +109,7 @@ const previewComparison = (() => {
     stop();
     update();
     if (!preview?.comparison) {
-      status.textContent = preview?.result?.message || data.message || '对比不可用。';
+      status.textContent = apiFailureMessage(preview?.result, data.message || '对比不可用。');
       return;
     }
     status.textContent = present();

@@ -1440,7 +1440,8 @@ async function runCommand() {
           integrity.textContent = health.ok ? '正常' : issues ? '发现异常' : '检查失败';
         }
         if (health.health) status.insertAdjacentHTML('beforeend', renderDbHealth(health.health));
-        if (!health.ok) status.insertAdjacentHTML('beforeend', '<p class="hint">完整性检查 · ' + escapeHtml(health.message) + '</p>');
+        if (!health.ok) status.insertAdjacentHTML('beforeend', '<p class="hint">完整性检查 · ' +
+          escapeHtml(apiFailureMessage(health, '检查失败。')) + '</p>');
       }
       libraryVisuals.mountCatalog(status, payload.dbPath);
       return;
@@ -1508,7 +1509,8 @@ function renderFailure(status, data, title) {
   const diagnostic = data && data.diagnostic;
   status.innerHTML = '<span style="color:var(--error)">' + escapeHtml(title || '操作失败') + '</span>';
   if (diagnostic) {
-    status.innerHTML += '<p>' + escapeHtml(diagnosticHint(diagnostic)) + '</p><details><summary>技术详情</summary>' +
+    status.innerHTML += '<p>' + escapeHtml(diagnosticHint(diagnostic)) + '</p><details' +
+      (isLibraryFileDiagnostic(diagnostic) ? ' open' : '') + '><summary>技术详情</summary>' +
       renderMessageBlock([diagnostic.code, diagnostic.message, diagnostic.field, diagnostic.path].filter(Boolean).join('\n')) + '</details>';
     if (typeof highlightDiagnostic === 'function') highlightDiagnostic(diagnostic);
     return;
@@ -2260,7 +2262,20 @@ const STAGE_LABELS = {
 };
 const DIAGNOSTIC_HINTS = {
   invalid_argument: '检查标记的参数后重新提交。', input_unreadable: '检查输入路径、文件是否存在，以及是否可以读取。',
-  library_unavailable: '检查图库路径、访问权限及是否正被其他操作占用。', library_incompatible: '图库的尺寸或特征不兼容，请按提示检查或重建图库。',
+  library_unavailable: '无法读取图库数据库，请检查数据库路径和访问权限。',
+  library_incompatible: '图库的尺寸或特征不兼容，请按提示检查或重建图库。',
+  library_path_resolve_failed: '无法规范化图库数据库路径。请检查路径、盘符或网络共享。',
+  library_path_inspect_failed: '无法检查图库数据库文件。请检查访问权限和存储位置。',
+  library_lock_path_resolve_failed: '无法规范化图库锁文件的路径。请检查图库目录是否可访问。',
+  library_lock_path_invalid: '图库锁文件的路径无效或不可达。请检查目录、盘符或网络共享。',
+  library_lock_path_conflict: '图库锁文件的位置存在同名目录。请检查该路径。',
+  library_lock_access_denied: '系统拒绝访问图库锁文件。请检查图库目录和锁文件的读写权限。',
+  library_lock_sharing_violation: '图库锁文件发生共享冲突。请关闭限制该文件共享的程序后重试。',
+  library_lock_read_only: '图库锁文件位于只读存储位置。请使用可写的图库目录。',
+  library_lock_disk_full: '无法写入图库锁文件。请检查剩余磁盘空间和配额。',
+  library_lock_open_failed: '无法创建或打开图库锁文件。',
+  library_lock_failed: '图库锁文件已打开，但系统无法加锁。',
+  library_lock_busy: '图库操作锁正在被其他任务占用。请等待该任务结束后重试。',
   no_candidates: '当前亮度范围没有可用候选，可调整亮度范围或检查图库覆盖。',
   cuda_unavailable: 'CUDA 不可用，本次已在计算开始前使用 CPU。', cuda_resource_fallback: 'CUDA 资源不足，相关阶段已使用 CPU。',
   vulkan_unavailable: 'Vulkan 不可用，本次已在计算开始前使用 CPU。', vulkan_resource_fallback: 'Vulkan 资源无法准备，本次已回退 CPU。',
@@ -2280,6 +2295,16 @@ const DIAGNOSTIC_HINTS = {
 };
 function diagnosticHint(diagnostic) {
   return diagnostic && DIAGNOSTIC_HINTS[diagnostic.code] || '查看技术详情中的具体原因、相关字段和路径。';
+}
+function isLibraryFileDiagnostic(diagnostic) {
+  const code = diagnostic?.code || '';
+  return code.startsWith('library_lock_') || code.startsWith('library_path_');
+}
+function apiFailureMessage(data, fallback) {
+  const diagnostic = data?.diagnostic;
+  if (!isLibraryFileDiagnostic(diagnostic)) return data?.message || fallback;
+  // 紧凑状态栏没有技术详情区，直接保留后端报告的路径、等待时间和系统错误码。
+  return [diagnosticHint(diagnostic), diagnostic.message || data.message].filter(Boolean).join(' ');
 }
 function renderTaskProgress(job) {
   const progress = job.progress;
@@ -2361,7 +2386,8 @@ function renderTaskDiagnostic(job) {
   if (job.diagnostic) {
     const d = job.diagnostic;
     html += '<div class="diagnostic-error"><strong>失败原因 · ' + escapeHtml(d.code) + '</strong><p>' + escapeHtml(diagnosticHint(d)) + '</p>' +
-      '<details data-section="error"><summary>技术详情</summary><pre>' + escapeHtml([d.message, d.field ? '字段：' + d.field : '', d.path ? '路径：' + d.path : ''].filter(Boolean).join('\n')) + '</pre></details></div>';
+      '<details data-section="error"' + (isLibraryFileDiagnostic(d) ? ' open' : '') + '><summary>技术详情</summary><pre>' +
+      escapeHtml([d.message, d.field ? '字段：' + d.field : '', d.path ? '路径：' + d.path : ''].filter(Boolean).join('\n')) + '</pre></details></div>';
   }
   if (job.warningCount) {
     html += '<div class="diagnostic-warning"><strong>警告 ' + Number(job.warningCount) + ' 项</strong>';
@@ -2606,7 +2632,8 @@ const libraryTileDefaults = (() => {
       if (requestVersion !== revision) return;
       const width = Number(data.stats?.featureWidth), height = Number(data.stats?.featureHeight);
       if (!data.ok || ![width, height].every(n => Number.isInteger(n) && n >= 1 && n <= 8192)) {
-        status.textContent = '无法读取图库尺寸，已保留当前匹配 Tile。';
+        const reason = data.ok ? '图库返回了无效的特征尺寸。' : apiFailureMessage(data, '无法读取图库尺寸。');
+        status.textContent = reason + ' 已保留当前匹配 Tile。';
         return;
       }
       const tile = matchTile(width, height);

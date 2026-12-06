@@ -258,7 +258,7 @@ const libraryVisuals = (() => {
       list.replaceChildren();
       current = data.catalog;
       if (!data.ok || !current) {
-        status.textContent = data.message || '无法读取素材。';
+        status.textContent = apiFailureMessage(data, '无法读取素材。');
         return;
       }
       status.textContent = current.total ? `${current.offset + 1}–${current.offset + current.items.length} / ${current.total} 张` : '图库为空';
@@ -307,7 +307,7 @@ const libraryVisuals = (() => {
     }
     const item = data.coverage;
     if (!data.ok || !item) {
-      coverageResult.textContent = data.message || '无法计算覆盖。';
+      coverageResult.textContent = apiFailureMessage(data, '无法计算覆盖。');
       return;
     }
     coverageResult.innerHTML = `<p class="hint">${item.columns} × ${item.rows} 格 · 目标工作图块平均 LAB L ±${item.lRange} · ${item.noCandidates} 格无候选 · ${item.fewCandidates} 格少于 ${item.threshold} 个候选</p>

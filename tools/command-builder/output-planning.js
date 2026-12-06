@@ -90,7 +90,7 @@ const outputPlanning = (() => {
       const data = await postJson('/api/mosaic/plan', payload);
       if (key !== requestKey) return;
       if (!data.ok || !data.plan) {
-        status.textContent = data.message || '无法读取输出规划。';
+        status.textContent = apiFailureMessage(data, '无法读取输出规划。');
         summary.textContent = status.textContent;
         return;
       }

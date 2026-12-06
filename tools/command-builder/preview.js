@@ -419,7 +419,7 @@ const interactivePreview = (() => {
       return;
     }
     if (!submitted.ok || !id) {
-      fail(version, submitted.message || '无法提交预览。');
+      fail(version, apiFailureMessage(submitted, '无法提交预览。'));
       return;
     }
     pendingId = id;
@@ -435,7 +435,7 @@ const interactivePreview = (() => {
     const next = data.preview;
     if (!data.ok || !next) {
       fail(version, data.status === 404 ? '预览已过期或被其他请求替换，请刷新。' :
-        data.message || '无法读取预览。');
+        apiFailureMessage(data, '无法读取预览。'));
       return;
     }
     if (next.progress) progress = next.progress;
@@ -448,7 +448,7 @@ const interactivePreview = (() => {
     }
     if (next.state !== 'succeeded') {
       void deleteJson(endpoint + '/' + id);
-      fail(version, next.result?.message || '预览已取消，请刷新。');
+      fail(version, apiFailureMessage(next.result, '预览已取消，请刷新。'));
       return;
     }
 
