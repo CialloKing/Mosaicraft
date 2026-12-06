@@ -17,6 +17,7 @@ nlohmann::json colorDistributionToJson(const ColorDistribution &distribution);
 nlohmann::json diagnosticToJson(const Diagnostic &diagnostic);
 nlohmann::json artifactToJson(const Artifact &artifact);
 nlohmann::json progressToJson(const ProgressSnapshot &progress);
+void writeDesktopProgress(const ProgressSnapshot &progress, int requestId);
 nlohmann::json runtimeSnapshotToJson(const RuntimeSnapshot &runtime);
 nlohmann::json eventPageToJson(const EventPage &page);
 nlohmann::json mosaicRequestToJson(const MosaicRequest &request);

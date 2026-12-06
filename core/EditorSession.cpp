@@ -248,14 +248,19 @@ struct EditorFrame
         // The GUI reads native tiles when zoomed in. Only the fit overview is reduced.
         std::ofstream index(directory / "cells.bin", std::ios::binary);
         index.exceptions(std::ios::failbit | std::ios::badbit);
-        for (size_t position = 0; position < selection.imageIds.size(); ++position)
+        runtime.stage("writing_preview");
+        const auto count = selection.imageIds.size();
+        runtime.advance("tiles", 0, count, "tiles");
+        for (size_t position = 0; position < count; ++position)
         {
             runtime.checkCanceled();
             updateBudget();
             const auto key = writeTile(selection, position, cache);
             index.write(reinterpret_cast<const char *>(&key), sizeof(key));
+            runtime.advance("tiles", position + 1, count, "tiles", position + 1 == count);
         }
         index.close();
+        runtime.stage("composing_preview");
         const double scale = std::min(1.0, double(previewEdge) / std::max(width, height));
         const cv::Size size(std::max(1, cvRound(width * scale)), std::max(1, cvRound(height * scale)));
         image.create(size, CV_8UC3);
@@ -343,6 +348,7 @@ public:
         const auto operation = payload.at("op").get<std::string>();
         if (operation == "library-summary" || operation == "library-import")
         {
+            runtime.stage("reading_library");
             const auto path = payload.at("request").at("dbPath").get<std::string>();
             Database database(path, Database::OpenMode::ReadOnly);
             int width = 0, height = 0;
@@ -368,7 +374,7 @@ public:
             if (operation == "report-library")
             {
                 runtime.stage("reading_colors");
-                const auto result = service.stats(request);
+                const auto result = service.stats(request, &runtime);
                 auto reply = serviceResultToJson(result.status);
                 reply["stats"] = databaseStatsToJson(result.stats);
                 return reply;
@@ -383,6 +389,7 @@ public:
             }
             runtime.stage("counting_library_bytes");
             uintmax_t bytes = 0;
+            size_t files = 0;
             std::error_code error;
             const auto root = u8path(parameters.at("root").get<std::string>());
             for (auto it = std::filesystem::recursive_directory_iterator(root, error);
@@ -391,6 +398,7 @@ public:
                 runtime.checkCanceled();
                 if (std::filesystem::is_regular_file(it->symlink_status(error)) && !error)
                 {
+                    runtime.advance("files", ++files, -1, "files");
                     const auto size = it->file_size(error);
                     if (!error)
                     {
@@ -400,6 +408,7 @@ public:
             }
             if (!error)
             {
+                runtime.advance("files", files, -1, "files", true);
                 reply["bytes"] = bytes;
             }
             return reply;
@@ -507,6 +516,7 @@ public:
         }
         if (operation == "candidates")
         {
+            runtime.stage("checking_preview");
             const auto position = readPosition(payload, selection);
             const auto currentSources = inputStamps(request, selection);
             if (currentSources != sources)
@@ -519,12 +529,17 @@ public:
                 sources = currentSources;
             }
             PreviewCandidateRow row;
-            const auto status = previewCandidates(request, selection, workspace, position, request.config.candidates, row);
+            const auto status = previewCandidates(request, selection, workspace, position, request.config.candidates, row,
+                                                  &runtime);
             if (!status.ok)
             {
                 return serviceResultToJson(status);
             }
             json items = json::array();
+            runtime.stage("loading_candidates");
+            const auto count = row.candidates.size();
+            size_t completed = 0;
+            runtime.advance("candidates", 0, count, "images");
             const auto append = [&](int imageId, json weight)
             {
                 if (const auto *entry = selection.catalog->find(imageId))
@@ -541,6 +556,8 @@ public:
             {
                 append(candidate.imageId, 1.0 / (1.0 + std::max(0.0, candidate.matchScore)));
                 containsCurrent = containsCurrent || candidate.imageId == current;
+                ++completed;
+                runtime.advance("candidates", completed, count, "images", completed == count);
             }
             if (!containsCurrent && current > 0)
             {
@@ -574,14 +591,24 @@ int runEditorSession(std::istream &input, std::ostream &output, const std::files
                 throw std::invalid_argument("editor request is too large");
             }
             const auto payload = json::parse(line);
+            RuntimeContext::ProgressHandler progress;
             RuntimeContext::StageHandler stages;
-            if (payload.value("progress", false))
+            const auto requestId = payload.value("progressRequestId", 0);
+            if (requestId > 0)
             {
-                stages = [](const std::string &name) {
+                progress = [requestId](const ProgressSnapshot &snapshot)
+                {
+                    writeDesktopProgress(snapshot, requestId);
+                };
+            }
+            else if (payload.value("progress", false))
+            {
+                stages = [](const std::string &name)
+                {
                     std::cerr << "MOSAICRAFT_STAGE " << name << std::endl;
                 };
             }
-            RuntimeContext runtime(false, cancelFile, std::move(stages));
+            RuntimeContext runtime(false, cancelFile, std::move(stages), std::move(progress));
             runtime.checkCanceled();
             const auto result = session.dispatch(payload, runtime);
             output << result.dump(-1, ' ', false, json::error_handler_t::replace) << std::endl;

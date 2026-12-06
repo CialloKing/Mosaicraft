@@ -24,7 +24,7 @@ namespace mosaicraft
 // ============================================================
 
 Database::Database(const std::string &dbPath, OpenMode mode, std::vector<ImageRecord> *matchingRows,
-                   double *readMs, bool includeUseCounts) : m_db(nullptr)
+                   double *readMs, bool includeUseCounts, const MatchingReadProgress &progress) : m_db(nullptr)
 {
     std::error_code error;
     const auto absolute = std::filesystem::absolute(u8path(dbPath), error);
@@ -79,7 +79,7 @@ Database::Database(const std::string &dbPath, OpenMode mode, std::vector<ImageRe
     if (valid && !m_new)
     {
         // 在只读连接的同一快照内校验并取走匹配行；损坏库仍在打开可写连接前拒绝。
-        valid = (!matchingRows || beginTransaction()) && validateSchema(matchingRows, readMs, includeUseCounts) &&
+        valid = (!matchingRows || beginTransaction()) && validateSchema(matchingRows, readMs, includeUseCounts, progress) &&
                 (!matchingRows || commitTransaction());
         if (valid && mode != OpenMode::Recover)
         {
@@ -501,7 +501,7 @@ bool Database::checkIntegrity()
     return quick && references;
 }
 
-std::vector<int> Database::invalidFeatureIds()
+std::vector<int> Database::invalidFeatureIds(const RecordReadProgress &progress)
 {
     std::vector<int> invalid;
     sqlite3_stmt *statement = nullptr;
@@ -514,6 +514,7 @@ std::vector<int> Database::invalidFeatureIds()
     const std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> guard(statement, sqlite3_finalize);
     std::array<float, 192> grid{};
     TextureFeatures texture;
+    size_t completed = 0;
     int rc;
     while ((rc = sqlite3_step(statement)) == SQLITE_ROW)
     {
@@ -528,10 +529,18 @@ std::vector<int> Database::invalidFeatureIds()
         {
             invalid.push_back(sqlite3_column_int(statement, 0));
         }
+        if (progress && ++completed % 256 == 0)
+        {
+            progress(completed);
+        }
     }
     if (rc != SQLITE_DONE)
     {
         throw std::runtime_error(sqlite3_errmsg(m_db));
+    }
+    if (progress && completed % 256 != 0)
+    {
+        progress(completed);
     }
     return invalid;
 }
@@ -694,7 +703,7 @@ bool Database::existsByHash(const std::string& hash)
     return exists;
 }
 
-bool Database::readMatchingRows(std::vector<ImageRecord> &out, bool includeUseCounts)
+bool Database::readMatchingRows(std::vector<ImageRecord> &out, bool includeUseCounts, const MatchingReadProgress &progress)
 {
     sqlite3_stmt *count = nullptr;
     const bool counted = sqlite3_prepare_v2(m_db, "SELECT COUNT(*) FROM images", -1, &count, nullptr) == SQLITE_OK &&
@@ -707,9 +716,18 @@ bool Database::readMatchingRows(std::vector<ImageRecord> &out, bool includeUseCo
         return false;
     }
     bool valid = false;
+    RecordReadProgress report;
+    if (progress)
+    {
+        report = [&](size_t completed)
+        {
+            progress(completed, size);
+        };
+        report(0);
+    }
     // 计数覆盖被 BETWEEN 排除的 NULL、无穷或非法亮度。
     auto rows = readRange(std::numeric_limits<double>::lowest(), std::numeric_limits<double>::max(),
-                          static_cast<int>(size) + 1, &valid, includeUseCounts);
+                          static_cast<int>(size) + 1, &valid, includeUseCounts, report);
     if (!valid || rows.size() != static_cast<size_t>(size))
     {
         return false;
@@ -912,7 +930,7 @@ bool Database::exec(const std::string& sql)
 // 使用统计
 // ============================================================
 
-std::vector<std::array<double, 3>> Database::averageColors()
+std::vector<std::array<double, 3>> Database::averageColors(const RecordReadProgress &progress)
 {
     sqlite3_stmt *statement = nullptr;
     if (!m_db || sqlite3_prepare_v2(m_db, "SELECT avg_l, avg_a, avg_b FROM images", -1, &statement, nullptr) != SQLITE_OK)
@@ -925,6 +943,14 @@ std::vector<std::array<double, 3>> Database::averageColors()
     {
         result.push_back({sqlite3_column_double(statement, 0), sqlite3_column_double(statement, 1),
                           sqlite3_column_double(statement, 2)});
+        if (progress && result.size() % 256 == 0)
+        {
+            progress(result.size());
+        }
+    }
+    if (progress && result.size() % 256 != 0)
+    {
+        progress(result.size());
     }
     return result;
 }

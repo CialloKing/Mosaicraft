@@ -83,6 +83,10 @@ void RuntimeContext::stage(const std::string &name) noexcept
             m_snapshot.progress = {name, {}, nowMs()};
             m_snapshot.progress.startedAt = m_snapshot.progress.updatedAt;
             m_lastProgress.clear();
+            if (m_progressHandler)
+            {
+                m_progressHandler(m_snapshot.progress);
+            }
         }
         emit("info", "stage_started", name);
         if (m_stageHandler)
@@ -124,6 +128,10 @@ void RuntimeContext::advance(const std::string &id, uint64_t completed, int64_t 
             found->total = total;
         }
         m_snapshot.progress.updatedAt = nowMs();
+        if (m_progressHandler)
+        {
+            m_progressHandler(m_snapshot.progress);
+        }
     }
     catch (...)
     {

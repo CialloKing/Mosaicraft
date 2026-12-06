@@ -80,11 +80,17 @@ std::pair<std::string, size_t> sourceSnapshot(const fs::path &source, const fs::
     const auto options = buildOptions.dump();
     picosha2::hash256_one_by_one hash;
     hash.process(options.begin(), options.end());
+    const auto total = images.size();
+    size_t checked = 0;
+    runtime.stage("verifying_source");
+    runtime.advance("source_files", 0, total, "images");
     for (const auto &image : images)
     {
         runtime.checkCanceled();
         const auto record = json::array({image.lexically_relative(source).generic_u8string(), sha256File(image)}).dump();
         hash.process(record.begin(), record.end());
+        ++checked;
+        runtime.advance("source_files", checked, total, "images", checked == total);
     }
     hash.finish();
     return {picosha2::get_hash_hex_string(hash), images.size()};
@@ -255,6 +261,7 @@ json maintainDesktopLibrary(const json &payload, RuntimeContext &runtime)
     runtime.stage("checking_library");
     const auto rebuilt = verify(stagedDb);
     if (!rebuilt.status.ok) return serviceResultToJson(rebuilt.status);
+    runtime.stage("checking_source");
     if (snapshot != sourceSnapshot(source, directory, request, runtime))
         throw std::runtime_error("the material source changed during the rebuild");
 

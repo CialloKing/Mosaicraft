@@ -495,10 +495,14 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                           cfg.scoreMode == ScoreMode::Fast && totalTiles <= 3600 && !m_preview &&
                           !m_renderSelection && cfg.outputMode == OutputMode::Image;
     const bool includeUseCounts = cfg.usePenalty > 0;
+    const auto reportRead = [&](size_t completed, size_t total) noexcept
+    {
+        runtime.advance("reading_library", completed, total, "images", completed == total);
+    };
     std::vector<ImageRecord> allRecords;
     double snapshotReadMs = 0;
     Database db(dbPath, m_preview ? Database::OpenMode::ReadOnly : Database::OpenMode::Existing,
-                readOnce ? &allRecords : nullptr, cfg.benchmark ? &snapshotReadMs : nullptr, includeUseCounts);
+                readOnce ? &allRecords : nullptr, cfg.benchmark ? &snapshotReadMs : nullptr, includeUseCounts, reportRead);
     if (!db.isOpen())
     {
         return runtime.fail(db.errorCode(), db.error(), "dbPath", dbPath);
@@ -547,27 +551,19 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
     const auto recordsStart = Clock::now();
     if (!readOnce)
     {
-        if (m_preview)
+        const auto reportRecords = [&](size_t completed)
         {
-            const auto reportRead = [&](std::size_t completed)
-            {
-                runtime.advance("reading_library", completed, dbCount, "images", true);
-            };
-            reportRead(0);
-            allRecords = db.allRecords(includeUseCounts, reportRead);
-            // 后续的特征校验及准备仍需耗时，读完记录后显示对应阶段。
-            runtime.stage("preparing_library");
-        }
-        else
-        {
-            allRecords = db.allRecords(includeUseCounts);  // 全量记录，GPU 路径需连续索引
-        }
+            reportRead(completed, dbCount);
+        };
+        reportRecords(0);
+        allRecords = db.allRecords(includeUseCounts, reportRecords);
         if (allRecords.size() != static_cast<size_t>(dbCount))
         {
             return runtime.fail("library_incompatible", db.error().empty()
                 ? "Cannot read every Grid row; rebuild the library in a new directory" : db.error(), "dbPath", dbPath);
         }
     }
+    runtime.stage("preparing_library");
     if (cfg.benchmark)
     {
         runtime.metric("databaseReadRecordsMs", readOnce ? snapshotReadMs : Ms(Clock::now() - recordsStart).count());

@@ -704,6 +704,7 @@ ServiceResult ProjectService::render(const ProjectRequest &request, RuntimeConte
     {
         std::lock_guard<std::mutex> lock(pipelineMutex());
         ExecutionScope scope;
+        runtime.stage("reading_project");
         const auto project = loadProject(request.projectPath, &runtime);
         auto config = request.config;
         const auto &manifest = project.manifest;
@@ -744,12 +745,17 @@ ServiceResult ProjectService::render(const ProjectRequest &request, RuntimeConte
             assets.push_back(std::move(record));
         }
         runtime.stage("validating_project");
+        const auto total = required.size();
+        size_t checked = 0;
+        runtime.advance("resources", 0, total, "files");
         for (const auto &resource : manifest["resources"])
         {
             runtime.checkCanceled();
             if (required.count(resource["path"]))
             {
                 verifyResource(project, resource, true);
+                ++checked;
+                runtime.advance("resources", checked, total, "files", checked == total);
             }
         }
         const auto targetPath = pathToUtf8(resourcePath(project.root, manifest["target"]));

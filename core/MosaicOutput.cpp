@@ -400,7 +400,10 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             if (runtime)
             {
                 runtime->checkCanceled();
-                runtime->advance("output_rows", offset + rows.rows, height, "rows", offset + rows.rows == height);
+                if (stream)
+                {
+                    runtime->advance("output_rows", offset + rows.rows, height, "rows", offset + rows.rows == height);
+                }
             }
             if (config.generatePreview)
             {
@@ -547,6 +550,10 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         if (stream)
         {
             openWriter();
+            if (runtime)
+            {
+                runtime->advance("output_rows", 0, height, "rows");
+            }
         }
         if (stream && !reserveEncoder && (pngImage || config.threads > 0))
         {
@@ -643,6 +650,13 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         }
         else
         {
+            if (runtime)
+            {
+                runtime->stage("composing_output");
+                runtime->advance("tiles", 0, count, "tiles");
+            }
+            std::atomic<size_t> completed{0};
+            const auto progressBatch = std::max<size_t>(1, count / 100);
             const auto start = now();
             cv::Mat canvas(height, width, CV_8UC3);
             pool.run(count,
@@ -650,8 +664,22 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                      {
                          place(canvas(cv::Rect(static_cast<int>(i % tilesX) * tileW,
                                                static_cast<int>(i / tilesX) * tileH, tileW, tileH)), i);
+                         if (runtime)
+                         {
+                             const auto placed = completed.fetch_add(1, std::memory_order_relaxed) + 1;
+                             if (placed % progressBatch == 0)
+                             {
+                                 runtime->advance("tiles", placed, count, "tiles");
+                             }
+                         }
                      });
             stats.placementMs = elapsed(start);
+            if (runtime)
+            {
+                runtime->advance("tiles", count, count, "tiles", true);
+                // 单次编码接口无法提供可靠的完成比例，进入独立阶段避免停在拼贴的 100%。
+                runtime->stage("encoding_output");
+            }
             // 画布已持有全部像素，编码前释放缓存，避免和编码缓冲叠加。
             cache.clear();
             const auto encodeStart = now();

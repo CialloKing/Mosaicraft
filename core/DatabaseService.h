@@ -178,7 +178,7 @@ struct DatabasePurgeResult
 class DatabaseService
 {
 public:
-    DatabaseStatsResult stats(const DatabaseRequest& request) const;
+    DatabaseStatsResult stats(const DatabaseRequest& request, RuntimeContext *runtime = nullptr) const;
     DatabaseHealthResult health(const DatabaseRequest& request, RuntimeContext *runtime = nullptr) const;
     DatabaseUsageResult usage(const DatabaseUsageRequest& request) const;
     DatabaseUsageExportResult exportUsage(const DatabaseUsageExportRequest& request) const;

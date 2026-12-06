@@ -82,6 +82,8 @@ struct ImageColorOrder
 class Database
 {
 public:
+    using RecordReadProgress = std::function<void(std::size_t completed)>;
+    using MatchingReadProgress = std::function<void(std::size_t completed, std::size_t total)>;
     // 打开或创建数据库文件
     enum class OpenMode
     {
@@ -94,7 +96,7 @@ public:
     };
     explicit Database(const std::string& dbPath, OpenMode mode = OpenMode::Create,
                       std::vector<ImageRecord> *matchingRows = nullptr, double *readMs = nullptr,
-                      bool includeUseCounts = true);
+                      bool includeUseCounts = true, const MatchingReadProgress &progress = {});
     ~Database();
 
     // 禁止拷贝（sqlite3* 独占所有权）
@@ -125,7 +127,7 @@ public:
     std::string featureKey();
     std::string assetKey();
     bool checkIntegrity();
-    std::vector<int> invalidFeatureIds();
+    std::vector<int> invalidFeatureIds(const RecordReadProgress &progress = {});
     bool readTextures(const std::vector<int> &ids, std::unordered_map<int, TextureFeatures> &out);
 
     // 颜色浏览缓存不参与马赛克匹配；路径更新只修改指定 ID 的位置。
@@ -151,21 +153,19 @@ public:
                                        bool sortByUse = true);
 
     // 全库读取不能使用匹配亮度范围，CUDA 的黑白端点可能有微小浮点尾差。
-    using RecordReadProgress = std::function<void(std::size_t completed)>;
     std::vector<ImageRecord> allRecords(bool includeUseCounts = true, const RecordReadProgress &progress = {})
     {
         return readRange(std::numeric_limits<double>::lowest(), std::numeric_limits<double>::max(),
                          totalCount() + 1, nullptr, includeUseCounts, progress);
     }
 
-    // 获取图库总数
-    std::vector<ImageRecord> metadataRecords(bool includeUseCounts = true)
+    std::vector<ImageRecord> metadataRecords(bool includeUseCounts = true, const RecordReadProgress &progress = {})
     {
         return readRange(std::numeric_limits<double>::lowest(), std::numeric_limits<double>::max(),
-                         totalCount() + 1, nullptr, includeUseCounts, {}, false);
+                         totalCount() + 1, nullptr, includeUseCounts, progress, false);
     }
     int totalCount();
-    std::vector<std::array<double, 3>> averageColors();
+    std::vector<std::array<double, 3>> averageColors(const RecordReadProgress &progress = {});
 
     // ——— 元数据 ———
     // 设置全局配置项（如 feature_w=180）；value 为任意字符串
@@ -198,8 +198,9 @@ private:
     bool acquireLibraryAccess(bool exclusive);
     bool preflightFeatureSchema();
     bool openConnection(bool create, bool readOnly = false);
-    bool validateSchema(std::vector<ImageRecord> *matchingRows, double *readMs, bool includeUseCounts);
-    bool readMatchingRows(std::vector<ImageRecord> &out, bool includeUseCounts);
+    bool validateSchema(std::vector<ImageRecord> *matchingRows, double *readMs, bool includeUseCounts,
+                        const MatchingReadProgress &progress);
+    bool readMatchingRows(std::vector<ImageRecord> &out, bool includeUseCounts, const MatchingReadProgress &progress);
     std::vector<ImageRecord> readRange(double minL, double maxL, int limit, bool *validated,
                                        bool includeUseCounts, const RecordReadProgress &progress = {}, bool withGrid = true);
     void closeConnection();

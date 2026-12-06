@@ -10,6 +10,7 @@ struct MosaicSelection;
 struct PreviewScores;
 struct PreviewWorkspace;
 struct ServiceResult;
+class RuntimeContext;
 
 enum class PreviewScoreSource
 {
@@ -31,7 +32,7 @@ struct PreviewCandidateRow
 // 请求和工作区来自同一份成功预览；换图不影响候选分数。
 ServiceResult previewCandidates(const MosaicRequest &request, const MosaicSelection &selection,
                                 const PreviewWorkspace &workspace, size_t position, size_t limit,
-                                PreviewCandidateRow &result);
+                                PreviewCandidateRow &result, RuntimeContext *runtime = nullptr);
 
 namespace detail
 {

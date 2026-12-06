@@ -149,7 +149,7 @@ void setWeights(MatchingBuffers &buffers, const MosaicEngine::Config &config)
 
 ServiceResult previewCandidates(const MosaicRequest &request, const MosaicSelection &selection,
                                 const PreviewWorkspace &workspace, size_t position, size_t limit,
-                                PreviewCandidateRow &result)
+                                PreviewCandidateRow &result, RuntimeContext *runtime)
 try
 {
     const auto &config = request.config;
@@ -175,6 +175,10 @@ try
 
     std::lock_guard<std::mutex> lock(pipelineMutex());
     ExecutionScope scope;
+    if (runtime)
+    {
+        runtime->stage("reading_library");
+    }
     const LibraryAccess library(selection.dbPath, false);
     if (!library.acquired())
     {
@@ -186,12 +190,26 @@ try
         return ServiceResult::failure(1, database.error(), database.errorCode());
     }
     int featureWidth = 0, featureHeight = 0;
-    const auto records = database.allRecords(config.usePenalty > 0);
+    Database::RecordReadProgress reportRead;
+    if (runtime)
+    {
+        const auto total = database.totalCount();
+        reportRead = [runtime, total](size_t completed)
+        {
+            runtime->advance("reading_library", completed, total, "images", completed == size_t(total));
+        };
+        reportRead(0);
+    }
+    const auto records = database.allRecords(config.usePenalty > 0, reportRead);
     if (!readLibraryDimensions(database, featureWidth, featureHeight) ||
         featureWidth != selection.featureWidth || featureHeight != selection.featureHeight ||
         records.empty() || previewLibraryVersion(database.assetKey(), records, featureWidth, featureHeight, config.usePenalty > 0) != selection.libraryVersion)
     {
         return ServiceResult::failure(1, "the preview library changed", "preview_stale");
+    }
+    if (runtime)
+    {
+        runtime->stage("matching");
     }
     MatchingBuffers buffers;
     buffers.resize(1, 0, config.candidates, false, false);

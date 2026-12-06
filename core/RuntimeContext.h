@@ -93,10 +93,12 @@ class RuntimeContext
 {
   public:
     using StageHandler = std::function<void(const std::string &)>;
+    using ProgressHandler = std::function<void(const ProgressSnapshot &)>;
 
     explicit RuntimeContext(bool console = true, const std::filesystem::path &cancelFile = {},
-                            StageHandler stageHandler = {})
-        : m_console(console), m_cancelFile(cancelFile), m_stageHandler(std::move(stageHandler)) {}
+                            StageHandler stageHandler = {}, ProgressHandler progressHandler = {})
+        : m_console(console), m_cancelFile(cancelFile), m_stageHandler(std::move(stageHandler)),
+          m_progressHandler(std::move(progressHandler)) {}
     bool cancellationRequested() const noexcept;
     void checkCanceled();
     void stage(const std::string &name) noexcept;
@@ -130,6 +132,8 @@ class RuntimeContext
     bool m_console;
     const std::filesystem::path m_cancelFile;
     const StageHandler m_stageHandler;
+    // 观察者在进度锁内按顺序收到快照，不应再访问当前 RuntimeContext。
+    const ProgressHandler m_progressHandler;
     mutable std::atomic<int64_t> m_nextCancelCheck{0};
     mutable std::atomic_bool m_canceled{false};
     std::string m_usageDb, m_usageHash, m_usageTarget;

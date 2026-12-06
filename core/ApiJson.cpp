@@ -7,6 +7,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <iostream>
 #include <utility>
 
 namespace mosaicraft
@@ -63,6 +64,14 @@ nlohmann::json progressToJson(const ProgressSnapshot &value)
             {"startedAt", value.startedAt},
             {"updatedAt", value.updatedAt},
             {"activities", activities}};
+}
+
+void writeDesktopProgress(const ProgressSnapshot &progress, int requestId)
+{
+    const auto frame = nlohmann::json{{"progress", progressToJson(progress)}, {"requestId", requestId}};
+    // 独占一行，避免把日志末尾的回车刷新或 stdout 的任务结果误认成进度。
+    const auto line = "\nMOSAICRAFT_PROGRESS " + frame.dump() + '\n';
+    std::cerr.write(line.data(), static_cast<std::streamsize>(line.size()));
 }
 
 nlohmann::json runtimeSnapshotToJson(const RuntimeSnapshot &value)

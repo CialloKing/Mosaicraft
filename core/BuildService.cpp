@@ -1054,6 +1054,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
 
     if (!gpuOk)
     {
+        runtime.advance("features", 0, files.size(), "images");
         tGpuStart = std::chrono::steady_clock::now();
         constexpr size_t pixelBudget = 64ULL * 1024 * 1024;
         // 同目录输入的尺寸可能不同，单张处理保证超预算图片独占批次。

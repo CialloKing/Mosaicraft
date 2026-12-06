@@ -18,7 +18,7 @@
 namespace mosaicraft
 {
 
-DatabaseStatsResult DatabaseService::stats(const DatabaseRequest& request) const
+DatabaseStatsResult DatabaseService::stats(const DatabaseRequest& request, RuntimeContext *runtime) const
 {
     DatabaseStatsResult out;
     Database db(resolveDbPathForService(request.dbPath), Database::OpenMode::ReadOnly);
@@ -43,7 +43,22 @@ DatabaseStatsResult DatabaseService::stats(const DatabaseRequest& request) const
         return out;
     }
 
-    const auto all = db.averageColors();
+    Database::RecordReadProgress reportRead;
+    if (runtime)
+    {
+        const auto total = db.totalCount();
+        reportRead = [runtime, total](size_t completed)
+        {
+            runtime->checkCanceled();
+            runtime->advance("reading_colors", completed, total, "images", completed == size_t(total));
+        };
+        reportRead(0);
+    }
+    const auto all = db.averageColors(reportRead);
+    if (runtime)
+    {
+        runtime->stage("analyzing");
+    }
     out.stats.colors.neutralChroma = request.neutralChroma;
     out.stats.total = static_cast<int>(all.size());
     out.stats.empty = out.stats.total == 0;
@@ -120,7 +135,10 @@ DatabaseStatsResult DatabaseService::stats(const DatabaseRequest& request) const
 
 DatabaseHealthResult DatabaseService::health(const DatabaseRequest& request, RuntimeContext *runtime) const
 {
-    if (runtime) runtime->checkCanceled();
+    if (runtime)
+    {
+        runtime->checkCanceled();
+    }
     DatabaseHealthResult out;
     Database db(resolveDbPathForService(request.dbPath), Database::OpenMode::ReadOnly);
     if (!db.isOpen())
@@ -128,18 +146,40 @@ DatabaseHealthResult DatabaseService::health(const DatabaseRequest& request, Run
         out.status = ServiceResult::failure(2, db.error(), db.errorCode(), "dbPath");
         return out;
     }
-    auto all = db.metadataRecords();
+    const auto total = db.totalCount();
+    Database::RecordReadProgress reportMetadata;
+    if (runtime)
+    {
+        runtime->stage("reading_metadata");
+        reportMetadata = [runtime, total](size_t completed)
+        {
+            runtime->checkCanceled();
+            runtime->advance("reading_metadata", completed, total, "images", completed == size_t(total));
+        };
+        reportMetadata(0);
+    }
+    const auto all = db.metadataRecords(true, reportMetadata);
     out.health.total = static_cast<int>(all.size());
-    if (out.health.total != db.totalCount())
+    if (out.health.total != total)
     {
         out.status = ServiceResult::failure(2, "cannot read all library metadata", "library_incompatible", "dbPath");
         return out;
     }
+    Database::RecordReadProgress reportFeatures;
+    if (runtime)
+    {
+        runtime->checkCanceled();
+        runtime->stage("checking_features");
+        reportFeatures = [runtime, total = out.health.total](size_t completed)
+        {
+            runtime->advance("checking_features", completed, total, "images", completed == size_t(total));
+        };
+        reportFeatures(0);
+    }
     std::vector<int> invalid;
-    if (runtime) runtime->checkCanceled();
     try
     {
-        invalid = db.invalidFeatureIds();
+        invalid = db.invalidFeatureIds(reportFeatures);
     }
     catch (const std::exception &error)
     {
@@ -151,7 +191,11 @@ DatabaseHealthResult DatabaseService::health(const DatabaseRequest& request, Run
     {
         out.health.warnings.push_back("Invalid features for image " + std::to_string(invalid[i]));
     }
-    if (runtime) runtime->checkCanceled();
+    if (runtime)
+    {
+        runtime->checkCanceled();
+        runtime->stage("checking_database");
+    }
     if (!db.checkIntegrity())
     {
         out.status = ServiceResult::failure(2, "SQLite integrity or foreign key check failed", "library_incompatible", "dbPath");
@@ -166,6 +210,12 @@ DatabaseHealthResult DatabaseService::health(const DatabaseRequest& request, Run
 
     out.health.minA = out.health.minB = 255.0;
     out.health.maxA = out.health.maxB = 0.0;
+    size_t checked = 0;
+    if (runtime)
+    {
+        runtime->stage("checking_files");
+        runtime->advance("checking_files", 0, all.size(), "images");
+    }
     for (const auto& r : all)
     {
         if (runtime) runtime->checkCanceled();
@@ -210,6 +260,15 @@ DatabaseHealthResult DatabaseService::health(const DatabaseRequest& request, Run
         out.health.maxA = std::max(out.health.maxA, r.avgA);
         out.health.minB = std::min(out.health.minB, r.avgB);
         out.health.maxB = std::max(out.health.maxB, r.avgB);
+        if (runtime)
+        {
+            ++checked;
+            runtime->advance("checking_files", checked, all.size(), "images", checked == all.size());
+        }
+    }
+    if (runtime)
+    {
+        runtime->stage("analyzing");
     }
 
     if (out.health.missingFiles > 0)

@@ -63,7 +63,8 @@ void Database::closeConnection()
     }
 }
 
-bool Database::validateSchema(std::vector<ImageRecord> *matchingRows, double *readMs, bool includeUseCounts)
+bool Database::validateSchema(std::vector<ImageRecord> *matchingRows, double *readMs, bool includeUseCounts,
+                              const MatchingReadProgress &progress)
 {
     auto incompatible = [&](const std::string &reason)
     {
@@ -169,7 +170,7 @@ bool Database::validateSchema(std::vector<ImageRecord> *matchingRows, double *re
     {
         using Clock = std::chrono::steady_clock;
         const auto start = readMs ? Clock::now() : Clock::time_point{};
-        rowsValid = readMatchingRows(*matchingRows, includeUseCounts);
+        rowsValid = readMatchingRows(*matchingRows, includeUseCounts, progress);
         if (readMs)
         {
             *readMs = std::chrono::duration<double, std::milli>(Clock::now() - start).count();

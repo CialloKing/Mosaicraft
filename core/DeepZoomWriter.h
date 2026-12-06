@@ -9,6 +9,7 @@
 #include <opencv2/imgproc.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -58,6 +59,17 @@ public:
         constexpr int dziTileSize = deepZoomTileSize;
         const auto levels = deepZoomLevels(totalW, totalH);
         const int maxLevel = static_cast<int>(levels.size()) - 1;
+        size_t total = 0;
+        std::atomic<size_t> completed{0};
+        if (runtime)
+        {
+            for (const auto &level : levels)
+            {
+                total += level.files();
+            }
+            runtime->advance("tiles", 0, total, "tiles");
+        }
+        const auto progressBatch = std::max<size_t>(1, total / 100);
 
         fs::path sourceTilesDir = pyramidDir / "_source_tiles";
         fs::remove_all(sourceTilesDir, ec);
@@ -196,6 +208,14 @@ public:
                 {
                     if (writeImage(dst, tile, {cv::IMWRITE_JPEG_QUALITY, quality}))
                     {
+                        if (runtime)
+                        {
+                            const auto written = completed.fetch_add(1, std::memory_order_relaxed) + 1;
+                            if (written % progressBatch == 0 || written == total)
+                            {
+                                runtime->advance("tiles", written, total, "tiles", written == total);
+                            }
+                        }
                         return;
                     }
                 }

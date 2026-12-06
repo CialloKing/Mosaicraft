@@ -15,6 +15,7 @@
 #include "core/Version.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <iomanip>
 #include <iostream>
 #include <map>
@@ -592,7 +593,15 @@ int runMain(const std::vector<std::string> &argv)
     ServiceResult result;
     json data;
     Arguments args;
-    RuntimeContext runtime(false, desktopTaskCancellationFile());
+    RuntimeContext::ProgressHandler progress;
+    if (std::getenv("MOSAICRAFT_DESKTOP_PROGRESS"))
+    {
+        progress = [](const ProgressSnapshot &snapshot)
+        {
+            writeDesktopProgress(snapshot, 0);
+        };
+    }
+    RuntimeContext runtime(false, desktopTaskCancellationFile(), {}, std::move(progress));
     try
     {
         if (argv.size() == 2 && (argv[1] == "--version" || argv[1] == "-V"))
