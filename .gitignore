@@ -4,6 +4,16 @@ build_cuda_test/
 build_check/
 out/
 third_party/vcpkg_installed/
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+CPackConfig.cmake
+CPackSourceConfig.cmake
+build.ninja
+.ninja_deps
+.ninja_log
+compile_commands.json
 
 # Database
 *.db
@@ -12,9 +22,11 @@ third_party/vcpkg_installed/
 
 # Images (test inputs/outputs)
 *.jpg
+*.jpeg
 *.png
 !/desktop/resources/mosaicraft-icon.png
 !/desktop/resources/mosaicraft-project-icon.png
+!/tests/data/desktop-smoke.png
 *.webp
 *.bmp
 *.tiff
@@ -26,6 +38,7 @@ normalized/
 normalized_*/
 *.ann
 test_photos/
+/test_input_photos/
 batch_tmp/
 output/
 *_analysis/
@@ -43,9 +56,6 @@ CMakeUserPresets.json
 *.dll
 *.exe
 *.cu.obj
-
-# Tools
-.reasonix/
 
 # Mosaicraft libraries
 library/
@@ -67,6 +77,7 @@ __pycache__/
 # Private research stays outside the repository
 /docs/research/
 
-# Verified pre-upgrade SQLite backups
+# Local runtime state and pre-upgrade SQLite backups
+/.mosaicraft/
 **/.mosaicraft-backups/
 **/.mosaicraft/history.sqlite3*
