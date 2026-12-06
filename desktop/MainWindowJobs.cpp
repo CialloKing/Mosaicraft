@@ -157,6 +157,13 @@ void MainWindow::showTaskProgress(QProcess *child, const QJsonObject &progress)
             count = tr("已处理 %1").arg(count);
             unknownTotal = true;
         }
+        const auto rate = item["ratePerSecond"].toDouble();
+        if (rate > 0 && !unit.isEmpty())
+        {
+            const auto speed = rate < 0.1 ? tr("小于 %1").arg(QLocale().toString(0.1, 'f', 1))
+                                          : QLocale().toString(rate, 'f', rate < 100 ? 1 : 0);
+            count = tr("%1（%2 %3/秒）").arg(count, speed, unit);
+        }
         counts.append(label.isEmpty() ? count : tr("%1 %2").arg(label, count));
         if (total > 0)
         {
@@ -301,6 +308,7 @@ void MainWindow::setupTaskDialog()
     taskProgress->setTextVisible(false);
     taskCounts = new QLabel(panel);
     taskCounts->setTextFormat(Qt::PlainText);
+    taskCounts->setWordWrap(true);
     taskCounts->hide();
     panelLayout->addWidget(taskMessage);
     panelLayout->addWidget(taskProgress);

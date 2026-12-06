@@ -147,6 +147,14 @@
         <translation>%1 %2</translation>
     </message>
     <message>
+        <source>小于 %1</source>
+        <translation>less than %1</translation>
+    </message>
+    <message>
+        <source>%1（%2 %3/秒）</source>
+        <translation>%1 (%2 %3/s)</translation>
+    </message>
+    <message>
         <source>启动检查“%1” · %2</source>
         <translation>Startup check for “%1” · %2</translation>
     </message>
