@@ -521,9 +521,9 @@ void detail::CudaCropSchedule::configure(const BuildRequest &request, SmartCropS
     if (usesPipeline())
     {
         const auto pixels = static_cast<std::uint64_t>(request.normalizeWidth) * request.normalizeHeight;
-        if (hasPngOutput && request.encoding.pngLevel == 9 && pixels >= 540 * 960 && pixels * 3 <= kCudaCropPreencodeMaxBytes)
+        if (hasPngOutput && request.encoding.pngLevel == 9 && pixels >= 360 * 640 && pixels * 3 <= kCudaCropPreencodeMaxBytes)
         {
-            // 高压缩的大 PNG 可占满写出线程，按剩余应用线程数分配编码名额。
+            // 360×640 的高压缩 PNG 已能占满写出线程，按剩余应用线程数分配编码名额。
             m_encodeWorkers = std::clamp(threads - m_sessions - 2, 0, 2);
         }
         std::uint64_t total = 0;
