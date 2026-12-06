@@ -10,6 +10,7 @@ namespace mosaicraft
 std::filesystem::path libraryIngestJournalPath(const std::string &dbPath);
 std::filesystem::path libraryJournalPath(const std::string& dbPath);
 std::filesystem::file_status libraryJournalStatus(const std::filesystem::path &path);
+std::string libraryFileError(const std::string &operation, std::filesystem::path path, const std::error_code &error);
 
 // 多个读取者可并行；建库持有独占锁，覆盖归一化、重命名及崩溃恢复。
 class LibraryAccess
@@ -33,7 +34,7 @@ public:
     }
 
 private:
-    void setError(const char *code, const char *operation, std::filesystem::path path,
+    void setError(const char *code, const std::string &operation, const std::filesystem::path &path,
                   const std::error_code &error);
     const char *m_errorCode = nullptr;
     std::string m_error;

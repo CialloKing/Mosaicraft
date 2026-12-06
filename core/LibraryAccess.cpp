@@ -1,5 +1,6 @@
 #include "LibraryAccess.h"
 #include "UnicodeIO.h"
+#include <algorithm>
 #include <chrono>
 #include <thread>
 #include <cerrno>
@@ -89,18 +90,18 @@ LibraryAccess::LibraryAccess(const std::string& dbPath, bool exclusive, int wait
     const auto path = std::filesystem::weakly_canonical(u8path(dbPath), error);
     if (error)
     {
-        setError(fileErrorCode(error, "library_lock_open_failed"), "cannot resolve path for the library operation lock",
-                 u8path(dbPath), error);
+        setError("library_lock_path_resolve_failed", "cannot resolve path for the library operation lock", u8path(dbPath), error);
         return;
     }
     const auto lockPath = u8path(pathToUtf8(path) + ".library.lock");
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(waitMilliseconds);
 #ifdef _WIN32
     const auto handle = CreateFileW(lockPath.c_str(), GENERIC_READ | GENERIC_WRITE,
         FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_HIDDEN, nullptr);
     if (handle == INVALID_HANDLE_VALUE)
     {
-        error = std::error_code(static_cast<int>(GetLastError()), std::system_category());
+        // 锁文件路径的后续检查可能覆盖线程的 Win32 错误码。
+        const auto nativeError = GetLastError();
+        error = std::error_code(static_cast<int>(nativeError), std::system_category());
     }
     OVERLAPPED overlapped{};
     const DWORD flags = LOCKFILE_FAIL_IMMEDIATELY | (exclusive ? LOCKFILE_EXCLUSIVE_LOCK : 0);
@@ -120,6 +121,7 @@ LibraryAccess::LibraryAccess(const std::string& dbPath, bool exclusive, int wait
         setError(code, "cannot open or create the library operation lock", lockPath, error);
         return;
     }
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(waitMilliseconds);
     while (true)
     {
 #ifdef _WIN32
@@ -148,26 +150,40 @@ LibraryAccess::LibraryAccess(const std::string& dbPath, bool exclusive, int wait
 #else
             close(fd);
 #endif
-            setError(busy ? "library_lock_busy" : fileErrorCode(error, "library_lock_failed"),
-                     busy ? "library operation lock is busy" : "cannot acquire the library operation lock",
-                     lockPath, error);
+            if (busy)
+            {
+                // 候选查询只尝试一次，数据库操作则报告实际配置的等待上限。
+                const auto operation = waitMilliseconds > 0
+                    ? "timed out waiting " + std::to_string(waitMilliseconds) + " ms for the library operation lock"
+                    : "library operation lock is held by another operation";
+                setError("library_lock_busy", operation, lockPath, error);
+            }
+            else
+            {
+                setError(fileErrorCode(error, "library_lock_failed"), "cannot acquire the library operation lock", lockPath, error);
+            }
             return;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(25));
+        std::this_thread::sleep_until(std::min(deadline, std::chrono::steady_clock::now() + std::chrono::milliseconds(25)));
     }
 }
 
-void LibraryAccess::setError(const char *code, const char *operation, std::filesystem::path path,
-                             const std::error_code &error)
+std::string libraryFileError(const std::string &operation, std::filesystem::path path, const std::error_code &error)
 {
 #ifdef _WIN32
     constexpr auto errorType = "Win32";
 #else
     constexpr auto errorType = "errno";
 #endif
+    return operation + ": " + pathToUtf8(path.make_preferred()) + " (" + errorType + " error " +
+           std::to_string(error.value()) + ")";
+}
+
+void LibraryAccess::setError(const char *code, const std::string &operation, const std::filesystem::path &path,
+                             const std::error_code &error)
+{
     m_errorCode = code;
-    m_error = std::string(operation) + ": " + pathToUtf8(path.make_preferred()) + " (" + errorType + " error " +
-              std::to_string(error.value()) + ")";
+    m_error = libraryFileError(operation, path, error);
 }
 
 LibraryAccess::~LibraryAccess()

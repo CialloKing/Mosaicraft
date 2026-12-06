@@ -531,10 +531,22 @@ void scenarios(Api &api, const fs::path &root, const Json &contracts, bool vulka
         return entry.at("available") == true && entry.at("id") != first;
     });
     require(choice != images.end(), "No available replacement image");
-    const auto quality = api.json("/api/mosaic/preview/quality", {{"previewId", previewId},
-                                  {"positions", Json::array({{{"position", 0}}})}, {"explain", true}}).at("quality").at(0);
+    const Json qualityRequest{{"previewId", previewId}, {"positions", Json::array({{{"position", 0}}})}, {"explain", true}};
+    const auto quality = api.json("/api/mosaic/preview/quality", qualityRequest).at("quality").at(0);
     require(quality.at("imageId") == first && quality.at("decision").at("rank") <= quality.at("decision").at("topN"),
             "Preview quality does not describe the selected tile");
+    if (current)
+    {
+        // 在临时图库中制造锁文件路径冲突，确保评分接口保留真实失败原因。
+        const auto lockPath = fs::u8path(database + ".library.lock");
+        fs::remove(lockPath);
+        require(fs::create_directory(lockPath), "Could not block the fixture library lock path");
+        const auto error = api.error("POST", "/api/mosaic/preview/quality", 400, qualityRequest.dump());
+        fs::remove(lockPath);
+        require(error.at("diagnostic").at("code") == "library_lock_path_conflict" &&
+                error.at("message").get<std::string>().find(".library.lock") != std::string::npos,
+                "Preview quality did not preserve the library lock failure: " + error.dump());
+    }
     interactive["previewId"] = previewId;
     interactive["previewEdits"] = Json::array({{{"position", 0}, {"imageId", choice->at("id")}, {"version", choice->at("version")}}});
     const auto sample = api.json("/api/mosaic/sample-size", interactive).at("preview");

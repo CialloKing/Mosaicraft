@@ -148,10 +148,14 @@ ServiceResult evaluatePreview(const MosaicRequest &request, const MosaicSelectio
 try
 {
     const std::unique_lock<std::mutex> lock(evaluationMutex, std::try_to_lock);
-    Database library(selection.dbPath, Database::OpenMode::ReadOnly);
-    if (!lock.owns_lock() || !library.isOpen())
+    if (!lock.owns_lock())
     {
         return ServiceResult::failure(1, "preview evaluation is busy", "library_busy");
+    }
+    Database library(selection.dbPath, Database::OpenMode::ReadOnly);
+    if (!library.isOpen())
+    {
+        return ServiceResult::failure(2, library.error(), library.errorCode(), "dbPath");
     }
     if (auto status = prepareEvaluation(library, request, selection); !status.ok)
     {
@@ -215,10 +219,14 @@ ServiceResult comparePreview(const MosaicRequest &request, const MosaicSelection
 try
 {
     const std::unique_lock<std::mutex> lock(evaluationMutex, std::try_to_lock);
-    Database library(a.dbPath, Database::OpenMode::ReadOnly);
-    if (!lock.owns_lock() || !library.isOpen())
+    if (!lock.owns_lock())
     {
         return ServiceResult::failure(1, "preview evaluation is busy", "library_busy");
+    }
+    Database library(a.dbPath, Database::OpenMode::ReadOnly);
+    if (!library.isOpen())
+    {
+        return ServiceResult::failure(2, library.error(), library.errorCode(), "dbPath");
     }
     if (!previewAssetsCurrent(a) || !previewAssetsCurrent(b))
     {

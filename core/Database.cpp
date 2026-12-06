@@ -27,22 +27,30 @@ Database::Database(const std::string &dbPath, OpenMode mode, std::vector<ImageRe
                    double *readMs, bool includeUseCounts, const MatchingReadProgress &progress) : m_db(nullptr)
 {
     std::error_code error;
-    const auto absolute = std::filesystem::absolute(u8path(dbPath), error);
+    const auto databasePath = u8path(dbPath);
+    const auto absolute = std::filesystem::absolute(databasePath, error);
     if (!error)
     {
         m_path = pathToUtf8(std::filesystem::weakly_canonical(absolute, error));
     }
     if (error)
     {
-        m_error = "cannot resolve database: " + dbPath;
+        m_errorCode = "library_path_resolve_failed";
+        m_error = libraryFileError("cannot resolve the library database path", databasePath, error);
         return;
     }
     const bool allowCreate = mode == OpenMode::Create || mode == OpenMode::Build;
     m_new = !std::filesystem::exists(u8path(m_path), error);
     m_exclusive = mode == OpenMode::Build || mode == OpenMode::ExclusiveExisting || mode == OpenMode::Recover;
-    if (error || (m_new && !allowCreate))
+    if (error)
     {
-        m_error = "database missing or cannot be inspected: " + dbPath;
+        m_errorCode = "library_path_inspect_failed";
+        m_error = libraryFileError("cannot inspect the library database path", u8path(m_path), error);
+        return;
+    }
+    if (m_new && !allowCreate)
+    {
+        m_error = "database missing: " + dbPath;
         return;
     }
     m_paths = std::make_unique<LibraryPaths>(m_path);
@@ -138,9 +146,9 @@ bool Database::isOpen() const
 
 const char *Database::errorCode() const
 {
-    if (m_lockErrorCode)
+    if (m_errorCode)
     {
-        return m_lockErrorCode;
+        return m_errorCode;
     }
     return m_error.rfind("library_incompatible:", 0) == 0 ? "library_incompatible" : "library_unavailable";
 }
@@ -148,7 +156,7 @@ const char *Database::errorCode() const
 bool Database::acquireLibraryAccess(bool exclusive)
 {
     m_access = std::make_unique<LibraryAccess>(m_path, exclusive, 5000);
-    m_lockErrorCode = m_access->errorCode();
+    m_errorCode = m_access->errorCode();
     if (m_access->acquired())
     {
         return true;

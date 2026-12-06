@@ -193,7 +193,7 @@ private:
     std::unique_ptr<LibraryPaths> m_paths;
     std::string m_path;
     std::string m_error;
-    const char *m_lockErrorCode = nullptr;
+    const char *m_errorCode = nullptr;
     bool m_exclusive = false, m_new = false;
     bool acquireLibraryAccess(bool exclusive);
     bool preflightFeatureSchema();
