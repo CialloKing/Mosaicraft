@@ -1000,7 +1000,9 @@ bool applyDatabaseRequestJson(const std::string &body, DatabaseRequest &request,
         request.deep = deep;
     }
     getBoolField(values, {"dimensionsOnly"}, request.dimensionsOnly, error);
-    return error.empty();
+    getIntField(values, {"neutralChroma"}, request.neutralChroma, error);
+    return error.empty() && requireIntBetween("neutralChroma", request.neutralChroma,
+        ColorDistribution::minNeutralChroma, ColorDistribution::chromaLimits[0], error);
 }
 
 bool applyDatabaseUsageRequestJson(const std::string &body, DatabaseUsageRequest &request, RequestError &error)
@@ -1156,6 +1158,7 @@ bool parseDatabaseRequestApi(const ApiQueryParams &query, const std::string &bod
         request.deep = deep;
     }
     getQueryBool(query, "dimensionsOnly", false, request.dimensionsOnly, error);
+    getQueryInt(query, "neutralChroma", request.neutralChroma, error);
     return applyDatabaseRequestJson(body, request, error, operation);
 }
 

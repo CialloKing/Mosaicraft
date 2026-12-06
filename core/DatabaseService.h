@@ -15,6 +15,7 @@ struct DatabaseRequest
     std::string dbPath = "library/mosaicraft.db";
     bool deep = false;
     bool dimensionsOnly = false;
+    int neutralChroma = ColorDistribution::defaultNeutralChroma;
 };
 
 struct DatabaseUsageRequest

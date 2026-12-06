@@ -1322,7 +1322,7 @@ TEST_CASE("API endpoint metadata is shared and self-describing")
     CHECK(dbStats->method == "GET|POST");
     CHECK(dbStats->methods == std::vector<std::string>{"GET", "POST"});
     CHECK(dbStats->httpPattern == "/api/db/stats");
-    CHECK(dbStats->queryKeys == std::vector<std::string>{"dbPath", "deep", "dimensionsOnly"});
+    CHECK(dbStats->queryKeys == std::vector<std::string>{"dbPath", "deep", "dimensionsOnly", "neutralChroma"});
     CHECK(std::find(dbStats->acceptedQueryKeys.begin(), dbStats->acceptedQueryKeys.end(),
         "dbPath") != dbStats->acceptedQueryKeys.end());
     CHECK(dbStats->successStatus == 200);
@@ -1634,6 +1634,29 @@ TEST_CASE("API request parser applies database and inspect requests")
         error));
     CHECK(inspect.imagePath == "target.jpg");
     CHECK(inspect.dbPath == "library.db");
+}
+
+TEST_CASE("Library color buckets retain lightness and chroma at their boundaries")
+{
+    const std::vector<std::array<double, 3>> samples{
+        {0, 132, 128}, {32, 133, 128}, {64, 148, 128}, {255, 173, 128}};
+    const auto colors = summarizeColors(samples);
+    CHECK(colors.total == 4);
+    CHECK(colors.gray == 1);
+    CHECK(colors.grayLightness[0] == 1);
+    CHECK(colors.hue[0] == 3);
+    CHECK(colors.hueLightness[1] == 1);
+    CHECK(colors.hueLightness[2] == 1);
+    CHECK(colors.hueLightness[7] == 1);
+    CHECK(colors.hueChroma[0] == 1);
+    CHECK(colors.hueChroma[1] == 1);
+    CHECK(colors.hueChroma[2] == 1);
+
+    DatabaseRequest request;
+    std::string error;
+    REQUIRE(parseDatabaseRequestApi({{"neutralChroma", "10"}}, "{}", request, error));
+    CHECK(summarizeColors(samples, request.neutralChroma).gray == 2);
+    CHECK_FALSE(parseDatabaseRequestApi({}, R"({"neutralChroma":21})", request, error));
 }
 
 TEST_CASE("API request parser accepts disjoint query fields and rejects duplicate sources")

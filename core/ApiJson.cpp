@@ -14,7 +14,10 @@ namespace mosaicraft
 nlohmann::json colorDistributionToJson(const ColorDistribution &distribution)
 {
     return {{"axes", ColorDistribution::axes}, {"ab", distribution.ab}, {"hue", distribution.hue},
-            {"lightness", distribution.lightness}, {"gray", distribution.gray}, {"total", distribution.total}};
+            {"lightness", distribution.lightness}, {"gray", distribution.gray}, {"total", distribution.total},
+            {"hueLightness", distribution.hueLightness}, {"grayLightness", distribution.grayLightness},
+            {"hueChroma", distribution.hueChroma}, {"chromaLimits", ColorDistribution::chromaLimits},
+            {"neutralChroma", distribution.neutralChroma}};
 }
 
 namespace

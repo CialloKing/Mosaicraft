@@ -72,7 +72,7 @@ std::vector<std::string> endpointQueryKeys(ApiOperation operation)
     case ApiOperation::BrowsePreviewLibrary:
         return {"q", "offset"};
     case ApiOperation::DatabaseStats:
-        return {"dbPath", "deep", "dimensionsOnly"};
+        return {"dbPath", "deep", "dimensionsOnly", "neutralChroma"};
     case ApiOperation::DatabaseHealth:
         return {"dbPath", "deep"};
     case ApiOperation::DatabaseUsage:
@@ -668,7 +668,7 @@ std::vector<ApiEndpointMetadata> apiEndpointMetadata()
             endpoint("DELETE", "/api/jobs/{id}", "cancel queued job", "jobs", ApiOperation::CancelJob,
                      ApiRequestShape::JobId, {"id"}, {"id"}, true),
             endpoint("GET|POST", "/api/db/stats", "database statistics", "database", ApiOperation::DatabaseStats,
-                     ApiRequestShape::Query, {"dbPath", "deep", "dimensionsOnly"}),
+                     ApiRequestShape::Query, {"dbPath", "deep", "dimensionsOnly", "neutralChroma"}),
             endpoint("GET|POST", "/api/db/health", "database health report", "database", ApiOperation::DatabaseHealth,
                      ApiRequestShape::Query, {"dbPath", "deep"}),
             endpoint("GET|POST", "/api/db/usage", "database usage report", "database", ApiOperation::DatabaseUsage,

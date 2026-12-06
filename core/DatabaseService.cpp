@@ -21,8 +21,7 @@ namespace mosaicraft
 DatabaseStatsResult DatabaseService::stats(const DatabaseRequest& request) const
 {
     DatabaseStatsResult out;
-    const auto mode = request.dimensionsOnly ? Database::OpenMode::ReadOnly : Database::OpenMode::Existing;
-    Database db(resolveDbPathForService(request.dbPath), mode);
+    Database db(resolveDbPathForService(request.dbPath), Database::OpenMode::ReadOnly);
     if (!db.isOpen())
     {
         out.status = ServiceResult::failure(2, db.error(), db.errorCode(), "dbPath");
@@ -45,6 +44,7 @@ DatabaseStatsResult DatabaseService::stats(const DatabaseRequest& request) const
     }
 
     const auto all = db.averageColors();
+    out.stats.colors.neutralChroma = request.neutralChroma;
     out.stats.total = static_cast<int>(all.size());
     out.stats.empty = out.stats.total == 0;
     if (out.stats.empty)
@@ -61,9 +61,9 @@ DatabaseStatsResult DatabaseService::stats(const DatabaseRequest& request) const
     out.stats.minL = out.stats.minA = out.stats.minB = 255.0;
     out.stats.maxL = out.stats.maxA = out.stats.maxB = 0.0;
 
-    out.stats.colors = summarizeColors(all);
     for (const auto &[l, a, b] : all)
     {
+        out.stats.colors.add(l, a, b);
         out.stats.minL = std::min(out.stats.minL, l);
         out.stats.maxL = std::max(out.stats.maxL, l);
         out.stats.minA = std::min(out.stats.minA, a);
