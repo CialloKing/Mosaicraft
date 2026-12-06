@@ -142,8 +142,8 @@ def run(args, name, parts, *, reuse_weights=None, executable=None, dual_max_pixe
                     env.pop(key, None)
                 if session_variant in SESSION_TUNERS:
                     env["MOSAICRAFT_BENCH_CROP_TUNER"] = session_variant
-                if session_variant == "same-1":
-                    env["MOSAICRAFT_BENCH_CROP_PIPELINE_SINGLE"] = "1"
+                if session_variant in {"1", "same-1"}:
+                    env["MOSAICRAFT_BENCH_CROP_PIPELINE_SINGLE"] = "1" if session_variant == "same-1" else "0"
                 profile = args.work / f"{name}-profile"
                 profile.mkdir()
                 env["LOCALAPPDATA"] = str(profile)

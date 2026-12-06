@@ -76,7 +76,7 @@ public:
     }
     bool usesPipeline() const
     {
-        return m_sessions > 1 || m_benchmarkSingle;
+        return m_sessions > 1 || m_singlePipeline;
     }
     void run(const BuildRequest &request, SmartCropSession &session, std::size_t count,
              const std::function<NormalizePaths(std::size_t)> &paths, const std::function<void(bool)> &complete,
@@ -91,7 +91,7 @@ public:
 
 private:
     int m_sessions = 1, m_requested = 0;
-    bool m_benchmarkSingle = false;
+    bool m_singlePipeline = false;
     uint64_t m_featureReserve = 0;
     uint64_t m_precisionWeightReserve = 0;
     std::size_t m_queueBytes = kCudaCropDefaultQueueBytes;

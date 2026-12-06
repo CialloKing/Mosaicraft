@@ -482,7 +482,10 @@ void detail::CudaCropSchedule::configure(const BuildRequest &request, SmartCropS
                           parseCudaCropSessions(value ? value : "").value_or(0));
     m_requested = requested;
     const auto *single = std::getenv("MOSAICRAFT_BENCH_CROP_PIPELINE_SINGLE");
-    m_benchmarkSingle = requested == 1 && threads >= 3 && single && std::string_view(single) == "1";
+    const std::string_view singleOverride = requested == 1 && single ? single : "";
+    // 单会话建库仍可把解码、推理和写出重叠，应用线程不足时继续使用原路径。
+    m_singlePipeline = threads >= 3 && (singleOverride == "1" ||
+        (singleOverride != "0" && !request.normalizeOnly && count >= 8));
     const auto *mode = std::getenv("MOSAICRAFT_BENCH_CROP_TUNER");
     const bool online = !requested && mode && std::string_view(mode) == "online" &&
                         crop::requestedPrecision() == crop::ConvPrecision::Fp32;
