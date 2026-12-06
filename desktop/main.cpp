@@ -60,10 +60,13 @@ int main(int argc, char *argv[])
     parser.addHelpOption();
     parser.addVersionOption();
     parser.addPositionalArgument("file", "Desktop project (.mscproj), portable project (directory, project.json or index.html), or target image.");
+    const QCommandLineOption settingsFile("settings-file", "Use a separate INI file and store the library list beside it.", "path");
+    parser.addOption(settingsFile);
     parser.addOption({"smoke-test", "Run local UI smoke checks without user settings."});
     parser.addOption({"capture-dir", "Save smoke-test workspace captures in this folder.", "directory"});
     parser.process(app);
     const bool smoke = parser.isSet("smoke-test") || parser.isSet("capture-dir");
+    auto iniPath = parser.value(settingsFile);
     std::unique_ptr<QTemporaryDir> scratch;
     if (smoke)
     {
@@ -72,10 +75,11 @@ int main(int argc, char *argv[])
         {
             return 1;
         }
+        iniPath = QDir(scratch->path()).filePath("smoke.ini");
     }
-    auto settings = smoke
-        ? std::make_unique<QSettings>(QDir(scratch->path()).filePath("smoke.ini"), QSettings::IniFormat)
-        : std::make_unique<QSettings>(QSettings::IniFormat, QSettings::UserScope, app.organizationName(), app.applicationName());
+    auto settings = iniPath.isEmpty()
+        ? std::make_unique<QSettings>(QSettings::IniFormat, QSettings::UserScope, app.organizationName(), app.applicationName())
+        : std::make_unique<QSettings>(iniPath, QSettings::IniFormat);
     const auto language = settings->value("language/locale", "zh_CN").toString();
     const bool english = language == "en" || (language == "system" && QLocale::system().language() != QLocale::Chinese);
 #ifdef Q_OS_WIN
