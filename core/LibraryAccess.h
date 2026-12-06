@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <string>
+#include <system_error>
 
 namespace mosaicraft
 {
@@ -20,11 +21,22 @@ public:
     LibraryAccess& operator=(const LibraryAccess&) = delete;
     bool acquired() const
     {
-        return m_acquired;
+        return m_errorCode == nullptr;
+    }
+    const char *errorCode() const
+    {
+        return m_errorCode;
+    }
+    const std::string &error() const
+    {
+        return m_error;
     }
 
 private:
-    bool m_acquired = false;
+    void setError(const char *code, const char *operation, std::filesystem::path path,
+                  const std::error_code &error);
+    const char *m_errorCode = nullptr;
+    std::string m_error;
 #ifdef _WIN32
     void* m_handle = nullptr;
 #else

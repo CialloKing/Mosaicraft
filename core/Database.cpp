@@ -47,11 +47,8 @@ Database::Database(const std::string &dbPath, OpenMode mode, std::vector<ImageRe
     }
     m_paths = std::make_unique<LibraryPaths>(m_path);
     const bool exclusiveLock = m_exclusive || m_new;
-    m_access = std::make_unique<LibraryAccess>(m_path, exclusiveLock, 5000);
-    if (!m_access->acquired())
+    if (!acquireLibraryAccess(exclusiveLock))
     {
-        m_error = "library is busy or its operation lock cannot be opened: " + dbPath;
-        m_access.reset();
         return;
     }
     try
@@ -137,6 +134,28 @@ Database::~Database()
 bool Database::isOpen() const
 {
     return m_db != nullptr;
+}
+
+const char *Database::errorCode() const
+{
+    if (m_lockErrorCode)
+    {
+        return m_lockErrorCode;
+    }
+    return m_error.rfind("library_incompatible:", 0) == 0 ? "library_incompatible" : "library_unavailable";
+}
+
+bool Database::acquireLibraryAccess(bool exclusive)
+{
+    m_access = std::make_unique<LibraryAccess>(m_path, exclusive, 5000);
+    m_lockErrorCode = m_access->errorCode();
+    if (m_access->acquired())
+    {
+        return true;
+    }
+    m_error = m_access->error();
+    m_access.reset();
+    return false;
 }
 
 // ============================================================
@@ -262,10 +281,8 @@ bool Database::createTables(int featureWidth, int featureHeight)
     if (!m_exclusive)
     {
         m_access.reset();
-        m_access = std::make_unique<LibraryAccess>(m_path, false, 5000);
-        if (!m_access->acquired())
+        if (!acquireLibraryAccess(false))
         {
-            m_error = "library is busy after initialization";
             return false;
         }
     }

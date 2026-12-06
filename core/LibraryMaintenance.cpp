@@ -202,7 +202,10 @@ json maintainDesktopLibrary(const json &payload, RuntimeContext &runtime)
         return verifiedLibrary(root / databaseFile, verify(root / databaseFile), false);
 
     const LibraryAccess maintenanceLock(pathToUtf8(directory / "maintenance"), true, 5000);
-    if (!maintenanceLock.acquired()) throw std::runtime_error("another process is maintaining this library");
+    if (!maintenanceLock.acquired())
+    {
+        return serviceResultToJson(ServiceResult::failure(2, maintenanceLock.error(), maintenanceLock.errorCode()));
+    }
     const auto active = activeGeneration(directory);
     const auto activePath = directory / active;
     const auto database = (active.empty() ? root : activePath) / databaseFile;
@@ -232,7 +235,10 @@ json maintainDesktopLibrary(const json &payload, RuntimeContext &runtime)
     {
         Database empty(pathToUtf8(stagedDb), Database::OpenMode::Build);
         if (!empty.createTables(request.normalizeWidth, request.normalizeHeight))
-            throw std::runtime_error("cannot create an empty material library");
+        {
+            return serviceResultToJson(ServiceResult::failure(2, empty.error().empty() ?
+                "cannot create an empty material library" : empty.error(), empty.errorCode(), "dbPath"));
+        }
     }
     else
     {

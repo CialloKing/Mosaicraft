@@ -114,10 +114,7 @@ public:
 
     // 仅新库建立完整结构；已有库不修改结构
     bool createTables(int featureWidth = 180, int featureHeight = 320);
-    const char *errorCode() const
-    {
-        return m_error.rfind("library_incompatible:", 0) == 0 ? "library_incompatible" : "library_unavailable";
-    }
+    const char *errorCode() const;
 
     // ——— 写操作 ———
 
@@ -196,7 +193,9 @@ private:
     std::unique_ptr<LibraryPaths> m_paths;
     std::string m_path;
     std::string m_error;
+    const char *m_lockErrorCode = nullptr;
     bool m_exclusive = false, m_new = false;
+    bool acquireLibraryAccess(bool exclusive);
     bool preflightFeatureSchema();
     bool openConnection(bool create, bool readOnly = false);
     bool validateSchema(std::vector<ImageRecord> *matchingRows, double *readMs, bool includeUseCounts);

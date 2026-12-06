@@ -13,6 +13,53 @@
 namespace mosaicraft
 {
 
+namespace
+{
+const char *fileErrorCode(const std::error_code &error, const char *fallback)
+{
+    switch (error.value())
+    {
+#ifdef _WIN32
+    case ERROR_ACCESS_DENIED:
+        return "library_lock_access_denied";
+    case ERROR_SHARING_VIOLATION:
+        return "library_lock_sharing_violation";
+    case ERROR_WRITE_PROTECT:
+        return "library_lock_read_only";
+    case ERROR_DISK_FULL:
+    case ERROR_HANDLE_DISK_FULL:
+    case ERROR_DISK_QUOTA_EXCEEDED:
+        return "library_lock_disk_full";
+    case ERROR_FILE_NOT_FOUND:
+    case ERROR_PATH_NOT_FOUND:
+    case ERROR_INVALID_DRIVE:
+    case ERROR_INVALID_NAME:
+    case ERROR_BAD_NETPATH:
+    case ERROR_BAD_NET_NAME:
+    case ERROR_DIRECTORY:
+    case ERROR_FILENAME_EXCED_RANGE:
+        return "library_lock_path_invalid";
+#else
+    case EACCES:
+    case EPERM:
+        return "library_lock_access_denied";
+    case EROFS:
+        return "library_lock_read_only";
+    case ENOSPC:
+    case EDQUOT:
+        return "library_lock_disk_full";
+    case ENOENT:
+    case ENOTDIR:
+    case ENAMETOOLONG:
+    case ELOOP:
+        return "library_lock_path_invalid";
+#endif
+    default:
+        return fallback;
+    }
+}
+}
+
 std::filesystem::path libraryIngestJournalPath(const std::string &dbPath)
 {
     return u8path(dbPath + ".ingest.json");
@@ -42,6 +89,8 @@ LibraryAccess::LibraryAccess(const std::string& dbPath, bool exclusive, int wait
     const auto path = std::filesystem::weakly_canonical(u8path(dbPath), error);
     if (error)
     {
+        setError(fileErrorCode(error, "library_lock_open_failed"), "cannot resolve path for the library operation lock",
+                 u8path(dbPath), error);
         return;
     }
     const auto lockPath = u8path(pathToUtf8(path) + ".library.lock");
@@ -51,32 +100,74 @@ LibraryAccess::LibraryAccess(const std::string& dbPath, bool exclusive, int wait
         FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_HIDDEN, nullptr);
     if (handle == INVALID_HANDLE_VALUE)
     {
-        return;
+        error = std::error_code(static_cast<int>(GetLastError()), std::system_category());
     }
-    m_handle = handle;
     OVERLAPPED overlapped{};
     const DWORD flags = LOCKFILE_FAIL_IMMEDIATELY | (exclusive ? LOCKFILE_EXCLUSIVE_LOCK : 0);
-    do
-    {
-        m_acquired = LockFileEx(handle, flags, 0, 1, 0, &overlapped) != 0;
-        if (m_acquired || GetLastError() != ERROR_LOCK_VIOLATION || std::chrono::steady_clock::now() >= deadline)
-        {
-            break;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(25));
-    } while (true);
 #else
-    m_fd = open(lockPath.c_str(), O_CREAT | O_RDWR, 0600);
-    while (m_fd >= 0)
+    const auto fd = open(lockPath.c_str(), O_CREAT | O_RDWR, 0600);
+    if (fd < 0)
     {
-        m_acquired = flock(m_fd, (exclusive ? LOCK_EX : LOCK_SH) | LOCK_NB) == 0;
-        if (m_acquired || (errno != EWOULDBLOCK && errno != EAGAIN) || std::chrono::steady_clock::now() >= deadline)
+        error = std::error_code(errno, std::generic_category());
+    }
+#endif
+    if (error)
+    {
+        // Windows also reports access denied when the lock path already names a directory.
+        std::error_code ignored;
+        const auto code = std::filesystem::is_directory(lockPath, ignored) ? "library_lock_path_conflict"
+            : fileErrorCode(error, "library_lock_open_failed");
+        setError(code, "cannot open or create the library operation lock", lockPath, error);
+        return;
+    }
+    while (true)
+    {
+#ifdef _WIN32
+        if (LockFileEx(handle, flags, 0, 1, 0, &overlapped))
         {
-            break;
+            m_handle = handle;
+            return;
+        }
+        const auto nativeError = GetLastError();
+        error = std::error_code(static_cast<int>(nativeError), std::system_category());
+        const bool busy = nativeError == ERROR_LOCK_VIOLATION;
+#else
+        if (flock(fd, (exclusive ? LOCK_EX : LOCK_SH) | LOCK_NB) == 0)
+        {
+            m_fd = fd;
+            return;
+        }
+        const auto nativeError = errno;
+        error = std::error_code(nativeError, std::generic_category());
+        const bool busy = nativeError == EWOULDBLOCK || nativeError == EAGAIN;
+#endif
+        if (!busy || std::chrono::steady_clock::now() >= deadline)
+        {
+#ifdef _WIN32
+            CloseHandle(handle);
+#else
+            close(fd);
+#endif
+            setError(busy ? "library_lock_busy" : fileErrorCode(error, "library_lock_failed"),
+                     busy ? "library operation lock is busy" : "cannot acquire the library operation lock",
+                     lockPath, error);
+            return;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(25));
     }
+}
+
+void LibraryAccess::setError(const char *code, const char *operation, std::filesystem::path path,
+                             const std::error_code &error)
+{
+#ifdef _WIN32
+    constexpr auto errorType = "Win32";
+#else
+    constexpr auto errorType = "errno";
 #endif
+    m_errorCode = code;
+    m_error = std::string(operation) + ": " + pathToUtf8(path.make_preferred()) + " (" + errorType + " error " +
+              std::to_string(error.value()) + ")";
 }
 
 LibraryAccess::~LibraryAccess()

@@ -178,7 +178,7 @@ try
     const LibraryAccess library(selection.dbPath, false);
     if (!library.acquired())
     {
-        return ServiceResult::failure(1, "the preview library is busy", "library_busy");
+        return ServiceResult::failure(1, library.error(), library.errorCode());
     }
     Database database(selection.dbPath, Database::OpenMode::ReadOnly);
     if (!database.isOpen())

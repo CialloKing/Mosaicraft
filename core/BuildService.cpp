@@ -375,8 +375,8 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
     }
     if (!request.appendMode && !db.createTables(request.normalizeWidth, request.normalizeHeight))
     {
-        return runtimeFailure(runtime, EXIT_ERR_DB, "cannot create database tables", "library_unavailable", "dbPath",
-                              dbPath);
+        return runtimeFailure(runtime, EXIT_ERR_DB, db.error().empty() ? "cannot create database tables" : db.error(),
+                              db.errorCode(), "dbPath", dbPath);
     }
 
 
