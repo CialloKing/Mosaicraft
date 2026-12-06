@@ -4,6 +4,12 @@
 
 本页区分当前源码与公开安装包，详细历史记录见[历史档案](../README.md)。软件与数据版本的唯一来源是根目录 contracts.json；安装后的实际能力以该包 BUILD_INFO.txt、contracts.json 和 --help-all 为准。
 
+## v1.15.25
+
+- Web UI 图库报告显示颜色名称、数量与占比、颜色 × 亮度覆盖矩阵和亮度分布。少量格用虚线框标记。高级分析提供彩色 LAB a/b 气泡图和色度分布，现有图库可直接查看。[图库报告](../../user_guide/web-ui.md#图库报告)
+- Windows 离线安装器支持覆盖更新，并可选装 Web UI 和智能裁剪模型。Qt 设置新增 GPU 识别，桌面建库可选择智能裁剪。[桌面包说明](../../development/building/packaging.md#qt-桌面发布包)
+- HTTP API 升至 1.12，图库报告支持自定义中性色阈值，并返回联合分桶。图库格式仍为 1。[API 参考](../../user_guide/reference/api.md#数据库--database)
+
 ## v1.15.24
 
 - Web UI 和 Qt 客户端的手动换图候选只按匹配质量排序。自动选图按瓦片的二维邻域计算重复惩罚，重复素材仍可选中。[命令行参数](../../user_guide/cli.md)

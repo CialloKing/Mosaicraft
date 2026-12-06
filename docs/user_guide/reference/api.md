@@ -15,9 +15,9 @@ Both entries call the same core services for mosaic generation, library building
 `/api/info` 在 `entryPoints` 中暴露相同的入口边界，调用方可据此区分当前入口和支持的可执行入口集合。
 `/api/info` exposes the same entry point boundary in `entryPoints`, so callers can distinguish the current entry from the supported executable entry set.
 
-当前源码 API 为 **1.11**，主版本保持 **1**。1.11 引入 `cudaSessions` 和 `cudaRetune`，当前支持真人与动漫的归一化和新建图库。1.10 向新建图库请求开放 `cropMode` 和 `cropDevice`。1.9 为归一化新增 `cropDevice`，1.8 新增 `cropMode`。1.7 从清理预览移除了 `tinyPath`、`lbpPath`，并从版本信息移除了 `featurePack`。依赖这些字段的客户端需要更新。图库版本仍为 1，缺少 `image_features` 的旧图库必须在新目录重建。
+当前源码 API 为 **1.12**，主版本保持 **1**。1.12 为图库统计新增中性色阈值和颜色联合分桶。1.11 引入 `cudaSessions` 和 `cudaRetune`，当前支持真人与动漫的归一化和新建图库。1.10 向新建图库请求开放 `cropMode` 和 `cropDevice`。1.9 为归一化新增 `cropDevice`，1.8 新增 `cropMode`。1.7 从清理预览移除了 `tinyPath`、`lbpPath`，并从版本信息移除了 `featurePack`。依赖这些字段的客户端需要更新。图库版本仍为 1，缺少 `image_features` 的旧图库必须在新目录重建。
 
-API **1.11** introduces `cudaSessions` and `cudaRetune`, now available for real and anime modes in normalization and new library builds. API **1.10** accepts `cropMode` and `cropDevice` for new library builds. API **1.9** adds `cropDevice` to smart normalization. API **1.8** adds `cropMode` to normalization requests. API **1.7** removes `tinyPath` and `lbpPath` from purge preview entries and `featurePack` from version discovery. Rebuild file-backed libraries in a new directory.
+API **1.12** adds the neutral chroma threshold and joint color histograms to library statistics. API **1.11** introduces `cudaSessions` and `cudaRetune`, now available for real and anime modes in normalization and new library builds. API **1.10** accepts `cropMode` and `cropDevice` for new library builds. API **1.9** adds `cropDevice` to smart normalization. API **1.8** adds `cropMode` to normalization requests. API **1.7** removes `tinyPath` and `lbpPath` from purge preview entries and `featurePack` from version discovery. Rebuild file-backed libraries in a new directory.
 
 从 **1.6** 起，生成、规划、覆盖分析和预览请求用统一的 `targetSize`（例如 `"50%"` 或 `"1200xauto"`）；旧 `upscale` 字段即使是 `1` 也会被拒绝。`outW` / `outH` 仍可单独使用，不能与 `targetSize` 同传。单独使用旧 `upscale: 2` 的请求可改为 `targetSize: "200%"` 以得到相同工作尺寸，但不保证缩放后的像素或选图一致。
 
@@ -445,6 +445,10 @@ Returns database size, LAB ranges, brightness buckets, and coverage gaps.
 `lHistogram` 在非空图库中返回 8 档 `{lo, hi, count}`，覆盖保存的 LAB L 值 0～255。`coverageGaps` 为覆盖缺口代码。
 
 `colors` 包含 `ab`（32×32，行按 b，列按 a）、`hue`（24 档 LAB 色相角）、`lightness`（8 档）、`gray` 和 `total`。建库任务详情 `runtime.build` 提供 `scanned/normalized/duplicates/inserted`，完成索引的任务还包含 `before/after` 色彩汇总。
+
+可选 `neutralChroma` 为 1～20 的整数（GET 用查询参数，POST 用 JSON 字段），默认 5。C* 低于该阈值的样本计入 `gray`，其余计入 `hue`。返回的 `colors.neutralChroma` 记录实际阈值。建库摘要和目标覆盖使用默认阈值。
+
+联合计数 `hueLightness`（24×8）和 `hueChroma`（24×3）按色相优先展平，`grayLightness` 保存中性色的 8 档亮度。色度按 `chromaLimits`（20、45）划分为三档。
 
 `POST /api/mosaic/coverage` 接受标准生成参数。`coverage.target/library` 使用同一分桶。按补边后的目标工作图块平均 LAB L 和请求的 `lRange` 统计亮度候选。`minimumCandidates` 是每个区域的最小候选数，区域网格最多 256×256。
 
