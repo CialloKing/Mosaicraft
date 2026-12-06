@@ -144,6 +144,10 @@ bool editLibraryEntry(QWidget *parent, LibraryEntry &entry, bool creating, bool 
     auto *png = spin(dialogText("PNG 压缩等级"), 0, 9, entry.options.pngLevel);
     auto *webp = spin(dialogText("WebP 质量（0 为无损）"), 0, 100, entry.options.webpQuality);
     layout->addWidget(encoding);
+    auto *startupCheck = new QCheckBox(dialogText("启动时在后台检查完整性"), &dialog);
+    startupCheck->setObjectName("libraryCheckOnStartup");
+    startupCheck->setChecked(entry.checkOnStartup);
+    layout->addWidget(startupCheck);
     auto *setDefault = new QCheckBox(dialogText("建库完成后设为默认图库"), &dialog);
     layout->addWidget(setDefault);
     setDefault->setVisible(creating);
@@ -233,6 +237,7 @@ bool editLibraryEntry(QWidget *parent, LibraryEntry &entry, bool creating, bool 
             entry = LibraryRegistry::draft(directory, managed);
         }
         entry.name = title;
+        entry.checkOnStartup = startupCheck->isChecked();
         if (creating || managed)
         {
             entry.source = input;

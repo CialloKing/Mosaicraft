@@ -1340,6 +1340,10 @@ Uses the Mosaicraft CLI for library builds, matching, and exports.</translation>
 <context>
     <name>LibraryDialog</name>
     <message>
+        <source>启动时在后台检查完整性</source>
+        <translation>Check integrity in the background at startup</translation>
+    </message>
+    <message>
         <source>JPEG 质量</source>
         <translation>JPEG Quality</translation>
     </message>

@@ -13,6 +13,7 @@ struct LibraryEntry
     QString root;
     QString source;
     bool managed = false;
+    bool checkOnStartup = false;
     LibraryBuildOptions options;
     QJsonObject check;
 };

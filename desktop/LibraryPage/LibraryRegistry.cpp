@@ -138,6 +138,7 @@ bool LibraryRegistry::load()
         }
         ids.insert(entry.id);
         entry.managed = type == "managed";
+        entry.checkOnStartup = object["checkOnStartup"].toBool();
         entry.source = object["source"].toString();
         entry.options = readOptions(object["buildOptions"].toObject());
         entry.check = object["check"].toObject();
@@ -197,7 +198,8 @@ bool LibraryRegistry::save(const QVector<LibraryEntry> &next, const QString &nex
     {
         libraries.append(QJsonObject{{"id", entry.id}, {"name", entry.name}, {"root", entry.root},
                                      {"type", entry.managed ? "managed" : "external"}, {"source", entry.source},
-                                     {"buildOptions", writeOptions(entry.options)}, {"check", entry.check}});
+                                     {"buildOptions", writeOptions(entry.options)}, {"check", entry.check},
+                                     {"checkOnStartup", entry.checkOnStartup}});
     }
     const auto bytes = QJsonDocument(QJsonObject{{"version", 1}, {"defaultLibraryId", nextDefault},
                                                  {"libraries", libraries}}).toJson();
