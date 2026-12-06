@@ -1491,12 +1491,20 @@ Uses the Mosaicraft CLI for library builds, matching, and exports.</translation>
         <translation>Another window changed the library list. The list was refreshed. Try again.</translation>
     </message>
     <message>
-        <source>另一个窗口正在写入，请重试。</source>
-        <translation>Another window is saving. Try again.</translation>
+        <source>没有权限创建图库列表的锁文件。%1</source>
+        <translation>Permission denied creating the library list lock file. %1</translation>
+    </message>
+    <message>
+        <source>图库列表的写入锁正被占用，请重试。%1</source>
+        <translation>The library list is locked for writing. Try again. %1</translation>
     </message>
     <message>
         <source>图库列表已在外部更改。请重新启动。</source>
         <translation>The library list changed externally. Restart the application.</translation>
+    </message>
+    <message>
+        <source>无法创建图库列表的锁文件。请检查磁盘空间和配置目录。%1</source>
+        <translation>Could not create the library list lock file. Check disk space and the configuration folder. %1</translation>
     </message>
     <message>
         <source>无法保存图库列表。%1</source>

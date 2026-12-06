@@ -167,10 +167,20 @@ bool LibraryRegistry::save(const QVector<LibraryEntry> &next, const QString &nex
     {
         return writeError(QDir::toNativeSeparators(filename));
     }
-    QLockFile lock(filename + ".lock");
+    const auto lockPath = filename + ".lock";
+    QLockFile lock(lockPath);
     if (!lock.tryLock())
     {
-        return writeError(registryText("另一个窗口正在写入，请重试。"));
+        const auto path = QDir::toNativeSeparators(lockPath);
+        switch (lock.error())
+        {
+        case QLockFile::LockFailedError:
+            return writeError(registryText("图库列表的写入锁正被占用，请重试。%1").arg(path));
+        case QLockFile::PermissionError:
+            return writeError(registryText("没有权限创建图库列表的锁文件。%1").arg(path));
+        default:
+            return writeError(registryText("无法创建图库列表的锁文件。请检查磁盘空间和配置目录。%1").arg(path));
+        }
     }
     QFile current(filename);
     QByteArray disk;

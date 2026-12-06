@@ -658,7 +658,17 @@ int MainWindow::smokeTest(const QString &captureDirectory)
     {
         return 1;
     }
-    if (!require(libraries.remove(independent.id) && libraries.defaultId().isEmpty() && QFileInfo(independentDb).isFile() &&
+    refreshLibraryPage(independent.id);
+    QTimer::singleShot(0, this, [] {
+        if (auto *message = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+        {
+            message->button(QMessageBox::Yes)->click();
+        }
+    });
+    libraryRemove->click();
+    LibraryRegistry reopened(settings);
+    if (!require(!libraries.find(independent.id) && !reopened.find(independent.id) && reopened.error().isEmpty() &&
+                 libraries.defaultId().isEmpty() && reopened.defaultId().isEmpty() && QFileInfo(independentDb).isFile() &&
                  libraries.store(managed, true), "unregistering removes only the default registration"))
     {
         return 1;
