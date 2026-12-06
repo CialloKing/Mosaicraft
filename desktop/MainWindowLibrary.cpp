@@ -3,6 +3,7 @@
 #include "LibraryLocation.h"
 #include "ui_MainWindow.h"
 
+#include <QCoreApplication>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFileDialog>
@@ -13,6 +14,7 @@
 #include <QProcess>
 #include <QPushButton>
 #include <QSettings>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QVBoxLayout>
 
@@ -153,24 +155,28 @@ bool MainWindow::runLibraryTask(const QString &operation, const QJsonObject &req
     {
         return false;
     }
+    const auto database = request["dbPath"].toString();
     const auto cli = resolveCli();
     if (cli.isEmpty())
     {
-        libraryFeedback->setText(tr("未找到 Mosaicraft CLI。请在「设置 → 通用设置」选择桌面版的程序。"));
+        libraryFeedback->setText(libraryTaskFailure(operation, entry, database, libraryCliUnavailable()));
         return false;
     }
 
     job.type = Job::Library;
     job.libraryOperation = operation;
-    job.destination = request["dbPath"].toString();
+    job.destination = database;
     job.libraryEntry = entry;
     job.makeDefault = makeDefault;
     prepareTaskProcess(process);
     if (!libraryTaskControl->isValid())
     {
+        const auto reason = tr("无法在“%1”创建图库任务临时目录。%2")
+                                .arg(QDir::toNativeSeparators(QStandardPaths::writableLocation(QStandardPaths::TempLocation)),
+                                     libraryTaskControl->errorString());
         job = {};
         libraryTaskControl.reset();
-        libraryFeedback->setText(tr("无法创建图库任务的临时目录。"));
+        libraryFeedback->setText(libraryTaskFailure(operation, entry, database, reason));
         return false;
     }
     if (!entry.id.isEmpty() && startupLibraryId == entry.id &&
@@ -190,6 +196,20 @@ bool MainWindow::runLibraryTask(const QString &operation, const QJsonObject &req
     updateLibraryActions();
     startLibraryWorker(process, cli, operation, request, !message.isEmpty());
     return true;
+}
+
+QString MainWindow::libraryCliUnavailable() const
+{
+    const auto configured = settings.value("general/cli").toString();
+    if (!configured.isEmpty())
+    {
+        const QFileInfo file(configured);
+        return tr("命令行程序“%1”%2。请在「设置 → 通用设置」重新选择程序。")
+            .arg(QDir::toNativeSeparators(file.absoluteFilePath()),
+                 file.exists() ? tr("不是可执行文件") : tr("不存在"));
+    }
+    return tr("在客户端目录“%1”和系统 PATH 中均未找到 Mosaicraft CLI。请在「设置 → 通用设置」选择程序。")
+        .arg(QDir::toNativeSeparators(QCoreApplication::applicationDirPath()));
 }
 
 void MainWindow::startLibraryWorker(QProcess *child, const QString &cli, const QString &operation,

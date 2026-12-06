@@ -281,12 +281,18 @@ bool editLibraryEntry(QWidget *parent, LibraryEntry &entry, bool creating, bool 
         const bool newSource = managed && !input.isEmpty() && !sameLibraryPath(input, entry.source);
         if ((creating || newSource) && !QFileInfo(input).isDir())
         {
-            error->setText(dialogText("请选择存在的原始素材目录。"));
+            error->setText(input.isEmpty() ? dialogText("请选择原始素材目录。")
+                : dialogText("原始素材目录“%1”不存在或无法访问。").arg(QDir::toNativeSeparators(input)));
             return;
         }
-        if (creating && (directory.isEmpty() || QFileInfo::exists(directory)))
+        if (creating && directory.isEmpty())
         {
-            error->setText(dialogText("请选择尚不存在的新图库目录。"));
+            error->setText(dialogText("请选择新图库的存放路径。"));
+            return;
+        }
+        if (creating && QFileInfo::exists(directory))
+        {
+            error->setText(dialogText("路径“%1”已被文件或目录占用。请选择一个新路径。").arg(QDir::toNativeSeparators(directory)));
             return;
         }
         if (creating)

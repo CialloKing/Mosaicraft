@@ -2,7 +2,7 @@
 
 #include "LibraryLocation.h"
 
-#include <QJsonDocument>
+#include <QDir>
 #include <QProcess>
 #include <QTimer>
 
@@ -39,14 +39,22 @@ void MainWindow::startLibraryChecks()
     }
 
     startupLibraryProcess = new QProcess(this);
-    startupLibraryProcess->setStandardErrorFile(QProcess::nullDevice());
     connect(startupLibraryProcess, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
-        finishStartupLibraryCheck(status == QProcess::NormalExit && code == 0);
+        if (status == QProcess::CrashExit)
+        {
+            finishStartupLibraryCheck(false, tr("命令行程序异常退出（退出代码 %1）。").arg(code));
+        }
+        else
+        {
+            finishStartupLibraryCheck(code == 0, code == 0 ? QString{} : tr("命令行程序退出代码为 %1。").arg(code));
+        }
     });
     connect(startupLibraryProcess, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart)
         {
-            finishStartupLibraryCheck(false);
+            finishStartupLibraryCheck(false, tr("无法启动命令行程序“%1”。%2")
+                                                .arg(QDir::toNativeSeparators(startupLibraryProcess->program()),
+                                                     startupLibraryProcess->errorString()));
         }
     });
     checkNextStartupLibrary();
@@ -66,7 +74,7 @@ void MainWindow::checkNextStartupLibrary()
     const auto cli = resolveCli();
     if (cli.isEmpty())
     {
-        appendLog(tr("未找到 Mosaicraft CLI。请在「设置 → 通用设置」选择桌面版的程序。"));
+        appendLog(tr("无法运行启动时图库检查。\n%1").arg(libraryCliUnavailable()));
         startupLibraryChecks.clear();
         return;
     }
@@ -80,6 +88,7 @@ void MainWindow::checkNextStartupLibrary()
         const auto database = libraryDatabaseAt(entry->root, entry->managed);
         if (database.isEmpty())
         {
+            appendLog(libraryTaskFailure("check-library", *entry, {}, libraryDatabaseUnavailable(*entry)));
             continue;
         }
         startupLibraryId = entry->id;
@@ -89,16 +98,16 @@ void MainWindow::checkNextStartupLibrary()
     }
 }
 
-void MainWindow::finishStartupLibraryCheck(bool processSucceeded)
+void MainWindow::finishStartupLibraryCheck(bool processSucceeded, const QString &processError)
 {
     const auto id = std::exchange(startupLibraryId, QString{});
     const auto output = startupLibraryProcess->readAllStandardOutput();
-    const auto result = processSucceeded ? QJsonDocument::fromJson(output).object() : QJsonObject{};
+    const auto diagnostics = startupLibraryProcess->readAllStandardError();
     if (const auto *entry = libraries.find(id); entry && entry->checkOnStartup && !closing)
     {
         const auto name = entry->name;
-        const auto detail = processSucceeded ? result["message"].toString(tr("未收到有效的任务结果。"))
-                                             : startupLibraryProcess->errorString();
+        QJsonObject result;
+        const auto detail = taskResultMessage(output, QString::fromUtf8(diagnostics), processError, result);
         const auto message = saveLibraryCheck(id, startupLibraryDatabase, processSucceeded && result["ok"].toBool(),
                                               result, detail);
         if (!message.isEmpty())

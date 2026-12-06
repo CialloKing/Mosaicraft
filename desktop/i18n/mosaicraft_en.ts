@@ -15,6 +15,170 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>无法启动命令行程序“%1”。%2</source>
+        <translation>Could not start the command-line program "%1". %2</translation>
+    </message>
+    <message>
+        <source>命令行程序异常退出（退出代码 %1）。</source>
+        <translation>The command-line program crashed (exit code %1).</translation>
+    </message>
+    <message>
+        <source>命令行程序退出代码为 %1。</source>
+        <translation>The command-line program exited with code %1.</translation>
+    </message>
+    <message>
+        <source>命令行程序报告失败，但未返回原因。</source>
+        <translation>The command-line program reported a failure without a reason.</translation>
+    </message>
+    <message>
+        <source>任务结果缺少布尔类型的 ok 字段。</source>
+        <translation>The task response is missing a boolean ok field.</translation>
+    </message>
+    <message>
+        <source>任务结果的顶层必须是 JSON 对象。</source>
+        <translation>The top level of the task response must be a JSON object.</translation>
+    </message>
+    <message>
+        <source>任务结果在字节偏移 %1 处解析失败。%2</source>
+        <translation>Could not parse the task response at byte offset %1. %2</translation>
+    </message>
+    <message>
+        <source>命令行程序未返回任务结果。</source>
+        <translation>The command-line program returned no task response.</translation>
+    </message>
+    <message>
+        <source>无法运行启动时图库检查。&#10;%1</source>
+        <translation>Could not run startup library checks.&#10;%1</translation>
+    </message>
+    <message>
+        <source>无法在“%1”创建图库任务临时目录。%2</source>
+        <translation>Could not create a temporary library-task directory in "%1". %2</translation>
+    </message>
+    <message>
+        <source>命令行程序“%1”%2。请在「设置 → 通用设置」重新选择程序。</source>
+        <translation>The command-line program "%1" %2. Select the program again in Settings → General.</translation>
+    </message>
+    <message>
+        <source>不是可执行文件</source>
+        <translation>is not an executable file</translation>
+    </message>
+    <message>
+        <source>不存在</source>
+        <translation>does not exist</translation>
+    </message>
+    <message>
+        <source>在客户端目录“%1”和系统 PATH 中均未找到 Mosaicraft CLI。请在「设置 → 通用设置」选择程序。</source>
+        <translation>Mosaicraft CLI was not found in the client directory "%1" or on PATH. Select the program in Settings → General.</translation>
+    </message>
+    <message>
+        <source>系统无法打开图库“%1”的目录“%2”。</source>
+        <translation>The system could not open folder "%2" for library "%1".</translation>
+    </message>
+    <message>
+        <source>无法将“%1”设为默认图库。&#10;%2</source>
+        <translation>Could not set "%1" as the default library.&#10;%2</translation>
+    </message>
+    <message>
+        <source>无法移除图库“%1”。&#10;%2</source>
+        <translation>Could not remove library "%1".&#10;%2</translation>
+    </message>
+    <message>
+        <source>目录“%1”已登记为图库“%2”。</source>
+        <translation>Folder "%1" is already registered as library "%2".</translation>
+    </message>
+    <message>
+        <source>图库文件已生成，可从该目录重新导入。&#10;%1</source>
+        <translation>The library files were created. You can import the library from this folder.&#10;%1</translation>
+    </message>
+    <message>
+        <source>无法清除图库“%1”的旧检查记录。&#10;%2</source>
+        <translation>Could not clear the previous check for library "%1".&#10;%2</translation>
+    </message>
+    <message>
+        <source>检查期间图库数据库已更换为“%1”。请重新检查。</source>
+        <translation>The library database changed to "%1" during the check. Run the check again.</translation>
+    </message>
+    <message>
+        <source>已检查图库“%1”，但检查结果未保存。&#10;%2</source>
+        <translation>Library "%1" was checked, but the result could not be saved.&#10;%2</translation>
+    </message>
+    <message>
+        <source>图库“%1”发现完整性异常。缺失文件 %L2 个，无法读取 %L3 个，损坏图像 %L4 张，无效特征 %L5 条。详情见图库报告。</source>
+        <translation>Library "%1" has integrity issues: %L2 missing files, %L3 unreadable files, %L4 corrupt images, and %L5 invalid features. See the library report.</translation>
+    </message>
+    <message>
+        <source>无法保存图库“%1”的设置。&#10;%2</source>
+        <translation>Could not save the settings for library "%1".&#10;%2</translation>
+    </message>
+    <message>
+        <source>尚未设置原始素材目录。请在图库设置中选择来源。</source>
+        <translation>No original material folder is set. Select it in the library settings.</translation>
+    </message>
+    <message>
+        <source>原始素材目录“%1”不存在或无法访问。请在图库设置中重新选择来源。</source>
+        <translation>The original material folder "%1" is missing or inaccessible. Select it again in the library settings.</translation>
+    </message>
+    <message>
+        <source>图库数据库结构或特征与当前版本不兼容。若来自旧版，请在新目录重建图库。</source>
+        <translation>The database schema or features are incompatible with this version. For a library from an older version, rebuild it in a new folder.</translation>
+    </message>
+    <message>
+        <source>错误代码 %1</source>
+        <translation>Error code %1</translation>
+    </message>
+    <message>
+        <source>阶段 %1</source>
+        <translation>Stage %1</translation>
+    </message>
+    <message>
+        <source>字段 %1</source>
+        <translation>Field %1</translation>
+    </message>
+    <message>
+        <source>错误涉及的路径“%1”。</source>
+        <translation>Path involved: "%1".</translation>
+    </message>
+    <message>
+        <source>读取摘要</source>
+        <translation>Read summary</translation>
+    </message>
+    <message>
+        <source>导入</source>
+        <translation>Import</translation>
+    </message>
+    <message>
+        <source>生成报告</source>
+        <translation>Generate report</translation>
+    </message>
+    <message>
+        <source>图库“%1”的%2操作失败。</source>
+        <translation>Library "%1": %2 failed.</translation>
+    </message>
+    <message>
+        <source>图库目录“%1”。</source>
+        <translation>Library folder: "%1".</translation>
+    </message>
+    <message>
+        <source>数据库“%1”。</source>
+        <translation>Database: "%1".</translation>
+    </message>
+    <message>
+        <source>素材目录“%1”。</source>
+        <translation>Material folder: "%1".</translation>
+    </message>
+    <message>
+        <source>图库目录“%1”不存在或无法访问。</source>
+        <translation>Library folder "%1" is missing or inaccessible.</translation>
+    </message>
+    <message>
+        <source>无法通过“%1”定位有效的托管图库数据库。请检查活动版本文件及其指向的数据库。</source>
+        <translation>Could not locate a valid managed library database through "%1". Check the active version file and the database it points to.</translation>
+    </message>
+    <message>
+        <source>图库目录中找不到可用的数据库“%1”。</source>
+        <translation>Could not find a usable database at "%1".</translation>
+    </message>
+    <message>
         <source>启动时检查“%1”：%2</source>
         <translation>Startup check for “%1”: %2</translation>
     </message>
@@ -591,10 +755,6 @@
         <translation>The target, tile layout, or asset library changed. Clear the previous replacements and generate a new preview?</translation>
     </message>
     <message>
-        <source>无法启动 Mosaicraft CLI：%1</source>
-        <translation>Could not start the Mosaicraft CLI: %1</translation>
-    </message>
-    <message>
         <source>保存成品图片</source>
         <translation>Save Mosaic Image</translation>
     </message>
@@ -629,10 +789,6 @@
     <message>
         <source>默认图库</source>
         <translation>Default Library</translation>
-    </message>
-    <message>
-        <source>未收到有效的任务结果。</source>
-        <translation>No valid task result was received.</translation>
     </message>
     <message>
         <source>适合窗口</source>
@@ -783,14 +939,6 @@ Uses the Mosaicraft CLI for library builds, matching, and exports.</translation>
         <translation>Share</translation>
     </message>
     <message>
-        <source>原始素材目录不可用。请在图库设置中选择来源。</source>
-        <translation>The source folder is unavailable. Choose a source in Library Settings.</translation>
-    </message>
-    <message>
-        <source>发现文件或特征异常，详情见图库报告。</source>
-        <translation>File or feature issues were found. See the Library Report for details.</translation>
-    </message>
-    <message>
         <source>取消任务</source>
         <translation>Cancel Task</translation>
     </message>
@@ -819,10 +967,6 @@ Uses the Mosaicraft CLI for library builds, matching, and exports.</translation>
         <translation>Library built.</translation>
     </message>
     <message>
-        <source>图库已建成，可重新导入。%1</source>
-        <translation>The library was built and can be imported. %1</translation>
-    </message>
-    <message>
         <source>图库报告</source>
         <translation>Library Report</translation>
     </message>
@@ -833,10 +977,6 @@ Uses the Mosaicraft CLI for library builds, matching, and exports.</translation>
     <message>
         <source>图库管理</source>
         <translation>Manage Libraries</translation>
-    </message>
-    <message>
-        <source>图库结构不兼容或已损坏。旧版文件式图库请在新目录重建。%1</source>
-        <translation>The library is incompatible or damaged. Rebuild legacy file-based libraries in a new folder. %1</translation>
     </message>
     <message>
         <source>图库维护</source>
@@ -921,14 +1061,6 @@ Uses the Mosaicraft CLI for library builds, matching, and exports.</translation>
     <message>
         <source>新建或导入图库即可开始。</source>
         <translation>Create or import a library to get started.</translation>
-    </message>
-    <message>
-        <source>无法创建图库任务的临时目录。</source>
-        <translation>Could not create a temporary folder for the library task.</translation>
-    </message>
-    <message>
-        <source>无法打开图库目录。</source>
-        <translation>Could not open the library folder.</translation>
     </message>
     <message>
         <source>暂不选择</source>
@@ -1077,14 +1209,6 @@ Uses the Mosaicraft CLI for library builds, matching, and exports.</translation>
     <message>
         <source>设为默认</source>
         <translation>Set as Default</translation>
-    </message>
-    <message>
-        <source>该图库已在列表中。</source>
-        <translation>This library is already listed.</translation>
-    </message>
-    <message>
-        <source>该目录没有可用的图库。</source>
-        <translation>This folder has no available library.</translation>
     </message>
     <message>
         <source>运行完整性检查可查看文件和特征状态。</source>
@@ -1344,6 +1468,22 @@ Uses the Mosaicraft CLI for library builds, matching, and exports.</translation>
 <context>
     <name>LibraryDialog</name>
     <message>
+        <source>请选择原始素材目录。</source>
+        <translation>Select the original material folder.</translation>
+    </message>
+    <message>
+        <source>原始素材目录“%1”不存在或无法访问。</source>
+        <translation>The original material folder "%1" is missing or inaccessible.</translation>
+    </message>
+    <message>
+        <source>请选择新图库的存放路径。</source>
+        <translation>Choose where to store the new library.</translation>
+    </message>
+    <message>
+        <source>路径“%1”已被文件或目录占用。请选择一个新路径。</source>
+        <translation>A file or folder already exists at "%1". Choose a new path.</translation>
+    </message>
+    <message>
         <source>自定义</source>
         <translation>Custom</translation>
     </message>
@@ -1464,14 +1604,6 @@ Uses the Mosaicraft CLI for library builds, matching, and exports.</translation>
         <translation>Enter a library name.</translation>
     </message>
     <message>
-        <source>请选择存在的原始素材目录。</source>
-        <translation>Choose an existing source folder.</translation>
-    </message>
-    <message>
-        <source>请选择尚不存在的新图库目录。</source>
-        <translation>Choose a new library folder that does not already exist.</translation>
-    </message>
-    <message>
         <source>输入尚不存在的目录，或浏览选择父目录</source>
         <translation>Enter a new folder or browse for its parent</translation>
     </message>
@@ -1487,36 +1619,100 @@ Uses the Mosaicraft CLI for library builds, matching, and exports.</translation>
 <context>
     <name>LibraryRegistry</name>
     <message>
-        <source>其他窗口已更改图库列表。列表已刷新，请重试。</source>
-        <translation>Another window changed the library list. The list was refreshed. Try again.</translation>
+        <source>无法读取图库列表“%1”。&#10;%2</source>
+        <translation>Could not read the library list "%1".&#10;%2</translation>
     </message>
     <message>
-        <source>没有权限创建图库列表的锁文件。%1</source>
-        <translation>Permission denied creating the library list lock file. %1</translation>
+        <source>打开文件失败。%1</source>
+        <translation>Could not open the file. %1</translation>
     </message>
     <message>
-        <source>图库列表的写入锁正被占用，请重试。%1</source>
-        <translation>The library list is locked for writing. Try again. %1</translation>
+        <source>读取文件失败。%1</source>
+        <translation>Could not read the file. %1</translation>
     </message>
     <message>
-        <source>图库列表已在外部更改。请重新启动。</source>
-        <translation>The library list changed externally. Restart the application.</translation>
+        <source>JSON 在字节偏移 %1 处解析失败。%2</source>
+        <translation>Could not parse JSON at byte offset %1. %2</translation>
     </message>
     <message>
-        <source>无法创建图库列表的锁文件。请检查磁盘空间和配置目录。%1</source>
-        <translation>Could not create the library list lock file. Check disk space and the configuration folder. %1</translation>
+        <source>列表文件顶层必须是 JSON 对象。</source>
+        <translation>The top level of the list file must be a JSON object.</translation>
     </message>
     <message>
-        <source>无法保存图库列表。%1</source>
-        <translation>Could not save the library list. %1</translation>
+        <source>列表文件缺少有效的 version 字段。</source>
+        <translation>The list file is missing a valid version field.</translation>
     </message>
     <message>
-        <source>无法读取图库列表。%1</source>
-        <translation>Could not read the library list. %1</translation>
+        <source>列表文件缺少 libraries 数组。</source>
+        <translation>The list file is missing the libraries array.</translation>
     </message>
     <message>
-        <source>该图库已在列表中。</source>
-        <translation>This library is already listed.</translation>
+        <source>图库列表版本为 %1，当前客户端只支持版本 1。</source>
+        <translation>The library list uses version %1. This client supports version 1 only.</translation>
+    </message>
+    <message>
+        <source>第 %1 个图库条目的以下字段无效：%2。</source>
+        <translation>Library entry %1 has invalid fields: %2.</translation>
+    </message>
+    <message>
+        <source>第 %1 个图库条目的 ID 重复（%2）。</source>
+        <translation>Library entry %1 has a duplicate ID (%2).</translation>
+    </message>
+    <message>
+        <source>无法保存图库列表“%1”。&#10;%2</source>
+        <translation>Could not save the library list "%1".&#10;%2</translation>
+    </message>
+    <message>
+        <source>无法创建配置目录“%1”。请检查父目录权限及路径是否被普通文件占用。</source>
+        <translation>Could not create the configuration directory "%1". Check the parent directory permissions and whether a file occupies this path.</translation>
+    </message>
+    <message>
+        <source>写入锁“%1”被 %2 上的 %3（PID %4）占用，请重试。</source>
+        <translation>The write lock "%1" is held by %3 (PID %4) on %2. Try again.</translation>
+    </message>
+    <message>
+        <source>写入锁“%1”已存在或正被占用，无法读取持有者信息。请重试。</source>
+        <translation>The write lock "%1" exists or is in use. Its owner could not be read. Try again.</translation>
+    </message>
+    <message>
+        <source>没有权限创建锁文件“%1”。请检查配置目录的写入权限。</source>
+        <translation>Permission denied creating lock file "%1". Check write access to the configuration directory.</translation>
+    </message>
+    <message>
+        <source>创建锁文件“%1”时发生 I/O 错误。请检查磁盘空间和目录状态。</source>
+        <translation>An I/O error occurred while creating lock file "%1". Check disk space and the directory.</translation>
+    </message>
+    <message>
+        <source>写入前无法打开现有列表。%1</source>
+        <translation>Could not open the existing list before saving. %1</translation>
+    </message>
+    <message>
+        <source>写入前无法读取现有列表。%1</source>
+        <translation>Could not read the existing list before saving. %1</translation>
+    </message>
+    <message>
+        <source>图库列表文件已被移除。请恢复文件或重新启动客户端。</source>
+        <translation>The library list file was removed. Restore the file or restart the client.</translation>
+    </message>
+    <message>
+        <source>图库列表文件已被修改。列表已刷新，请重试。</source>
+        <translation>The library list file changed. The list was refreshed. Try again.</translation>
+    </message>
+    <message>
+        <source>无法创建用于保存列表的临时文件。%1</source>
+        <translation>Could not create the temporary file for saving the list. %1</translation>
+    </message>
+    <message>
+        <source>写入列表内容失败。%1</source>
+        <translation>Could not write the library list contents. %1</translation>
+    </message>
+    <message>
+        <source>无法用新列表替换原文件。%1</source>
+        <translation>Could not replace the original file with the new list. %1</translation>
+    </message>
+    <message>
+        <source>目录“%1”已登记为图库“%2”。</source>
+        <translation>Folder "%1" is already registered as library "%2".</translation>
     </message>
 </context>
 </TS>

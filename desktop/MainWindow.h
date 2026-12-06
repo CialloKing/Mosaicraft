@@ -114,7 +114,7 @@ private:
     void setupLibraryPage();
     void startLibraryChecks();
     void checkNextStartupLibrary();
-    void finishStartupLibraryCheck(bool processSucceeded);
+    void finishStartupLibraryCheck(bool processSucceeded, const QString &processError = {});
     void cancelStartupLibraryCheck(const QString &id);
     void setupLogWindow();
     void updateLogWindow();
@@ -179,6 +179,8 @@ private:
     void finishExport(const JobState &completed, bool ok, const QJsonObject &body);
     void runJob(Job type, const QStringList &args, const QString &destination);
     void finishJob(bool processSucceeded, const QString &failure = {});
+    QString taskResultMessage(const QByteArray &response, const QString &diagnostics, const QString &processError,
+                              QJsonObject &result) const;
     void refreshLibraryPage(const QString &select = {});
     void updateLibraryActions();
     void loadLibrarySummaries();
@@ -191,6 +193,10 @@ private:
     QString saveLibraryCheck(const QString &id, const QString &database, bool ok, const QJsonObject &result,
                              const QString &message);
     QString libraryFailure(const QJsonObject &result, const QString &message) const;
+    QString libraryTaskFailure(const QString &operation, const LibraryEntry &entry, const QString &database,
+                               const QString &reason) const;
+    QString libraryDatabaseUnavailable(const LibraryEntry &entry) const;
+    QString libraryCliUnavailable() const;
     void showLibraryReport();
     void renderLibraryReport(const LibraryEntry &entry, const QJsonObject &stats);
     QJsonObject libraryBuildRequest(const LibraryEntry &entry, bool append = false) const;

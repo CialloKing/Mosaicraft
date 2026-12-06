@@ -2,6 +2,7 @@
 
 #include "LibraryLocation.h"
 #include "LibraryDialog.h"
+#include "core/ManagedLibrary.h"
 #include "ui_MainWindow.h"
 
 #include <QDateTime>
@@ -20,6 +21,7 @@
 #include <QStackedWidget>
 #include <QStandardItemModel>
 #include <QTableWidget>
+#include <QTextDocument>
 #include <QUrl>
 #include <QVBoxLayout>
 
@@ -104,6 +106,7 @@ void MainWindow::setupLibraryPage()
     items->addWidget(libraryList, 1);
     libraryFeedback = new QLabel(ui->libraryPage);
     libraryFeedback->setTextFormat(Qt::PlainText);
+    libraryFeedback->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
     libraryFeedback->setWordWrap(true);
     // Keep task feedback visible when the report replaces the list.
     page->addWidget(libraryFeedback);
@@ -169,7 +172,7 @@ void MainWindow::setupLibraryPage()
             const auto directory = database.isEmpty() ? entry->root : QFileInfo(database).absolutePath();
             if (!QDesktopServices::openUrl(QUrl::fromLocalFile(directory)))
             {
-                libraryFeedback->setText(tr("无法打开图库目录。"));
+                libraryFeedback->setText(tr("系统无法打开图库“%1”的目录“%2”。").arg(entry->name, displayPath(directory)));
             }
         }
     });
@@ -178,15 +181,17 @@ void MainWindow::setupLibraryPage()
         if (const auto *entry = libraries.find(id))
         {
             const auto copy = *entry;
-            libraryFeedback->setText(libraries.store(copy, true) ? tr("已设置默认图库。") : libraries.error());
+            libraryFeedback->setText(libraries.store(copy, true) ? tr("已设置默认图库。")
+                : tr("无法将“%1”设为默认图库。\n%2").arg(copy.name, libraries.error()));
             refreshLibraryPage(id);
         }
     });
     connect(libraryRemove, &QPushButton::clicked, this, [this] {
         const auto id = selection(libraryList);
         const auto *entry = libraries.find(id);
+        const auto name = entry ? entry->name : QString{};
         if (entry && QMessageBox::question(this, tr("移除图库"),
-                 tr("从列表移除“%1”？图库文件会保留。").arg(entry->name),
+                 tr("从列表移除“%1”？图库文件会保留。").arg(name),
                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes)
         {
             if (libraries.remove(id))
@@ -198,7 +203,7 @@ void MainWindow::setupLibraryPage()
             }
             else
             {
-                libraryFeedback->setText(libraries.error());
+                libraryFeedback->setText(tr("无法移除图库“%1”。\n%2").arg(name, libraries.error()));
             }
             refreshLibraryPage();
         }
@@ -221,12 +226,13 @@ void MainWindow::refreshLibraryPage(const QString &select)
         const auto name = entry.id == libraries.defaultId() ? tr("%1（默认）").arg(entry.name) : entry.name;
         const auto type = entry.managed ? tr("托管图库") : tr("独立图库");
         const auto summary = librarySummaries.value(entry.id);
+        const auto summaryError = summary["error"].toString();
         const auto db = libraryDatabaseAt(entry.root, entry.managed);
         QString detail = db.isEmpty() ? (entry.managed && !entry.source.isEmpty() && !isManagedLibraryRoot(entry.root)
                                             ? tr("待更新") : tr("不可用")) : tr("待读取摘要");
-        if (!db.isEmpty() && summary.contains("error"))
+        if (!db.isEmpty() && !summaryError.isEmpty())
         {
-            detail = summary["error"].toString();
+            detail = summaryError.section('\n', 0, 0);
         }
         else if (!db.isEmpty() && summary.contains("total"))
         {
@@ -253,7 +259,8 @@ void MainWindow::refreshLibraryPage(const QString &select)
         }
         auto *item = new QStandardItem(tr("%1\n%2\n%3 · %4\n%5")
             .arg(name, displayPath(entry.root), type, detail, checked));
-        item->setToolTip(displayPath(entry.root));
+        item->setToolTip(Qt::convertFromPlainText(db.isEmpty() ? libraryDatabaseUnavailable(entry)
+                                                             : summaryError.isEmpty() ? displayPath(db) : summaryError));
         item->setData(entry.id, Qt::UserRole);
         libraryModel->appendRow(item);
         if (entry.id == selected)
@@ -321,7 +328,7 @@ void MainWindow::importLibrary()
     }
     if (const auto *entry = libraries.findRoot(directory))
     {
-        libraryFeedback->setText(tr("该图库已在列表中。"));
+        libraryFeedback->setText(tr("目录“%1”已登记为图库“%2”。").arg(displayPath(entry->root), entry->name));
         refreshLibraryPage(entry->id);
         return;
     }
@@ -329,7 +336,7 @@ void MainWindow::importLibrary()
     const auto database = libraryDatabaseAt(entry.root, entry.managed);
     if (database.isEmpty())
     {
-        libraryFeedback->setText(tr("该目录没有可用的图库。"));
+        libraryFeedback->setText(libraryTaskFailure("library-import", entry, {}, libraryDatabaseUnavailable(entry)));
         return;
     }
     runLibraryTask("library-import", {{"dbPath", database}}, tr("正在读取图库…"), entry);
@@ -339,9 +346,13 @@ void MainWindow::finishLibraryTask(const JobState &task, bool ok, const QJsonObj
 {
     const auto &entry = task.libraryEntry;
     const auto operation = task.libraryOperation;
+    const auto error = [&] {
+        return task.cancelRequested ? message : libraryTaskFailure(operation, entry, task.destination,
+                                                                   libraryFailure(result, message));
+    };
     if (operation == "library-summary")
     {
-        auto summary = ok ? result : QJsonObject{{"error", libraryFailure(result, message)}};
+        auto summary = ok ? result : QJsonObject{{"error", error()}};
         summary["stamp"] = libraryStamp(task.destination);
         librarySummaries.insert(entry.id, summary);
         refreshLibraryPage();
@@ -368,8 +379,9 @@ void MainWindow::finishLibraryTask(const JobState &task, bool ok, const QJsonObj
         }
         else
         {
-            libraryFeedback->setText(ok && operation != "library-import"
-                ? tr("图库已建成，可重新导入。%1").arg(libraries.error()) : (ok ? libraries.error() : libraryFailure(result, message)));
+            const auto reason = operation == "library-import" ? libraries.error()
+                : tr("图库文件已生成，可从该目录重新导入。\n%1").arg(libraries.error());
+            libraryFeedback->setText(ok ? libraryTaskFailure(operation, entry, task.destination, reason) : error());
             refreshLibraryPage();
         }
     }
@@ -389,7 +401,7 @@ void MainWindow::finishLibraryTask(const JobState &task, bool ok, const QJsonObj
                 updated.check = {};
                 if (!libraries.store(updated))
                 {
-                    appendLog(libraries.error());
+                    appendLog(tr("无法清除图库“%1”的旧检查记录。\n%2").arg(entry.name, libraries.error()));
                 }
             }
             libraryViews->setCurrentWidget(libraryOverview);
@@ -401,7 +413,7 @@ void MainWindow::finishLibraryTask(const JobState &task, bool ok, const QJsonObj
         }
         else
         {
-            libraryFeedback->setText(message);
+            libraryFeedback->setText(error());
         }
         refreshLibraryPage(entry.id);
         if (changed && !task.cancelRequested)
@@ -419,12 +431,13 @@ void MainWindow::finishLibraryTask(const JobState &task, bool ok, const QJsonObj
         }
         else
         {
-            libraryFeedback->setText(message);
+            libraryFeedback->setText(error());
         }
     }
     else if (operation == "check-library")
     {
-        libraryFeedback->setText(saveLibraryCheck(entry.id, task.destination, ok, result, message));
+        libraryFeedback->setText(task.cancelRequested && !ok ? message
+            : saveLibraryCheck(entry.id, task.destination, ok, result, message));
     }
     updateEditorControls();
     updateOutputControls();
@@ -435,13 +448,20 @@ QString MainWindow::saveLibraryCheck(const QString &id, const QString &database,
                                     const QString &message)
 {
     const auto *entry = libraries.find(id);
-    if (!entry || libraryDatabaseAt(entry->root, entry->managed) != database)
+    if (!entry)
     {
         return {};
     }
+    const auto current = libraryDatabaseAt(entry->root, entry->managed);
+    if (current != database)
+    {
+        const auto reason = current.isEmpty() ? libraryDatabaseUnavailable(*entry)
+            : tr("检查期间图库数据库已更换为“%1”。请重新检查。").arg(displayPath(current));
+        return libraryTaskFailure("check-library", *entry, database, reason);
+    }
     if (!result.contains("health") || (!ok && result["diagnostic"].toObject()["code"] != "library_integrity_failed"))
     {
-        return libraryFailure(result, message);
+        return libraryTaskFailure("check-library", *entry, database, libraryFailure(result, message));
     }
 
     auto checked = *entry;
@@ -465,7 +485,18 @@ QString MainWindow::saveLibraryCheck(const QString &id, const QString &database,
             renderLibraryReport(checked, libraryReports.value(id)["stats"].toObject());
         }
     }
-    return saved ? (ok ? tr("图库完整性检查通过。") : tr("发现文件或特征异常，详情见图库报告。")) : libraries.error();
+    if (!saved)
+    {
+        return tr("已检查图库“%1”，但检查结果未保存。\n%2").arg(checked.name, libraries.error());
+    }
+    if (ok)
+    {
+        return tr("图库完整性检查通过。");
+    }
+    const auto health = result["health"].toObject();
+    return tr("图库“%1”发现完整性异常。缺失文件 %L2 个，无法读取 %L3 个，损坏图像 %L4 张，无效特征 %L5 条。详情见图库报告。")
+        .arg(checked.name).arg(health["missingFiles"].toInteger()).arg(health["unreadableFiles"].toInteger())
+        .arg(health["corruptImages"].toInteger()).arg(health["invalidFeatures"].toInteger());
 }
 
 void MainWindow::createLibrary()
@@ -476,9 +507,9 @@ void MainWindow::createLibrary()
     {
         return;
     }
-    if (libraries.findRoot(entry.root))
+    if (const auto *existing = libraries.findRoot(entry.root))
     {
-        libraryFeedback->setText(tr("该图库已在列表中。"));
+        libraryFeedback->setText(tr("目录“%1”已登记为图库“%2”。").arg(displayPath(existing->root), existing->name));
         return;
     }
     runLibraryTask(entry.managed ? "create-managed-library" : "build-library", libraryBuildRequest(entry),
@@ -514,7 +545,8 @@ void MainWindow::editLibrary()
         {
             cancelStartupLibraryCheck(edited.id);
         }
-        libraryFeedback->setText(saved ? tr("图库设置已保存。") : libraries.error());
+        libraryFeedback->setText(saved ? tr("图库设置已保存。")
+            : tr("无法保存图库“%1”的设置。\n%2").arg(edited.name, libraries.error()));
         refreshLibraryPage(edited.id);
     }
 }
@@ -548,7 +580,9 @@ void MainWindow::syncLibrary()
     }
     if (!QFileInfo(entry->source).isDir())
     {
-        libraryFeedback->setText(tr("原始素材目录不可用。请在图库设置中选择来源。"));
+        const auto reason = entry->source.isEmpty() ? tr("尚未设置原始素材目录。请在图库设置中选择来源。")
+            : tr("原始素材目录“%1”不存在或无法访问。请在图库设置中重新选择来源。").arg(displayPath(entry->source));
+        libraryFeedback->setText(libraryTaskFailure("maintain-library", *entry, {}, reason));
         return;
     }
     runLibraryTask("maintain-library", libraryBuildRequest(*entry), tr("正在同步来源…"), *entry);
@@ -556,12 +590,105 @@ void MainWindow::syncLibrary()
 
 QString MainWindow::libraryFailure(const QJsonObject &result, const QString &message) const
 {
-    if (result["code"] == "library_incompatible" ||
-        result["diagnostic"].toObject()["code"] == "library_incompatible")
+    const auto diagnostic = result["diagnostic"].toObject();
+    const auto code = diagnostic["code"].toString(result["code"].toString());
+    QStringList details;
+    if (code == "library_incompatible")
     {
-        return tr("图库结构不兼容或已损坏。旧版文件式图库请在新目录重建。%1").arg(message);
+        details.append(tr("图库数据库结构或特征与当前版本不兼容。若来自旧版，请在新目录重建图库。"));
     }
-    return message;
+    const auto detail = diagnostic["message"].toString();
+    if (!message.isEmpty())
+    {
+        details.append(message);
+    }
+    if (!detail.isEmpty() && !message.contains(detail))
+    {
+        details.append(detail);
+    }
+    QStringList identifiers;
+    if (!code.isEmpty())
+    {
+        identifiers.append(tr("错误代码 %1").arg(code));
+    }
+    const auto stage = diagnostic["stage"].toString();
+    if (!stage.isEmpty())
+    {
+        identifiers.append(tr("阶段 %1").arg(stage));
+    }
+    const auto field = diagnostic["field"].toString();
+    if (!field.isEmpty())
+    {
+        identifiers.append(tr("字段 %1").arg(field));
+    }
+    if (!identifiers.isEmpty())
+    {
+        details.append(identifiers.join(QStringLiteral(" · ")));
+    }
+    const auto path = diagnostic["path"].toString();
+    if (!path.isEmpty())
+    {
+        details.append(tr("错误涉及的路径“%1”。").arg(displayPath(path)));
+    }
+    return details.join('\n');
+}
+
+QString MainWindow::libraryTaskFailure(const QString &operation, const LibraryEntry &entry, const QString &database,
+                                      const QString &reason) const
+{
+    const QPair<QString, QString> actions[] =
+    {
+        {"library-summary", tr("读取摘要")},
+        {"library-import", tr("导入")},
+        {"build-library", tr("新建")},
+        {"create-managed-library", tr("新建")},
+        {"append-library", tr("追加素材")},
+        {"maintain-library", tr("同步来源")},
+        {"report-library", tr("生成报告")},
+        {"check-library", tr("完整性检查")}
+    };
+    auto action = operation;
+    for (const auto &[key, label] : actions)
+    {
+        if (key == operation)
+        {
+            action = label;
+            break;
+        }
+    }
+
+    QStringList details{tr("图库“%1”的%2操作失败。").arg(entry.name, action)};
+    if (!entry.root.isEmpty())
+    {
+        details.append(tr("图库目录“%1”。").arg(displayPath(entry.root)));
+    }
+    if (!database.isEmpty())
+    {
+        details.append(tr("数据库“%1”。").arg(displayPath(database)));
+    }
+    if (!entry.source.isEmpty() && (operation == "build-library" || operation == "create-managed-library" ||
+                                    operation == "maintain-library" || operation == "append-library"))
+    {
+        details.append(tr("素材目录“%1”。").arg(displayPath(entry.source)));
+    }
+    details.append(reason);
+    return details.join('\n');
+}
+
+QString MainWindow::libraryDatabaseUnavailable(const LibraryEntry &entry) const
+{
+    using namespace mosaicraft::managed_library;
+    if (!QFileInfo(entry.root).isDir())
+    {
+        return tr("图库目录“%1”不存在或无法访问。").arg(displayPath(entry.root));
+    }
+    if (entry.managed)
+    {
+        const auto pointer = QDir(entry.root).filePath(QString(managedDirectory) + '/' + activeLibraryFile);
+        return tr("无法通过“%1”定位有效的托管图库数据库。请检查活动版本文件及其指向的数据库。")
+            .arg(displayPath(pointer));
+    }
+    return tr("图库目录中找不到可用的数据库“%1”。").arg(displayPath(QDir(entry.root).filePath(databaseFile)));
 }
 
 void MainWindow::checkSelectedLibrary()

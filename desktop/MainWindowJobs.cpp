@@ -265,7 +265,8 @@ void MainWindow::setupJobProcess()
     connect(process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart)
         {
-            finishJob(false, tr("无法启动 Mosaicraft CLI：%1").arg(process->errorString()));
+            finishJob(false, tr("无法启动命令行程序“%1”。%2")
+                                .arg(QDir::toNativeSeparators(process->program()), process->errorString()));
         }
     });
     connect(process, &QProcess::finished, this, [this](int exitCode, QProcess::ExitStatus status) {
@@ -275,7 +276,14 @@ void MainWindow::setupJobProcess()
         {
             job.response.append(bytes);
         }
-        finishJob(status == QProcess::NormalExit && exitCode == 0);
+        if (status == QProcess::CrashExit)
+        {
+            finishJob(false, tr("命令行程序异常退出（退出代码 %1）。").arg(exitCode));
+        }
+        else
+        {
+            finishJob(exitCode == 0, exitCode == 0 ? QString{} : tr("命令行程序退出代码为 %1。").arg(exitCode));
+        }
     });
 }
 
@@ -326,13 +334,9 @@ void MainWindow::finishJob(bool processSucceeded, const QString &failure)
     }
     const auto completed = std::exchange(job, JobState{});
     dismissTaskDialog();
-    const auto body = QJsonDocument::fromJson(completed.response).object();
+    QJsonObject body;
+    auto message = taskResultMessage(completed.response, completed.diagnostics, failure, body);
     bool ok = processSucceeded && body["ok"].toBool();
-    auto message = failure.isEmpty() ? body["message"].toString() : failure;
-    if (message.isEmpty())
-    {
-        message = completed.diagnostics.trimmed().isEmpty() ? tr("未收到有效的任务结果。") : completed.diagnostics.trimmed().right(1400);
-    }
     if (completed.type == Job::Library)
     {
         libraryTaskControl.reset();
@@ -363,6 +367,55 @@ void MainWindow::finishJob(bool processSucceeded, const QString &failure)
     }
     updateEditorControls();
     updateOutputControls();
+}
+
+QString MainWindow::taskResultMessage(const QByteArray &response, const QString &diagnostics, const QString &processError,
+                                      QJsonObject &result) const
+{
+    QStringList details;
+    if (!processError.isEmpty())
+    {
+        details.append(processError);
+    }
+    QJsonParseError parseError;
+    const auto document = QJsonDocument::fromJson(response, &parseError);
+    if (document.isObject() && document.object()["ok"].isBool())
+    {
+        result = document.object();
+        const auto message = result["message"].toString();
+        if (!message.isEmpty())
+        {
+            details.append(message);
+        }
+        else if (!result["ok"].toBool() && details.isEmpty() && result["diagnostic"].toObject()["message"].toString().isEmpty())
+        {
+            details.append(tr("命令行程序报告失败，但未返回原因。"));
+        }
+    }
+    else if (!response.trimmed().isEmpty())
+    {
+        if (parseError.error != QJsonParseError::NoError)
+        {
+            details.append(tr("任务结果在字节偏移 %1 处解析失败。%2").arg(parseError.offset).arg(parseError.errorString()));
+        }
+        else if (!document.isObject())
+        {
+            details.append(tr("任务结果的顶层必须是 JSON 对象。"));
+        }
+        else
+        {
+            details.append(tr("任务结果缺少布尔类型的 ok 字段。"));
+        }
+    }
+    else if (processError.isEmpty())
+    {
+        details.append(tr("命令行程序未返回任务结果。"));
+    }
+    if (result.isEmpty() && !diagnostics.trimmed().isEmpty())
+    {
+        details.append(diagnostics.trimmed().right(1400));
+    }
+    return details.join('\n');
 }
 
 void MainWindow::cancelLibraryTask()

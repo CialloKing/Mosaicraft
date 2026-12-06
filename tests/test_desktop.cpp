@@ -25,6 +25,7 @@
 #include <QLineF>
 #include <QLinearGradient>
 #include <QLabel>
+#include <QLockFile>
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
@@ -170,6 +171,40 @@ int MainWindow::smokeTest(const QString &captureDirectory)
         return 1;
     }
     const QDir root(scratch.path());
+    {
+        QJsonObject result;
+        const auto emptyResponse = taskResultMessage({}, {}, {}, result);
+        const auto malformedResponse = taskResultMessage("{", "stderr details", {}, result);
+        const auto incompleteResponse = taskResultMessage("{}", {}, {}, result);
+        if (!require(result.isEmpty() && emptyResponse.contains(tr("命令行程序未返回任务结果。")) &&
+                     malformedResponse.contains("stderr details") && malformedResponse != emptyResponse &&
+                     incompleteResponse.contains("ok"), "CLI response diagnostics distinguish empty, malformed and incomplete results"))
+        {
+            return 1;
+        }
+    }
+    {
+        const auto registryPath = root.filePath("libraries.json");
+        QFile invalid(registryPath);
+        const auto readError = [&](const QByteArray &contents) {
+            if (!invalid.open(QIODevice::WriteOnly))
+            {
+                return QString{};
+            }
+            invalid.write(contents);
+            invalid.close();
+            QSettings registrySettings(root.filePath("registry.ini"), QSettings::IniFormat);
+            return LibraryRegistry(registrySettings).error();
+        };
+        const auto malformed = readError("{");
+        const auto unsupported = readError(R"({"version":99,"libraries":[]})");
+        if (!require(malformed.contains("JSON") && malformed.contains("libraries.json") &&
+                     unsupported.contains("99") && unsupported.contains("libraries.json") &&
+                     malformed != unsupported && invalid.remove(), "library list distinguishes malformed JSON from an unsupported version"))
+        {
+            return 1;
+        }
+    }
 #ifdef Q_OS_WIN
     if (scratch.isValid())
     {
@@ -591,7 +626,10 @@ int MainWindow::smokeTest(const QString &captureDirectory)
     incompatible.close();
     if (!require(waitForWork([&] {
                      runLibraryTask("library-import", {{"dbPath", invalidDb}}, tr("正在读取图库…"), invalid);
-                 }) && !libraries.find(invalid.id), "an incompatible database is rejected without registration"))
+                 }) && !libraries.find(invalid.id) &&
+                 libraryFeedback->text().contains("library_incompatible") &&
+                 libraryFeedback->text().contains(QDir::toNativeSeparators(invalidDb)),
+                 "an incompatible database is rejected with its diagnostic code and path"))
     {
         return 1;
     }
@@ -659,13 +697,32 @@ int MainWindow::smokeTest(const QString &captureDirectory)
         return 1;
     }
     refreshLibraryPage(independent.id);
-    QTimer::singleShot(0, this, [] {
-        if (auto *message = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+    const auto removeSelected = [&] {
+        QTimer::singleShot(0, this, [] {
+            if (auto *message = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+            {
+                message->button(QMessageBox::Yes)->click();
+            }
+        });
+        libraryRemove->click();
+    };
+    {
+        const auto lockPath = QFileInfo(settings.fileName()).dir().filePath("libraries.json.lock");
+        QLockFile lock(lockPath);
+        if (!require(lock.tryLock(), "library registry lock fixture"))
         {
-            message->button(QMessageBox::Yes)->click();
+            return 1;
         }
-    });
-    libraryRemove->click();
+        removeSelected();
+        if (!require(libraries.find(independent.id) && libraryFeedback->text().contains(independent.name) &&
+                     libraryFeedback->text().contains("libraries.json.lock") &&
+                     libraryFeedback->text().contains(QString::number(QApplication::applicationPid())),
+                     "removal blocked by a lock reports the affected library, lock path and holder PID"))
+        {
+            return 1;
+        }
+    }
+    removeSelected();
     LibraryRegistry reopened(settings);
     if (!require(!libraries.find(independent.id) && !reopened.find(independent.id) && reopened.error().isEmpty() &&
                  libraries.defaultId().isEmpty() && reopened.defaultId().isEmpty() && QFileInfo(independentDb).isFile() &&
