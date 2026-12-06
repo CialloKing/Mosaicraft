@@ -28,6 +28,7 @@ struct CudaCropPipelinePolicy
     std::uint64_t extraSessionBytes = 0;
     std::function<std::uint64_t(std::size_t)> reusableInputBytes;
     bool sampleIsolatedMemory = false;
+    bool largeFusedInput = false;
 };
 
 struct CudaCropPipelineStats

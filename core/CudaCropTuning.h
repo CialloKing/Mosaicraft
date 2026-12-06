@@ -12,6 +12,7 @@ namespace mosaicraft::detail
 {
 inline constexpr int kCudaCropMaxSessions = 8;
 inline constexpr std::uint64_t kCudaCropSafetyBytes = 256ull * 1024 * 1024;
+inline constexpr std::uint64_t kCudaCropCachedInputPixels = 4'000'000;
 inline constexpr std::uint64_t kCudaCropSessionBytes = 512ull * 1024 * 1024;
 
 struct CudaCropMemory

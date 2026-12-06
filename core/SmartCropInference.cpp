@@ -32,6 +32,7 @@
 #endif
 #endif
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(CV_DNN_MOSAICRAFT_CUDA_INPUT)
+#include "CudaCropTuning.h"
 #include "compute/DeviceBuffer.cuh"
 #include "compute/SmartCropCudaInput.h"
 #endif
@@ -355,12 +356,22 @@ public:
     std::optional<cv::Mat> forward(cv::dnn::Net &net, const cv::Mat &image, cv::Size size, cv::Point padding, Pad &&pad)
     {
         const auto pixels = static_cast<std::uint64_t>(size.width) * size.height;
-        if (m_mode == "legacy" || m_disabled || pixels > 4'000'000 || image.type() != CV_8UC3)
+        if (m_mode == "legacy" || m_disabled || image.type() != CV_8UC3)
         {
             return std::nullopt;
         }
         // The host buffer is reused only after synchronous forward has consumed it.
         const bool fused = m_mode == "fused";
+        if (pixels > detail::kCudaCropCachedInputPixels)
+        {
+#ifdef _WIN32
+            if (fused && image.isContinuous())
+            {
+                return forwardLarge(net, image, size, padding, pixels);
+            }
+#endif
+            return std::nullopt;
+        }
         const std::size_t bytes = fused ? image.total() * image.elemSize() : pixels * 3 * sizeof(float);
         if (!reserve(m_pinned.allocate(bytes)) || (fused && !reserve(m_raw.allocate(bytes))))
         {
@@ -404,6 +415,29 @@ private:
         cuda::SmartCropInputLayout layout;
         const cuda::SmartCropPixelValues *lookup;
     };
+
+#ifdef _WIN32
+    static std::optional<cv::Mat> forwardLarge(cv::dnn::Net &net, const cv::Mat &image, cv::Size size,
+                                                cv::Point padding, std::uint64_t pixels)
+    {
+        const auto bytes = image.total() * image.elemSize();
+        std::size_t free = 0, total = 0;
+        requireCropInputCuda(cudaMemGetInfo(&free, &total));
+        if (!detail::cudaCropMemoryFits({free}, 0, detail::cudaCropImageBytes(pixels) + bytes))
+        {
+            return std::nullopt;
+        }
+        // 大图用当前解码缓冲上传，避免锁页或让单张大图扩大整个会话的缓存。
+        cuda::DeviceBuffer<std::uint8_t> raw;
+        if (!reserve(raw.allocate(bytes)))
+        {
+            return std::nullopt;
+        }
+        Transfer input{image.ptr(), bytes, raw.get(), {image.cols, image.rows, size.width, size.height,
+                                                      padding.x, padding.y}, &pixelValues()};
+        return net.forwardMosaicraftCudaInput(size, &upload, &input, "output0");
+    }
+#endif
 
     static bool reserve(cudaError_t status)
     {

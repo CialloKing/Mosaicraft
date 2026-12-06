@@ -67,7 +67,7 @@ CUDA 流水线启动时按总物理内存和当前可用内存选择 256 MiB、5
 
 ### DeepGHS CUDA 输入
 
-带 `smart-crop-cuda-input.patch` 的 CUTLASS 构建默认让 DeepGHS 使用 `fused`。它上传 8 位 BGR，在 DNN 的同一条 CUDA 流上生成 FP32 RGB 张量。可用 `MOSAICRAFT_SMART_CROP_CUDA_INPUT=legacy|pinned|fused` 指定路径。`pinned` 使用 OpenCV 在 CPU 上转换张量，复用页锁定的 FP32 上传缓冲。`pinned` 和 `fused` 适用于补齐后至多 400 万像素的三通道 8 位输入。超出适用范围或无法分配暂存缓冲时使用 `legacy`。`smartCropOptimizedCudaInputs` 记录优化路径的使用次数。
+带 `smart-crop-cuda-input.patch` 的 CUTLASS 构建默认让 DeepGHS 使用 `fused`。它上传 8 位 BGR，在 DNN 的同一条 CUDA 流上生成 FP32 RGB 张量。可用 `MOSAICRAFT_SMART_CROP_CUDA_INPUT=legacy|pinned|fused` 指定路径。`pinned` 使用 OpenCV 在 CPU 上转换张量，复用页锁定的 FP32 上传缓冲。两条优化路径都为补齐后至多 400 万像素的三通道 8 位输入复用缓冲。Windows 上更大的连续图像由 `fused` 按显存余量使用临时 GPU 缓冲，直接上传解码后的 BGR；会话调度将这块缓冲计入显存预约。超出适用范围或无法分配暂存缓冲时使用 `legacy`。`smartCropOptimizedCudaInputs` 记录优化路径的使用次数。
 
 ### CUTLASS CUDA 卷积精度
 

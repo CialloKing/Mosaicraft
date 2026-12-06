@@ -448,6 +448,10 @@ std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &propert
     {
         key.push_back(queueBytes);
     }
+    if (mode == "fused")
+    {
+        key.push_back("large-fused-input");
+    }
     if (const auto precision = crop::requestedPrecision(); precision != crop::ConvPrecision::Fp32)
     {
         key.push_back(crop::precisionName(precision));
@@ -591,7 +595,8 @@ void detail::CudaCropSchedule::run(const BuildRequest &request, SmartCropSession
         [&](std::size_t lane)
         {
             return session.reusableCudaInputBytes(lane);
-        }, m_featureReserve == 0};
+        }, m_featureReserve == 0,
+        request.cropMode == CropMode::SmartAnime && detail::animeCudaInputMode() == "fused"};
     runCudaCropPipeline(normalizers, count, paths, complete, timings, limits, m_stats,
                         m_tuner ? &*m_tuner : nullptr, m_queueBytes, library);
 }

@@ -184,7 +184,8 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                     const auto height = (static_cast<std::uint64_t>(item.image.pixels.rows) + 31) & ~31ull;
                     item.pixels = width * height;
                     item.shape = item.image.pixels.size();
-                    if (item.image.pixels.type() == CV_8UC3 && item.pixels <= 4'000'000)
+                    if (item.image.pixels.type() == CV_8UC3 && (item.pixels <= kCudaCropCachedInputPixels ||
+                        (policy.largeFusedInput && item.image.pixels.isContinuous())))
                     {
                         item.rawInputBytes = item.image.pixels.total() * item.image.pixels.elemSize();
                     }
@@ -275,7 +276,12 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                     {
                         return true;
                     }
-                    if (online && item.rawInputBytes && item.rawInputBytes <= lane.reusableInput)
+                    if (item.pixels > kCudaCropCachedInputPixels)
+                    {
+                        // 大图每次推理单独申请原始 BGR 缓冲，不能计入会话已有容量。
+                        reservation += item.rawInputBytes;
+                    }
+                    else if (online && item.rawInputBytes && item.rawInputBytes <= lane.reusableInput)
                     {
                         // Only the lane's live staging allocation can be credited. The DNN workspace is opaque.
                         reusedInput = item.rawInputBytes;
