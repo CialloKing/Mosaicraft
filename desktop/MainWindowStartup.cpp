@@ -4,6 +4,7 @@
 
 #include <QDir>
 #include <QProcess>
+#include <QStatusBar>
 #include <QTimer>
 
 #include <utility>
@@ -39,6 +40,10 @@ void MainWindow::startLibraryChecks()
     }
 
     startupLibraryProcess = new QProcess(this);
+    connect(startupLibraryProcess, &QProcess::readyReadStandardError, this, [this]
+    {
+        readTaskOutput(startupLibraryProcess);
+    });
     connect(startupLibraryProcess, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
         if (status == QProcess::CrashExit)
         {
@@ -93,21 +98,31 @@ void MainWindow::checkNextStartupLibrary()
         }
         startupLibraryId = entry->id;
         startupLibraryDatabase = database;
-        startLibraryWorker(startupLibraryProcess, cli, "check-library", {{"dbPath", database}, {"root", entry->root}}, false);
+        startupDiagnostics.clear();
+        startupOutputTail.clear();
+        startupOutputDecoder.resetState();
+        showTaskProgress(startupLibraryProcess, {{"stage", "checking_library"}});
+        startLibraryWorker(startupLibraryProcess, cli, "check-library", {{"dbPath", database}, {"root", entry->root}});
         return;
     }
 }
 
 void MainWindow::finishStartupLibraryCheck(bool processSucceeded, const QString &processError)
 {
+    readTaskOutput(startupLibraryProcess, true);
+    statusBar()->hide();
     const auto id = std::exchange(startupLibraryId, QString{});
+    if (job.libraryOperation == "library-summary")
+    {
+        showTaskProgress(process, {{"stage", "reading_library"}});
+    }
     const auto output = startupLibraryProcess->readAllStandardOutput();
-    const auto diagnostics = startupLibraryProcess->readAllStandardError();
+    const auto diagnostics = std::exchange(startupDiagnostics, QString{});
     if (const auto *entry = libraries.find(id); entry && entry->checkOnStartup && !closing)
     {
         const auto name = entry->name;
         QJsonObject result;
-        const auto detail = taskResultMessage(output, QString::fromUtf8(diagnostics), processError, result);
+        const auto detail = taskResultMessage(output, diagnostics, processError, result);
         const auto message = saveLibraryCheck(id, startupLibraryDatabase, processSucceeded && result["ok"].toBool(),
                                               result, detail);
         if (!message.isEmpty())
@@ -125,6 +140,7 @@ void MainWindow::cancelStartupLibraryCheck(const QString &id)
     {
         // This worker only reads the library. Stopping it releases its shared lock for foreground writes.
         startupLibraryId.clear();
+        statusBar()->hide();
         startupLibraryProcess->kill();
     }
 }

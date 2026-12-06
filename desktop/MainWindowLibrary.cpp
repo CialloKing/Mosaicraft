@@ -191,10 +191,14 @@ bool MainWindow::runLibraryTask(const QString &operation, const QJsonObject &req
         taskCancel->show();
         setTaskMessage(message);
     }
+    else if (operation == "library-summary")
+    {
+        showTaskProgress(process, {{"stage", "reading_library"}});
+    }
     updateEditorControls();
     updateOutputControls();
     updateLibraryActions();
-    startLibraryWorker(process, cli, operation, request, !message.isEmpty());
+    startLibraryWorker(process, cli, operation, request);
     return true;
 }
 
@@ -213,9 +217,9 @@ QString MainWindow::libraryCliUnavailable() const
 }
 
 void MainWindow::startLibraryWorker(QProcess *child, const QString &cli, const QString &operation,
-                                    const QJsonObject &request, bool progress)
+                                    const QJsonObject &request)
 {
-    const QJsonObject payload{{"op", operation}, {"request", request}, {"progress", progress}};
+    const QJsonObject payload{{"op", operation}, {"request", request}, {"progress", true}, {"progressRequestId", 1}};
     child->start(cli, {"desktop-worker"}, QIODevice::ReadWrite);
     child->write(QJsonDocument(payload).toJson(QJsonDocument::Compact) + '\n');
     child->closeWriteChannel();

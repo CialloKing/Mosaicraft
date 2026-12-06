@@ -10,8 +10,10 @@
 #include <QFileInfo>
 #include <QFontDatabase>
 #include <QGridLayout>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QLabel>
+#include <QLocale>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QProcess>
@@ -20,6 +22,7 @@
 #include <QScrollBar>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QStatusBar>
 #include <QTemporaryDir>
 #include <QTextCursor>
 #include <QTextDocument>
@@ -81,37 +84,194 @@ void MainWindow::appendLog(const QString &text, bool completeLine)
     if (followTail) scrollbar->setValue(scrollbar->maximum());
 }
 
-void MainWindow::readTaskOutput(QProcess *child)
+QString MainWindow::progressStageLabel(const QString &stage) const
 {
-    auto &decoder = child == process ? jobOutputDecoder : editorOutputDecoder;
-    QString text = decoder(child->readAllStandardError());
-    text.replace("\r\n", "\n").replace('\r', '\n');
-    if (child == process)
+    const QHash<QString, QString> labels
     {
-        job.diagnostics = (job.diagnostics + text).right(16000);
-        if (job.type == Job::Library && !job.cancelRequested && !closing && !taskDialog->isHidden())
+        {"validating", tr("正在验证参数…")}, {"scanning", tr("正在扫描来源目录…")},
+        {"reading_library", tr("正在读取图库…")}, {"preparing_library", tr("正在准备图库特征…")},
+        {"reading_metadata", tr("正在读取图库元数据…")},
+        {"loading_crop_models", tr("正在加载裁剪模型…")}, {"normalizing", tr("正在归一化素材…")},
+        {"preparing_images", tr("正在归一化素材并提取特征…")}, {"building_index", tr("正在准备搜索索引…")},
+        {"matching", tr("正在匹配素材…")}, {"writing_output", tr("正在写入成品…")},
+        {"composing_output", tr("正在拼贴成品…")}, {"encoding_output", tr("正在编码成品…")},
+        {"writing_preview", tr("正在生成预览图…")}, {"composing_preview", tr("正在合成预览总览…")},
+        {"building_pyramid", tr("正在构建缩放图层…")}, {"analyzing", tr("正在汇总结果…")},
+        {"reordering_library", tr("正在整理素材编号…")}, {"finalizing", tr("正在完成任务…")},
+        {"checking_library", tr("正在检查图库文件和特征…")}, {"checking_features", tr("正在检查图库特征…")},
+        {"checking_database", tr("正在检查数据库完整性…")}, {"checking_files", tr("正在检查图库素材文件…")},
+        {"checking_source", tr("正在扫描来源目录…")}, {"verifying_source", tr("正在核对来源素材…")},
+        {"publishing_library", tr("正在发布新图库…")}, {"reading_colors", tr("正在统计图库覆盖…")},
+        {"counting_library_bytes", tr("正在统计目录占用…")}, {"reading_project", tr("正在读取工程…")},
+        {"validating_project", tr("正在校验工程资源…")}, {"checking_project", tr("正在校验工程资源…")},
+        {"exporting_project", tr("正在导出工程…")}, {"packing_project", tr("正在打包工程…")},
+        {"checking_preview", tr("正在核对预览状态…")}, {"loading_candidates", tr("正在加载候选素材…")}
+    };
+    return labels.value(stage, stage);
+}
+
+void MainWindow::showTaskProgress(QProcess *child, const QJsonObject &progress)
+{
+    const bool startup = child == startupLibraryProcess;
+    const bool summary = child == process && job.libraryOperation == "library-summary";
+    if (closing || (startup && startupLibraryId.isEmpty()) ||
+        (child == process && (job.type == Job::None || job.cancelRequested)) ||
+        (child == editor && editorOperation.isEmpty()) ||
+        (!startup && !summary && taskDialog->isHidden()))
+    {
+        return;
+    }
+    const auto stage = progressStageLabel(progress["stage"].toString());
+    const auto activities = progress["activities"].toArray();
+    const QHash<QString, QString> activityLabels
+    {
+        {"normalization", tr("归一化")}, {"features", tr("特征处理")},
+        {"matching", tr("匹配")}
+    };
+    const QHash<QString, QString> units
+    {
+        {"images", tr("张")}, {"tiles", tr("块")}, {"rows", tr("行")},
+        {"files", tr("个文件")}, {"assets", tr("项资源")}
+    };
+    QStringList counts;
+    int percent = -1;
+    bool unknownTotal = false;
+    for (const auto &value : activities)
+    {
+        const auto item = value.toObject();
+        const auto completed = item["completed"].toInteger(-1);
+        const auto total = item["total"].toInteger(-1);
+        if (completed < 0)
         {
-            const auto marker = QStringLiteral("MOSAICRAFT_STAGE ");
-            const auto start = job.diagnostics.lastIndexOf(marker);
-            const auto end = start < 0 ? -1 : job.diagnostics.indexOf('\n', start);
-            if (end >= 0)
+            continue;
+        }
+        const auto label = activityLabels.value(item["id"].toString());
+        auto count = total > 0 ? tr("%L1 / %L2").arg(completed).arg(total) : QLocale().toString(completed);
+        const auto unit = units.value(item["unit"].toString());
+        if (!unit.isEmpty())
+        {
+            count = tr("%1 %2").arg(count, unit);
+        }
+        if (total <= 0)
+        {
+            count = tr("已处理 %1").arg(count);
+            unknownTotal = true;
+        }
+        counts.append(label.isEmpty() ? count : tr("%1 %2").arg(label, count));
+        if (total > 0)
+        {
+            const int activityPercent = int(100.0 * qMin(completed, total) / total);
+            // 并行建库时，归一化处理完仍可能需要等待特征提取。
+            percent = percent < 0 ? activityPercent : qMin(percent, activityPercent);
+        }
+    }
+    if (unknownTotal && percent == 100)
+    {
+        percent = -1;
+    }
+    const auto setBar = [percent](QProgressBar *bar)
+    {
+        bar->setRange(0, percent < 0 ? 0 : 100);
+        if (percent >= 0)
+        {
+            bar->setValue(percent);
+        }
+    };
+    const auto detail = counts.join(QStringLiteral(" · "));
+    if (startup || summary)
+    {
+        // A summary may run while a startup check is already shown in the status bar.
+        if (summary && !startupLibraryId.isEmpty())
+        {
+            return;
+        }
+        const auto *entry = startup ? libraries.find(startupLibraryId) : &job.libraryEntry;
+        if (entry)
+        {
+            const auto text = startup ? tr("启动检查“%1” · %2").arg(entry->name, stage)
+                                      : tr("图库“%1” · %2").arg(entry->name, stage);
+            backgroundProgressLabel->setText(detail.isEmpty() ? text : tr("%1 · %2").arg(text, detail));
+            setBar(backgroundProgressBar);
+            statusBar()->show();
+        }
+        return;
+    }
+    if (!stage.isEmpty())
+    {
+        taskMessage->setText(stage);
+    }
+    taskCounts->setText(detail);
+    taskCounts->setVisible(!detail.isEmpty());
+    setBar(taskProgress);
+    if (job.type == Job::Export || editorOperation == "export" ||
+        (editorOperation == "preview" && !pendingExport.isEmpty()))
+    {
+        setBar(ui->exportProgress);
+        ui->summaryState->setText(detail.isEmpty() ? taskMessage->text() : tr("%1 · %2").arg(taskMessage->text(), detail));
+    }
+}
+
+void MainWindow::readTaskOutput(QProcess *child, bool finished)
+{
+    const bool startup = child == startupLibraryProcess;
+    auto &decoder = startup ? startupOutputDecoder : child == process ? jobOutputDecoder : editorOutputDecoder;
+    auto &tail = startup ? startupOutputTail : child == process ? jobOutputTail : editorOutputTail;
+    tail += decoder(child->readAllStandardError());
+    tail.replace('\r', '\n');
+    if (finished && !tail.endsWith('\n'))
+    {
+        tail += '\n';
+    }
+
+    const auto marker = QStringLiteral("MOSAICRAFT_PROGRESS ");
+    const auto legacyMarker = QStringLiteral("MOSAICRAFT_STAGE ");
+    const int requestId = child == editor ? editorProgressId : (startup || job.type == Job::Library ? 1 : 0);
+    QString logs;
+    qsizetype start = 0;
+    for (auto end = tail.indexOf('\n'); end >= 0; end = tail.indexOf('\n', start))
+    {
+        const QStringView line = QStringView(tail).mid(start, end - start);
+        start = end + 1;
+        if (line.startsWith(marker))
+        {
+            const auto frame = QJsonDocument::fromJson(line.mid(marker.size()).toUtf8()).object();
+            // stderr and the final stdout reply may arrive in either order in the persistent preview session.
+            if (frame["requestId"].toInt(-1) == requestId)
             {
-                const auto stage = job.diagnostics.mid(start + marker.size(), end - start - marker.size());
-                const QHash<QString, QString> labels{
-                    {"validating", tr("正在验证图库参数…")}, {"scanning", tr("正在扫描来源目录…")},
-                    {"preparing_images", tr("正在归一化素材并提取特征…")}, {"reordering_library", tr("正在整理素材编号…")},
-                    {"finalizing", tr("正在完成建库…")}, {"checking_library", tr("正在检查图库文件和特征…")},
-                    {"checking_source", tr("正在核对来源素材…")}, {"publishing_library", tr("正在发布新图库…")},
-                    {"reading_colors", tr("正在统计图库覆盖…")}, {"counting_library_bytes", tr("正在统计目录占用…")}
-                };
-                if (labels.contains(stage))
+                const auto progress = frame["progress"].toObject();
+                if (!progress.isEmpty())
                 {
-                    taskMessage->setText(labels.value(stage));
+                    showTaskProgress(child, progress);
                 }
             }
         }
+        else if (child != editor && line.startsWith(legacyMarker))
+        {
+            showTaskProgress(child, {{"stage", line.mid(legacyMarker.size()).toString()}});
+        }
+        else if (!line.isEmpty())
+        {
+            logs += line;
+            logs += '\n';
+        }
     }
-    appendLog(text, false);
+    tail.remove(0, start);
+    if (tail.size() > logCharacterLimit)
+    {
+        logs += std::exchange(tail, QString{});
+    }
+    if (startup)
+    {
+        startupDiagnostics = (startupDiagnostics + logs).right(16000);
+    }
+    else
+    {
+        if (child == process)
+        {
+            job.diagnostics = (job.diagnostics + logs).right(16000);
+        }
+        appendLog(logs, false);
+    }
 }
 
 void MainWindow::setupTaskDialog()
@@ -133,12 +293,18 @@ void MainWindow::setupTaskDialog()
     panelLayout->setContentsMargins(24, 20, 24, 20);
     panelLayout->setSpacing(14);
     taskMessage = new QLabel(panel);
-    auto progress = new QProgressBar(panel);
-    progress->setAccessibleName(tr("任务进度"));
-    progress->setRange(0, 0);
-    progress->setTextVisible(false);
+    taskMessage->setTextFormat(Qt::PlainText);
+    taskProgress = new QProgressBar(panel);
+    taskProgress->setAccessibleName(tr("当前阶段进度"));
+    taskProgress->setObjectName("taskProgress");
+    taskProgress->setRange(0, 0);
+    taskProgress->setTextVisible(false);
+    taskCounts = new QLabel(panel);
+    taskCounts->setTextFormat(Qt::PlainText);
+    taskCounts->hide();
     panelLayout->addWidget(taskMessage);
-    panelLayout->addWidget(progress);
+    panelLayout->addWidget(taskProgress);
+    panelLayout->addWidget(taskCounts);
     taskCancel = new QPushButton(tr("取消任务"), panel);
     taskCancel->hide();
     panelLayout->addWidget(taskCancel);
@@ -146,6 +312,17 @@ void MainWindow::setupTaskDialog()
     layout->addWidget(panel, 0, 0, Qt::AlignCenter);
     taskDialog->hide();
     ui->workspaceRoot->installEventFilter(this);
+
+    backgroundProgressLabel = new QLabel(this);
+    backgroundProgressLabel->setTextFormat(Qt::PlainText);
+    backgroundProgressBar = new QProgressBar(this);
+    backgroundProgressBar->setObjectName("backgroundProgress");
+    backgroundProgressBar->setAccessibleName(tr("后台任务进度"));
+    backgroundProgressBar->setTextVisible(false);
+    backgroundProgressBar->setFixedWidth(120);
+    statusBar()->addWidget(backgroundProgressLabel, 1);
+    statusBar()->addPermanentWidget(backgroundProgressBar);
+    statusBar()->hide();
 
     shutdownTimer = new QTimer(this);
     shutdownTimer->setSingleShot(true);
@@ -169,6 +346,9 @@ void MainWindow::setTaskMessage(const QString &message)
     refreshPreviewMemory();
     appendLog(message);
     taskMessage->setText(message);
+    taskProgress->setRange(0, 0);
+    taskCounts->clear();
+    taskCounts->hide();
     if (!taskDialog->isHidden()) return;
 
     for (auto action : ui->menuBar->actions()) action->setEnabled(false);
@@ -191,7 +371,11 @@ void MainWindow::dismissTaskDialog()
 void MainWindow::prepareTaskProcess(QProcess *child)
 {
     auto &decoder = child == process ? jobOutputDecoder : editorOutputDecoder;
+    auto &tail = child == process ? jobOutputTail : editorOutputTail;
     decoder.resetState();
+    tail.clear();
+    auto environment = QProcessEnvironment::systemEnvironment();
+    environment.insert("MOSAICRAFT_DESKTOP_PROGRESS", "1");
     auto &control = child == process && job.type == Job::Library ? libraryTaskControl : taskControl;
     if (!control)
     {
@@ -199,9 +383,9 @@ void MainWindow::prepareTaskProcess(QProcess *child)
     }
     if (!control->isValid())
     {
+        child->setProcessEnvironment(environment);
         return;
     }
-    auto environment = QProcessEnvironment::systemEnvironment();
     environment.insert("MOSAICRAFT_DESKTOP_CANCEL_FILE", control->filePath(cancellationFile));
     child->setProcessEnvironment(environment);
 }
@@ -270,7 +454,7 @@ void MainWindow::setupJobProcess()
         }
     });
     connect(process, &QProcess::finished, this, [this](int exitCode, QProcess::ExitStatus status) {
-        readTaskOutput(process);
+        readTaskOutput(process, true);
         const auto bytes = process->readAllStandardOutput();
         if (job.response.size() <= responseLimit)
         {
@@ -339,6 +523,10 @@ void MainWindow::finishJob(bool processSucceeded, const QString &failure)
     bool ok = processSucceeded && body["ok"].toBool();
     if (completed.type == Job::Library)
     {
+        if (completed.libraryOperation == "library-summary" && startupLibraryId.isEmpty())
+        {
+            statusBar()->hide();
+        }
         libraryTaskControl.reset();
         if (completed.cancelRequested && !ok)
         {
@@ -346,6 +534,14 @@ void MainWindow::finishJob(bool processSucceeded, const QString &failure)
         }
         finishLibraryTask(completed, ok, body, message);
         return;
+    }
+    if (!ok)
+    {
+        const auto detail = body["diagnostic"].toObject()["message"].toString();
+        if (!detail.isEmpty() && detail != body["message"].toString())
+        {
+            message += '\n' + detail;
+        }
     }
     if (completed.type == Job::PortablePreview)
     {

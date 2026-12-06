@@ -31,6 +31,7 @@
 #include <QPainter>
 #include <QPlainTextEdit>
 #include <QProcess>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QSettings>
 #include <QSpinBox>
@@ -124,7 +125,7 @@ int MainWindow::smokeTest(const QString &captureDirectory)
             return 1;
         }
     }
-    if (!require(!findChild<QStatusBar *>() && logWindow->isHidden(), "status bar removed and log window closed by default"))
+    if (!require(statusBar()->isHidden() && logWindow->isHidden(), "background progress and log window are hidden by default"))
     {
         return 1;
     }
@@ -658,8 +659,16 @@ int MainWindow::smokeTest(const QString &captureDirectory)
         return 1;
     }
     switchWorkspace(Workspace::Library);
-    if (!require(waitForWork([&] { checkSelectedLibrary(); }) &&
-                 libraries.find(independent.id)->check["ok"].toBool(), "checks the selected standalone library"))
+    bool checkProgress = false;
+    const auto progressConnection = connect(taskProgress, &QProgressBar::valueChanged, this, [&](int value)
+    {
+        checkProgress |= !taskDialog->isHidden() && taskProgress->maximum() == 100 && value > 0 &&
+                         taskCounts->text().contains("3 / 3");
+    });
+    const bool checked = waitForWork([&] { checkSelectedLibrary(); });
+    disconnect(progressConnection);
+    if (!require(checked && checkProgress && libraries.find(independent.id)->check["ok"].toBool(),
+                 "library check shows completed image counts in the task overlay"))
     {
         return 1;
     }
@@ -762,12 +771,18 @@ int MainWindow::smokeTest(const QString &captureDirectory)
             return 1;
         }
 
+        bool backgroundChecked = false;
         MainWindow startup(launchSettings);
+        connect(startup.backgroundProgressBar, &QProgressBar::valueChanged, &startup, [&](int value)
+        {
+            backgroundChecked |= startup.statusBar()->isVisible() && !startup.busy() &&
+                                 startup.taskDialog->isHidden() && startup.backgroundProgressBar->maximum() == 100 && value > 0;
+        });
         startup.start({});
         if (!require(startup.isVisible() && !startup.busy() && !startup.startupLibraryProcess &&
                      startup.ui->workspaces->currentWidget() == startup.ui->editPage &&
                      waitUntil([] {}, [&] { return !startup.libraries.find(imported.id)->check.isEmpty(); }) &&
-                     startup.startupLibraryProcess && !startup.busy() && startup.taskDialog->isHidden() &&
+                     backgroundChecked && !startup.statusBar()->isVisible() && !startup.busy() && startup.taskDialog->isHidden() &&
                      startup.libraries.find(managed.id)->check.isEmpty() &&
                      startup.libraries.find(imported.id)->check["health"].toObject()["missingFiles"].toInt() == 1,
                      "startup shows the editor first and checks only the opted-in library in the background"))

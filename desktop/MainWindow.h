@@ -29,6 +29,7 @@ class QTableWidget;
 class QNetworkAccessManager;
 class QPlainTextEdit;
 class QProcess;
+class QProgressBar;
 class QSettings;
 class QTemporaryDir;
 class QTimer;
@@ -119,7 +120,9 @@ private:
     void setupLogWindow();
     void updateLogWindow();
     void appendLog(const QString &text, bool completeLine = true);
-    void readTaskOutput(QProcess *child);
+    void readTaskOutput(QProcess *child, bool finished = false);
+    void showTaskProgress(QProcess *child, const QJsonObject &progress);
+    QString progressStageLabel(const QString &stage) const;
     void setupTaskDialog();
     void setTaskMessage(const QString &message);
     void dismissTaskDialog();
@@ -203,7 +206,7 @@ private:
     void invalidateLibraryPreviews(const QString &root);
     void cancelLibraryTask();
     void startLibraryWorker(QProcess *child, const QString &cli, const QString &operation,
-                            const QJsonObject &request, bool progress);
+                            const QJsonObject &request);
     bool runLibraryTask(const QString &operation, const QJsonObject &request, const QString &message,
                         const LibraryEntry &entry = {}, bool makeDefault = false);
     void finishLibraryTask(const JobState &task, bool ok, const QJsonObject &result, const QString &message);
@@ -232,8 +235,14 @@ private:
     QPlainTextEdit *logOutput = nullptr;
     QStringDecoder jobOutputDecoder{QStringDecoder::Utf8};
     QStringDecoder editorOutputDecoder{QStringDecoder::Utf8};
+    QStringDecoder startupOutputDecoder{QStringDecoder::Utf8};
+    QString jobOutputTail, editorOutputTail, startupOutputTail, startupDiagnostics;
     QWidget *taskDialog = nullptr;
     QLabel *taskMessage = nullptr;
+    QLabel *taskCounts = nullptr;
+    QProgressBar *taskProgress = nullptr;
+    QLabel *backgroundProgressLabel = nullptr;
+    QProgressBar *backgroundProgressBar = nullptr;
     QPushButton *taskCancel = nullptr;
     QTimer *shutdownTimer = nullptr;
     std::unique_ptr<QTemporaryDir> taskControl;
@@ -276,6 +285,7 @@ private:
     QByteArray editorCommand, editorResponse;
     QJsonObject editorRequest;
     QString editorOperation, pendingExport;
+    int editorProgressId = 0;
     int editorOwner = -1;
     int currentCandidate = 0;
     int nextDocumentId = 0;

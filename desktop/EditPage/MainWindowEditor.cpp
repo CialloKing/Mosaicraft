@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 namespace
@@ -636,7 +637,7 @@ void MainWindow::setupPreviewSession()
         if (error == QProcess::FailedToStart) editorDisconnected(editor->errorString());
     });
     connect(editor, &QProcess::finished, this, [this] {
-        readTaskOutput(editor);
+        readTaskOutput(editor, true);
         editorDisconnected(tr("预览进程已结束。请确认当前 CLI 来自桌面版构建。"));
     });
 }
@@ -656,6 +657,8 @@ void MainWindow::sendEditorRequest(QJsonObject request)
     }
     editorRequest = std::move(request);
     editorOperation = editorRequest["op"].toString();
+    editorProgressId = editorProgressId == std::numeric_limits<int>::max() ? 1 : editorProgressId + 1;
+    editorRequest.insert("progressRequestId", editorProgressId);
     editorCommand = QJsonDocument(editorRequest).toJson(QJsonDocument::Compact) + '\n';
     QString message = tr("正在更新预览图…");
     if (editorOperation == "preview") message = tr("正在生成预览图…");

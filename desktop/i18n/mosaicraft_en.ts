@@ -15,6 +15,158 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>正在验证参数…</source>
+        <translation>Validating parameters…</translation>
+    </message>
+    <message>
+        <source>正在准备图库特征…</source>
+        <translation>Preparing library features…</translation>
+    </message>
+    <message>
+        <source>正在读取图库元数据…</source>
+        <translation>Reading library metadata…</translation>
+    </message>
+    <message>
+        <source>正在加载裁剪模型…</source>
+        <translation>Loading crop models…</translation>
+    </message>
+    <message>
+        <source>正在归一化素材…</source>
+        <translation>Normalizing images…</translation>
+    </message>
+    <message>
+        <source>正在准备搜索索引…</source>
+        <translation>Preparing the search index…</translation>
+    </message>
+    <message>
+        <source>正在匹配素材…</source>
+        <translation>Matching images…</translation>
+    </message>
+    <message>
+        <source>正在写入成品…</source>
+        <translation>Writing output…</translation>
+    </message>
+    <message>
+        <source>正在拼贴成品…</source>
+        <translation>Composing the output…</translation>
+    </message>
+    <message>
+        <source>正在编码成品…</source>
+        <translation>Encoding the output…</translation>
+    </message>
+    <message>
+        <source>正在合成预览总览…</source>
+        <translation>Composing the preview overview…</translation>
+    </message>
+    <message>
+        <source>正在构建缩放图层…</source>
+        <translation>Building zoom levels…</translation>
+    </message>
+    <message>
+        <source>正在汇总结果…</source>
+        <translation>Summarizing results…</translation>
+    </message>
+    <message>
+        <source>正在完成任务…</source>
+        <translation>Finalizing the task…</translation>
+    </message>
+    <message>
+        <source>正在检查图库特征…</source>
+        <translation>Checking library features…</translation>
+    </message>
+    <message>
+        <source>正在检查数据库完整性…</source>
+        <translation>Checking database integrity…</translation>
+    </message>
+    <message>
+        <source>正在检查图库素材文件…</source>
+        <translation>Checking library image files…</translation>
+    </message>
+    <message>
+        <source>正在读取工程…</source>
+        <translation>Reading the project…</translation>
+    </message>
+    <message>
+        <source>正在校验工程资源…</source>
+        <translation>Validating project resources…</translation>
+    </message>
+    <message>
+        <source>正在导出工程…</source>
+        <translation>Exporting the project…</translation>
+    </message>
+    <message>
+        <source>正在打包工程…</source>
+        <translation>Packaging the project…</translation>
+    </message>
+    <message>
+        <source>正在核对预览状态…</source>
+        <translation>Checking the preview state…</translation>
+    </message>
+    <message>
+        <source>归一化</source>
+        <translation>Normalization</translation>
+    </message>
+    <message>
+        <source>特征处理</source>
+        <translation>Feature processing</translation>
+    </message>
+    <message>
+        <source>匹配</source>
+        <translation>Matching</translation>
+    </message>
+    <message>
+        <source>张</source>
+        <translation>images</translation>
+    </message>
+    <message>
+        <source>块</source>
+        <translation>tiles</translation>
+    </message>
+    <message>
+        <source>行</source>
+        <translation>rows</translation>
+    </message>
+    <message>
+        <source>个文件</source>
+        <translation>files</translation>
+    </message>
+    <message>
+        <source>项资源</source>
+        <translation>assets</translation>
+    </message>
+    <message>
+        <source>%L1 / %L2</source>
+        <translation>%L1 / %L2</translation>
+    </message>
+    <message>
+        <source>已处理 %1</source>
+        <translation>Processed %1</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>启动检查“%1” · %2</source>
+        <translation>Startup check for “%1” · %2</translation>
+    </message>
+    <message>
+        <source>图库“%1” · %2</source>
+        <translation>Library “%1” · %2</translation>
+    </message>
+    <message>
+        <source>%1 · %2</source>
+        <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <source>当前阶段进度</source>
+        <translation>Current stage progress</translation>
+    </message>
+    <message>
+        <source>后台任务进度</source>
+        <translation>Background task progress</translation>
+    </message>
+    <message>
         <source>无法启动命令行程序“%1”。%2</source>
         <translation>Could not start the command-line program "%1". %2</translation>
     </message>
