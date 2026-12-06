@@ -597,6 +597,42 @@ QString MainWindow::libraryFailure(const QJsonObject &result, const QString &mes
     {
         details.append(tr("图库数据库结构或特征与当前版本不兼容。若来自旧版，请在新目录重建图库。"));
     }
+    else if (code == "library_lock_access_denied")
+    {
+        details.append(tr("系统拒绝访问图库操作锁。请检查程序是否有权限在图库目录创建文件及读写锁文件。"));
+    }
+    else if (code == "library_lock_busy")
+    {
+        details.append(tr("图库操作锁被其他任务占用。请等待检查、建库或同步等操作结束后重试。"));
+    }
+    else if (code == "library_lock_sharing_violation")
+    {
+        details.append(tr("其他程序打开了图库锁文件，并限制共享访问。请关闭占用该文件的程序后重试。"));
+    }
+    else if (code == "library_lock_read_only")
+    {
+        details.append(tr("图库所在的存储位置为只读。请将图库移到可写位置后重试。"));
+    }
+    else if (code == "library_lock_disk_full")
+    {
+        details.append(tr("图库所在位置的可用空间不足。请释放空间或检查磁盘配额后重试。"));
+    }
+    else if (code == "library_lock_path_invalid")
+    {
+        details.append(tr("无法定位图库操作锁。请检查目录路径、盘符或网络共享是否仍然可用。"));
+    }
+    else if (code == "library_lock_path_conflict")
+    {
+        details.append(tr("图库锁文件的位置存在同名目录。请检查下方路径并处理命名冲突。"));
+    }
+    else if (code == "library_lock_open_failed")
+    {
+        details.append(tr("无法创建或打开图库锁文件。请查看下方的系统错误和文件路径。"));
+    }
+    else if (code == "library_lock_failed")
+    {
+        details.append(tr("图库锁文件已打开，但系统无法加锁。请查看下方的系统错误。"));
+    }
     const auto detail = diagnostic["message"].toString();
     if (!message.isEmpty())
     {

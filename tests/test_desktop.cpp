@@ -633,6 +633,18 @@ int MainWindow::smokeTest(const QString &captureDirectory)
     {
         return 1;
     }
+    const auto blockedLock = invalidDb + ".library.lock";
+    if (!require(QFile::remove(blockedLock) && QDir().mkdir(blockedLock) &&
+                 waitForWork([&] {
+                     runLibraryTask("library-import", {{"dbPath", invalidDb}}, tr("正在读取图库…"), invalid);
+                 }) && !libraries.find(invalid.id) &&
+                 libraryFeedback->text().contains(tr("图库锁文件的位置存在同名目录。请检查下方路径并处理命名冲突。")) &&
+                 libraryFeedback->text().contains("library_lock_path_conflict") &&
+                 libraryFeedback->text().contains(QDir::toNativeSeparators(blockedLock)),
+                 "import reports a lock path conflict separately from an incompatible database"))
+    {
+        return 1;
+    }
     refreshLibraryPage(independent.id);
     const auto appendInput = root.filePath("append-input");
     auto append = independent;

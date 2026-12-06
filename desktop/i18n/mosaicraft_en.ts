@@ -123,6 +123,42 @@
         <translation>The database schema or features are incompatible with this version. For a library from an older version, rebuild it in a new folder.</translation>
     </message>
     <message>
+        <source>系统拒绝访问图库操作锁。请检查程序是否有权限在图库目录创建文件及读写锁文件。</source>
+        <translation>Access to the library lock was denied. Check whether the app can create files in the library folder and read and write the lock file.</translation>
+    </message>
+    <message>
+        <source>图库操作锁被其他任务占用。请等待检查、建库或同步等操作结束后重试。</source>
+        <translation>Another task holds the library lock. Wait for the current check, build, or sync to finish, then try again.</translation>
+    </message>
+    <message>
+        <source>其他程序打开了图库锁文件，并限制共享访问。请关闭占用该文件的程序后重试。</source>
+        <translation>Another program opened the library lock file and restricted shared access. Close that program and try again.</translation>
+    </message>
+    <message>
+        <source>图库所在的存储位置为只读。请将图库移到可写位置后重试。</source>
+        <translation>The library is on read-only storage. Move the library to a writable location and try again.</translation>
+    </message>
+    <message>
+        <source>图库所在位置的可用空间不足。请释放空间或检查磁盘配额后重试。</source>
+        <translation>The library location is out of available space. Free some space or check the disk quota, then try again.</translation>
+    </message>
+    <message>
+        <source>无法定位图库操作锁。请检查目录路径、盘符或网络共享是否仍然可用。</source>
+        <translation>Could not locate the library lock. Check that the folder, drive, or network share is still available.</translation>
+    </message>
+    <message>
+        <source>图库锁文件的位置存在同名目录。请检查下方路径并处理命名冲突。</source>
+        <translation>A folder already exists at the library lock file path. Check the path below and resolve the name conflict.</translation>
+    </message>
+    <message>
+        <source>无法创建或打开图库锁文件。请查看下方的系统错误和文件路径。</source>
+        <translation>Could not create or open the library lock file. See the system error and file path below.</translation>
+    </message>
+    <message>
+        <source>图库锁文件已打开，但系统无法加锁。请查看下方的系统错误。</source>
+        <translation>The library lock file was opened, but the system could not lock it. See the system error below.</translation>
+    </message>
+    <message>
         <source>错误代码 %1</source>
         <translation>Error code %1</translation>
     </message>
