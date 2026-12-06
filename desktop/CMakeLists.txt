@@ -195,6 +195,9 @@ endif()
 
 if(TARGET mosaicraft)
     add_dependencies(MosaicraftDesktop mosaicraft)
+    if(TARGET MosaicraftWebUI)
+        add_dependencies(MosaicraftDesktop MosaicraftWebUI)
+    endif()
     if(APPLE)
         # Stage on every requested build, even when only the backend changed.
         set(backend_dir "$<TARGET_BUNDLE_CONTENT_DIR:MosaicraftDesktop>/MacOS")

@@ -810,27 +810,27 @@ std::vector<std::string> apiFeatureList()
             "database-health",      "database-usage",   "database-maintenance",
             "output-format-policy", "portable-project", "project-render",
             "project-check",        "project-pack",     "local-path-browser"};
-    if (smartCropAvailable())
+    if (smartCropModelsInstalled())
     {
         features.push_back("smart-crop");
         features.push_back("smart-crop-build");
         features.push_back("smart-crop-device-auto");
-    }
-    if (smartCropCudaAvailable())
-    {
-        features.push_back("smart-crop-cuda");
-    }
-    if (smartCropCudaSessionsAvailable())
-    {
-        features.push_back("smart-crop-cuda-sessions");
-    }
+        if (smartCropCudaAvailable())
+        {
+            features.push_back("smart-crop-cuda");
+        }
+        if (smartCropCudaSessionsAvailable())
+        {
+            features.push_back("smart-crop-cuda-sessions");
+        }
 #if MOSAICRAFT_SMART_CROP_VULKAN
-    features.push_back("smart-crop-vulkan");
-    if (smartCropCudaAvailable())
-    {
-        features.push_back("smart-crop-cuda-vulkan");
-    }
+        features.push_back("smart-crop-vulkan");
+        if (smartCropCudaAvailable())
+        {
+            features.push_back("smart-crop-cuda-vulkan");
+        }
 #endif
+    }
     return features;
 }
 

@@ -7,6 +7,8 @@ function Component()
 Component.prototype.createOperations = function()
 {
     component.createOperations();
+    if (component.updateRequested())
+        installer.setValue("DefaultResourceReplacement", installer.value("TargetDir") + "/MosaicraftMaintenance.rcc");
     var program = "@ifw_program@";
     var shared = installer.value("AllUsers", "false") === "true";
     var menu = installer.value("MosaicraftStartMenu", "true");

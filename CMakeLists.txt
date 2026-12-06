@@ -442,7 +442,8 @@ endif()
 # 可执行文件
 # ============================================================
 option(MOSAICRAFT_BUILD_DESKTOP "Build the Qt Widgets desktop application" OFF)
-option(MOSAICRAFT_DESKTOP_BACKEND_INSTALL "Install the desktop-capable CLI without the Web UI" OFF)
+option(MOSAICRAFT_DESKTOP_BACKEND_INSTALL "Build the desktop-capable CLI in a separate backend build" OFF)
+option(MOSAICRAFT_DESKTOP_WEBUI "Include the optional Web UI in a desktop build" OFF)
 add_executable(mosaicraft
     src/main.cpp
 )
@@ -465,7 +466,7 @@ target_link_libraries(mosaicraft PRIVATE
 # Windows 13.5 uses the hybrid loader from CUDA::cudart. Its driver runtime
 # is not an SDK DLL dependency; Packaging.cmake deploys actual non-driver imports.
 
-if(NOT _desktop_worker_enabled)
+if(NOT _desktop_worker_enabled OR MOSAICRAFT_DESKTOP_WEBUI)
     include(cmake/WebUI.cmake)
 endif()
 include(cmake/Packaging.cmake)

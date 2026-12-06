@@ -33,32 +33,78 @@ QString setupFile(const QString &name)
     return QDir(QCoreApplication::applicationDirPath()).filePath(name);
 }
 
-qint64 requiredInstallBytes(const QString &mediaDirectory)
+static SetupPackages readPackages(const QString &file, QLatin1StringView element)
 {
-    const QDir media(mediaDirectory);
-    QFile updates(media.filePath("repository/Updates.xml"));
-    if (!updates.open(QIODevice::ReadOnly)) return -1;
-    const auto engineBytes = QFileInfo(media.filePath("engine.exe")).size();
-    QXmlStreamReader xml(&updates);
+    QFile input(file);
+    if (!input.open(QIODevice::ReadOnly)) return {};
+    SetupPackages packages;
+    QXmlStreamReader xml(&input);
     while (!xml.atEnd()) {
         xml.readNext();
-        if (!xml.isStartElement() || xml.name() != u"PackageUpdate") continue;
+        if (!xml.isStartElement() || xml.name() != element) continue;
         QString name;
-        qint64 payloadBytes = 0;
+        SetupPackage package;
         while (xml.readNextStartElement()) {
             if (xml.name() == u"Name") name = xml.readElementText();
+            else if (xml.name() == u"Version") package.version = xml.readElementText();
             else {
                 if (xml.name() == u"UpdateFile")
-                    payloadBytes = xml.attributes().value(u"UncompressedSize").toLongLong();
+                    package.bytes = xml.attributes().value(u"UncompressedSize").toLongLong();
                 xml.skipCurrentElement();
             }
         }
-        // IFW also installs the maintenance executable alongside the unpacked component.
-        if (!xml.hasError() && name == "org.mosaicraft.desktop" && payloadBytes > 0 &&
-            payloadBytes <= (std::numeric_limits<qint64>::max)() - engineBytes)
-            return payloadBytes + engineBytes;
+        if (!name.isEmpty() && !package.version.isEmpty()) packages.insert(name, package);
     }
-    return -1;
+    return xml.hasError() ? SetupPackages() : packages;
+}
+
+SetupPackages availablePackages(const QString &mediaDirectory)
+{
+    return readPackages(QDir(mediaDirectory).filePath("repository/Updates.xml"), QLatin1StringView("PackageUpdate"));
+}
+
+SetupPackages installedPackages(const QString &directory)
+{
+    return readPackages(QDir(directory).filePath("components.xml"), QLatin1StringView("Package"));
+}
+
+QStringList selectedPackages(const InstallPlan &plan)
+{
+    QStringList selected{setup::desktopPackage};
+    if (plan.webUi) selected << setup::webPackage;
+    if (plan.smartCrop) selected << setup::cropPackage;
+    return selected;
+}
+
+qint64 requiredInstallBytes(const QString &mediaDirectory, const SetupPackages &packages, const InstallPlan &plan)
+{
+    // IFW installs a maintenance executable in addition to the unpacked components.
+    qint64 bytes = QFileInfo(QDir(mediaDirectory).filePath("engine.exe")).size();
+    for (const auto &id : selectedPackages(plan)) {
+        const auto part = packages.value(id).bytes;
+        if (part <= 0 || part > (std::numeric_limits<qint64>::max)() - bytes) return -1;
+        bytes += part;
+    }
+    return bytes;
+}
+
+bool componentsAvailable(const SetupPackages &packages, const InstallPlan &plan)
+{
+    return (!plan.webUi || packages.contains(setup::webPackage)) &&
+           (!plan.smartCrop || packages.contains(setup::cropPackage));
+}
+
+bool installationMatches(const InstallPlan &plan, const SetupPackages &available)
+{
+    const auto installed = installedPackages(plan.directory);
+    const auto selected = selectedPackages(plan);
+    for (const auto &id : selected) {
+        if (!installed.contains(id) || installed.value(id).version != available.value(id).version) return false;
+    }
+    for (const auto id : {setup::webPackage, setup::cropPackage}) {
+        if (available.contains(id) && !selected.contains(id) && installed.contains(id)) return false;
+    }
+    return true;
 }
 
 qint64 availableInstallBytes(const QString &directory)
@@ -101,21 +147,23 @@ QString installedAppPath(const QString &directory)
 bool installedAppIsRunning(const QString &directory)
 {
     const QString app = installedAppPath(directory);
-    const QString cli = QFileInfo(app).absolutePath() + "/mosaicraft.exe";
+    const auto bin = QFileInfo(app).dir();
+    const auto cli = bin.filePath("mosaicraft.exe");
+    const auto web = bin.filePath("MosaicraftWebUI.exe");
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snapshot == INVALID_HANDLE_VALUE) return false;
     PROCESSENTRY32W entry{sizeof(PROCESSENTRY32W)};
     bool running = false;
     for (BOOL more = Process32FirstW(snapshot, &entry); more && !running; more = Process32NextW(snapshot, &entry)) {
         const auto name = QString::fromWCharArray(entry.szExeFile).toLower();
-        if (name != "mosaicraftdesktop.exe" && name != "mosaicraft.exe") continue;
+        if (name != "mosaicraftdesktop.exe" && name != "mosaicraft.exe" && name != "mosaicraftwebui.exe") continue;
         HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ProcessID);
         if (!process) continue;
         QString path(32768, Qt::Uninitialized);
         DWORD length = DWORD(path.size());
         if (QueryFullProcessImageNameW(process, 0, reinterpret_cast<wchar_t *>(path.data()), &length)) {
             path.truncate(length);
-            running = sameDirectory(path, app) || sameDirectory(path, cli);
+            running = sameDirectory(path, app) || sameDirectory(path, cli) || sameDirectory(path, web);
         }
         CloseHandle(process);
     }
@@ -149,25 +197,6 @@ bool olderVersion(const QString &installed, const QString &offered)
     return !old.isNull() && !next.isNull() && old.normalized() < next.normalized();
 }
 
-QString installedVersion(const QString &directory)
-{
-    QFile manifest(QDir(directory).filePath("components.xml"));
-    if (!manifest.open(QIODevice::ReadOnly)) return {};
-    QXmlStreamReader xml(&manifest);
-    while (!xml.atEnd()) {
-        xml.readNext();
-        if (!xml.isStartElement() || xml.name() != u"Package") continue;
-        QString name, version;
-        while (xml.readNextStartElement()) {
-            if (xml.name() == u"Name") name = xml.readElementText();
-            else if (xml.name() == u"Version") version = xml.readElementText();
-            else xml.skipCurrentElement();
-        }
-        if (name == "org.mosaicraft.desktop" && !xml.hasError()) return version;
-    }
-    return {};
-}
-
 QList<InstalledCopy> installedCopies(std::optional<bool> allUsers)
 {
     QList<InstalledCopy> copies;
@@ -185,12 +214,14 @@ QList<InstalledCopy> installedCopies(std::optional<bool> allUsers)
                 if (std::any_of(copies.cbegin(), copies.cend(), [&](const auto &c) {
                     return c.plan.allUsers == shared && sameDirectory(dir, c.plan.directory);
                 })) continue;
-                const QString version = installedVersion(dir);
+                const auto packages = installedPackages(dir);
+                const QString version = packages.value(setup::desktopPackage).version;
                 if (version.isEmpty()) continue;
                 QSettings settings(dir + "/mosaicraft-install.ini", QSettings::IniFormat);
                 // Before shortcut choices existed every setup created a Start menu entry only.
                 copies.append({{dir, shared, settings.value("StartMenu", true).toBool(),
-                                settings.value("DesktopShortcut", false).toBool()}, version,
+                                settings.value("DesktopShortcut", false).toBool(),
+                                packages.contains(setup::webPackage), packages.contains(setup::cropPackage)}, version,
                                QFileInfo(dir + "/components.xml").lastModified()});
             }
         }
@@ -203,17 +234,30 @@ QStringList repositoryArguments()
     return {"--set-temp-repository", QUrl::fromLocalFile(setupFile("repository") + '/').toString(QUrl::FullyEncoded)};
 }
 
-QStringList serviceArguments(const InstallPlan &p, bool upgrade, const QString &version)
+QList<QStringList> installationCommands(const InstallPlan &plan, const SetupPackages &available, bool upgrade)
 {
-    QStringList args = repositoryArguments();
-    args << "--accept-licenses" << "--default-answer" << "--confirm-command";
-    if (!upgrade) args << "--root" << p.directory;
-    args << (upgrade ? "update" : "install") << "org.mosaicraft.desktop"
-         << ("AllUsers=" + QString(p.allUsers ? "true" : "false"))
-         << ("MosaicraftStartMenu=" + QString(p.startMenu ? "true" : "false"))
-         << ("MosaicraftDesktopShortcut=" + QString(p.desktop ? "true" : "false"))
-         << ("ProductVersion=" + version);
-    return args;
+    const auto selected = selectedPackages(plan);
+    const auto settings = QStringList{"AllUsers=" + QString(plan.allUsers ? "true" : "false"),
+        "MosaicraftStartMenu=" + QString(plan.startMenu ? "true" : "false"),
+        "MosaicraftDesktopShortcut=" + QString(plan.desktop ? "true" : "false")};
+    const auto options = repositoryArguments() + QStringList{"--accept-licenses", "--default-answer", "--confirm-command"};
+    if (!upgrade) return {options + QStringList{"--root", plan.directory, "install"} + selected + settings};
+
+    const auto installed = installedPackages(plan.directory);
+    QList<QStringList> commands;
+    QStringList update, add, remove;
+    for (const auto &id : selected) {
+        if (!installed.contains(id)) add << id;
+        else if (olderVersion(installed.value(id).version, available.value(id).version)) update << id;
+    }
+    for (const auto id : {setup::webPackage, setup::cropPackage}) {
+        if (available.contains(id) && installed.contains(id) && !selected.contains(id)) remove << id;
+    }
+    // IFW uses separate maintenance commands to update installed packages and add new ones.
+    if (!update.isEmpty()) commands << (options + QStringList{"update"} + update + settings);
+    if (!add.isEmpty()) commands << (options + QStringList{"install"} + add + settings);
+    if (!remove.isEmpty()) commands << (options + QStringList{"remove"} + remove + settings);
+    return commands;
 }
 
 void configureEngine(QProcess &process)

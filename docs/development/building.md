@@ -120,7 +120,7 @@ cmake --build build/windows-desktop --config Release --target MosaicraftDesktop 
 
 Windows 桌面构建会把 Qt DLL、`qt.conf` 和 `plugins/` 放在可执行文件旁，可直接启动程序。需要 WebP 和 TIFF 预览时，请在构建用的 Qt SDK 中安装 Qt Image Formats 组件。
 
-启用 `MOSAICRAFT_BUILD_DESKTOP` 会构建 `MosaicraftDesktop` 和包含内部 `desktop-worker` 模式的 `mosaicraft`。Web UI 由标准 CLI/Web UI 构建提供。桌面端也用同一个 `mosaicraft` 执行 `render` 等普通命令。若在「设置 → 通用设置」指定程序路径，请选择桌面构建产出的 `build/<preset>/Release/bin/mosaicraft.exe`。
+启用 `MOSAICRAFT_BUILD_DESKTOP` 会构建 `MosaicraftDesktop` 和包含内部 `desktop-worker` 模式的 `mosaicraft`。桌面构建可加 `-DMOSAICRAFT_DESKTOP_WEBUI=ON` 构建同版本的本地 Web UI。桌面端也用同一个 `mosaicraft` 执行 `render` 等普通命令。若在「设置 → 通用设置」指定程序路径，请选择桌面构建产出的 `build/<preset>/Release/bin/mosaicraft.exe`。
 
 在「设置 → 素材库设置」选择原始素材目录和素材库目录。素材库目录留空时，程序将生成的素材库存放在本机应用数据目录。每次启动会检查素材图片和数据库中的特征数据，并核对原图内容与建库设置。首次创建、出现损坏或检测到变化时会构建新的版本，校验通过后再启用。只选择已有图库目录时，启动会检查该图库的完整性，自动重建需要设置原始素材目录。
 
@@ -156,6 +156,23 @@ cmake --build --preset my-windows-x64-cuda-vulkan --target mosaicraft_desktop_in
 ```
 
 安装包 `Mosaicraft_v<版本>_desktop_setup.exe` 和同名 `.sha256` 文件位于所用预设的构建目录。安装包内含 Qt 向导、维护工具和本地组件仓库，安装及升级均可离线完成。安装过旧版的用户可以选择“快速安装”沿用安装位置、用户范围和快捷方式设置。
+
+### 为 Windows 安装包准备可选组件
+
+Web UI 需要 `MOSAICRAFT_DESKTOP_WEBUI=ON`。智能裁剪需要 `MOSAICRAFT_SMART_CROP=ON`、带 DNN 的依赖目录和已校验的模型。以下例子沿用带 Qt、IFW、CUDA 和 Vulkan 路径的个人预设。首次使用时先按[本地智能裁剪准备步骤](smart-crop.md#本地构建)准备锁定的 vcpkg。
+
+```powershell
+cmake -DMODE=Prepare -DSMART_CROP=ON -DVCPKG_ROOT=build/tools/vcpkg -P cmake/PrepareRelease.cmake
+cmake -DMODE=Install -DSMART_CROP=ON -DVCPKG_ROOT=build/tools/vcpkg -P cmake/PrepareRelease.cmake
+cmake -DMODE=Models -P cmake/PrepareRelease.cmake
+cmake --preset my-windows-x64-cuda-vulkan -B build/windows-desktop-components `
+  -DMOSAICRAFT_DESKTOP_WEBUI=ON -DMOSAICRAFT_SMART_CROP=ON `
+  "-DVCPKG_INSTALLED_DIR=$PWD/third_party/vcpkg_installed/smart-crop" `
+  "-DMOSAICRAFT_SMART_CROP_MODELS_DIR=$PWD/build/smart-crop-models/prepared"
+cmake --build build/windows-desktop-components --config Release --target mosaicraft_desktop_installer --parallel 4
+```
+
+向导只展示包内提供的可选组件，第一次安装时由用户勾选。“快速安装”同时沿用上一次安装的组件。Web UI 安装 `MosaicraftWebUI.exe` 和页面，智能裁剪安装真人、动漫和显著性检测的离线模型，供 CLI 和 Web UI 使用。以上配置使用 CPU 做智能裁剪推理。已有 CUDA 或 Vulkan 智能裁剪依赖时，可按[智能裁剪构建说明](smart-crop.md)启用对应的推理后端。
 
 ## 构建和运行测试
 

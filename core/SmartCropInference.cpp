@@ -39,6 +39,17 @@
 
 namespace mosaicraft
 {
+#if MOSAICRAFT_SMART_CROP
+namespace
+{
+const nlohmann::json &smartCropManifest()
+{
+    static const auto manifest = nlohmann::json::parse(kSmartCropModelManifest);
+    return manifest;
+}
+}
+#endif
+
 #if MOSAICRAFT_SMART_CROP_CUDA
 namespace
 {
@@ -70,6 +81,30 @@ SmartCropCudaFault cudaFault(const cv::Exception &error)
 bool smartCropAvailable() noexcept
 {
     return MOSAICRAFT_SMART_CROP;
+}
+
+bool smartCropModelsInstalled() noexcept
+{
+#if MOSAICRAFT_SMART_CROP
+    try
+    {
+        const auto directory = executableDirectory() / "models";
+        for (const auto &model : smartCropManifest().at("models"))
+        {
+            std::error_code error;
+            const auto bytes = std::filesystem::file_size(directory / model.at("file").get<std::string>(), error);
+            if (error || bytes != model.at("size").get<std::uintmax_t>()) return false;
+        }
+        // Inference verifies the SHA-256 of each model it loads.
+        return true;
+    }
+    catch (...)
+    {
+        return false;
+    }
+#else
+    return false;
+#endif
 }
 
 bool smartCropCudaAvailable() noexcept
@@ -666,7 +701,7 @@ struct SmartCropInference::Impl
 
 SmartCropModelPair loadSmartCropModelPair(CropMode mode)
 {
-    const auto manifest = nlohmann::json::parse(kSmartCropModelManifest);
+    const auto &manifest = smartCropManifest();
     return SmartCropModelPair{mode, readModel(manifest, "saliency"),
                               readModel(manifest, mode == CropMode::SmartReal ? "real" : "anime")};
 }

@@ -153,11 +153,13 @@ public:
         next->setDefault(true);
         right->addWidget(footer);
         for (const auto &copy : copies) {
-            if (olderVersion(copy.version, version) && (!previous || previous->lastChanged < copy.lastChanged))
+            if (olderVersion(copy.version, packageVersion) && (!previous || previous->lastChanged < copy.lastChanged))
                 previous = copy;
         }
         if (previous) plan = previous->plan;
         else plan.directory = defaultDirectory(false);
+        plan.webUi = plan.webUi && packages.contains(setup::webPackage);
+        plan.smartCrop = plan.smartCrop && packages.contains(setup::cropPackage);
 
         addWelcome();
         setMinimumWidth(qMax(640, brand->width() + 31 + pages->widget(Welcome)->minimumSizeHint().width()));
@@ -172,7 +174,8 @@ public:
         connect(&engine, &QProcess::readyReadStandardOutput, this, [this]{ readProgress(engine.readAllStandardOutput()); });
         connect(&engine, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
             readProgress(engine.readAllStandardOutput());
-            complete(code == 0 && status == QProcess::NormalExit && installedVersion(plan.directory) == version);
+            if (code == 0 && status == QProcess::NormalExit) runNextCommand();
+            else complete(false);
         });
         connect(&engine, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
             if (error == QProcess::FailedToStart) { log += engine.errorString().toUtf8(); complete(false); }
@@ -188,7 +191,7 @@ public:
                 return;
             }
             if (status) log += '\n' + qt_error_string(int(status)).toUtf8();
-            complete(status == 0 && installedVersion(plan.directory) == version);
+            complete(status == 0 && installationMatches(plan, packages));
         });
         connect(next, &QPushButton::clicked, this, [this]{ forward(); });
         connect(back, &QPushButton::clicked, this, [this]{ goBack(); });
@@ -224,7 +227,8 @@ private:
     const QString product = "Mosaicraft Desktop";
     const QString fullName = product + " " + version;
     const QByteArray licenseBytes = readFile(setupFile("LICENSE"));
-    const qint64 requiredBytes = requiredInstallBytes(QCoreApplication::applicationDirPath());
+    const SetupPackages packages = availablePackages(QCoreApplication::applicationDirPath());
+    const QString packageVersion = packages.value(setup::desktopPackage).version;
     const QList<InstalledCopy> copies = installedCopies();
     std::optional<InstalledCopy> previous;
     InstallPlan plan;
@@ -236,10 +240,11 @@ private:
     QHBoxLayout *nav;
     QStackedWidget *pages;
     QPushButton *back, *next, *cancel, *quick, *viewInstallLog;
-    QCheckBox *menu, *desktop, *agree, *run;
+    QCheckBox *menu, *desktop, *webUi, *smartCrop, *agree, *run;
     QRadioButton *personal, *shared;
     QLineEdit *directory;
-    QLabel *availableSpace, *locationProblem, *task, *result, *finishNote, *permissionNote;
+    QLabel *componentSpace, *locationSpace, *availableSpace, *locationProblem, *task, *result, *finishNote, *permissionNote;
+    QLabel *summaryComponents;
     QLabel *summaryScope, *summaryDirectory, *summaryMenu, *summaryDesktop;
     QFormLayout *summary;
     QProgressBar *progress;
@@ -247,6 +252,9 @@ private:
     QPushButton *detailsToggle;
     QTimer locationRefresh;
     QProcess engine;
+    QString engineProgram;
+    QList<QStringList> pendingCommands;
+    QString attemptedDirectory;
     MachineInstall machine;
     QByteArray log;
     QByteArray progressTail;
@@ -268,7 +276,11 @@ private:
                          : QLocale(zh ? QLocale::Chinese : QLocale::English).formattedDataSize(
                                bytes, 1, QLocale::DataSizeTraditionalFormat);
     }
-    QString requiredSpace() const {
+    qint64 installBytes(const InstallPlan &selection) const {
+        return requiredInstallBytes(QCoreApplication::applicationDirPath(), packages, selection);
+    }
+    QString requiredSpace(const InstallPlan &selection) const {
+        const auto requiredBytes = installBytes(selection);
         return requiredBytes < 0 ? t("无法读取所需空间", "Required space unavailable")
                                  : t("所需空间约 %1", "Approximate space required  %1").arg(sizeText(requiredBytes));
     }
@@ -312,7 +324,7 @@ private:
     void addWelcome() {
         QStringList info{t("建议在继续安装前关闭正在运行的Mosaicraft实例。", "Close any running Mosaicraft windows before continuing."),
                          t("单击“下一步”继续，或单击“退出安装”以取消。", "Click Next to continue, or Exit setup to cancel.")};
-        if (previous) info << t("单击“快速安装”使用上次的安装设置。", "Click Quick install to use your previous installation settings.");
+        if (canQuickInstall()) info << t("单击“快速安装”使用上次的安装设置。", "Click Quick install to use your previous installation settings.");
         pages->addWidget(makeWelcomeText(product, "v" + version, t("安装向导", "Setup wizard"), info));
     }
     void addComponents() {
@@ -339,13 +351,21 @@ private:
         app->setEnabled(false);
         menu = new QCheckBox(t("创建开始菜单快捷方式", "Create a Start menu shortcut"));
         desktop = new QCheckBox(t("创建桌面快捷方式", "Create a desktop shortcut"));
+        webUi = new QCheckBox(t("安装 Web UI", "Install Web UI"));
+        smartCrop = new QCheckBox(t("安装智能裁剪组件", "Install Smart Crop"));
         menu->setObjectName("startMenuShortcut");
         desktop->setObjectName("desktopShortcut");
+        webUi->setObjectName("installWebUi");
+        smartCrop->setObjectName("installSmartCrop");
+        webUi->setToolTip(t("含本地 Web UI 服务器与浏览器界面。", "Includes the local server and browser interface."));
+        smartCrop->setToolTip(t("含真人和动漫智能裁剪的离线模型。", "Includes offline models for real and anime smart cropping."));
         auto featurePanel = fieldPanel();
         auto featureRows = new QVBoxLayout(featurePanel);
         featureRows->setContentsMargins(12, 8, 12, 8);
         featureRows->setSpacing(1);
-        for (auto choice : {app, menu, desktop}) featureRows->addWidget(choice);
+        for (auto choice : {app, webUi, smartCrop, menu, desktop}) featureRows->addWidget(choice);
+        webUi->setVisible(packages.contains(setup::webPackage));
+        smartCrop->setVisible(packages.contains(setup::cropPackage));
         featureRows->addStretch();
         features->addWidget(featurePanel, 1);
         personal = new QRadioButton(t("仅为当前用户安装", "Current user only"));
@@ -366,9 +386,12 @@ private:
         box->addSpacing(3);
         box->addLayout(columns);
         box->addStretch();
-        auto size = label(requiredSpace());
-        size->setObjectName("spaceInfo");
-        box->addWidget(size);
+        componentSpace = label({});
+        componentSpace->setObjectName("componentSpace");
+        box->addWidget(componentSpace);
+        for (auto option : {webUi, smartCrop}) {
+            connect(option, &QCheckBox::toggled, this, [this]{ updateComponentSpace(); });
+        }
     }
     void addLicense() {
         agree = new QCheckBox(t("我接受此协议(&A)", "I &accept the agreement"));
@@ -402,9 +425,9 @@ private:
         locationProblem->setObjectName("locationProblem");
         box->addWidget(locationProblem);
         box->addStretch();
-        auto required = label(requiredSpace());
-        required->setObjectName("spaceInfo");
-        box->addWidget(required);
+        locationSpace = label({});
+        locationSpace->setObjectName("spaceInfo");
+        box->addWidget(locationSpace);
         availableSpace = label({});
         availableSpace->setObjectName("availableSpace");
         box->addWidget(availableSpace);
@@ -444,7 +467,7 @@ private:
             summary->addRow(label(title), item);
             return item;
         };
-        field(t("安装组件", "Components"), fullName, "summaryComponents");
+        summaryComponents = field(t("安装组件", "Components"), {}, "summaryComponents");
         summaryScope = field(t("安装范围", "Install for"), {}, "summaryScope");
         summaryDirectory = field(t("安装位置", "Location"), {}, "summaryDirectory");
         summaryMenu = field(t("开始菜单快捷方式", "Start menu shortcut"), {}, "summaryMenu");
@@ -523,7 +546,7 @@ private:
         for (auto button : {back, next, cancel}) button->setMinimumWidth(home ? 0 : 86);
         pages->setCurrentIndex(s);
         pages->updateGeometry();
-        quick->setVisible(s == Welcome && previous.has_value());
+        quick->setVisible(s == Welcome && canQuickInstall());
         const bool installing = s == Installing;
         back->setVisible(!home && s != Finished);
         back->setEnabled(!installing);
@@ -539,11 +562,18 @@ private:
         cancel->setVisible(s != Finished);
         if (s == Components) {
             menu->setChecked(plan.startMenu); desktop->setChecked(plan.desktop);
+            webUi->setChecked(plan.webUi);
+            smartCrop->setChecked(plan.smartCrop);
             (plan.allUsers ? shared : personal)->setChecked(true);
+            updateComponentSpace();
         } else if (s == Location) {
             directory->setText(QDir::toNativeSeparators(plan.directory));
             updateLocation();
         } else if (s == Ready) {
+            QStringList components{fullName};
+            if (plan.webUi) components << "Mosaicraft Web UI";
+            if (plan.smartCrop) components << t("智能裁剪", "Smart Crop");
+            summaryComponents->setText(components.join('\n'));
             summaryScope->setText(plan.allUsers ? t("所有用户", "All users") : t("当前用户", "Current user"));
             summaryDirectory->setText(QDir::toNativeSeparators(plan.directory));
             summaryMenu->setText(QDir::toNativeSeparators(shortcutLocation(plan.allUsers, false)));
@@ -556,11 +586,22 @@ private:
             viewInstallLog->setVisible(QFileInfo::exists(plan.directory + "/InstallationLog.txt"));
         }
     }
+    bool canQuickInstall() const {
+        return previous && componentsAvailable(packages, previous->plan);
+    }
+    void updateComponentSpace() {
+        InstallPlan selection = plan;
+        selection.webUi = webUi->isChecked();
+        selection.smartCrop = smartCrop->isChecked();
+        componentSpace->setText(requiredSpace(selection));
+    }
     void saveComponents() {
         if (plan.allUsers != shared->isChecked()) plan.directory = defaultDirectory(shared->isChecked());
         plan.allUsers = shared->isChecked();
         plan.startMenu = menu->isChecked();
         plan.desktop = desktop->isChecked();
+        plan.webUi = webUi->isChecked();
+        plan.smartCrop = smartCrop->isChecked();
     }
     QString enteredDirectory() const {
         return QDir::cleanPath(QDir::fromNativeSeparators(directory->text().trimmed()));
@@ -604,14 +645,17 @@ private:
             if (verifyExisting) {
                 const auto live = installedCopies(plan.allUsers);
                 if (std::none_of(live.cbegin(), live.cend(), [&](const auto &c) {
-                    return sameDirectory(c.plan.directory, path) && olderVersion(c.version, version);
+                    return sameDirectory(c.plan.directory, path) && (olderVersion(c.version, packageVersion) ||
+                        (c.version == packageVersion && !attemptedDirectory.isEmpty() && sameDirectory(attemptedDirectory, path)));
                 })) return t("此位置已有安装。升级时请使用原安装范围和较新版本，也可以另选文件夹。",
                     "This folder already contains an installation. To upgrade, use the original scope and a newer version, or choose another folder.");
             }
-        } else if (available >= 0 && requiredBytes > available) {
-            return t("目标磁盘空间不足。需要约 %1，可用 %2。请另选安装位置或释放空间。",
-                     "There is not enough disk space. About %1 is required and %2 is available. Choose another location or free some space.")
-                     .arg(sizeText(requiredBytes), sizeText(available));
+        } else if (available >= 0) {
+            const auto requiredBytes = installBytes(plan);
+            if (requiredBytes > available)
+                return t("目标磁盘空间不足。需要约 %1，可用 %2。请另选安装位置或释放空间。",
+                         "There is not enough disk space. About %1 is required and %2 is available. Choose another location or free some space.")
+                         .arg(sizeText(requiredBytes), sizeText(available));
         }
         return {};
     }
@@ -620,6 +664,7 @@ private:
         const QString path = enteredDirectory();
         const bool valid = validInstallDirectory(path, plan.allUsers);
         const qint64 available = valid ? availableInstallBytes(path) : -1;
+        locationSpace->setText(requiredSpace(plan));
         availableSpace->setText(t("可用空间 %1", "Available space  %1").arg(sizeText(available)));
         const QString issue = destinationIssue(path, valid, available, verifyExisting);
         setNote(locationProblem, issue);
@@ -637,14 +682,16 @@ private:
             next->setEnabled(false);
             return;
         }
-        const bool upgrade = !installedVersion(plan.directory).isEmpty();
+        const bool upgrade = installedPackages(plan.directory).contains(setup::desktopPackage);
         if (upgrade && installedAppIsRunning(plan.directory)) {
             fast = false;
             showStep(Ready);
-            setNote(permissionNote, t("请关闭正在运行的 Mosaicraft Desktop，然后单击%1重试。",
-                "Close Mosaicraft Desktop, then click %1 to retry.").arg(quotedCaption(nextCaption(Ready))));
+            setNote(permissionNote, t("请关闭此目录下正在运行的 Mosaicraft Desktop、CLI 或 Web UI，然后单击%1重试。",
+                "Close any running Desktop, CLI, or Web UI process from this folder, then click %1 to retry.")
+                .arg(quotedCaption(nextCaption(Ready))));
             return;
         }
+        attemptedDirectory = plan.directory;
         showStep(Installing);
         task->setText(upgrade ? t("正在更新已安装的组件…", "Updating installed components…") : t("正在安装所选组件…", "Installing selected components…"));
         progress->setRange(0, 0);
@@ -656,9 +703,14 @@ private:
         if (plan.allUsers) {
             machine.start(plan, upgrade, reinterpret_cast<HWND>(winId()));
         } else {
-            engine.start(upgrade ? plan.directory + "/MosaicraftMaintenance.exe" : setupFile("engine.exe"),
-                         engineOptions + serviceArguments(plan, upgrade, version));
+            engineProgram = upgrade ? plan.directory + "/MosaicraftMaintenance.exe" : setupFile("engine.exe");
+            pendingCommands = installationCommands(plan, packages, upgrade);
+            runNextCommand();
         }
+    }
+    void runNextCommand() {
+        if (pendingCommands.isEmpty()) complete(installationMatches(plan, packages));
+        else engine.start(engineProgram, engineOptions + pendingCommands.takeFirst());
     }
     void readProgress(const QByteArray &chunk) {
         if (chunk.isEmpty()) return;

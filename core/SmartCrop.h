@@ -183,6 +183,7 @@ struct SmartCropStats
 
 SmartCropDecision chooseSmartCrop(cv::Size covered, cv::Size target, const SmartCropAnalysis &analysis);
 bool smartCropAvailable() noexcept;
+bool smartCropModelsInstalled() noexcept;
 bool smartCropCudaAvailable() noexcept;
 bool smartCropCudaSessionsAvailable() noexcept;
 void requireSmartCropDevice(CropDevice device);

@@ -109,3 +109,10 @@ jobs:
           test ! -e build/windows-desktop-ci/Release/bin/MosaicraftWebUI.exe
           test ! -e build/windows-desktop-ci/Release/bin/index.html
           ctest --test-dir build/windows-desktop-ci -C Release -R '^desktop_smoke$' --no-tests=error --output-on-failure --timeout 180
+      - name: Test installer component selection
+        shell: bash
+        run: |
+          cmake -S desktop/installer -B build/setup-wizard-ci -G 'Visual Studio 18 2026' -A x64 \
+            "-DQt6_DIR=$MOSAICRAFT_QT_ROOT/lib/cmake/Qt6" -DTESTS=ON
+          cmake --build build/setup-wizard-ci --config Release --target SetupWizardTests --parallel 4
+          ctest --test-dir build/setup-wizard-ci -C Release --no-tests=error --output-on-failure --timeout 30

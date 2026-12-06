@@ -54,6 +54,25 @@ if(RUNTIME STREQUAL "cuda-vulkan")
         string(APPEND suffix _candidate)
     endif()
 endif()
+if(NOT DEFINED QT_IFW_BIN_DIR)
+    set(QT_IFW_BIN_DIR "$ENV{MOSAICRAFT_QT_IFW_BIN_DIR}")
+endif()
+set(installer_webui OFF)
+set(installer_crop OFF)
+if(platform STREQUAL "windows" AND QT_IFW_BIN_DIR)
+    set(installer_webui ON)
+    if(gpu)
+        set(installer_crop ON)
+        include("${CMAKE_CURRENT_LIST_DIR}/SmartCropRelease.cmake")
+        file(READ "${repo}/cmake/smart-crop-models.json" model_lock)
+        smart_crop_release_gate("${repo}" "${model_lock}" "windows-x64-cuda-vulkan-smart-crop")
+        if(NOT DEFINED SMART_CROP_MODELS_DIR)
+            set(SMART_CROP_MODELS_DIR "${repo}/build/smart-crop-models/prepared")
+        endif()
+        cmake_path(ABSOLUTE_PATH SMART_CROP_MODELS_DIR BASE_DIRECTORY "${repo}" NORMALIZE)
+        smart_crop_verified_models("${model_lock}" "${SMART_CROP_MODELS_DIR}" verified_installer_models)
+    endif()
+endif()
 foreach(key IN ITEMS QT_ROOT VCPKG_ROOT)
     if(NOT DEFINED ${key})
         if(key STREQUAL "QT_ROOT")
@@ -84,6 +103,9 @@ if(NOT DEFINED VCPKG_INSTALLED_DIR)
     set(VCPKG_INSTALLED_DIR "$ENV{MOSAICRAFT_VCPKG_INSTALLED_DIR}")
     if(VCPKG_INSTALLED_DIR STREQUAL "")
         set(VCPKG_INSTALLED_DIR third_party/vcpkg_installed)
+        if(installer_crop)
+            string(APPEND VCPKG_INSTALLED_DIR /smart-crop)
+        endif()
     endif()
 endif()
 cmake_path(ABSOLUTE_PATH VCPKG_INSTALLED_DIR BASE_DIRECTORY "${repo}" NORMALIZE)
@@ -120,6 +142,9 @@ if(EXISTS "${repo}/src/desktop_worker.cpp" OR EXISTS "${repo}/desktop/worker/CMa
     list(APPEND backend_targets mosaicraft_desktop_worker)
 endif()
 set(targets ${backend_targets})
+if(installer_webui)
+    list(APPEND targets MosaicraftWebUI)
+endif()
 if(gpu)
     string(REPLACE ";" "\;" architectures "${MOSAICRAFT_NATIVE}")
     list(APPEND sdk_args "-DCUDA_ARCH:STRING=${architectures}")
@@ -134,7 +159,8 @@ execute_process(COMMAND "${CMAKE_COMMAND}" --preset "${preset}" -S "${repo}" -B 
     "-DCMAKE_TOOLCHAIN_FILE=${VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake" "-DVCPKG_INSTALLED_DIR=${VCPKG_INSTALLED_DIR}"
     "-DVCPKG_OVERLAY_TRIPLETS=${repo}/cmake/triplets" "-DVCPKG_TARGET_TRIPLET=${triplet}" "-DVCPKG_HOST_TRIPLET=${triplet}"
     -DVCPKG_MANIFEST_INSTALL=OFF -DMOSAICRAFT_BUNDLE_RUNTIME=ON -DMOSAICRAFT_DESKTOP_BACKEND_INSTALL=ON
-    -DMOSAICRAFT_SMART_CROP=OFF -DMOSAICRAFT_SMART_CROP_CUDA=OFF
+    "-DMOSAICRAFT_DESKTOP_WEBUI:BOOL=${installer_webui}" "-DMOSAICRAFT_SMART_CROP:BOOL=${installer_crop}"
+    "-DMOSAICRAFT_SMART_CROP_MODELS_DIR:PATH=${SMART_CROP_MODELS_DIR}" -DMOSAICRAFT_SMART_CROP_CUDA=OFF
     -DMOSAICRAFT_SMART_CROP_VULKAN=OFF -DMOSAICRAFT_SMART_CROP_CUTLASS=OFF
     -DMOSAICRAFT_BUILD_DESKTOP=OFF "-DMOSAICRAFT_CUDA:BOOL=${gpu}" "-DMOSAICRAFT_VULKAN:BOOL=${gpu}"
     -DMOSAICRAFT_VULKAN_AUTO:BOOL=OFF -DMOSAICRAFT_METAL:BOOL=OFF ${sdk_args} COMMAND_ERROR_IS_FATAL ANY)
@@ -201,7 +227,8 @@ if(platform STREQUAL "macos")
     set(backend "${app}/Contents/MacOS")
 endif()
 # Installing the relocated backend changes the macOS app signature.
-execute_process(COMMAND "${CMAKE_COMMAND}" --install "${native}" --config Release --prefix "${backend}" COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${CMAKE_COMMAND}" --install "${native}" --config Release --prefix "${backend}"
+    --component Unspecified COMMAND_ERROR_IS_FATAL ANY)
 if(platform STREQUAL "macos")
     execute_process(COMMAND codesign --force --deep --sign - "${app}" COMMAND_ERROR_IS_FATAL ANY)
     execute_process(COMMAND codesign --verify --deep --strict "${app}" COMMAND_ERROR_IS_FATAL ANY)
@@ -234,14 +261,19 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -E tar "${mode}" "${work}/${name}" ${
 file(SHA256 "${work}/${name}" sha)
 execute_process(COMMAND "${CMAKE_COMMAND}" "-DARCHIVE=${work}/${name}" "-DEXPECTED_SHA256=${sha}"
     "-DEXPECTED_COMMIT=${commit}" ${smoke_args} -P "${CMAKE_CURRENT_LIST_DIR}/VerifyDesktopPackage.cmake" COMMAND_ERROR_IS_FATAL ANY)
-if(NOT DEFINED QT_IFW_BIN_DIR)
-    set(QT_IFW_BIN_DIR "$ENV{MOSAICRAFT_QT_IFW_BIN_DIR}")
-endif()
 if(platform STREQUAL "windows" AND QT_IFW_BIN_DIR)
     set(installer "${stem}_setup.exe")
+    set(installer_parts "-DWEBUI_DIR=${work}/webui")
+    execute_process(COMMAND "${CMAKE_COMMAND}" --install "${native}" --config Release --component WebUI
+        --prefix "${work}/webui/bin" COMMAND_ERROR_IS_FATAL ANY)
+    if(installer_crop)
+        execute_process(COMMAND "${CMAKE_COMMAND}" --install "${native}" --config Release --component SmartCrop
+            --prefix "${work}/smart-crop/bin" COMMAND_ERROR_IS_FATAL ANY)
+        list(APPEND installer_parts "-DSMART_CROP_DIR=${work}/smart-crop")
+    endif()
     execute_process(COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${repo}" "-DPAYLOAD_DIR=${package}"
         "-DSETUP_QT_DIR=${QT_ROOT}/lib/cmake/Qt6" "-DSETUP_GENERATOR=Visual Studio 18 2026" "-DSETUP_PLATFORM=x64"
-        "-DQT_IFW_BIN_DIR=${QT_IFW_BIN_DIR}" "-DOUTPUT_FILE=${work}/${installer}"
+        "-DQT_IFW_BIN_DIR=${QT_IFW_BIN_DIR}" "-DOUTPUT_FILE=${work}/${installer}" ${installer_parts}
         -P "${CMAKE_CURRENT_LIST_DIR}/MakeDesktopInstaller.cmake" COMMAND_ERROR_IS_FATAL ANY)
 endif()
 release_capture(status "${git}" -C "${repo}" status --porcelain --untracked-files=normal)

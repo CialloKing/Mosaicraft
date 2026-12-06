@@ -1,8 +1,8 @@
 #include "SetupElevation.h"
 #include "SetupProtocol.h"
 
+#include <QCoreApplication>
 #include <QDir>
-#include <QFile>
 #include <QFileInfo>
 #include <QProcess>
 #include <QUuid>
@@ -36,11 +36,12 @@ void MachineInstall::start(const InstallPlan &plan, bool upgrade, HWND owner)
         emit finished(ERROR_OPEN_FAILED);
         return;
     }
-    const int shortcuts = int(plan.startMenu) | (int(plan.desktop) << 1);
+    const int choices = int(plan.startMenu) | (int(plan.desktop) << 1) |
+        (int(plan.webUi) << 2) | (int(plan.smartCrop) << 3);
     // Every argument is a single ASCII token, including paths with spaces or non-ASCII characters.
     const auto path = plan.directory.toUtf8().toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals);
     const auto parameters = QStringList{QString::fromWCharArray(setup::machineOption), channel,
-        upgrade ? "update" : "install", QString::number(shortcuts), QString::fromLatin1(path)}.join(' ').toStdWString();
+        upgrade ? "update" : "install", QString::number(choices), QString::fromLatin1(path)}.join(' ').toStdWString();
     const QString mediaPath = qEnvironmentVariable("MOSAICRAFT_SETUP_MEDIA");
     const auto media = QDir::toNativeSeparators(mediaPath).toStdWString();
     SHELLEXECUTEINFOW request{sizeof(SHELLEXECUTEINFOW)};
@@ -82,36 +83,40 @@ void MachineInstall::start(const InstallPlan &plan, bool upgrade, HWND owner)
 int runMachineInstall(const QStringList &args)
 {
     if (!IsUserAnAdmin()) return ERROR_ELEVATION_REQUIRED;
-    if (args.size() != 5 || QUuid(args[1]).isNull() || (args[2] != "install" && args[2] != "update") ||
-        args[3].size() != 1 || !QStringLiteral("0123").contains(args[3])) return ERROR_INVALID_PARAMETER;
+    if (args.size() != 5 || QUuid(args[1]).isNull() || (args[2] != "install" && args[2] != "update"))
+        return ERROR_INVALID_PARAMETER;
+    bool flagsOk = false;
+    const auto choices = args[3].toUInt(&flagsOk);
+    if (!flagsOk || choices > 15 || QString::number(choices) != args[3]) return ERROR_INVALID_PARAMETER;
     const bool upgrade = args[2] == "update";
-    const int shortcuts = args[3].toInt();
     const auto bytes = QByteArray::fromBase64(args[4].toLatin1(), QByteArray::Base64UrlEncoding | QByteArray::AbortOnBase64DecodingErrors);
     const QString dir = QString::fromUtf8(bytes);
     if (dir.contains(QChar::Null) || !QDir::isAbsolutePath(dir) || QDir(dir).isRoot() ||
         QDir::cleanPath(dir) != dir || dir.startsWith("//") || QFileInfo(dir).isFile()) return ERROR_BAD_PATHNAME;
-    QFile versionFile(setupFile("version.txt"));
-    if (!versionFile.open(QIODevice::ReadOnly)) return ERROR_FILE_NOT_FOUND;
-    const QString version = QString::fromUtf8(versionFile.readAll()).trimmed();
-    if (version.isEmpty()) return ERROR_INVALID_DATA;
+    const auto packages = availablePackages(QCoreApplication::applicationDirPath());
+    const QString version = packages.value(setup::desktopPackage).version;
+    const InstallPlan plan{dir, true, bool(choices & 1), bool(choices & 2), bool(choices & 4), bool(choices & 8)};
+    if (version.isEmpty() || !componentsAvailable(packages, plan)) return ERROR_INVALID_DATA;
     if (upgrade) {
         // Only a machine-wide installation registered by the installer can supply a maintenance tool.
         const auto installed = installedCopies(true);
         if (std::none_of(installed.cbegin(), installed.cend(), [&](const auto &c) {
-            return sameDirectory(c.plan.directory, dir) && olderVersion(c.version, version);
+            return sameDirectory(c.plan.directory, dir) && (c.version == version || olderVersion(c.version, version));
         })) return ERROR_UNKNOWN_PRODUCT;
     } else if (QFileInfo::exists(dir + "/components.xml")) return ERROR_PRODUCT_VERSION;
 
-    const InstallPlan plan{dir, true, bool(shortcuts & 1), bool(shortcuts & 2)};
     QProcess engine;
     configureEngine(engine);
     engine.setProcessChannelMode(QProcess::ForwardedChannels);
     QStringList options{"--verbose", "--cache-path", setupFile("cache")};
-    engine.start(upgrade ? dir + "/MosaicraftMaintenance.exe" : setupFile("engine.exe"),
-                 options + serviceArguments(plan, upgrade, version));
-    if (!engine.waitForStarted() || !engine.waitForFinished(-1) || engine.exitStatus() != QProcess::NormalExit) {
-        std::fprintf(stderr, "%s\n", qPrintable(engine.errorString()));
-        return ERROR_INSTALL_FAILURE;
+    const auto program = upgrade ? dir + "/MosaicraftMaintenance.exe" : setupFile("engine.exe");
+    for (const auto &command : installationCommands(plan, packages, upgrade)) {
+        engine.start(program, options + command);
+        if (!engine.waitForStarted() || !engine.waitForFinished(-1) || engine.exitStatus() != QProcess::NormalExit) {
+            std::fprintf(stderr, "%s\n", qPrintable(engine.errorString()));
+            return ERROR_INSTALL_FAILURE;
+        }
+        if (engine.exitCode() != 0) return engine.exitCode();
     }
-    return engine.exitCode();
+    return installationMatches(plan, packages) ? ERROR_SUCCESS : ERROR_INSTALL_FAILURE;
 }

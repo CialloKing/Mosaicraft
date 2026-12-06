@@ -50,7 +50,7 @@ BOOL WINAPI startLogWriter(SHELLEXECUTEINFOW *request)
     cancelApproval(request);
     const auto program = QDir::toNativeSeparators(QCoreApplication::applicationFilePath()).toStdWString();
     std::wstring command = L"\"" + program + L"\" --test-log-writer " + requested.at(1).toStdWString();
-    if (requested.at(2) == "install") command += L" " + requested.at(4).toStdWString();
+    if (requested.at(2) == "install") command += L" " + requested.at(4).toStdWString() + L" " + requested.at(3).toStdWString();
     STARTUPINFOW startup{sizeof(STARTUPINFOW)};
     PROCESS_INFORMATION process{};
     if (!CreateProcessW(program.c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
@@ -73,7 +73,7 @@ void writeBytes(const QString &path, const QByteArray &data)
     check(file.open(QIODevice::WriteOnly) && file.write(data) == data.size(), "Cannot write test data.");
 }
 
-int writeTestLog(const QString &id, const QString &directoryToken)
+int writeTestLog(const QString &id, const QString &directoryToken, int choices)
 {
     if (QUuid(id).isNull()) return 1;
     const auto pipe = std::wstring(L"\\\\.\\pipe\\Mosaicraft.Setup.") + id.toStdWString();
@@ -89,9 +89,16 @@ int writeTestLog(const QString &id, const QString &directoryToken)
     if (directoryToken.isEmpty()) return 42;
     QThread::msleep(550);
     const QDir destination(QString::fromUtf8(QByteArray::fromBase64(directoryToken.toLatin1(), QByteArray::Base64UrlEncoding)));
-    const auto version = readBytes(setupFile("version.txt")).trimmed();
-    writeBytes(destination.filePath("components.xml"), "<Packages><Package><Name>org.mosaicraft.desktop</Name><Version>"
-        + version + "</Version></Package></Packages>");
+    InstallPlan selection;
+    selection.webUi = choices & 4;
+    selection.smartCrop = choices & 8;
+    const auto mediaPackages = availablePackages(QCoreApplication::applicationDirPath());
+    QByteArray manifest("<Packages>");
+    for (const auto &id : selectedPackages(selection)) {
+        manifest += "<Package><Name>" + id.toUtf8() + "</Name><Version>" + mediaPackages.value(id).version.toUtf8()
+            + "</Version></Package>";
+    }
+    writeBytes(destination.filePath("components.xml"), manifest + "</Packages>");
     writeBytes(destination.filePath("InstallationLog.txt"), line);
     writeBytes(destination.filePath("MosaicraftDesktop.exe"), "fixture");
     return 0;
@@ -176,9 +183,20 @@ void exercise(const QString &captures)
     checkBorder(*wizard, *back);
     auto menu = wizard->findChild<QCheckBox *>("startMenuShortcut");
     auto desktop = wizard->findChild<QCheckBox *>("desktopShortcut");
+    auto web = wizard->findChild<QCheckBox *>("installWebUi");
+    auto crop = wizard->findChild<QCheckBox *>("installSmartCrop");
+    auto size = wizard->findChild<QLabel *>("componentSpace");
     auto shared = wizard->findChild<QRadioButton *>("allUsers");
     auto personal = wizard->findChild<QRadioButton *>("currentUser");
     check(menu && desktop && shared && personal, "Missing component or scope choices.");
+    check(web && crop && size && web->isVisible() && crop->isVisible() && !web->isChecked() && !crop->isChecked(),
+          "Optional installer components are missing or checked by default.");
+    const auto baseSpace = size->text();
+    web->setChecked(true);
+    const auto webSpace = size->text();
+    crop->setChecked(true);
+    check(baseSpace != webSpace && webSpace != size->text(), "Required space did not track component selection.");
+    page(1, "components-selected");
     check(stack->currentWidget()->findChild<QLabel *>("bodyHint")->text().contains(displayText(next->text())),
           "Component instructions use a different button caption.");
     check(menu->mapTo(wizard.get(), menu->rect().topRight()).x() <
@@ -188,7 +206,8 @@ void exercise(const QString &captures)
     desktop->setChecked(true);
     back->click();
     next->click();
-    check(shared->isChecked() && !menu->isChecked() && desktop->isChecked(), "Going back discarded component choices.");
+    check(shared->isChecked() && !menu->isChecked() && desktop->isChecked() && web->isChecked() && crop->isChecked(),
+          "Going back discarded component choices.");
     next->click();
     page(2, "license");
     auto accept = wizard->findChild<QCheckBox *>("acceptAgreement");
@@ -234,6 +253,8 @@ void exercise(const QString &captures)
     auto summaryDesktop = wizard->findChild<QLabel *>("summaryDesktop");
     check(summaryComponents && summaryDirectory && summaryMenu && summaryDesktop &&
           summaryComponents->text().contains("Mosaicraft Desktop") &&
+          summaryComponents->text().contains("Mosaicraft Web UI") &&
+          summaryComponents->text().contains(QStringLiteral("智能裁剪")) &&
           sameDirectory(summaryDirectory->text(), destination.path()) && summaryDesktop->isVisible() &&
           sameDirectory(summaryDesktop->text(), shortcutLocation(true, true)) && !summaryMenu->isVisible(),
           "Incorrect install summary.");
@@ -251,7 +272,7 @@ void exercise(const QString &captures)
         check(stack->currentIndex() == 4 && next->isEnabled() &&
               !wizard->findChild<QLabel *>("permissionNote")->text().isEmpty(), "Cancelling UAC did not allow retry.");
         check(requested.size() == 5 && requested[0] == "--machine-install" && !QUuid(requested[1]).isNull() &&
-              requested[2] == "install" && requested[3] == "2" &&
+              requested[2] == "install" && requested[3] == "14" &&
               QString::fromUtf8(QByteArray::fromBase64(requested[4].toLatin1(), QByteArray::Base64UrlEncoding)) == destination.path(),
               "Machine install lost the directory or shortcut choices.");
     }
@@ -279,11 +300,26 @@ void exercise(const QString &captures)
     auto english = makeSetupWizard({"en-GB", "zh-CN"});
     check(english->windowTitle() == "Mosaicraft Desktop Setup", "English display language not selected.");
     QTemporaryDir media;
-    check(media.isValid() && QDir(media.path()).mkdir("repository"), "Could not create test installer metadata.");
-    writeBytes(media.filePath("repository/Updates.xml"),
-        "<Updates><PackageUpdate><Name>org.mosaicraft.desktop</Name><UpdateFile UncompressedSize=\"1024\"/></PackageUpdate></Updates>");
+    check(media.isValid(), "Could not create test installer metadata.");
     writeBytes(media.filePath("engine.exe"), "test");
-    check(requiredInstallBytes(media.path()) == 1028, "Required space did not include the maintenance tool.");
+    const auto mediaPackages = availablePackages(QCoreApplication::applicationDirPath());
+    const InstallPlan selection{destination.path(), false, true, false, true, true};
+    check(requiredInstallBytes(media.path(), mediaPackages, selection) == 3 * 16777216 + 4,
+          "Required space did not include the selected packages and maintenance tool.");
+    const auto fresh = installationCommands(selection, mediaPackages, false);
+    check(fresh.size() == 1 && fresh.first().contains(setup::desktopPackage) &&
+          fresh.first().contains(setup::webPackage) && fresh.first().contains(setup::cropPackage),
+          "The installer did not pass all selected components to IFW.");
+    writeBytes(destination.filePath("components.xml"),
+        "<Packages><Package><Name>org.mosaicraft.desktop</Name><Version>1.0</Version></Package>"
+        "<Package><Name>org.mosaicraft.smartcrop</Name><Version>1.0</Version></Package></Packages>");
+    InstallPlan upgrade = selection;
+    upgrade.smartCrop = false;
+    const auto commands = installationCommands(upgrade, mediaPackages, true);
+    check(commands.size() == 3 && commands[0].contains("update") && commands[0].contains(setup::desktopPackage) &&
+          commands[1].contains("install") && commands[1].contains(setup::webPackage) &&
+          commands[2].contains("remove") && commands[2].contains(setup::cropPackage),
+          "Upgrading did not reconcile installed and selected components.");
     check(olderVersion("1.9.11","1.10.0") && !olderVersion("1.10","1.10.0") &&
           !olderVersion("2.0","1.9"), "Incorrect upgrade version comparison.");
 }
@@ -299,6 +335,8 @@ void exerciseCompletion(const QString &captures)
     auto next = wizard->findChild<QPushButton *>("primary");
     next->click();
     wizard->findChild<QRadioButton *>("allUsers")->click();
+    wizard->findChild<QCheckBox *>("installWebUi")->click();
+    wizard->findChild<QCheckBox *>("installSmartCrop")->click();
     next->click();
     wizard->findChild<QCheckBox *>("acceptAgreement")->click();
     next->click();
@@ -332,6 +370,9 @@ void exerciseCompletion(const QString &captures)
     }
     check(stack->currentIndex() == 6 && wizard->findChild<QPushButton *>("viewInstallLog")->isVisible(),
           "Finished page or install log is missing.");
+    const auto installed = installedPackages(destination.path());
+    check(installed.contains(setup::webPackage) && installed.contains(setup::cropPackage),
+          "Optional components were lost in the elevated installation.");
     check(stack->currentWidget()->findChild<QLabel *>("bodyHint")->text().contains(displayText(next->text())),
           "Finish instructions use a different button caption.");
     capture("finished");
@@ -342,7 +383,7 @@ int main(int argc, char **argv)
 {
     if (argc >= 3 && QByteArray(argv[1]) == "--test-log-writer") {
         QCoreApplication app(argc, argv);
-        return writeTestLog(app.arguments().at(2), app.arguments().value(3));
+        return writeTestLog(app.arguments().at(2), app.arguments().value(3), app.arguments().value(4).toInt());
     }
     QApplication app(argc, argv);
     try {

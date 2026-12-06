@@ -108,7 +108,7 @@ cmake "-DQT_ROOT=build/tools/qt-sdk/6.12.0" -P cmake/ReleaseDesktop.cmake
 
 Windows/Linux 双后端构建另需准备锁定的 CUDA SDK、Vulkan 头文件和离线着色器编译器（见 `Native packages`），然后传入 `-DRUNTIME=cuda-vulkan`；默认要求实机验证。没有 GPU 验收环境时显式加 `-DGPU_VALIDATION=BuildOnly`；Linux 冒烟测试还需 `xvfb` 与 `xauth`。
 
-Windows 的标签构建也会从验收通过的桌面归档内容生成离线安装器。本机打包可先运行 `cmake -DMODE=QtIfw -P cmake/PrepareRelease.cmake`，再向 `ReleaseDesktop.cmake` 传入 `-DQT_IFW_BIN_DIR=build/tools/qt-ifw/4.11.0/bin`。安装器在当前用户下注册 `.mscproj` 工程关联和开始菜单快捷方式，通过维护工具卸载时清理。Windows GPU 候选的安装器带 `_candidate_setup.exe` 后缀，正式安装器使用实机验收包的内容。[Qt 离线安装器](https://doc.qt.io/qtinstallerframework/ifw-offline-installers.html)
+Windows 的标签构建从验收通过的桌面归档和独立的 Web UI、智能裁剪模型组件生成离线安装器。本机生成双后端安装器时，先用 `PrepareRelease.cmake` 的 `QtIfw`、`Models` 以及带 `SMART_CROP=ON` 的 `Install` 模式准备 IFW、模型和 CPU DNN 依赖，再向 `ReleaseDesktop.cmake` 传入 `-DQT_IFW_BIN_DIR=build/tools/qt-ifw/4.11.0/bin`。智能裁剪组件默认使用 CPU 推理。向导按所选用户范围注册 `.mscproj` 工程关联和快捷方式，由维护工具卸载。Windows GPU 候选的安装器带 `_candidate_setup.exe` 后缀，正式安装器使用实机验收包的内容。[Qt 离线安装器](https://doc.qt.io/qtinstallerframework/ifw-offline-installers.html)
 
 产物位于 `build/archives-qt/`。在 Windows/Linux 本机可给验包入口加 `-DRUN_SMOKE=ON` 执行归档中的 GUI；双后端包还检查禁用 GPU 后的回退，加 `-DREQUIRE_GPU=ON` 则同时要求实机通过两个后端。对外分发时保留包内许可证和源码来源说明，并随发布提供与锁定 Qt 版本对应的源码获取方式。
 

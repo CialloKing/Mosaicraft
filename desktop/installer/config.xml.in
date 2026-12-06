@@ -7,6 +7,7 @@
     <ProductUrl>https://github.com/CialloKing/Mosaicraft</ProductUrl>
     <InstallerApplicationIcon>mosaicraft-icon</InstallerApplicationIcon>
     <InstallerWindowIcon>mosaicraft-icon.png</InstallerWindowIcon>
+    <WizardStyle>Classic</WizardStyle>
     <StartMenuDir>Mosaicraft</StartMenuDir>
     <TargetDir>@ifw_default_dir@</TargetDir>
     <RunProgram>@ifw_program@</RunProgram>

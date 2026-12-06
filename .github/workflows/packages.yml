@@ -141,11 +141,15 @@ jobs:
       - uses: ./.github/actions/native-dependencies
         with:
           source-directory: ${{ inputs.desktop_release_tag && 'build/package-source' || '.' }}
+          smart-crop: ${{ runner.os == 'Windows' && matrix.runtime == 'cuda-vulkan' && !inputs.desktop_release_tag && 'ON' || 'OFF' }}
       - name: Prepare locked Qt SDK
         run: cmake "-DSOURCE_DIR=$PACKAGE_SOURCE" -DMODE=Qt -P cmake/PrepareRelease.cmake
       - name: Prepare locked Qt Installer Framework
         if: runner.os == 'Windows' && !inputs.desktop_release_tag
         run: cmake -DMODE=QtIfw -P cmake/PrepareRelease.cmake
+      - name: Prepare models for the Windows installer
+        if: runner.os == 'Windows' && matrix.runtime == 'cuda-vulkan' && !inputs.desktop_release_tag
+        run: cmake -DMODE=Models -P cmake/PrepareRelease.cmake
       - name: Check Qt XCB host libraries before compiling
         if: runner.os == 'Linux' && matrix.runtime == 'cuda-vulkan'
         shell: bash

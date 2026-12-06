@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Package>
+    <DisplayName>@display_name@</DisplayName>
+    <Description>@description@</Description>
+    <Version>@package_version@</Version>
+    <ReleaseDate>@release_date@</ReleaseDate>
+    <Default>false</Default>
+    <Dependencies>org.mosaicraft.desktop</Dependencies>
+</Package>

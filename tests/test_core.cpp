@@ -3053,15 +3053,19 @@ TEST_CASE("smart crop requests round-trip for build and normalize")
         CHECK(detail.field == "cropDevice");
     }
     const auto features = apiFeatureList();
-    CHECK((std::find(features.begin(), features.end(), "smart-crop") != features.end()) == smartCropAvailable());
-    CHECK((std::find(features.begin(), features.end(), "smart-crop-build") != features.end()) == smartCropAvailable());
-    CHECK((std::find(features.begin(), features.end(), "smart-crop-device-auto") != features.end()) == smartCropAvailable());
-    CHECK((std::find(features.begin(), features.end(), "smart-crop-cuda") != features.end()) == smartCropCudaAvailable());
-    CHECK((std::find(features.begin(), features.end(), "smart-crop-cuda-sessions") != features.end()) == smartCropCudaSessionsAvailable());
+    const bool modelsInstalled = smartCropModelsInstalled();
+    CHECK((std::find(features.begin(), features.end(), "smart-crop") != features.end()) == modelsInstalled);
+    CHECK((std::find(features.begin(), features.end(), "smart-crop-build") != features.end()) == modelsInstalled);
+    CHECK((std::find(features.begin(), features.end(), "smart-crop-device-auto") != features.end()) == modelsInstalled);
+    CHECK((std::find(features.begin(), features.end(), "smart-crop-cuda") != features.end()) ==
+          (modelsInstalled && smartCropCudaAvailable()));
+    CHECK((std::find(features.begin(), features.end(), "smart-crop-cuda-sessions") != features.end()) ==
+          (modelsInstalled && smartCropCudaSessionsAvailable()));
     constexpr bool vulkan = MOSAICRAFT_SMART_CROP_VULKAN;
-    CHECK((std::find(features.begin(), features.end(), "smart-crop-vulkan") != features.end()) == vulkan);
+    CHECK((std::find(features.begin(), features.end(), "smart-crop-vulkan") != features.end()) ==
+          (modelsInstalled && vulkan));
     CHECK((std::find(features.begin(), features.end(), "smart-crop-cuda-vulkan") != features.end()) ==
-          (vulkan && smartCropCudaAvailable()));
+          (modelsInstalled && vulkan && smartCropCudaAvailable()));
 }
 
 TEST_CASE("CUDA crop session options validate and round trip without changing old requests")

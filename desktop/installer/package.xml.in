@@ -2,7 +2,7 @@
 <Package>
     <DisplayName>Mosaicraft Desktop</DisplayName>
     <Description>The Mosaicraft desktop application and its runtime dependencies</Description>
-    <Version>@version@</Version>
+    <Version>@package_version@</Version>
     <ReleaseDate>@release_date@</ReleaseDate>
     <ForcedInstallation>true</ForcedInstallation>
     <Script>installscript.qs</Script>
