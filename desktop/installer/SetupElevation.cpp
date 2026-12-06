@@ -7,7 +7,6 @@
 #include <QProcess>
 #include <QUuid>
 #include <QWinEventNotifier>
-#include <algorithm>
 #include <cstdio>
 #include <shlobj.h>
 
@@ -97,13 +96,19 @@ int runMachineInstall(const QStringList &args)
     const QString version = packages.value(setup::desktopPackage).version;
     const InstallPlan plan{dir, true, bool(choices & 1), bool(choices & 2), bool(choices & 4), bool(choices & 8)};
     if (version.isEmpty() || !componentsAvailable(packages, plan)) return ERROR_INVALID_DATA;
+    std::unique_ptr<QLockFile> updateLock;
     if (upgrade) {
         // Only a machine-wide installation registered by the installer can supply a maintenance tool.
-        const auto installed = installedCopies(true);
-        if (std::none_of(installed.cbegin(), installed.cend(), [&](const auto &c) {
-            return sameDirectory(c.plan.directory, dir) && (c.version == version || olderVersion(c.version, version));
-        })) return ERROR_UNKNOWN_PRODUCT;
-    } else if (QFileInfo::exists(dir + "/components.xml")) return ERROR_PRODUCT_VERSION;
+        if (!canOverinstall(plan, packages)) return ERROR_UNKNOWN_PRODUCT;
+        QString error;
+        updateLock = preparePackageUpdate(plan, packages, error);
+        if (!updateLock) {
+            std::fprintf(stderr, "%s\n", qPrintable(error));
+            return ERROR_INSTALL_FAILURE;
+        }
+    } else if (QFileInfo::exists(dir + "/components.xml") || QFileInfo::exists(dir + "/MosaicraftMaintenance.exe")) {
+        return ERROR_PRODUCT_VERSION;
+    }
 
     QProcess engine;
     configureEngine(engine);

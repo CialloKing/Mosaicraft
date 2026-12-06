@@ -95,8 +95,9 @@ int writeTestLog(const QString &id, const QString &directoryToken, int choices)
     const auto mediaPackages = availablePackages(QCoreApplication::applicationDirPath());
     QByteArray manifest("<Packages>");
     for (const auto &id : selectedPackages(selection)) {
-        manifest += "<Package><Name>" + id.toUtf8() + "</Name><Version>" + mediaPackages.value(id).version.toUtf8()
-            + "</Version></Package>";
+        const auto package = mediaPackages.value(id);
+        manifest += "<Package><Name>" + id.toUtf8() + "</Name><Version>" + package.version.toUtf8()
+            + "</Version><ContentSha1>" + package.contentSha1.toUtf8() + "</ContentSha1></Package>";
     }
     writeBytes(destination.filePath("components.xml"), manifest + "</Packages>");
     writeBytes(destination.filePath("InstallationLog.txt"), line);
@@ -320,8 +321,38 @@ void exercise(const QString &captures)
           commands[1].contains("install") && commands[1].contains(setup::webPackage) &&
           commands[2].contains("remove") && commands[2].contains(setup::cropPackage),
           "Upgrading did not reconcile installed and selected components.");
-    check(olderVersion("1.9.11","1.10.0") && !olderVersion("1.10","1.10.0") &&
-          !olderVersion("2.0","1.9"), "Incorrect upgrade version comparison.");
+    check(canReplaceVersion("1.9.11", "1.10.0") && canReplaceVersion("1.10", "1.10.0") &&
+          !canReplaceVersion("2.0", "1.9") && !canReplaceVersion("1.0?", "1.0"),
+          "Incorrect overwrite version comparison.");
+
+    QByteArray installed("<Packages>");
+    for (const auto &id : selectedPackages(selection)) {
+        const auto package = mediaPackages.value(id);
+        installed += "<Package><Name>" + id.toUtf8() + "</Name><Version>" + package.version.toUtf8()
+            + "</Version><ContentSha1>" + package.contentSha1.toUtf8() + "</ContentSha1>"
+              "<LastUpdateDate>2026-01-01</LastUpdateDate><InstallDate>2025-12-30</InstallDate></Package>";
+    }
+    const auto manifest = destination.filePath("components.xml");
+    writeBytes(manifest, installed + "</Packages>");
+    check(installationMatches(selection, mediaPackages), "Equal-version test fixture is not installed.");
+    const auto overwrite = installationCommands(upgrade, mediaPackages, true);
+    check(overwrite.size() == 2 && overwrite[0].contains("update") && overwrite[0].contains(setup::desktopPackage) &&
+          overwrite[0].contains(setup::webPackage) && !overwrite[0].contains(setup::cropPackage) &&
+          overwrite[1].contains("remove") && overwrite[1].contains(setup::cropPackage),
+          "Overwrite did not schedule the installed components again.");
+    QString error;
+    auto lock = preparePackageUpdate(upgrade, mediaPackages, error);
+    check(bool(lock), "Could not prepare a same-version update.");
+    check(!preparePackageUpdate(upgrade, mediaPackages, error), "Two updates can prepare the same installation.");
+    const auto prepared = installedPackages(destination.path());
+    check(prepared.value(setup::desktopPackage).version == mediaPackages.value(setup::desktopPackage).version &&
+          prepared.value(setup::desktopPackage).contentSha1.isEmpty() && prepared.value(setup::webPackage).contentSha1.isEmpty() &&
+          prepared.value(setup::cropPackage).contentSha1 == mediaPackages.value(setup::cropPackage).contentSha1 &&
+          !installationMatches(selection, mediaPackages), "Overwrite lost component records or accepted an update that did not run.");
+    lock.reset();
+    auto olderMedia = mediaPackages;
+    olderMedia[setup::desktopPackage].version = "1.0";
+    check(!preparePackageUpdate(selection, olderMedia, error), "An older installer can replace a newer version.");
 }
 
 void exerciseCompletion(const QString &captures)

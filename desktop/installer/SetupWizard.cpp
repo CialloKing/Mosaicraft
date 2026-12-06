@@ -153,7 +153,7 @@ public:
         next->setDefault(true);
         right->addWidget(footer);
         for (const auto &copy : copies) {
-            if (olderVersion(copy.version, packageVersion) && (!previous || previous->lastChanged < copy.lastChanged))
+            if (canReplaceVersion(copy.version, packageVersion) && (!previous || previous->lastChanged < copy.lastChanged))
                 previous = copy;
         }
         if (previous) plan = previous->plan;
@@ -244,7 +244,7 @@ private:
     QRadioButton *personal, *shared;
     QLineEdit *directory;
     QLabel *componentSpace, *locationSpace, *availableSpace, *locationProblem, *task, *result, *finishNote, *permissionNote;
-    QLabel *summaryComponents;
+    QLabel *readyHint, *summaryComponents;
     QLabel *summaryScope, *summaryDirectory, *summaryMenu, *summaryDesktop;
     QFormLayout *summary;
     QProgressBar *progress;
@@ -254,7 +254,7 @@ private:
     QProcess engine;
     QString engineProgram;
     QList<QStringList> pendingCommands;
-    QString attemptedDirectory;
+    std::unique_ptr<QLockFile> updateLock;
     MachineInstall machine;
     QByteArray log;
     QByteArray progressTail;
@@ -264,7 +264,10 @@ private:
     QString t(const char *chinese, const char *english) const { return QString::fromUtf8(zh ? chinese : english); }
     QString nextCaption(Step s) const {
         if (s == Welcome) return t("下一步", "&Next");
-        if (s == Ready) return t("安装(&I)", "&Install");
+        if (s == Ready) {
+            return QFileInfo::exists(plan.directory + "/components.xml") ? t("覆盖安装(&I)", "Re&install")
+                                                                       : t("安装(&I)", "&Install");
+        }
         if (s == Finished) return t("完成(&F)", "&Finish");
         return t("下一步(&N)", "&Next");
     }
@@ -449,9 +452,7 @@ private:
     void addReady() {
         auto body = makePage(t("准备安装", "Ready to install"),
                             t("安装向导已准备好安装 %1。", "Setup is ready to install %1.").arg(fullName));
-        bodyHint(body, t("请核对以下设置。单击%1开始，或单击%2更改设置。",
-                         "Review the settings below. Click %1 to begin or %2 to make changes.")
-                         .arg(quotedCaption(nextCaption(Ready)), quotedCaption(back->text())));
+        readyHint = bodyHint(body, {});
         auto panel = fieldPanel();
         summary = new QFormLayout(panel);
         summary->setObjectName("installSummary");
@@ -570,6 +571,9 @@ private:
             directory->setText(QDir::toNativeSeparators(plan.directory));
             updateLocation();
         } else if (s == Ready) {
+            readyHint->setText(t("请核对以下设置。单击%1开始，或单击%2更改设置。",
+                                 "Review the settings below. Click %1 to begin or %2 to make changes.")
+                                 .arg(quotedCaption(next->text()), quotedCaption(back->text())));
             QStringList components{fullName};
             if (plan.webUi) components << "Mosaicraft Web UI";
             if (plan.smartCrop) components << t("智能裁剪", "Smart Crop");
@@ -641,14 +645,13 @@ private:
     }
     QString destinationIssue(const QString &path, bool valid, qint64 available, bool verifyExisting) const {
         if (!valid) return t("请输入完整的安装文件夹路径。", "Enter a valid, full path to the installation folder.");
-        if (QFileInfo::exists(path + "/components.xml")) {
+        if (QFileInfo::exists(path + "/components.xml") || QFileInfo::exists(path + "/MosaicraftMaintenance.exe")) {
             if (verifyExisting) {
-                const auto live = installedCopies(plan.allUsers);
-                if (std::none_of(live.cbegin(), live.cend(), [&](const auto &c) {
-                    return sameDirectory(c.plan.directory, path) && (olderVersion(c.version, packageVersion) ||
-                        (c.version == packageVersion && !attemptedDirectory.isEmpty() && sameDirectory(attemptedDirectory, path)));
-                })) return t("此位置已有安装。升级时请使用原安装范围和较新版本，也可以另选文件夹。",
-                    "This folder already contains an installation. To upgrade, use the original scope and a newer version, or choose another folder.");
+                auto destination = plan;
+                destination.directory = path;
+                if (!canOverinstall(destination, packages))
+                    return t("无法覆盖此位置的现有安装。请使用原安装范围及同版或更新版的安装包，或另选文件夹。",
+                        "Setup cannot replace the installation in this folder. Match the original scope and use the same or a newer version, or choose another folder.");
             }
         } else if (available >= 0) {
             const auto requiredBytes = installBytes(plan);
@@ -691,9 +694,9 @@ private:
                 .arg(quotedCaption(nextCaption(Ready))));
             return;
         }
-        attemptedDirectory = plan.directory;
         showStep(Installing);
-        task->setText(upgrade ? t("正在更新已安装的组件…", "Updating installed components…") : t("正在安装所选组件…", "Installing selected components…"));
+        task->setText(upgrade ? t("正在覆盖安装所选组件…", "Reinstalling selected components…")
+                              : t("正在安装所选组件…", "Installing selected components…"));
         progress->setRange(0, 0);
         phase = Preparing;
         progressTail.clear();
@@ -703,6 +706,15 @@ private:
         if (plan.allUsers) {
             machine.start(plan, upgrade, reinterpret_cast<HWND>(winId()));
         } else {
+            if (upgrade) {
+                QString error;
+                updateLock = preparePackageUpdate(plan, packages, error);
+                if (!updateLock) {
+                    readProgress(error.toUtf8());
+                    complete(false);
+                    return;
+                }
+            }
             engineProgram = upgrade ? plan.directory + "/MosaicraftMaintenance.exe" : setupFile("engine.exe");
             pendingCommands = installationCommands(plan, packages, upgrade);
             runNextCommand();
@@ -744,6 +756,7 @@ private:
     }
     void complete(bool success) {
         if (step != Installing) return;
+        updateLock.reset();
         if (!success) {
             QMessageBox failure(QMessageBox::Critical, windowTitle(), t("安装未完成。请查看详细信息后重试。", "Setup did not finish. Check the details before retrying."), QMessageBox::Ok, this);
             failure.setDetailedText(QString::fromLocal8Bit(log));

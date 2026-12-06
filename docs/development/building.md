@@ -155,7 +155,7 @@ cmake --preset my-windows-x64-cuda-vulkan
 cmake --build --preset my-windows-x64-cuda-vulkan --target mosaicraft_desktop_installer --parallel 4
 ```
 
-安装包 `Mosaicraft_v<版本>_desktop_setup.exe` 和同名 `.sha256` 文件位于所用预设的构建目录。安装包内含 Qt 向导、维护工具和本地组件仓库，安装及升级均可离线完成。安装过旧版的用户可以选择“快速安装”沿用安装位置、用户范围和快捷方式设置。
+安装包 `Mosaicraft_v<版本>_desktop_setup.exe` 和同名 `.sha256` 文件位于所用预设的构建目录。安装包内含 Qt 向导、维护工具和本地组件仓库，安装及升级均可离线完成。已有安装时，可以在原目录和安装范围内用同版或更新版安装包覆盖安装。选择“快速安装”可以沿用上次的安装位置、用户范围和快捷方式设置。
 
 ### 为 Windows 安装包准备可选组件
 

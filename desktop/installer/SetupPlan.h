@@ -1,9 +1,11 @@
 #pragma once
 
-#include <QStringList>
-#include <QList>
 #include <QDateTime>
+#include <QList>
+#include <QLockFile>
 #include <QMap>
+#include <QStringList>
+#include <memory>
 #include <optional>
 
 namespace setup {
@@ -24,6 +26,7 @@ struct InstallPlan {
 struct SetupPackage {
     QString version;
     qint64 bytes = 0;
+    QString contentSha1;
 };
 using SetupPackages = QMap<QString, SetupPackage>;
 
@@ -48,7 +51,9 @@ QString defaultDirectory(bool allUsers);
 QString shortcutLocation(bool allUsers, bool desktop);
 QList<InstalledCopy> installedCopies(std::optional<bool> allUsers = {});
 bool sameDirectory(const QString &a, const QString &b);
-bool olderVersion(const QString &installed, const QString &offered);
+bool canReplaceVersion(const QString &installed, const QString &offered);
+bool canOverinstall(const InstallPlan &plan, const SetupPackages &available);
+std::unique_ptr<QLockFile> preparePackageUpdate(const InstallPlan &plan, const SetupPackages &available, QString &error);
 QStringList repositoryArguments();
 QList<QStringList> installationCommands(const InstallPlan &plan, const SetupPackages &available, bool upgrade);
 void configureEngine(class QProcess &process);

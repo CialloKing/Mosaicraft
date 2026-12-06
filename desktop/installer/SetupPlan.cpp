@@ -2,9 +2,11 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QDomDocument>
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
+#include <QSaveFile>
 #include <QSettings>
 #include <QStorageInfo>
 #include <QRegularExpression>
@@ -47,6 +49,7 @@ static SetupPackages readPackages(const QString &file, QLatin1StringView element
         while (xml.readNextStartElement()) {
             if (xml.name() == u"Name") name = xml.readElementText();
             else if (xml.name() == u"Version") package.version = xml.readElementText();
+            else if (xml.name() == u"ContentSha1") package.contentSha1 = xml.readElementText();
             else {
                 if (xml.name() == u"UpdateFile")
                     package.bytes = xml.attributes().value(u"UncompressedSize").toLongLong();
@@ -99,7 +102,10 @@ bool installationMatches(const InstallPlan &plan, const SetupPackages &available
     const auto installed = installedPackages(plan.directory);
     const auto selected = selectedPackages(plan);
     for (const auto &id : selected) {
-        if (!installed.contains(id) || installed.value(id).version != available.value(id).version) return false;
+        const auto actual = installed.value(id);
+        const auto expected = available.value(id);
+        if (!installed.contains(id) || actual.version != expected.version ||
+            (!expected.contentSha1.isEmpty() && actual.contentSha1 != expected.contentSha1)) return false;
     }
     for (const auto id : {setup::webPackage, setup::cropPackage}) {
         if (available.contains(id) && !selected.contains(id) && installed.contains(id)) return false;
@@ -190,11 +196,13 @@ bool sameDirectory(const QString &a, const QString &b)
         QDir::cleanPath(QDir::fromNativeSeparators(b)), Qt::CaseInsensitive) == 0;
 }
 
-bool olderVersion(const QString &installed, const QString &offered)
+bool canReplaceVersion(const QString &installed, const QString &offered)
 {
-    const auto old = QVersionNumber::fromString(installed);
-    const auto next = QVersionNumber::fromString(offered);
-    return !old.isNull() && !next.isNull() && old.normalized() < next.normalized();
+    qsizetype installedSuffix = 0, offeredSuffix = 0;
+    const auto old = QVersionNumber::fromString(installed, &installedSuffix);
+    const auto next = QVersionNumber::fromString(offered, &offeredSuffix);
+    return !old.isNull() && !next.isNull() && installedSuffix == installed.size() && offeredSuffix == offered.size() &&
+        old.normalized() <= next.normalized();
 }
 
 QList<InstalledCopy> installedCopies(std::optional<bool> allUsers)
@@ -229,6 +237,77 @@ QList<InstalledCopy> installedCopies(std::optional<bool> allUsers)
     return copies;
 }
 
+bool canOverinstall(const InstallPlan &plan, const SetupPackages &available)
+{
+    const auto version = available.value(setup::desktopPackage).version;
+    const auto copies = installedCopies(plan.allUsers);
+    return std::any_of(copies.cbegin(), copies.cend(), [&](const auto &copy) {
+        return sameDirectory(copy.plan.directory, plan.directory) && canReplaceVersion(copy.version, version);
+    });
+}
+
+std::unique_ptr<QLockFile> preparePackageUpdate(const InstallPlan &plan, const SetupPackages &available, QString &error)
+{
+    const QDir target(plan.directory);
+    auto lock = std::make_unique<QLockFile>(target.filePath(".mosaicraft-setup.lock"));
+    lock->setStaleLockTime(0);
+    if (!lock->tryLock()) {
+        error = "Another installer is using the target directory, or the directory is not writable.";
+        return {};
+    }
+    if (installedAppIsRunning(plan.directory)) {
+        error = "Close the running Mosaicraft processes before replacing this installation.";
+        return {};
+    }
+
+    QFile manifest(target.filePath("components.xml"));
+    QDomDocument document;
+    if (QFileInfo(manifest).isSymLink() || !manifest.open(QIODevice::ReadOnly) ||
+        !document.setContent(&manifest) || document.documentElement().tagName() != "Packages") {
+        error = "Could not read the installed component list: " + manifest.fileName();
+        return {};
+    }
+    manifest.close();
+
+    const auto selected = selectedPackages(plan);
+    bool foundDesktop = false;
+    bool changed = false;
+    for (auto component = document.documentElement().firstChildElement("Package"); !component.isNull();
+         component = component.nextSiblingElement("Package")) {
+        const auto id = component.firstChildElement("Name").text();
+        if (!selected.contains(id)) continue;
+        const auto offered = available.value(id);
+        if (!canReplaceVersion(component.firstChildElement("Version").text(), offered.version) ||
+            offered.contentSha1.isEmpty()) {
+            error = "This package cannot replace the installed component: " + id;
+            return {};
+        }
+        foundDesktop = foundDesktop || id == setup::desktopPackage;
+        // IFW compares these update markers even when the requested payload is already installed.
+        // Keep the component version and uninstall records so IFW can perform its normal update.
+        for (const auto tag : {"ContentSha1", "LastUpdateDate"}) {
+            const auto marker = component.firstChildElement(tag);
+            if (!marker.isNull()) {
+                component.removeChild(marker);
+                changed = true;
+            }
+        }
+    }
+    if (!foundDesktop) {
+        error = "The Mosaicraft Desktop component is missing from the installed component list.";
+        return {};
+    }
+    if (changed) {
+        QSaveFile output(manifest.fileName());
+        const auto xml = document.toByteArray(2);
+        if (!output.open(QIODevice::WriteOnly) || output.write(xml) != xml.size() || !output.commit()) {
+            error = "Could not prepare the installed component list: " + output.errorString();
+            return {};
+        }
+    }
+    return lock;
+}
+
 QStringList repositoryArguments()
 {
     return {"--set-temp-repository", QUrl::fromLocalFile(setupFile("repository") + '/').toString(QUrl::FullyEncoded)};
@@ -248,7 +327,7 @@ QList<QStringList> installationCommands(const InstallPlan &plan, const SetupPack
     QStringList update, add, remove;
     for (const auto &id : selected) {
         if (!installed.contains(id)) add << id;
-        else if (olderVersion(installed.value(id).version, available.value(id).version)) update << id;
+        else update << id;
     }
     for (const auto id : {setup::webPackage, setup::cropPackage}) {
         if (available.contains(id) && installed.contains(id) && !selected.contains(id)) remove << id;

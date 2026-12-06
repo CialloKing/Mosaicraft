@@ -138,7 +138,8 @@ configure_file("${work}/update.rcc" "${data}/MosaicraftMaintenance.rcc" COPYONLY
 # Both fresh installs and the previous version's maintenance tool consume this local repository.
 set(front "${work}/frontend")
 file(MAKE_DIRECTORY "${front}")
-execute_process(COMMAND "${repogen}" --packages "${packages_dir}" "${front}/repository"
+list(JOIN package_ids "," repair_packages)
+execute_process(COMMAND "${repogen}" --packages "${packages_dir}" --sha-update "${repair_packages}" "${front}/repository"
     COMMAND_ERROR_IS_FATAL ANY)
 execute_process(COMMAND "${creator}" --online-only --template "${installer_base}"
     --config "${config}/config.xml" --packages "${packages_dir}" "${front}/engine.exe"
