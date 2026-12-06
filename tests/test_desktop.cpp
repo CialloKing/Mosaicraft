@@ -269,11 +269,24 @@ int MainWindow::smokeTest(const QString &captureDirectory)
     const auto contents = projectFile.readAll();
     projectFile.close();
     const auto body = QJsonDocument::fromJson(contents).object();
+    auto previousSchema = body;
+    previousSchema.remove("libraryId");
+    previousSchema.remove("libraryRoot");
+    previousSchema.remove("libraryManaged");
+    previousSchema["library"] = library;
+    const auto previousContents = QJsonDocument(previousSchema).toJson();
+    if (!require(projectFile.open(QIODevice::WriteOnly | QIODevice::Truncate) &&
+                 projectFile.write(previousContents) == previousContents.size(), "legacy project binding fixture"))
+    {
+        return 1;
+    }
+    projectFile.close();
     closeDocument(activeDocument);
     if (!require(body["type"] == "mosaicraft-desktop-project", "project format") ||
         !require(ui->projectTabs->count() == 0 && !ui->parameterContent->isEnabled(), "closing the last tab") ||
         !require(openPath(project) && ui->matchWidth->value() == 12 && ui->seedEdit->text() == "1024", "reopen project options") ||
-        !require(ui->projectTabs->count() == 1 && ui->summaryLibrary->text() == QDir::toNativeSeparators(library), "recent project"))
+        !require(ui->projectTabs->count() == 1 && ui->summaryLibrary->text() == QDir::toNativeSeparators(library),
+                 "legacy project restores its original library path"))
     {
         return 1;
     }
