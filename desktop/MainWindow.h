@@ -112,6 +112,10 @@ private:
     void setupDocumentOptions();
     void setupJobProcess();
     void setupLibraryPage();
+    void startLibraryChecks();
+    void checkNextStartupLibrary();
+    void finishStartupLibraryCheck(bool processSucceeded);
+    void cancelStartupLibraryCheck(const QString &id);
     void setupLogWindow();
     void updateLogWindow();
     void appendLog(const QString &text, bool completeLine = true);
@@ -184,12 +188,16 @@ private:
     void appendLibrary();
     void syncLibrary();
     void checkSelectedLibrary();
+    QString saveLibraryCheck(const QString &id, const QString &database, bool ok, const QJsonObject &result,
+                             const QString &message);
     QString libraryFailure(const QJsonObject &result, const QString &message) const;
     void showLibraryReport();
     void renderLibraryReport(const LibraryEntry &entry, const QJsonObject &stats);
     QJsonObject libraryBuildRequest(const LibraryEntry &entry, bool append = false) const;
     void invalidateLibraryPreviews(const QString &root);
     void cancelLibraryTask();
+    void startLibraryWorker(QProcess *child, const QString &cli, const QString &operation,
+                            const QJsonObject &request, bool progress);
     bool runLibraryTask(const QString &operation, const QJsonObject &request, const QString &message,
                         const LibraryEntry &entry = {}, bool makeDefault = false);
     void finishLibraryTask(const JobState &task, bool ok, const QJsonObject &result, const QString &message);
@@ -210,6 +218,10 @@ private:
     QNetworkAccessManager *network;
     QProcess *process;
     QProcess *editor;
+    QProcess *startupLibraryProcess = nullptr;
+    QStringList startupLibraryChecks;
+    QString startupLibraryId;
+    QString startupLibraryDatabase;
     QDialog *logWindow = nullptr;
     QPlainTextEdit *logOutput = nullptr;
     QStringDecoder jobOutputDecoder{QStringDecoder::Utf8};

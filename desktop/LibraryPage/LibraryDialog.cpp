@@ -222,7 +222,8 @@ bool editLibraryEntry(QWidget *parent, LibraryEntry &entry, bool creating, bool 
             error->setText(dialogText("请输入图库名称。"));
             return;
         }
-        if ((creating || (managed && !input.isEmpty())) && !QFileInfo(input).isDir())
+        const bool newSource = managed && !input.isEmpty() && !sameLibraryPath(input, entry.source);
+        if ((creating || newSource) && !QFileInfo(input).isDir())
         {
             error->setText(dialogText("请选择存在的原始素材目录。"));
             return;

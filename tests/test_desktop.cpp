@@ -10,6 +10,8 @@
 #endif
 
 #include <QApplication>
+#include <QCheckBox>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -27,6 +29,7 @@
 #include <QPainter>
 #include <QPlainTextEdit>
 #include <QProcess>
+#include <QPushButton>
 #include <QSettings>
 #include <QStatusBar>
 #include <QTemporaryDir>
@@ -631,6 +634,57 @@ int MainWindow::smokeTest(const QString &captureDirectory)
                  "import registers the existing standalone library and normalizes its path"))
     {
         return 1;
+    }
+    {
+        QSettings launchSettings(root.filePath("startup-check/settings.ini"), QSettings::IniFormat);
+        launchSettings.setValue("general/cli", resolveCli());
+        LibraryRegistry entries(launchSettings);
+        auto optedIn = imported;
+        optedIn.checkOnStartup = true;
+        if (!require(entries.store(optedIn) && entries.store(managed, true), "startup check preferences fixture"))
+        {
+            return 1;
+        }
+
+        MainWindow startup(launchSettings);
+        startup.start({});
+        if (!require(startup.isVisible() && !startup.busy() && !startup.startupLibraryProcess &&
+                     startup.ui->workspaces->currentWidget() == startup.ui->editPage &&
+                     waitUntil([] {}, [&] { return !startup.libraries.find(imported.id)->check.isEmpty(); }) &&
+                     startup.startupLibraryProcess && !startup.busy() && startup.taskDialog->isHidden() &&
+                     startup.libraries.find(managed.id)->check.isEmpty() &&
+                     startup.libraries.find(imported.id)->check["health"].toObject()["missingFiles"].toInt() == 1,
+                     "startup shows the editor first and checks only the opted-in library in the background"))
+        {
+            return 1;
+        }
+        startup.refreshLibraryPage(imported.id);
+        bool restored = false;
+        QTimer::singleShot(0, &startup, [&] {
+            if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+            {
+                auto *option = dialog->findChild<QCheckBox *>("libraryCheckOnStartup");
+                auto *buttons = dialog->findChild<QDialogButtonBox *>();
+                restored = option && option->isChecked() && buttons;
+                if (restored)
+                {
+                    option->setChecked(false);
+                    buttons->button(QDialogButtonBox::Save)->click();
+                }
+                else
+                {
+                    dialog->reject();
+                }
+            }
+        });
+        startup.editLibrary();
+        const LibraryRegistry reopened(launchSettings);
+        if (!require(restored && !reopened.find(imported.id)->checkOnStartup &&
+                     reopened.find(imported.id)->check["health"].isObject(),
+                     "turning off startup checks keeps the previous result and persists the preference"))
+        {
+            return 1;
+        }
     }
     switchWorkspace(Workspace::Edit);
     if (!require(documentLibrary(documents[activeDocument]) == activeLibrary(), "project resolves its bound library"))

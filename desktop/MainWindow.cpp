@@ -138,11 +138,18 @@ MainWindow::MainWindow(QSettings &settings, QWidget *parent)
 
 MainWindow::~MainWindow()
 {
-    process->disconnect(this);
-    if (process->state() != QProcess::NotRunning)
+    for (auto *child : {process, startupLibraryProcess})
     {
-        process->kill();
-        process->waitForFinished(1000);
+        if (!child)
+        {
+            continue;
+        }
+        child->disconnect(this);
+        if (child->state() != QProcess::NotRunning)
+        {
+            child->kill();
+            child->waitForFinished(1000);
+        }
     }
     editor->disconnect(this);
     closePreviewSession();
@@ -543,6 +550,9 @@ void MainWindow::closeEvent(QCloseEvent *event)
             return;
         }
     }
+    startupLibraryChecks.clear();
+    const auto startupId = startupLibraryId;
+    cancelStartupLibraryCheck(startupId);
     logWindow->hide();
     event->accept();
 }

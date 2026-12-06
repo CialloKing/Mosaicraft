@@ -173,6 +173,12 @@ bool MainWindow::runLibraryTask(const QString &operation, const QJsonObject &req
         libraryFeedback->setText(tr("无法创建图库任务的临时目录。"));
         return false;
     }
+    if (!entry.id.isEmpty() && startupLibraryId == entry.id &&
+        (operation == "append-library" || operation == "maintain-library" || operation == "check-library"))
+    {
+        cancelStartupLibraryCheck(entry.id);
+        startupLibraryChecks.prepend(entry.id);
+    }
     if (!message.isEmpty())
     {
         taskCancel->setEnabled(true);
@@ -182,11 +188,17 @@ bool MainWindow::runLibraryTask(const QString &operation, const QJsonObject &req
     updateEditorControls();
     updateOutputControls();
     updateLibraryActions();
-    const QJsonObject payload{{"op", operation}, {"request", request}, {"progress", !message.isEmpty()}};
-    process->start(cli, {"desktop-worker"}, QIODevice::ReadWrite);
-    process->write(QJsonDocument(payload).toJson(QJsonDocument::Compact) + '\n');
-    process->closeWriteChannel();
+    startLibraryWorker(process, cli, operation, request, !message.isEmpty());
     return true;
+}
+
+void MainWindow::startLibraryWorker(QProcess *child, const QString &cli, const QString &operation,
+                                    const QJsonObject &request, bool progress)
+{
+    const QJsonObject payload{{"op", operation}, {"request", request}, {"progress", progress}};
+    child->start(cli, {"desktop-worker"}, QIODevice::ReadWrite);
+    child->write(QJsonDocument(payload).toJson(QJsonDocument::Compact) + '\n');
+    child->closeWriteChannel();
 }
 
 QJsonObject MainWindow::libraryBuildRequest(const LibraryEntry &entry, bool append) const

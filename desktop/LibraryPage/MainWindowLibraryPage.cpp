@@ -191,6 +191,7 @@ void MainWindow::setupLibraryPage()
         {
             if (libraries.remove(id))
             {
+                cancelStartupLibraryCheck(id);
                 librarySummaries.remove(id);
                 libraryReports.remove(id);
                 libraryFeedback->setText(tr("已移除图库。"));
@@ -203,7 +204,7 @@ void MainWindow::setupLibraryPage()
         }
     });
     libraryFeedback->setText(libraries.error());
-    refreshLibraryPage();
+    updateLibraryActions();
 }
 
 void MainWindow::refreshLibraryPage(const QString &select)
@@ -423,32 +424,48 @@ void MainWindow::finishLibraryTask(const JobState &task, bool ok, const QJsonObj
     }
     else if (operation == "check-library")
     {
-        auto checked = entry;
-        if (result.contains("health") && (ok || result["diagnostic"].toObject()["code"] == "library_integrity_failed"))
-        {
-            checked.check = {{"ok", ok}, {"at", QDateTime::currentDateTimeUtc().toString(Qt::ISODate)},
-                              {"database", task.destination}, {"health", result["health"]}};
-            if (result.contains("bytes"))
-            {
-                checked.check.insert("bytes", result["bytes"]);
-            }
-            libraryFeedback->setText(libraries.store(checked)
-                ? (ok ? tr("图库完整性检查通过。") : tr("发现文件或特征异常，详情见图库报告。"))
-                : libraries.error());
-            refreshLibraryPage(checked.id);
-            if (libraryViews->currentWidget() == libraryReportPage && libraryReports.contains(checked.id))
-            {
-                renderLibraryReport(checked, libraryReports.value(checked.id)["stats"].toObject());
-            }
-        }
-        else
-        {
-            libraryFeedback->setText(libraryFailure(result, message));
-        }
+        libraryFeedback->setText(saveLibraryCheck(entry.id, task.destination, ok, result, message));
     }
     updateEditorControls();
     updateOutputControls();
     updateLibraryActions();
+}
+
+QString MainWindow::saveLibraryCheck(const QString &id, const QString &database, bool ok, const QJsonObject &result,
+                                    const QString &message)
+{
+    const auto *entry = libraries.find(id);
+    if (!entry || libraryDatabaseAt(entry->root, entry->managed) != database)
+    {
+        return {};
+    }
+    if (!result.contains("health") || (!ok && result["diagnostic"].toObject()["code"] != "library_integrity_failed"))
+    {
+        return libraryFailure(result, message);
+    }
+
+    auto checked = *entry;
+    checked.check = {{"ok", ok}, {"at", QDateTime::currentDateTimeUtc().toString(Qt::ISODate)},
+                     {"database", database}, {"health", result["health"]}};
+    if (result.contains("bytes"))
+    {
+        checked.check.insert("bytes", result["bytes"]);
+    }
+    const auto saved = libraries.store(checked);
+    if (saved)
+    {
+        startupLibraryChecks.removeAll(id);
+    }
+    if (ui->workspaces->currentWidget() == ui->libraryPage)
+    {
+        refreshLibraryPage();
+        if (saved && selection(libraryList) == id && libraryViews->currentWidget() == libraryReportPage &&
+            libraryReports.contains(id))
+        {
+            renderLibraryReport(checked, libraryReports.value(id)["stats"].toObject());
+        }
+    }
+    return saved ? (ok ? tr("图库完整性检查通过。") : tr("发现文件或特征异常，详情见图库报告。")) : libraries.error();
 }
 
 void MainWindow::createLibrary()
@@ -484,7 +501,20 @@ void MainWindow::editLibrary()
     bool makeDefault = false;
     if (editLibraryEntry(this, edited, false, makeDefault, resolveCli()))
     {
-        libraryFeedback->setText(libraries.store(edited) ? tr("图库设置已保存。") : libraries.error());
+        const auto *current = libraries.find(edited.id);
+        if (!current)
+        {
+            refreshLibraryPage();
+            return;
+        }
+        // Keep a check that completed while the settings dialog was open.
+        edited.check = current->check;
+        const auto saved = libraries.store(edited);
+        if (saved && !edited.checkOnStartup)
+        {
+            cancelStartupLibraryCheck(edited.id);
+        }
+        libraryFeedback->setText(saved ? tr("图库设置已保存。") : libraries.error());
         refreshLibraryPage(edited.id);
     }
 }
