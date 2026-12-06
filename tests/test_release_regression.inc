@@ -242,6 +242,7 @@ TEST_CASE("same-device crop drains before a large image and retries CUDA faults 
     }
     bool enoughMemory = true;
     bool largeSecondary = false;
+    bool singleLane = false;
     SmartCropCudaFault fault = SmartCropCudaFault::None;
     SUBCASE("both lanes, including a large-image fence")
     {
@@ -262,6 +263,12 @@ TEST_CASE("same-device crop drains before a large image and retries CUDA faults 
     {
         enoughMemory = false;
     }
+    SUBCASE("a single session retries with its models serialized")
+    {
+        singleLane = true;
+        enoughMemory = false;
+        fault = SmartCropCudaFault::OutOfMemory;
+    }
 
     TempWorkspace workspace;
     for (int i = 0; i < 4; ++i)
@@ -279,7 +286,7 @@ TEST_CASE("same-device crop drains before a large image and retries CUDA faults 
     auto ready = secondaryStarted.get_future();
     std::atomic<bool> secondaryActive{false}, released{false};
     std::atomic<bool> stoppedCuda{false};
-    bool drained = false, retried = false;
+    bool drained = false, retried = false, serialized = false, replayedSerially = false;
     ImageNormalizer primary(16, 16, [&](const cv::Mat &image)
     {
         const auto index = image.at<cv::Vec3b>(0, 0)[0];
@@ -289,7 +296,12 @@ TEST_CASE("same-device crop drains before a large image and retries CUDA faults 
         }
         if (index == 1)
         {
+            if (singleLane && !serialized)
+            {
+                throw SmartCropError("smart_crop_cuda_inference", "injected primary CUDA fault", fault);
+            }
             retried = true;
+            replayedSerially = serialized;
         }
         if (index == 2)
         {
@@ -339,23 +351,30 @@ TEST_CASE("same-device crop drains before a large image and retries CUDA faults 
         },
         []()
         {
+        }, 0, {}, false, false, [&]()
+        {
+            serialized = true;
         }};
     std::vector<int> completed;
     ImageNormalizer::StandaloneTimings timings;
     detail::CudaCropPipelineStats stats;
     std::vector<ImageNormalizer> normalizers;
     normalizers.push_back(std::move(primary));
-    normalizers.push_back(std::move(secondary));
+    if (!singleLane)
+    {
+        normalizers.push_back(std::move(secondary));
+    }
     detail::runCudaCropPipeline(normalizers, 4, paths, [&](bool ok)
     {
         completed.push_back(ok);
     }, timings, policy, stats, nullptr, largeSecondary ? 64 * 1024 * 1024 : 12 * 1024);
-    CHECK((drained || largeSecondary));
+    CHECK((drained || largeSecondary || singleLane));
     CHECK(retried == (!enoughMemory || fault != SmartCropCudaFault::None));
     CHECK(stoppedCuda == (fault == SmartCropCudaFault::RestartRequired));
     CHECK(completed == std::vector<int>{1, 1, 1, 1});
     CHECK((timings.dualOverlapMs > 0) == enoughMemory);
     CHECK(stats.retries == (fault == SmartCropCudaFault::None ? 0 : 1));
+    CHECK(replayedSerially == (fault != SmartCropCudaFault::None));
 }
 
 TEST_CASE("online CUDA crop bounds lookahead and gives the blocked head an exclusive turn")

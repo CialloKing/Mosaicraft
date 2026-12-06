@@ -25,9 +25,9 @@ SmartCropCudaRecovery::SmartCropCudaRecovery(const SmartCropModelPair &models, R
                   *session = std::make_unique<SmartCropInference>(models, CropDevice::Cuda);
                   (*session)->probe();
               },
-              [session](const cv::Mat &image)
+              [session](const cv::Mat &image, bool overlapModels)
               {
-                  return (*session)->analyze(image);
+                  return (*session)->analyze(image, overlapModels);
               },
               [session]() { session->reset(); }};
       }(), runtime, Clock::now, reportFallback)
@@ -133,7 +133,8 @@ void SmartCropCudaRecovery::fallback(const SmartCropError &error)
     }
 }
 
-std::optional<SmartCropAnalysis> SmartCropCudaRecovery::tryAnalyze(const cv::Mat &image, bool deferDeviceFault)
+std::optional<SmartCropAnalysis> SmartCropCudaRecovery::tryAnalyze(const cv::Mat &image, bool deferDeviceFault,
+                                                                    bool overlapModels)
 {
     if (m_probe.valid() && m_probe.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
     {
@@ -154,7 +155,7 @@ std::optional<SmartCropAnalysis> SmartCropCudaRecovery::tryAnalyze(const cv::Mat
         {
             try
             {
-                result = m_operations.analyze(image);
+                result = m_operations.analyze(image, overlapModels);
             }
             catch (...)
             {

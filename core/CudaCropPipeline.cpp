@@ -413,7 +413,8 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             const bool reinitialize = ownsDrain && std::exchange(reprobe, false);
             const auto stopDevice = ownsDrain ? std::exchange(deviceFault, std::nullopt) : std::nullopt;
             const bool defer = isPrimary && usedCuda && !ownsDrain && !item.retry &&
-                               (online || phase.sessions > 1 || std::any_of(lanes.begin() + 1, lanes.end(), [](const Lane &other)
+                               (policy.serializePrimaryModels || online || phase.sessions > 1 ||
+                                std::any_of(lanes.begin() + 1, lanes.end(), [](const Lane &other)
                                {
                                    return other.busy || other.resident;
                                }));
@@ -441,6 +442,11 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             std::optional<SmartCropError> retry;
             try
             {
+                if (isPrimary && item.retry && policy.serializePrimaryModels)
+                {
+                    // 重试先停掉模型并行，降低再次同时申请两套工作区的风险。
+                    policy.serializePrimaryModels();
+                }
                 if (stopDevice)
                 {
                     policy.stopCuda(*stopDevice);

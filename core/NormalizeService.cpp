@@ -402,7 +402,7 @@ detail::CudaCropMemory cudaCropMemory(int device)
 
 std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &properties, int threads,
                                                   const BuildRequest &request, uint64_t featureReserve, bool online,
-                                                  std::size_t queueBytes, int encodeWorkers)
+                                                  std::size_t queueBytes, int encodeWorkers, bool overlapModels)
 {
     int driver = 0, runtime = 0;
     const auto size = GetEnvironmentVariableW(L"LOCALAPPDATA", nullptr, 0);
@@ -468,6 +468,10 @@ std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &propert
         key.push_back(nlohmann::json::array({"build", static_cast<int>(request.backend), request.device,
                                             request.encoding.jpgQuality, request.encoding.pngLevel,
                                             request.encoding.webpQuality.value_or(-1), featureReserve, encodeWorkers}));
+        if (overlapModels)
+        {
+            key.push_back("concurrent-crop-models");
+        }
     }
     return detail::CudaCropCache(std::filesystem::path(local) / L"Mosaicraft" / L"cuda-crop-tuning.sqlite3", key.dump());
 }
@@ -492,9 +496,9 @@ void detail::CudaCropSchedule::configure(const BuildRequest &request, SmartCropS
                         crop::requestedPrecision() == crop::ConvPrecision::Fp32;
     const auto device = session.cudaDevice();
     cudaDeviceProp properties{};
+    const bool canQueryDevice = device >= 0 && cudaGetDeviceProperties(&properties, device) == cudaSuccess;
     m_featureReserve = featureReserve;
-    if (requested != 1 && count >= (requested ? 32u : 128u) && device >= 0 &&
-        cudaGetDeviceProperties(&properties, device) == cudaSuccess)
+    if (requested != 1 && count >= (requested ? 32u : 128u) && canQueryDevice)
     {
         const auto precision = crop::devicePrecision(crop::requestedPrecision(), properties.major, properties.minor,
                                                      properties.name);
@@ -525,6 +529,11 @@ void detail::CudaCropSchedule::configure(const BuildRequest &request, SmartCropS
             // 按剩余应用线程数分配编码名额，避免抢占推理、解码和写出的线程。
             m_encodeWorkers = std::clamp(threads - m_sessions - 2, 0, 2);
         }
+        // 编码积压时优先给编解码器留 CPU 资源。Ada 的推理密集型建库受益于双模型并行。
+        m_overlapModels = !request.normalizeOnly && request.cropMode == CropMode::SmartAnime &&
+            canQueryDevice && properties.major == 8 && properties.minor == 9 && properties.concurrentKernels &&
+            crop::requestedPrecision() == crop::ConvPrecision::Fp32 && m_encodeWorkers == 0 &&
+            threads >= 2 * m_sessions + 2;
         std::uint64_t total = 0;
         const auto available = availableMemory(&total);
         const auto budget = std::min(total / 24, available / 6);
@@ -542,7 +551,8 @@ void detail::CudaCropSchedule::configure(const BuildRequest &request, SmartCropS
     {
         try
         {
-            m_cache = cudaCropCache(properties, threads, request, featureReserve, online, m_queueBytes, m_encodeWorkers);
+            m_cache = cudaCropCache(properties, threads, request, featureReserve, online, m_queueBytes,
+                                    m_encodeWorkers, m_overlapModels);
         }
         catch (...)
         {
@@ -572,7 +582,15 @@ void detail::CudaCropSchedule::run(const BuildRequest &request, SmartCropSession
                                    const std::function<void(bool)> &complete, ImageNormalizer::StandaloneTimings &timings,
                                    const std::function<void()> &checkCanceled, const CudaCropLibraryOutput *library)
 {
-    auto normalizers = session.cudaNormalizers(m_sessions, request.normalizeWidth, request.normalizeHeight);
+    auto normalizers = session.cudaNormalizers(m_sessions, request.normalizeWidth, request.normalizeHeight, m_overlapModels);
+    std::function<void()> serializePrimaryModels;
+    if (m_overlapModels)
+    {
+        serializePrimaryModels = [&]()
+        {
+            session.serializePrimaryModels();
+        };
+    }
     const CudaCropPipelinePolicy limits{
         [device = session.cudaDevice(), reserve = m_featureReserve]()
         {
@@ -605,7 +623,8 @@ void detail::CudaCropSchedule::run(const BuildRequest &request, SmartCropSession
         {
             return session.reusableCudaInputBytes(lane);
         }, m_featureReserve == 0,
-        request.cropMode == CropMode::SmartAnime && detail::animeCudaInputMode() == "fused"};
+        request.cropMode == CropMode::SmartAnime && detail::animeCudaInputMode() == "fused",
+        std::move(serializePrimaryModels)};
     runCudaCropPipeline(normalizers, count, paths, complete, timings, limits, m_stats,
                         m_tuner ? &*m_tuner : nullptr, m_queueBytes, library);
 }
@@ -625,6 +644,7 @@ void detail::CudaCropSchedule::report(RuntimeContext &runtime, const ImageNormal
         runtime.metric("smartCropCudaMemoryDenials", static_cast<double>(m_stats.memoryDenied));
         runtime.metric("smartCropCudaWriterBackpressureMs", m_stats.writerBackpressureMs);
         runtime.metric("smartCropEncodeWorkers", m_encodeWorkers);
+        runtime.metric("smartCropModelWorkers", modelWorkers());
         runtime.metric("smartCropPreencodedImages", static_cast<double>(m_stats.preencodedImages));
         runtime.metric("smartCropPreencodeMs", m_stats.preencodeMs);
         runtime.metric("smartCropCudaMemoryBypasses", static_cast<double>(m_stats.memoryBypasses));

@@ -32,6 +32,7 @@ struct CudaCropPipelinePolicy
     std::function<std::uint64_t(std::size_t)> reusableInputBytes;
     bool sampleIsolatedMemory = false;
     bool largeFusedInput = false;
+    std::function<void()> serializePrimaryModels;
 };
 
 struct CudaCropPipelineStats
@@ -84,6 +85,10 @@ public:
     {
         return m_encodeWorkers;
     }
+    int modelWorkers() const
+    {
+        return m_overlapModels ? m_sessions : 0;
+    }
     bool usesPipeline() const
     {
         return m_sessions > 1 || m_singlePipeline;
@@ -102,6 +107,7 @@ public:
 private:
     int m_sessions = 1, m_requested = 0, m_encodeWorkers = 0;
     bool m_singlePipeline = false;
+    bool m_overlapModels = false;
     uint64_t m_featureReserve = 0;
     uint64_t m_precisionWeightReserve = 0;
     std::size_t m_queueBytes = kCudaCropDefaultQueueBytes;

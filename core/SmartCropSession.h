@@ -17,7 +17,7 @@ public:
     SmartCropSession(CropMode mode, CropDevice policy, RuntimeContext &runtime, bool standalone, std::optional<int> vulkan = {});
     ~SmartCropSession();
     ImageNormalizer normalizer(int width, int height);
-    std::vector<ImageNormalizer> cudaNormalizers(int count, int width, int height);
+    std::vector<ImageNormalizer> cudaNormalizers(int count, int width, int height, bool overlapModels);
     bool primaryUsesCuda() const noexcept;
     int cudaDevice() const noexcept
     {
@@ -30,13 +30,17 @@ public:
         m_deferPrimaryFault = defer;
     }
     void retryPrimaryCuda();
+    void serializePrimaryModels() noexcept
+    {
+        m_serializePrimaryModels = true;
+    }
     void stopCudaForDeviceFault(const SmartCropError &error);
     CropDevice initialDevice() const;
     void finish();
     void report(const SmartCropSession *secondary = nullptr) const;
 
 private:
-    SmartCropAnalysis analyze(const cv::Mat &image);
+    SmartCropAnalysis analyze(const cv::Mat &image, bool overlapModels = false);
     void useSession(CropDevice device);
     void reportDevice(const char *device) const;
 
@@ -61,6 +65,7 @@ private:
     std::vector<CudaLane> m_cudaLanes;
     std::atomic<bool> m_primaryCuda{false};
     bool m_deferPrimaryFault = false;
+    bool m_serializePrimaryModels = false;
     size_t m_cpuImages = 0, m_cudaImages = 0, m_vulkanImages = 0;
 };
 }

@@ -54,12 +54,12 @@ void SmartCropSession::reportDevice(const char *device) const
     }
 }
 
-SmartCropAnalysis SmartCropSession::analyze(const cv::Mat &image)
+SmartCropAnalysis SmartCropSession::analyze(const cv::Mat &image, bool overlapModels)
 {
 #if MOSAICRAFT_SMART_CROP_CUDA
     if (m_autoCuda)
     {
-        if (auto result = m_autoCuda->tryAnalyze(image, m_deferPrimaryFault))
+        if (auto result = m_autoCuda->tryAnalyze(image, m_deferPrimaryFault, overlapModels && !m_serializePrimaryModels))
         {
             m_primaryCuda = true;
             m_runtime.metric("smartCropCudaImages", static_cast<double>(++m_cudaImages));
@@ -75,7 +75,7 @@ SmartCropAnalysis SmartCropSession::analyze(const cv::Mat &image)
     {
         useSession(CropDevice::Cpu);
     }
-    auto result = m_session->analyze(image);
+    auto result = m_session->analyze(image, overlapModels && !m_serializePrimaryModels);
     if (m_vulkan)
     {
         m_runtime.metric("smartCropVulkanImages", static_cast<double>(++m_vulkanImages));
@@ -99,15 +99,18 @@ ImageNormalizer SmartCropSession::normalizer(int width, int height)
     }, &m_stats);
 }
 
-std::vector<ImageNormalizer> SmartCropSession::cudaNormalizers(int count, int width, int height)
+std::vector<ImageNormalizer> SmartCropSession::cudaNormalizers(int count, int width, int height, bool overlapModels)
 {
     std::vector<ImageNormalizer> result;
     result.reserve(count);
-    result.push_back(normalizer(width, height));
+    result.emplace_back(width, height, [this, overlapModels](const cv::Mat &image)
+    {
+        return analyze(image, overlapModels);
+    }, &m_stats);
     m_cudaLanes.resize(count - 1);
     for (auto &lane : m_cudaLanes)
     {
-        result.emplace_back(width, height, [this, &lane](const cv::Mat &image)
+        result.emplace_back(width, height, [this, &lane, overlapModels](const cv::Mat &image)
         {
             if (!lane.session)
             {
@@ -116,7 +119,7 @@ std::vector<ImageNormalizer> SmartCropSession::cudaNormalizers(int count, int wi
                 session->probe();
                 lane.session = std::move(session);
             }
-            auto analysis = lane.session->analyze(image);
+            auto analysis = lane.session->analyze(image, overlapModels);
             ++lane.images;
             return analysis;
         }, &lane.stats);

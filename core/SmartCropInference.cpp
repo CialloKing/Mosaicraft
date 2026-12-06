@@ -10,9 +10,11 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <fstream>
 #include <new>
 #include <string>
+#include <system_error>
 #include <utility>
 #include "json.hpp"
 #include <opencv2/dnn.hpp>
@@ -26,6 +28,7 @@
 #endif
 #if MOSAICRAFT_SMART_CROP_CUTLASS
 #include "cmake/ports/opencv5/cutlass_crop_precision.hpp"
+#include "WorkerPool.h"
 #if __has_include(<opencv2/dnn/mosaicraft_cuda_timing.hpp>)
 #include <opencv2/dnn/mosaicraft_cuda_timing.hpp>
 #define MOSAICRAFT_HAS_CUDA_DNN_TIMING 1
@@ -515,6 +518,11 @@ struct SmartCropInference::Impl
     cv::dnn::Net saliency;
     cv::Ptr<cv::FaceDetectorYN> real;
     cv::dnn::Net anime;
+#if MOSAICRAFT_SMART_CROP_CUTLASS
+    bool foregroundWorkerUnavailable = false;
+    int foregroundDevice = -1;
+    std::unique_ptr<WorkerPool> foregroundWorker;
+#endif
 #if MOSAICRAFT_SMART_CROP_VULKAN
     std::unique_ptr<SmartCropVulkan> vulkan;
 #endif
@@ -731,6 +739,102 @@ struct SmartCropInference::Impl
         }
         return std::move(native.faces);
     }
+
+#if MOSAICRAFT_SMART_CROP_CUTLASS
+    bool enableForegroundWorker()
+    {
+        if (!foregroundWorker && !foregroundWorkerUnavailable)
+        {
+            try
+            {
+                foregroundWorker = std::make_unique<WorkerPool>(1);
+            }
+            catch (const std::system_error &)
+            {
+                // Thread creation is optional. Keep the already-probed networks usable.
+                foregroundWorkerUnavailable = true;
+            }
+        }
+        return foregroundWorker != nullptr;
+    }
+
+    SmartCropAnalysis analyzeConcurrent(const cv::Mat &image)
+    {
+        using Clock = std::chrono::steady_clock;
+        cv::Mat mask;
+        double saliencyMs = 0;
+        const int cudaDevice = runDnn(device, []()
+        {
+            return cv::cuda::getDevice();
+        });
+        const auto optimizedBefore = optimizedCudaInputs;
+        // The face and saliency networks own different streams and mutable state.
+        foregroundWorker->start(1, [&](std::size_t)
+        {
+            if (foregroundDevice != cudaDevice)
+            {
+                // OpenCV also initializes the runtime context when it sets a thread's device.
+                runDnn(device, [&]()
+                {
+                    cv::cuda::setDevice(cudaDevice);
+                });
+                foregroundDevice = cudaDevice;
+            }
+            const auto start = Clock::now();
+            mask = foreground(image);
+            saliencyMs = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+        });
+        const auto start = Clock::now();
+        std::exception_ptr faceError;
+        std::vector<cv::Rect2d> faces;
+        try
+        {
+            faces = mode == CropMode::SmartReal ? realFaces(image) : animeFaces(image);
+        }
+        catch (...)
+        {
+            faceError = std::current_exception();
+        }
+        const auto faceMs = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+        try
+        {
+            foregroundWorker->wait();
+        }
+        catch (...)
+        {
+            if (!faceError)
+            {
+                throw;
+            }
+            // Report a fault from either stream with the most restrictive recovery requirement.
+            const auto fault = [](const std::exception_ptr &error)
+            {
+                try
+                {
+                    std::rethrow_exception(error);
+                }
+                catch (const SmartCropError &cropError)
+                {
+                    return cropError.cudaFault();
+                }
+                catch (...)
+                {
+                    return SmartCropCudaFault::None;
+                }
+            };
+            if (fault(std::current_exception()) >= fault(faceError))
+            {
+                throw;
+            }
+        }
+        if (faceError)
+        {
+            std::rethrow_exception(faceError);
+        }
+        return {std::move(mask), std::move(faces), saliencyMs, faceMs, mode,
+                optimizedCudaInputs - optimizedBefore, {}};
+    }
+#endif
 };
 
 SmartCropModelPair loadSmartCropModelPair(CropMode mode)
@@ -778,7 +882,7 @@ catch (const cv::Exception &error)
     throw SmartCropError("smart_crop_model", std::string("OpenCV could not load the smart crop models: ") + error.what());
 }
 
-SmartCropAnalysis SmartCropInference::analyze(const cv::Mat &image) try
+SmartCropAnalysis SmartCropInference::analyze(const cv::Mat &image, [[maybe_unused]] bool overlapModels) try
 {
     using Clock = std::chrono::steady_clock;
     const auto previousOptimizedInputs = m_impl->optimizedCudaInputs;
@@ -808,11 +912,25 @@ SmartCropAnalysis SmartCropInference::analyze(const cv::Mat &image) try
                 cv::dnn::setMosaicraftCudaTiming(nullptr);
             }
         }
-    } scope(timingEnabled && m_impl->device == CropDevice::Cuda);
+    };
+#endif
+#if MOSAICRAFT_SMART_CROP_CUTLASS
+    const bool trace = m_impl->device == CropDevice::Cuda && crop::precisionTraceEnabled();
+    // Diagnostics use one thread to keep model labels and CUDA timing samples ordered.
+    if (overlapModels && m_impl->device == CropDevice::Cuda && !trace
+#if defined(MOSAICRAFT_HAS_CUDA_DNN_TIMING)
+        && !timingEnabled
+#endif
+        && m_impl->enableForegroundWorker())
+    {
+        return m_impl->analyzeConcurrent(image);
+    }
+#endif
+#if defined(MOSAICRAFT_HAS_CUDA_DNN_TIMING)
+    TimingScope scope(timingEnabled && m_impl->device == CropDevice::Cuda);
 #endif
     const auto start = Clock::now();
 #if MOSAICRAFT_SMART_CROP_CUTLASS
-    const bool trace = m_impl->device == CropDevice::Cuda && crop::precisionTraceEnabled();
     if (trace)
     {
         std::fprintf(stderr, "smart-crop-model U2-NetP\n");
@@ -882,7 +1000,7 @@ SmartCropInference::SmartCropInference(const SmartCropModelPair &, CropDevice, s
     throw SmartCropError("smart_crop_unavailable", "this build does not support smart crop");
 }
 
-SmartCropAnalysis SmartCropInference::analyze(const cv::Mat &)
+SmartCropAnalysis SmartCropInference::analyze(const cv::Mat &, bool)
 {
     throw SmartCropError("smart_crop_unavailable", "this build does not support smart crop");
 }

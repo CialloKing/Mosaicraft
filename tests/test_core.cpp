@@ -2948,8 +2948,9 @@ TEST_CASE("smart crop retries a temporary GPU failure and confirms recovery on a
     SmartCropCudaRecovery::Clock::time_point now{};
     RuntimeContext runtime(false);
     std::atomic<int> probes{0}, analyses{0};
-    SmartCropCudaRecovery recovery({[&]() { ++probes; }, [&](const cv::Mat &)
+    SmartCropCudaRecovery recovery({[&]() { ++probes; }, [&](const cv::Mat &, bool overlapModels)
     {
+        CHECK(overlapModels == (analyses == 0));
         if (++analyses == 2)
         {
             throw SmartCropError("test_oom", "device out of memory", SmartCropCudaFault::Retryable);
@@ -2957,7 +2958,7 @@ TEST_CASE("smart crop retries a temporary GPU failure and confirms recovery on a
         return SmartCropAnalysis{};
     }, []() {}}, runtime, [&]() { return now; });
     REQUIRE(recovery.initialize());
-    CHECK(recovery.tryAnalyze({}).has_value());
+    CHECK(recovery.tryAnalyze({}, false, true).has_value());
     CHECK_FALSE(recovery.tryAnalyze({}).has_value());
     CHECK(runtime.snapshot().metrics.at("smartCropCudaFallbacks") == 1);
     now += 4s;
@@ -2988,7 +2989,7 @@ TEST_CASE("smart crop backs off failed probes and stops retrying when a restart 
     {
         const auto fault = ++probes == 8 ? SmartCropCudaFault::RestartRequired : SmartCropCudaFault::Retryable;
         throw SmartCropError("test_cuda_fault", "CUDA unavailable", fault);
-    }, [](const cv::Mat &) { return SmartCropAnalysis{}; }, []() {}}, runtime, [&]() { return now; });
+    }, [](const cv::Mat &, bool) { return SmartCropAnalysis{}; }, []() {}}, runtime, [&]() { return now; });
     REQUIRE_FALSE(recovery.initialize());
     int expected = 1;
     for (auto delay : {5s, 10s, 20s, 40s, 60s, 60s, 60s})
@@ -3023,7 +3024,7 @@ TEST_CASE("smart crop surfaces a model contract error even after the final CPU i
             throw SmartCropError("test_cuda_fault", "CUDA unavailable", SmartCropCudaFault::Retryable);
         }
         throw SmartCropError("smart_crop_model", "unexpected tensor shape");
-    }, [](const cv::Mat &) { return SmartCropAnalysis{}; }, []() {}}, runtime, [&]() { return now; });
+    }, [](const cv::Mat &, bool) { return SmartCropAnalysis{}; }, []() {}}, runtime, [&]() { return now; });
     REQUIRE_FALSE(recovery.initialize());
     now += 5s;
     CHECK_FALSE(recovery.tryAnalyze({}).has_value());

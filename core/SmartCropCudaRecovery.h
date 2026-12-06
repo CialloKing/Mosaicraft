@@ -17,7 +17,7 @@ public:
     struct Operations
     {
         std::function<void()> probe;
-        std::function<SmartCropAnalysis(const cv::Mat &)> analyze;
+        std::function<SmartCropAnalysis(const cv::Mat &, bool)> analyze;
         std::function<void()> release;
     };
 
@@ -28,7 +28,8 @@ public:
     bool initialize();
     void finish();
     void stopForDeviceFault(const SmartCropError &error);
-    std::optional<SmartCropAnalysis> tryAnalyze(const cv::Mat &image, bool deferDeviceFault = false);
+    std::optional<SmartCropAnalysis> tryAnalyze(const cv::Mat &image, bool deferDeviceFault = false,
+                                                bool overlapModels = false);
 
 private:
     void startProbe();

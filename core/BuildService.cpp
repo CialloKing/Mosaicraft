@@ -1080,7 +1080,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
         if (useCropSchedule)
         {
             featureThreads = std::min(slots, std::max(1, cropThreadBudget - cropSchedule.sessions() -
-                                                         1 - cropSchedule.encodeWorkers()));
+                                                         1 - cropSchedule.encodeWorkers() - cropSchedule.modelWorkers()));
         }
 #endif
         WorkerPool workers(featureThreads);
