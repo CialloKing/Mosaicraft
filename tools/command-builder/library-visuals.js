@@ -128,9 +128,11 @@ const libraryVisuals = (() => {
         <figure class="library-plot"><figcaption>平均 LAB a/b 气泡分布</figcaption>
           <label class="library-bubble-controls">参考亮度 L* <input type="range" min="0" max="100" value="65"><output>65</output></label>
           <p class="hint">气泡面积表示数量。参考亮度只改变显示颜色，超出 sRGB 色域的颜色近似显示。</p>
+          <label><input type="checkbox" class="library-bubble-full"> 显示完整 a/b 范围</label>
           <div class="library-bubble-plot"><span>b* ↑</span><canvas width="384" height="384" role="img"
           aria-label="LAB a 向右、b 向上，气泡面积代表样本数量" data-axes="${colors.axes}" data-colors="${escapeAttr(JSON.stringify(colors.ab))}"></canvas>
-          <span>a* →</span></div><p class="hint library-bubble-bin">移到图上查看分桶数量。</p></figure>
+          <span>a* →</span></div><p class="hint"><span class="library-bubble-range"></span> ·
+          <span class="library-bubble-bin">移到图上查看分桶数量。</span></p></figure>
         ${chromaChart(rows, colors)}
       </details></section>`;
   }
@@ -153,16 +155,30 @@ const libraryVisuals = (() => {
       const peak = Math.max(1, ...values);
       const axes = Number(canvas.dataset.axes);
       const size = canvas.width;
-      const step = size / axes;
+      const center = axes / 2;
+      const binWidth = 256 / axes;
+      // 平均色常挤在中性点附近。默认放大到有样本的范围，并保留可比较的全量坐标。
+      const occupied = values.reduce((extent, count, index) => {
+        if (!count) return extent;
+        const a = index % axes + .5 - center;
+        const b = Math.floor(index / axes) + .5 - center;
+        return Math.max(extent, Math.max(Math.abs(a), Math.abs(b)) + .5);
+      }, axes / 8);
       const figure = canvas.closest('figure');
       const controls = figure.querySelector('.library-bubble-controls');
+      const full = figure.querySelector('.library-bubble-full');
+      const extentLabel = figure.querySelector('.library-bubble-range');
       const bin = figure.querySelector('.library-bubble-bin');
       const binHint = bin.textContent;
       const slider = controls.querySelector('input');
       const output = controls.querySelector('output');
+      const visible = () => full.checked ? center : occupied;
       const draw = () => {
         const lightness = slider.valueAsNumber;
+        const extent = visible();
+        const step = size / (2 * extent);
         output.value = lightness;
+        extentLabel.textContent = `坐标 ±${extent * binWidth}`;
         context.clearRect(0, 0, size, size);
         context.strokeStyle = '#64718a';
         context.beginPath();
@@ -173,24 +189,26 @@ const libraryVisuals = (() => {
         context.stroke();
         values.forEach((count, index) => {
           if (!count) return;
-          const aBin = index % axes + .5;
-          const bBin = Math.floor(index / axes) + .5;
+          const aBin = index % axes + .5 - center;
+          const bBin = Math.floor(index / axes) + .5 - center;
           const radius = .46 * step * Math.sqrt(count / peak);
-          context.fillStyle = labColor(lightness, aBin * 256 / axes - 128, bBin * 256 / axes - 128);
+          context.fillStyle = labColor(lightness, aBin * binWidth, bBin * binWidth);
           context.beginPath();
-          context.arc(aBin * step, size - bBin * step, radius, 0, 2 * Math.PI);
+          context.arc(size / 2 + aBin * step, size / 2 - bBin * step, radius, 0, 2 * Math.PI);
           context.fill();
         });
       };
       canvas.addEventListener('pointermove', event => {
-        const a = Math.floor(event.offsetX * axes / canvas.clientWidth);
-        const b = axes - 1 - Math.floor(event.offsetY * axes / canvas.clientHeight);
+        const extent = visible();
+        const a = center - extent + Math.floor(2 * extent * event.offsetX / canvas.clientWidth);
+        const b = center + extent - 1 - Math.floor(2 * extent * event.offsetY / canvas.clientHeight);
         if (a < 0 || a >= axes || b < 0 || b >= axes) return;
-        const range = index => `${index * 256 / axes - 128} 至 ${(index + 1) * 256 / axes - 128}`;
+        const range = index => `${(index - center) * binWidth} 至 ${(index + 1 - center) * binWidth}`;
         bin.textContent = `a* ${range(a)} · b* ${range(b)} · ${formatCount(values[b * axes + a])} 个样本`;
       });
       canvas.addEventListener('pointerleave', () => { bin.textContent = binHint; });
       slider.addEventListener('input', draw);
+      full.addEventListener('change', draw);
       draw();
     });
   }
