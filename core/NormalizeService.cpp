@@ -433,6 +433,7 @@ std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &propert
     {
         key.push_back(kVersion);
         key.push_back(kApiVersion);
+        key.push_back("prefetch-across-windows");
     }
     for (const auto &field : nlohmann::json::array({threads, request.normalizeWidth, request.normalizeHeight,
                                                    mode, "per-image-memory", detail::kCudaCropSafetyBytes}))

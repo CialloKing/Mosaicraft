@@ -155,7 +155,8 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             };
             changed.wait(lock, [&]()
             {
-                return canceled() || ((online || index < phaseEnd) && (pending.empty() || !pending.front().exclusive));
+                // 调优窗口只限制推理。读图按队列预算为下一窗口准备输入。
+                return canceled() || pending.empty() || !pending.front().exclusive;
             });
             if (canceled())
             {
