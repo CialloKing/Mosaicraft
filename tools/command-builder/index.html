@@ -277,8 +277,63 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
 .db-result p, .db-result figure { margin: 8px 0; }
 .db-histogram { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; list-style: none; margin: 8px 0; padding: 0; text-align: center; }
 .db-histogram li { display: grid; grid-template-rows: auto 6rem auto; align-items: end; gap: 4px; overflow-wrap: anywhere; }
-.db-histogram-track { display: flex; align-items: end; height: 100%; background: var(--bg); }
-.db-histogram-fill { width: 100%; background: var(--accent); }
+.db-histogram-track { display: flex; align-items: end; height: 100%; background: var(--input-bg); border-radius: 4px; overflow: hidden; }
+.db-histogram-fill { width: 100%; height: var(--portion); background: var(--color); border-radius: 3px; }
+.library-summary { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 8rem),1fr)); gap: 8px; margin-top: 8px; }
+.library-summary > div { padding: 10px 12px; background: var(--input-bg); border: 1px solid var(--border); border-radius: 6px; }
+.library-summary dt { color: var(--fg2); }
+.library-summary dd { font-size: 1.15rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.library-charts, .library-comparison { display: grid; gap: 12px; margin-top: 12px; }
+.library-charts { grid-template-columns: minmax(0, 1fr); }
+.library-comparison { grid-template-columns: repeat(auto-fit,minmax(min(100%,24rem),1fr)); }
+.library-charts, .library-plot { min-width: 0; }
+.library-charts .library-plot { margin: 0; }
+.library-plot { padding: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; font-variant-numeric: tabular-nums; }
+.library-plot figcaption, .library-plot h5 { font-size: .95rem; font-weight: 600; }
+.library-plot .hint { color: var(--fg2); font-size: .78rem; }
+.library-colors { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,20rem),1fr)); gap: 2px 16px; list-style: none; margin-top: 8px; }
+.library-colors li { display: grid; grid-template-columns: .75rem 4rem minmax(1rem,1fr) auto 3.55rem; align-items: center; gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--border); }
+.library-colors strong, .library-share { text-align: right; white-space: nowrap; }
+.library-share { color: var(--fg2); }
+.library-swatch { height: .75rem; background: var(--color); border-radius: 3px; }
+.library-color-track { display: flex; height: .55rem; background: var(--input-bg); border-radius: 3px; overflow: hidden; }
+.library-color-track > span { flex: none; background: var(--color); }
+.library-matrix-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; color: var(--fg2); }
+.library-matrix-mobile { display: none; }
+.library-matrix-key { padding: 0 5px; background: var(--input-bg); border: 1px solid var(--border); border-radius: 3px; }
+.library-matrix-key.is-rare { border: 1px dashed var(--error); color: var(--fg); }
+.library-matrix-scroll, .library-chroma-scroll { overflow-x: auto; }
+.library-matrix { width: 100%; border-spacing: 4px 3px; text-align: center; white-space: nowrap; }
+.library-matrix th { font-weight: 500; color: var(--fg2); padding: 3px; }
+.library-matrix th:first-child { position: sticky; left: 0; z-index: 1; background: var(--panel); text-align: left; padding-right: 8px; }
+.library-matrix-cell { display: block; padding: 3px; background: var(--color); border: 1px solid var(--border); border-radius: 4px; }
+.library-matrix-cell > span { display: inline-block; min-width: 2em; padding: 0 4px; border-radius: 3px; background: #11131f; color: var(--fg); }
+.library-matrix-cell.is-empty { background: var(--input-bg); }
+.library-matrix-cell.is-empty > span { color: var(--fg2); }
+.library-matrix-cell.is-rare { border: 1px dashed var(--error); background: color-mix(in srgb, var(--color) 45%, var(--input-bg)); }
+.library-coverage-note p:last-child { margin-bottom: 0; }
+.library-advanced { padding: 8px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+.library-advanced > summary { cursor: pointer; }
+.library-advanced .library-plot { margin: 10px 0 0; padding: 10px 0 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; }
+.library-bubble-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.library-bubble-controls input { width: min(10rem,55%); }
+.library-bubble-plot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px; width: min(100%,20rem); color: var(--fg2); }
+.library-bubble-plot canvas { display: block; width: 100%; background: var(--input-bg); border: 1px solid var(--border); border-radius: 4px; }
+.library-bubble-plot span:last-child { grid-column: 2; justify-self: end; }
+.library-chroma { width: 100%; border-collapse: collapse; white-space: nowrap; text-align: right; }
+.library-chroma th, .library-chroma td { padding: 3px 6px; border-bottom: 1px solid var(--border); font-weight: 400; }
+.library-chroma th:first-child { text-align: left; }
+.library-chroma .library-color-track { min-width: 4rem; }
+@media (max-width: 520px) {
+  .library-matrix-mobile { display: inline; }
+  .library-colors li { grid-template-columns: .65rem 3.6rem minmax(.5rem,1fr) auto 3.25rem; gap: 4px; }
+  .db-histogram { grid-template-columns: 1fr; }
+  .db-histogram li { grid-template-columns: 5rem minmax(0,1fr) 3.5rem; grid-template-rows: auto; align-items: center; text-align: left; }
+  .db-histogram li > :first-child { order: 3; text-align: right; }
+  .db-histogram li > :last-child { order: -1; }
+  .db-histogram-track { height: .65rem; }
+  .db-histogram-fill { width: var(--portion); height: 100%; }
+}
 .db-usage-track { display: flex; height: .75rem; border-radius: 4px; overflow: hidden; background: var(--border); margin: 6px 0; }
 .db-usage-fill, .db-rank-fill { background: var(--accent); }
 .db-result-table { width: 100%; border-collapse: collapse; text-align: right; font-variant-numeric: tabular-nums; }
@@ -630,7 +685,12 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
 
 <!-- ============ DB-STATS ============ -->
 <div class="panel" id="panel-dbstats">
-  <div class="card"><h3>参数</h3><div class="row"><div class="field field-full"><label>图库 --library（默认 ./library/mosaicraft.db）</label><input type="text" id="s-db" placeholder="粘贴目录或.db文件路径"></div></div><label><input id="s-check" type="checkbox"> 检查文件与特征</label> <label><input id="s-deep" type="checkbox"> 解码并核验像素摘要</label></div>
+  <div class="card"><h3>参数</h3>
+    <div class="row"><div class="field field-full"><label for="s-db">图库 --library（默认 ./library/mosaicraft.db）</label><input type="text" id="s-db" placeholder="粘贴目录或.db文件路径"></div>
+    <div class="field"><label for="s-neutral-chroma">中性色阈值（C*）</label><input type="number" id="s-neutral-chroma" min="1" max="20" step="1" value="5" aria-describedby="s-neutral-hint" disabled>
+      <div id="s-neutral-hint" class="hint">低于阈值的素材计入中性色。</div></div></div>
+    <label><input id="s-check" type="checkbox"> 检查文件与特征</label> <label><input id="s-deep" type="checkbox"> 解码并核验像素摘要</label>
+  </div>
 </div>
 
 <!-- ============ DB-PURGE ============ -->
@@ -1363,18 +1423,25 @@ async function runCommand() {
       return;
     }
     if (tab === 'dbstats') {
+      const deep = !!val('s-deep');
+      const check = !!val('s-check') || deep;
       const data = await postJson('/api/db/stats', payload);
       if (!data.ok) {
         renderFailure(status, data);
         return;
       }
-      status.innerHTML = '<span style="color:var(--success)">✅ Done</span>' + renderDbStats(data.stats);
-      if (val('s-check') || val('s-deep')) {
-        const health = await postJson('/api/db/health', {...payload, deep:!!val('s-deep')});
-        if (health.health) status.innerHTML += renderDbHealth(health.health);
-        if (!health.ok) status.innerHTML += '<p class="hint">完整性检查失败：' + escapeHtml(health.message) + '</p>';
-      }
+      status.innerHTML = renderDbStats(data.stats, check);
       libraryVisuals.paint(status);
+      if (check) {
+        const health = await postJson('/api/db/health', {dbPath: payload.dbPath, deep});
+        const integrity = status.querySelector('[data-library-integrity]');
+        if (integrity) {
+          const issues = health.diagnostic?.code === 'library_integrity_failed';
+          integrity.textContent = health.ok ? '正常' : issues ? '发现异常' : '检查失败';
+        }
+        if (health.health) status.insertAdjacentHTML('beforeend', renderDbHealth(health.health));
+        if (!health.ok) status.insertAdjacentHTML('beforeend', '<p class="hint">完整性检查 · ' + escapeHtml(health.message) + '</p>');
+      }
       libraryVisuals.mountCatalog(status, payload.dbPath);
       return;
     }
@@ -1654,24 +1721,18 @@ function formatDuration(seconds)
   return mins > 0 ? (mins + 'm ' + secs + 's') : (secs + 's');
 }
 
-function renderDbStats(stats) {
+function renderDbStats(stats, checking) {
   if (!stats || stats.empty) return '<p class="hint">数据库为空</p>';
-  const brightness = stats.brightness || {};
-  const lab = stats.lab || {};
-  const gapLabels = { dark: '暗部不足', 'green-biased': '绿色覆盖偏少', 'red-deficient': '红色覆盖偏少',
-    'blue-biased': '蓝色覆盖偏少', 'yellow-deficient': '黄色覆盖偏少' };
-  const gaps = (stats.coverageGaps || []).map(gap => gapLabels[gap] || gap);
-  const bins = stats.lHistogram || [];
-  const peak = Math.max(1, ...bins.map(bin => bin.count));
-  const histogram = bins.map(bin => `<li><span>${escapeHtml(bin.count)} 张</span>
-    <span class="db-histogram-track" aria-hidden="true"><span class="db-histogram-fill" style="height:${100 * bin.count / peak}%"></span></span>
-    <span>${escapeHtml(bin.lo)}–${escapeHtml(bin.hi)}</span></li>`).join('');
+  const size = stats.featureWidth && stats.featureHeight ? `${stats.featureWidth} × ${stats.featureHeight}` : '未知';
   return `<section class="db-result">
-    <p>素材 ${escapeHtml(stats.total)} 张 · 归一化 ${escapeHtml(stats.featureWidth || '?')} × ${escapeHtml(stats.featureHeight || '?')} · 网格特征 ${escapeHtml(stats.gridDim)} 维</p>
-    <p>亮度 ${Number(lab.minL || 0).toFixed(1)}–${Number(lab.maxL || 0).toFixed(1)} · 平均 ${Number(lab.avgL || 0).toFixed(1)} · 暗 ${escapeHtml(brightness.dark || 0)} / 中 ${escapeHtml(brightness.mid || 0)} / 亮 ${escapeHtml(brightness.bright || 0)}</p>
-    ${histogram ? `<figure><figcaption>素材亮度分布（LAB L）</figcaption><ul class="db-histogram">${histogram}</ul></figure>` : ''}
-    <p>覆盖缺口 · ${gaps.length ? gaps.map(escapeHtml).join('、') : '未发现明显缺口'}</p>
-    ${libraryVisuals.colorCharts(stats.colors)}
+    <h3>图库覆盖分析</h3>
+    <dl class="library-summary">
+      <div><dt>素材总数</dt><dd>${escapeHtml(Number(stats.total).toLocaleString('zh-CN'))}</dd></div>
+      <div><dt>归一化尺寸</dt><dd>${escapeHtml(size)}</dd></div>
+      <div><dt>完整性</dt><dd data-library-integrity>${checking ? '检查中…' : '未检查'}</dd></div>
+    </dl>
+    ${stats.colors?.total ? libraryVisuals.colorCharts(stats.colors, '', stats.lab) :
+      libraryVisuals.brightnessChart((stats.lHistogram || []).map(bin => bin.count), stats.lab)}
   </section>`;
 }
 
@@ -2041,6 +2102,8 @@ function hasFeature(name) {
 }
 function updateRunButton() {
   localPathBrowser.update();
+  document.getElementById('s-neutral-chroma').disabled = !serverAvailable || !apiEndpoints.some(endpoint =>
+    endpoint.operation === 'databaseStats' && endpoint.queryKeys?.includes('neutralChroma'));
   const button = document.getElementById('btn-run');
   const mosaic = formModel.tab === 'mosaic';
   const offlineCopy = document.getElementById('m-copy-command');
@@ -2673,6 +2736,9 @@ function readFormPayload(tab) {
   const prefixes = { inspect: 'i', dbstats: 's', dbhealth: 'h', dbpurge: 'p', dbusage: 'u' };
   const payload = {};
   setIfValue(payload, 'dbPath', prefixes[tab] + '-db');
+  if (tab === 'dbstats' && !document.getElementById('s-neutral-chroma').disabled) {
+    setIfNumber(payload, 'neutralChroma', 's-neutral-chroma', '中性色阈值', {integer:true, min:1, max:20});
+  }
   if (tab === 'inspect') payload.imagePath = requireValue('i-input', '图片路径');
   if (tab === 'dbpurge') { payload.dryRun = !val('p-force'); payload.confirm = !!val('p-force'); }
   if (tab === 'dbusage') {
