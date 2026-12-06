@@ -1,35 +1,39 @@
-# 文档中心
+# 文档导航
 
-按使用目的查阅；历史报告和当前说明分开维护。本文及当前指南以本源码分支为准，安装包的实际版本与能力请以包内 BUILD_INFO.txt 和 contracts.json 为准。
+按使用目的查阅。新增或移动文档时，参照[目录规范](STRUCTURE.md)。
 
-## 开始使用
+## user_guide
 
-- [快速开始](guides/quick-start.md)：选包、运行 Qt 或 Web UI、首次建库与生成。
-- [Web UI](guides/web-ui.md)：预览、实时后端状态、命令行 Shell 和任务结果。
-- [命令行指南](guides/cli.md)：图库管理、尺寸、输出与常用参数。
-- [GPU 后端](guides/gpu-backends.md)：选择计算后端、显卡、智能裁剪设备与评分模式。
-- [搬移图库](guides/portable-libraries.md)：备份、相对路径和旧库重建。
-- [便携工程与命令迁移](guides/portable-projects.md)：离线 HTML、回导、检查与打包。
+| 任务 | 文档 |
+| --- | --- |
+| 下载、启动、首次生成 | [快速开始](user_guide/quick-start.md) |
+| 使用浏览器建库、预览和生成 | [Web UI](user_guide/web-ui.md) |
+| 使用 CLI 管理图库、生成和导出 | [命令行指南](user_guide/cli.md) |
+| 配置真人或动漫裁剪 | [智能裁剪](user_guide/smart-crop.md) |
+| 选择计算后端、显卡和评分模式 | [GPU 后端](user_guide/gpu-backends.md) |
+| 备份与搬移图库 | [搬移图库](user_guide/portable-libraries.md) |
+| 浏览、回导和打包离线工程 | [便携工程与命令迁移](user_guide/portable-projects.md) |
+| 接入服务与读取任务指标 | [HTTP API](user_guide/reference/api.md) · [性能指标](user_guide/reference/benchmark-metrics.md) |
 
-## 接口与开发
+## development
 
-- [HTTP API](reference/api.md)：API 1.11、能力发现、任务、预览和诊断。
-- [源码构建](development/building.md)：Windows、Linux、macOS 与 GPU 构建开关。
-- [架构与数据契约](development/architecture.md)：处理流程、数据边界及版本来源。
-- [CUDA 配置](development/cuda.md)：架构、模板与实机覆盖范围。
-- [智能裁剪](development/smart-crop.md)：从源码启用、模型校验、设备策略及验收。
-- [Vulkan 与双 GPU 智能裁剪](SMART_CROP_VULKAN.md)：独立归一化的设备选项与历史实测。
-- [四后端实现与验收](development/portable-gpu.md)：实现边界、双 1% 门槛与实际结果。
-- [全项目匹配优化报告](development/matching-optimization-20261118.md)：M0-M4 实施、四后端性能/精度门槛与回归证据。
-- [CI 与打包](development/packaging.md)：原生 CI、依赖和独立包策略。
-- [发布清单](development/releasing.md)：版本、验收、包内容与发布步骤。
-- [文档维护](development/documentation.md)：分类、更新和链接检查规则。
-- [版本状态](releases.md)：当前源码与公开发布的区别。
+### 构建与发布
 
-## 历史与原始数据
+1. [开发环境搭建](development/building/environment.md)
+2. [构建、打包和安装](development/building/packaging.md)
+3. [CLI 与 CI 自动化](development/building/automation.md)
+4. [发布流程](development/building/releasing.md)
 
-- [历史档案](archive/README.md)：旧版变更、验收、性能、研究与 GPU 迁移记录。
-- [性能原始数据](performance/README.md)：保留原始 JSON/SVG 路径，不能替代当前性能结论。
-- [CUTLASS 轻量化实验](SMART_CROP_CUTLASS.md) · [早期 Windows 智能裁剪预发布审核](verification/smart-crop-v1-15-15-preliminary.md)
+按需查阅 [CUDA 构建配置](development/building/cuda.md) 和 [智能裁剪构建与模型](development/building/smart-crop.md)。
 
-旧书签入口：[API.md](API.md) · [ENCYCLOPEDIA.md](ENCYCLOPEDIA.md)。内容均已迁入对应目录。
+### 产品架构
+
+- [架构与数据契约](development/architecture/overview.md)
+- [计算后端实现与验收](development/architecture/portable-gpu.md)
+- [智能裁剪实现](development/architecture/smart-crop.md)
+
+## archive
+
+- [测试结果](archive/README.md#测试结果)收录功能验收、性能报告、原始数据和实验。
+- [历史归档](archive/README.md#历史归档)收录版本状态与旧版说明。
+- [日志记录](archive/README.md#日志记录)收录运行日志和诊断相关记录。

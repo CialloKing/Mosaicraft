@@ -4,11 +4,11 @@ Mosaicraft 用图库里的照片拼出一张目标图，提供 Qt 桌面应用�
 
 （本项目纯AI生成，绝无手写代码）
 
-[下载稳定版](https://github.com/CialloKing/Mosaicraft/releases/latest) · [快速开始](docs/guides/quick-start.md) · [文档中心](docs/README.md) · [源码构建](docs/development/building.md)
+[下载稳定版](https://github.com/CialloKing/Mosaicraft/releases/latest) · [快速开始](docs/user_guide/quick-start.md) · [文档中心](docs/README.md) · [开发环境搭建](docs/development/building/environment.md)
 
 ## 下载与运行
 
-在 GitHub Releases 的 **Assets** 中按平台选包。智能裁剪包提供 CLI 和 Web UI，Qt 包提供桌面客户端。文件名后缀见下表。[下载稳定版](https://github.com/CialloKing/Mosaicraft/releases/latest) · [版本历史](docs/releases.md)
+在 GitHub Releases 的 **Assets** 中按平台选包。智能裁剪包提供 CLI 和 Web UI，Qt 包提供桌面客户端。文件名后缀见下表。[下载稳定版](https://github.com/CialloKing/Mosaicraft/releases/latest) · [版本历史](docs/archive/history/releases.md)
 
 | 平台 | 智能裁剪包 | Qt 客户端包 |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ Mosaicraft 用图库里的照片拼出一张目标图，提供 Qt 桌面应用�
 | Linux x64 | `_linux-x64_cuda-vulkan-smart-crop.tar.gz` | `_linux-x64_qt_cuda-vulkan.tar.gz` |
 | macOS ARM64 | `_macos-arm64_cpu-only-smart-crop.tar.gz` | `_macos-arm64_qt.tar.gz` |
 
-Windows 和 Linux 的智能裁剪包内置真人与动漫模型，支持 CPU、CUDA 和 Vulkan 推理。Vulkan 推理用于「仅归一化」。macOS 智能裁剪使用 CPU。桌面版解压后启动 `MosaicraftDesktop`（macOS 打开 `.app`）。[智能裁剪用法](docs/development/smart-crop.md) · [桌面包说明](docs/development/packaging.md#qt-桌面发布包)
+Windows 和 Linux 的智能裁剪包内置真人与动漫模型，支持 CPU、CUDA 和 Vulkan 推理。Vulkan 推理用于「仅归一化」。macOS 智能裁剪使用 CPU。桌面版解压后启动 `MosaicraftDesktop`（macOS 打开 `.app`）。[智能裁剪用法](docs/user_guide/smart-crop.md) · [桌面包说明](docs/development/building/packaging.md#qt-桌面发布包)
 
 ## 快速开始
 
@@ -33,18 +33,18 @@ Windows 和 Linux 的智能裁剪包内置真人与动漫模型，支持 CPU、C
 ./mosaicraft create target.jpg -l library -o result.png --output-tile 18x32 --thumbnail
 ```
 
-Windows PowerShell 使用 ./mosaicraft.exe。完整步骤见[快速开始](docs/guides/quick-start.md)。
+Windows PowerShell 使用 ./mosaicraft.exe。完整步骤见[快速开始](docs/user_guide/quick-start.md)。
 
 ## 文档导航
 
 | 需要做什么 | 文档 |
 | --- | --- |
-| 操作界面、预览、复制多种 Shell 命令 | [Web UI 指南](docs/guides/web-ui.md) |
-| 管理图库、调整尺寸、选择输出格式 | [命令行指南](docs/guides/cli.md) |
-| 选择显卡、后端与精度模式 | [GPU 后端](docs/guides/gpu-backends.md) |
-| 复制图库、离线浏览或回导工程 | [搬移图库](docs/guides/portable-libraries.md) · [便携工程](docs/guides/portable-projects.md) |
-| 接入服务、构建、测试与打包 | [HTTP API](docs/reference/api.md) · [开发文档](docs/README.md#接口与开发) |
-| 查找旧版验收、性能样本与研究 | [历史档案](docs/archive/README.md) · [原始数据](docs/performance/README.md) |
+| 操作界面、预览、复制多种 Shell 命令 | [Web UI 指南](docs/user_guide/web-ui.md) |
+| 管理图库、调整尺寸、选择输出格式 | [命令行指南](docs/user_guide/cli.md) |
+| 选择显卡、后端与精度模式 | [GPU 后端](docs/user_guide/gpu-backends.md) |
+| 复制图库、离线浏览或回导工程 | [搬移图库](docs/user_guide/portable-libraries.md) · [便携工程](docs/user_guide/portable-projects.md) |
+| 接入服务、构建、测试与打包 | [HTTP API](docs/user_guide/reference/api.md) · [开发文档](docs/README.md#development) |
+| 查找旧版验收、性能样本与研究 | [历史档案](docs/archive/README.md) · [原始数据](docs/archive/test_results/performance/README.md) |
 
 ## Star 历史
 

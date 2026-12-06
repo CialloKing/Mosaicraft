@@ -1,5 +1,6 @@
 include_guard(GLOBAL)
-set(MOSAICRAFT_REPO "${CMAKE_CURRENT_LIST_DIR}/..")
+get_filename_component(MOSAICRAFT_REPO "${CMAKE_CURRENT_LIST_DIR}" DIRECTORY)
+set(MOSAICRAFT_RELEASE_NOTES docs/archive/history/releases.md)
 set(MOSAICRAFT_NATIVE "sm_75;sm_80;sm_86;sm_89;sm_90;sm_100;sm_120")
 string(REPLACE "sm_" "compute_" MOSAICRAFT_PTX "${MOSAICRAFT_NATIVE}")
 
@@ -16,6 +17,36 @@ function(release_file path)
     if(NOT EXISTS "${path}" OR IS_DIRECTORY "${path}")
         message(FATAL_ERROR "Required file missing: ${path}")
     endif()
+endfunction()
+
+function(release_verify_documents root runtime)
+    if(EXISTS "${root}/docs/STRUCTURE.md" OR IS_DIRECTORY "${root}/docs/user_guide")
+        set(documents docs/README.md docs/STRUCTURE.md "${MOSAICRAFT_RELEASE_NOTES}"
+            docs/user_guide/quick-start.md docs/user_guide/reference/api.md
+            docs/development/building/environment.md docs/development/architecture/portable-gpu.md
+            docs/archive/README.md docs/archive/test_results/performance/portable-gpu-20261113.json)
+    elseif(EXISTS "${root}/docs/README.md")
+        set(documents docs/README.md docs/releases.md docs/guides/quick-start.md docs/reference/api.md
+            docs/development/portable-gpu.md docs/archive/README.md docs/performance/portable-gpu-20261113.json)
+    else()
+        set(documents API.md ENCYCLOPEDIA.md)
+        if(runtime MATCHES "^(vulkan|cuda-vulkan|metal)$")
+            list(APPEND documents docs/PORTABLE_GPU.md docs/performance/portable-gpu-20261113.json)
+        endif()
+    endif()
+    foreach(document IN LISTS documents)
+        release_file("${root}/${document}")
+    endforeach()
+endfunction()
+
+function(mosaicraft_vcpkg_configure_args out repo root installed target host)
+    set(${out}
+        "-DCMAKE_TOOLCHAIN_FILE=${root}/scripts/buildsystems/vcpkg.cmake"
+        "-DVCPKG_INSTALLED_DIR=${installed}"
+        "-DVCPKG_OVERLAY_TRIPLETS=${repo}/cmake/triplets"
+        "-DVCPKG_TARGET_TRIPLET=${target}" "-DVCPKG_HOST_TRIPLET=${host}"
+        -DVCPKG_MANIFEST_INSTALL=OFF
+        PARENT_SCOPE)
 endfunction()
 
 # Read one field without treating semicolon-separated CUDA architectures as a CMake list.

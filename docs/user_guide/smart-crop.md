@@ -1,0 +1,34 @@
+# 智能裁剪
+
+新建图库或仅归一化时，可以让程序根据人脸和主体移动裁剪窗口。`smart-real` 适合真人照片，`smart-anime` 适合动漫图。省略裁剪模式时使用中心裁剪。请选带有智能裁剪模型的发行包。 [下载与运行](quick-start.md#下载与运行)
+
+## Web UI
+
+打开「建库」，选择「新建图库」或「仅归一化」。填写素材目录、目标尺寸和输出路径，再选择「智能裁剪·真人」或「智能裁剪·动漫」及推理设备。若只想预览裁剪效果，先用「仅归一化」输出图片。 [Web UI 指南](web-ui.md)
+
+Qt 桌面端在「设置 → 素材库设置」中配置裁剪方式。界面根据所用 CLI 的能力展示选项。 [Qt 桌面](quick-start.md#qt-桌面)
+
+## 命令行
+
+在解压目录运行以下命令。第一条生成归一化图片，第二条将动漫图片整理为可用于生成马赛克的图库。Windows PowerShell 使用 `./mosaicraft.exe`。
+
+```sh
+./mosaicraft library normalize photos -o normalized --size 180x320 --crop smart-real --crop-device auto
+./mosaicraft library build illustrations -o library --size 180x320 --crop smart-anime --crop-device auto
+```
+
+加 `--json` 可查看实际推理设备、检测到脸的图片数和移动过裁剪框的图片数。设备选择只作用于裁剪推理，建库的特征提取用 `--backend` 和 `--device` 单独设置。 [命令行参数](cli.md) · [计算后端](gpu-backends.md)
+
+## 推理设备
+
+| `--crop-device` | 行为 |
+| --- | --- |
+| `auto` | 默认设置。具备 CUDA 推理能力时优先 CUDA，遇到可恢复的设备故障时用 CPU 处理当前图片并探测恢复 |
+| `cpu` | 使用 CPU 推理 |
+| `cuda` | 要求 CUDA 推理。预检或推理失败时终止 |
+| `vulkan` | 双后端智能裁剪包的独立归一化可显式选用 Vulkan，要求可用的 Vulkan 设备 |
+| `cuda+vulkan` | 双后端包的独立归一化实验选项。要求一张 NVIDIA CUDA 卡、另一块 AMD 或 Intel Vulkan 适配器、至少 8 张图片和 4 个应用线程 |
+
+显式 Vulkan 和双 GPU 策略在预检失败时终止。双 GPU 可以通过 `MOSAICRAFT_SMART_CROP_VULKAN_DEVICE` 指定 ncnn 的设备索引。设备索引以本机枚举结果为准。
+
+Windows x64 CUTLASS 构建可以用 `--crop-cuda-sessions 1` 固定单会话，或用 `2` 至 `8` 为同一显卡请求固定会话数。自动档在少于 128 张时使用单会话，较大批次按实际吞吐选档。`--crop-cuda-retune` 可跳过缓存提示。 [会话调优](../development/architecture/smart-crop.md#同卡-cuda-会话调优)

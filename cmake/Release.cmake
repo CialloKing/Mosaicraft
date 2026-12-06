@@ -95,17 +95,21 @@ endif()
 release_capture(commit "${git}" -C "${MOSAICRAFT_REPO}" rev-parse HEAD)
 file(READ "${MOSAICRAFT_REPO}/contracts.json" contracts)
 string(JSON version GET "${contracts}" softwareVersion)
-file(STRINGS "${MOSAICRAFT_REPO}/docs/releases.md" release_titles REGEX "^## v")
+file(STRINGS "${MOSAICRAFT_REPO}/${MOSAICRAFT_RELEASE_NOTES}" release_titles REGEX "^## v")
 if("$ENV{GITHUB_REF_TYPE}" STREQUAL "tag" AND NOT "$ENV{GITHUB_REF_NAME}" STREQUAL "v${version}")
     message(FATAL_ERROR "Release tag does not match contracts.json")
 endif()
 if(NOT "## v${version}" IN_LIST release_titles)
-    message(FATAL_ERROR "No release heading for v${version} in docs/releases.md")
+    message(FATAL_ERROR "No release heading for v${version} in ${MOSAICRAFT_RELEASE_NOTES}")
 endif()
 
 if(NOT DEFINED VCPKG_ROOT)
     set(VCPKG_ROOT "$ENV{VCPKG_ROOT}")
 endif()
+if(NOT VCPKG_ROOT)
+    set(VCPKG_ROOT "${MOSAICRAFT_REPO}/build/tools/vcpkg")
+endif()
+cmake_path(ABSOLUTE_PATH VCPKG_ROOT BASE_DIRECTORY "${MOSAICRAFT_REPO}" NORMALIZE)
 release_file("${VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake")
 file(REAL_PATH "${VCPKG_ROOT}" VCPKG_ROOT)
 set(ENV{VCPKG_ROOT} "${VCPKG_ROOT}")
@@ -126,6 +130,7 @@ if(NOT DEFINED VCPKG_INSTALLED_DIR)
         set(VCPKG_INSTALLED_DIR "${MOSAICRAFT_REPO}/third_party/vcpkg_installed")
     endif()
 endif()
+cmake_path(ABSOLUTE_PATH VCPKG_INSTALLED_DIR BASE_DIRECTORY "${MOSAICRAFT_REPO}" NORMALIZE)
 file(REAL_PATH "${VCPKG_INSTALLED_DIR}" VCPKG_INSTALLED_DIR)
 if(NOT IS_DIRECTORY "${VCPKG_INSTALLED_DIR}/${triplet}")
     message(FATAL_ERROR "Install the locked ${triplet} dependencies first: ${VCPKG_INSTALLED_DIR}")
@@ -196,10 +201,9 @@ if(SMART_CROP)
     endif()
 endif()
 message(STATUS "Building v${version} ${platform}-${arch} ${RUNTIME} (${CHANNEL}) at ${commit}")
+mosaicraft_vcpkg_configure_args(dependency_args "${repo}" "${VCPKG_ROOT}" "${VCPKG_INSTALLED_DIR}" "${triplet}" "${triplet}")
 execute_process(COMMAND "${CMAKE_COMMAND}" --preset "${preset}" -S "${repo}" -B "${BUILD_DIR}"
-    "-DCMAKE_TOOLCHAIN_FILE=${VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake"
-    "-DVCPKG_INSTALLED_DIR=${VCPKG_INSTALLED_DIR}" "-DVCPKG_OVERLAY_TRIPLETS=${repo}/cmake/triplets"
-    "-DVCPKG_TARGET_TRIPLET=${triplet}" "-DVCPKG_HOST_TRIPLET=${triplet}" -DVCPKG_MANIFEST_INSTALL=OFF
+    ${dependency_args}
     "-DMOSAICRAFT_CUDA:BOOL=${cuda}" "-DMOSAICRAFT_VULKAN:BOOL=${vulkan}" "-DMOSAICRAFT_METAL:BOOL=${metal}"
     "-DMOSAICRAFT_VULKAN_AUTO:BOOL=${vulkan_auto}" -DMOSAICRAFT_BUNDLE_RUNTIME:BOOL=ON
     -DMOSAICRAFT_DESKTOP_BACKEND_INSTALL:BOOL=OFF -DMOSAICRAFT_BUILD_DESKTOP:BOOL=OFF
