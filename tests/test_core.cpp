@@ -410,6 +410,24 @@ TEST_CASE("runtime diagnostics bound UTF-8 history and retain terminal errors")
     CHECK(error.field == "tileW");
 }
 
+TEST_CASE("task throughput is measured independently for each activity")
+{
+    using namespace mosaicraft;
+    RuntimeContext context(false);
+    context.stage("preparing_images");
+    context.advance("normalization", 0, 100, "images");
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    context.advance("features", 10, -1, "images");
+    context.advance("normalization", 20, 100, "images", true);
+    const auto activities = progressToJson(context.snapshot().progress)["activities"];
+    REQUIRE(activities[0]["ratePerSecond"].is_number());
+    CHECK(activities[0]["ratePerSecond"].get<double>() > 0);
+    CHECK_FALSE(activities[1].contains("ratePerSecond"));
+    context.stage("checking_files");
+    context.advance("normalization", 0, 100, "images");
+    CHECK_FALSE(progressToJson(context.snapshot().progress)["activities"][0].contains("ratePerSecond"));
+}
+
 TEST_CASE("CUDA preflight distinguishes compatibility failures from execution errors")
 {
     using namespace mosaicraft::cuda;

@@ -31,6 +31,7 @@ struct ProgressActivity
     std::string id, unit;
     uint64_t completed = 0;
     int64_t total = -1;
+    std::optional<double> ratePerSecond;
 };
 
 struct ProgressSnapshot

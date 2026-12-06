@@ -55,10 +55,15 @@ nlohmann::json progressToJson(const ProgressSnapshot &value)
     auto activities = nlohmann::json::array();
     for (const auto &item : value.activities)
     {
-        activities.push_back({{"id", item.id},
-                              {"completed", item.completed},
-                              {"total", item.total < 0 ? nlohmann::json(nullptr) : nlohmann::json(item.total)},
-                              {"unit", item.unit}});
+        nlohmann::json activity{{"id", item.id},
+                                {"completed", item.completed},
+                                {"total", item.total < 0 ? nlohmann::json(nullptr) : nlohmann::json(item.total)},
+                                {"unit", item.unit}};
+        if (item.ratePerSecond)
+        {
+            activity["ratePerSecond"] = *item.ratePerSecond;
+        }
+        activities.push_back(std::move(activity));
     }
     return {{"stage", value.stage},
             {"startedAt", value.startedAt},

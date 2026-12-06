@@ -111,7 +111,6 @@ void RuntimeContext::advance(const std::string &id, uint64_t completed, int64_t 
         {
             return;
         }
-        last = now;
         auto &items = m_snapshot.progress.activities;
         auto found = std::find_if(items.begin(), items.end(),
                                   [&](const auto &item)
@@ -120,13 +119,23 @@ void RuntimeContext::advance(const std::string &id, uint64_t completed, int64_t 
                                   });
         if (found == items.end())
         {
-            items.push_back({id, unit, completed, total});
+            items.push_back({id, unit, completed, total, {}});
         }
         else
         {
-            found->completed = std::max(found->completed, completed);
+            if (completed > found->completed)
+            {
+                // 各活动独立计时，避免并行阶段的其他计数或系统时间调整影响速度。
+                const auto seconds = std::chrono::duration<double>(now - last).count();
+                if (seconds > 0)
+                {
+                    found->ratePerSecond = (completed - found->completed) / seconds;
+                }
+                found->completed = completed;
+            }
             found->total = total;
         }
+        last = now;
         m_snapshot.progress.updatedAt = nowMs();
         if (m_progressHandler)
         {
