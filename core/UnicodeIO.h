@@ -3,6 +3,7 @@
 #include <opencv2/core.hpp>
 #include <opencv2/imgcodecs.hpp>
 
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -113,9 +114,14 @@ inline std::vector<uint8_t> readBytesUnicode(const std::string& utf8Path)
         return {};
     }
 
-    std::vector<uint8_t> data(
-        (std::istreambuf_iterator<char>(ifs)),
-        std::istreambuf_iterator<char>());
+    // 将压缩素材成块读入，避免为每个字节推进流迭代器与扩展向量。
+    std::vector<uint8_t> data;
+    std::array<uint8_t, 64 * 1024> chunk;
+    while (ifs)
+    {
+        ifs.read(reinterpret_cast<char *>(chunk.data()), static_cast<std::streamsize>(chunk.size()));
+        data.insert(data.end(), chunk.data(), chunk.data() + ifs.gcount());
+    }
     if (ifs.bad())
     {
         return {};
