@@ -10,6 +10,7 @@
 #include "ManagedLibrary.h"
 #include "OutputPublication.h"
 #include "ProjectService.h"
+#include "SmartCrop.h"
 #include "UnicodeIO.h"
 #include "third_party/picosha2/picosha2.h"
 
@@ -68,9 +69,15 @@ std::pair<std::string, size_t> sourceSnapshot(const fs::path &source, const fs::
     else collect(fs::directory_iterator(source));
     std::sort(images.begin(), images.end());
 
-    const auto options = json::array({pathToUtf8(source), request.recursive, request.normalizeWidth,
+    auto buildOptions = json::array({pathToUtf8(source), request.recursive, request.normalizeWidth,
         request.normalizeHeight, request.encoding.jpgQuality, request.encoding.pngLevel,
-        request.encoding.webpQuality.value_or(0)}).dump();
+        request.encoding.webpQuality.value_or(0)});
+    if (request.cropMode != CropMode::Center)
+    {
+        buildOptions.push_back(cropModeName(request.cropMode));
+        buildOptions.push_back(cropDeviceName(request.cropDevice.value_or(CropDevice::Auto)));
+    }
+    const auto options = buildOptions.dump();
     picosha2::hash256_one_by_one hash;
     hash.process(options.begin(), options.end());
     for (const auto &image : images)
@@ -173,6 +180,11 @@ json maintainDesktopLibrary(const json &payload, RuntimeContext &runtime)
     RequestError error;
     if (!parseBuildRequestJson(payload.at("request").dump(), request, error))
         throw std::invalid_argument(error.message);
+    if (request.cropMode != CropMode::Center && !smartCropModelsInstalled())
+    {
+        request.cropMode = CropMode::Center;
+        request.cropDevice.reset();
+    }
 
     const auto root = fs::weakly_canonical(fs::absolute(u8path(request.outputDir)));
     const auto directory = root / managedDirectory;

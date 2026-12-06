@@ -354,6 +354,7 @@ ServiceResult execute(const Arguments &args, json &data, RuntimeContext &runtime
     if (cmd == "devices")
     {
         data["devices"] = computeDevicesToJson();
+        data["features"] = apiFeatureList();
         return ServiceResult::success("compute devices enumerated");
     }
     if (args.input.empty())

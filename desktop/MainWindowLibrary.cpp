@@ -23,6 +23,11 @@ QJsonObject MainWindow::libraryMaintenanceRequest() const
         request.insert("backend", settings.value("preferences/backend", "auto").toString());
         const auto device = settings.value("preferences/device").toString();
         if (!device.isEmpty()) request.insert("device", device);
+        if (options.cropMode != "center")
+        {
+            request.insert("cropMode", options.cropMode);
+            request.insert("cropDevice", options.cropDevice);
+        }
     }
     return request;
 }

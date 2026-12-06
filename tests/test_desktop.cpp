@@ -17,6 +17,7 @@
 #include <QFileInfo>
 #include <QGraphicsScene>
 #include <QIcon>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QLineF>
 #include <QLinearGradient>
@@ -337,6 +338,18 @@ int MainWindow::smokeTest(const QString &captureDirectory)
         return 1;
     }
 
+    if (!cli.isEmpty()) settings.setValue("general/cli", QFileInfo(cli).absoluteFilePath());
+    QJsonObject expectedCapabilities;
+    if (const auto program = resolveCli(); !program.isEmpty())
+    {
+        QProcess discovery;
+        discovery.start(program, {"devices", "--json"});
+        if (!require(discovery.waitForFinished(10000) && discovery.exitCode() == 0, "CLI capabilities")) return 1;
+        const auto result = QJsonDocument::fromJson(discovery.readAllStandardOutput()).object();
+        if (!require(result["ok"].toBool(), "CLI capabilities JSON")) return 1;
+        expectedCapabilities = result["data"].toObject();
+    }
+    const auto features = expectedCapabilities["features"].toArray();
     const QList<QAction *> settingActions{ui->actionGeneralSettings, ui->actionPreferences, ui->actionLanguage,
                                           ui->actionLibrarySettings, ui->actionDeveloperOptions};
     for (int index = 0; index < settingActions.size(); ++index)
@@ -350,15 +363,54 @@ int MainWindow::smokeTest(const QString &captureDirectory)
             {
                 if (index == 1)
                 {
-                    correctPage = correctPage && !dialog->findChild<QComboBox *>("assetZoomWheel") &&
-                                  capture("04-preferences", dialog);
+                    if (auto probe = dialog->findChild<QProcess *>(); probe && probe->state() != QProcess::NotRunning)
+                        probe->waitForFinished(10000);
+                    const auto device = dialog->findChild<QComboBox *>("defaultDevice");
+                    const auto backend = dialog->findChild<QComboBox *>("defaultBackend");
+                    correctPage = correctPage && device && backend && !device->isEditable() &&
+                                  !dialog->findChild<QComboBox *>("assetZoomWheel");
+                    if (correctPage)
+                    {
+                        int available = 0;
+                        for (const auto &entry : expectedCapabilities["devices"].toArray())
+                        {
+                            const auto gpu = entry.toObject();
+                            if (gpu["available"].toBool() && gpu["backend"].toString() != "cpu")
+                            {
+                                ++available;
+                                correctPage = correctPage && device->findData(gpu["id"].toString()) > 0;
+                            }
+                        }
+                        correctPage = correctPage && device->count() == available + 1 && capture("04-preferences", dialog);
+                        backend->setCurrentIndex(backend->findData("cpu"));
+                        correctPage = correctPage && device->count() == 1 && !device->isEnabled();
+                    }
                 }
                 if (index == 3)
                 {
+                    if (auto probe = dialog->findChild<QProcess *>(); probe && probe->state() != QProcess::NotRunning)
+                        probe->waitForFinished(10000);
+                    const auto crop = dialog->findChild<QComboBox *>("libraryCropMode");
+                    const auto device = dialog->findChild<QComboBox *>("libraryCropDevice");
+                    const bool smartCrop = features.contains("smart-crop-build");
                     correctPage = correctPage && pages->currentWidget()->objectName() == "librarySettingsPage" &&
                                   pages->currentWidget()->findChild<QSpinBox *>("normalizeWidth") &&
                                   dialog->findChild<QLineEdit *>("librarySource") &&
-                                  dialog->findChild<QLineEdit *>("libraryDirectory") && capture("05-library-settings", dialog);
+                                  dialog->findChild<QLineEdit *>("libraryDirectory") && crop && device &&
+                                  crop->isVisible() == smartCrop && !device->isVisible();
+                    if (correctPage && smartCrop)
+                    {
+                        crop->setCurrentIndex(crop->findData("smart-real"));
+                        correctPage = crop->currentData().toString() == "smart-real" && crop->findData("smart-anime") > 0 &&
+                                      device->isVisible() && device->findData("cpu") > 0 &&
+                                      (device->findData("cuda") > 0) == features.contains("smart-crop-cuda");
+                    }
+                    correctPage = correctPage && capture("05-library-settings", dialog);
+                    if (correctPage && smartCrop)
+                    {
+                        correctPage = crop->height() >= crop->fontMetrics().height() &&
+                                      device->height() >= device->fontMetrics().height();
+                    }
                 }
                 if (index == 4)
                 {
@@ -386,7 +438,6 @@ int MainWindow::smokeTest(const QString &captureDirectory)
     {
         return 0;
     }
-    settings.setValue("general/cli", QFileInfo(cli).absoluteFilePath());
     settings.setValue("preferences/backend", "cpu");
     settings.setValue("preferences/threads", 2);
     const auto waitUntil = [&](const auto &start, const auto &done)

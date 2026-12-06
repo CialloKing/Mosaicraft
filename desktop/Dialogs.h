@@ -17,7 +17,9 @@ struct LibraryBuildOptions
     int jpegQuality = 100;
     int pngLevel = 9;
     int webpQuality = 0;
+    QString cropMode = QStringLiteral("center");
+    QString cropDevice = QStringLiteral("auto");
 };
 
-bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const QString &libraryStatus);
+bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const QString &libraryStatus, const QString &cli);
 LibraryBuildOptions libraryBuildOptions(const QSettings &settings);

@@ -813,8 +813,8 @@ Uses the Mosaicraft CLI for library builds, matching, and exports.</translation>
         <translation>Do not keep</translation>
     </message>
     <message>
-        <source>这些设置应用于后续任务。可用的 GPU 后端取决于所选 CLI 的构建方式。</source>
-        <translation>Applies to future jobs. Available GPU backends depend on the CLI build.</translation>
+        <source>这些设置应用于后续任务。程序会自动检测当前 CLI 可用的 GPU。</source>
+        <translation>Applies to future jobs. GPUs available to the current CLI are detected automatically.</translation>
     </message>
     <message>
         <source>默认后端</source>
@@ -825,8 +825,8 @@ Uses the Mosaicraft CLI for library builds, matching, and exports.</translation>
         <translation>Auto</translation>
     </message>
     <message>
-        <source>GPU 设备标识</source>
-        <translation>GPU Device ID</translation>
+        <source>GPU 设备</source>
+        <translation>GPU Device</translation>
     </message>
     <message>
         <source>CPU 线程上限</source>
@@ -851,10 +851,6 @@ Uses the Mosaicraft CLI for library builds, matching, and exports.</translation>
     <message>
         <source>选择本地 Mosaicraft CLI</source>
         <translation>Choose Local Mosaicraft CLI</translation>
-    </message>
-    <message>
-        <source>设备标识无效，或与所选后端不一致。</source>
-        <translation>The device ID is invalid or does not match the selected backend.</translation>
     </message>
     <message>
         <source>归一化与扫描</source>
@@ -887,6 +883,38 @@ Uses the Mosaicraft CLI for library builds, matching, and exports.</translation>
     <message>
         <source>递归扫描子目录</source>
         <translation>Include subfolders</translation>
+    </message>
+    <message>
+        <source>裁剪方式</source>
+        <translation>Crop Mode</translation>
+    </message>
+    <message>
+        <source>中心裁剪</source>
+        <translation>Center Crop</translation>
+    </message>
+    <message>
+        <source>智能裁剪（真人）</source>
+        <translation>Smart Crop (Real Photos)</translation>
+    </message>
+    <message>
+        <source>智能裁剪（动漫）</source>
+        <translation>Smart Crop (Anime)</translation>
+    </message>
+    <message>
+        <source>推理设备</source>
+        <translation>Inference Device</translation>
+    </message>
+    <message>
+        <source>自动（CUDA 优先）</source>
+        <translation>Auto (Prefer CUDA)</translation>
+    </message>
+    <message>
+        <source>仅 CPU</source>
+        <translation>CPU Only</translation>
+    </message>
+    <message>
+        <source>仅 CUDA</source>
+        <translation>CUDA Only</translation>
     </message>
     <message>
         <source>素材编码</source>

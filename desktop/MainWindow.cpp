@@ -165,7 +165,8 @@ void MainWindow::setupMenu()
     connect(ui->actionExport, &QAction::triggered, this, [this] { switchWorkspace(Workspace::Export); });
     const auto openSettings = [this](SettingsPage page) {
         const auto previous = libraryMaintenanceRequest();
-        if (editSettings(this, settings, page, libraryStatus))
+        const auto cli = resolveCli();
+        if (editSettings(this, settings, page, libraryStatus, cli))
         {
             updateRecentMenu();
             updateEditorControls();
@@ -173,7 +174,7 @@ void MainWindow::setupMenu()
             updateSummaries();
             appendLog(tr("设置已保存"));
             updateLogWindow();
-            if (page == SettingsPage::Library || previous != libraryMaintenanceRequest())
+            if (page == SettingsPage::Library || previous != libraryMaintenanceRequest() || cli != resolveCli())
             {
                 checkLibrary();
             }
