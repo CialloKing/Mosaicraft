@@ -1344,6 +1344,14 @@ Uses the Mosaicraft CLI for library builds, matching, and exports.</translation>
 <context>
     <name>LibraryDialog</name>
     <message>
+        <source>自定义</source>
+        <translation>Custom</translation>
+    </message>
+    <message>
+        <source>CUDA 尺寸预设</source>
+        <translation>CUDA size presets</translation>
+    </message>
+    <message>
         <source>启动时在后台检查完整性</source>
         <translation>Check integrity in the background at startup</translation>
     </message>

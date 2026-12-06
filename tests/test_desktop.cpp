@@ -1,6 +1,7 @@
 #include "CanvasImageItem.h"
 #include "Dialogs.h"
 #include "LibraryLocation.h"
+#include "LibraryPage/LibraryDialog.h"
 #include "MainWindow.h"
 #include "PreviewImage.h"
 #include "ui_MainWindow.h"
@@ -31,6 +32,7 @@
 #include <QProcess>
 #include <QPushButton>
 #include <QSettings>
+#include <QSpinBox>
 #include <QStatusBar>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -485,6 +487,41 @@ int MainWindow::smokeTest(const QString &captureDirectory)
         return 1;
     }
     const auto firstLibrary = activeLibrary();
+    {
+        auto edited = managed;
+        bool makeDefault = false, presetWorks = false;
+        QTimer::singleShot(0, this, [&] {
+            if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+            {
+                auto *presets = dialog->findChild<QComboBox *>("librarySizePreset");
+                auto *width = dialog->findChild<QSpinBox *>("libraryNormalizedWidth");
+                auto *height = dialog->findChild<QSpinBox *>("libraryNormalizedHeight");
+                auto *buttons = dialog->findChild<QDialogButtonBox *>();
+                if (!presets || !width || !height || !buttons)
+                {
+                    dialog->reject();
+                    return;
+                }
+                const bool restored = presets->currentData().toSize() == edited.options.size;
+                const QSize landscape(512, 384);
+                presets->setCurrentIndex(presets->findData(landscape));
+                const bool filled = presets->currentData().toSize() == landscape &&
+                                    QSize(width->value(), height->value()) == landscape;
+                width->setValue(513);
+                width->setValue(512);
+                const bool staysCustom = presets->currentIndex() == 0 && height->value() == 384;
+                presets->setCurrentIndex(presets->findData(QSize(256, 256)));
+                height->setValue(257);
+                presetWorks = restored && filled && staysCustom && presets->currentIndex() == 0;
+                buttons->button(QDialogButtonBox::Save)->click();
+            }
+        });
+        if (!require(editLibraryEntry(this, edited, false, makeDefault, {}) && presetWorks &&
+                     edited.options.size == QSize(256, 257), "size presets fill both dimensions and manual edits select Custom"))
+        {
+            return 1;
+        }
+    }
     const auto migrationFolder = root.filePath("legacy-config");
     {
         QSettings previous(QDir(migrationFolder).filePath("settings.ini"), QSettings::IniFormat);

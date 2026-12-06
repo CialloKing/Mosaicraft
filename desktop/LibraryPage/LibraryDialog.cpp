@@ -1,6 +1,7 @@
 #include "LibraryDialog.h"
 
 #include "LibraryLocation.h"
+#include "compute/TemplateFeatureSizes.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -19,15 +20,48 @@
 #include <QLineEdit>
 #include <QProcess>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QSpinBox>
+#include <QStandardItemModel>
 #include <QTimer>
 #include <QVBoxLayout>
+
+#include <algorithm>
+#include <map>
+#include <numeric>
 
 namespace
 {
 QString dialogText(const char *text)
 {
     return QCoreApplication::translate("LibraryDialog", text);
+}
+
+void addSizePresets(QComboBox &presets)
+{
+    presets.addItem(dialogText("自定义"));
+
+    // Use the kernel's template list so the dialog follows changes to CUDA support.
+    std::map<std::pair<int, int>, QList<QSize>> groups;
+    for (const auto &size : mosaicraft::cuda::templateFeatureSizes)
+    {
+        const auto divisor = std::gcd(size.width, size.height);
+        groups[{size.width / divisor, size.height / divisor}].append({size.width, size.height});
+    }
+    auto *model = static_cast<QStandardItemModel *>(presets.model());
+    for (auto &[ratio, sizes] : groups)
+    {
+        presets.insertSeparator(presets.count());
+        presets.addItem(QStringLiteral("%1:%2").arg(ratio.first).arg(ratio.second));
+        model->item(presets.count() - 1)->setFlags(Qt::NoItemFlags);
+        std::sort(sizes.begin(), sizes.end(), [](const QSize &left, const QSize &right) {
+            return left.width() < right.width();
+        });
+        for (const auto &size : sizes)
+        {
+            presets.addItem(QStringLiteral("%1 × %2").arg(size.width()).arg(size.height()), size);
+        }
+    }
 }
 }
 
@@ -89,19 +123,41 @@ bool editLibraryEntry(QWidget *parent, LibraryEntry &entry, bool creating, bool 
     auto *dimensions = new QWidget(&dialog);
     auto *size = new QHBoxLayout(dimensions);
     size->setContentsMargins(0, 0, 0, 0);
+    auto *presets = new QComboBox(dimensions);
+    presets->setObjectName("librarySizePreset");
+    presets->setAccessibleName(dialogText("CUDA 尺寸预设"));
+    addSizePresets(*presets);
+    presets->setCurrentIndex(qMax(0, presets->findData(entry.options.size)));
     auto *width = new QSpinBox(dimensions);
+    width->setObjectName("libraryNormalizedWidth");
     width->setRange(1, 8192);
     width->setValue(entry.options.size.width());
     auto *height = new QSpinBox(dimensions);
+    height->setObjectName("libraryNormalizedHeight");
     height->setRange(1, 8192);
     height->setValue(entry.options.size.height());
     width->setAccessibleName(dialogText("宽度"));
     height->setAccessibleName(dialogText("高度"));
+    size->addWidget(presets);
     size->addWidget(width);
     size->addWidget(new QLabel(QStringLiteral("×"), dimensions));
     size->addWidget(height);
     size->addStretch();
     form->addRow(dialogText("归一化尺寸"), dimensions);
+    static_cast<QLabel *>(form->labelForField(dimensions))->setBuddy(presets);
+    QObject::connect(presets, &QComboBox::currentIndexChanged, &dialog, [presets, width, height] {
+        const auto selected = presets->currentData().toSize();
+        if (selected.isValid())
+        {
+            // Filling a preset must not be treated as a manual edit of either dimension.
+            const QSignalBlocker blockWidth(width), blockHeight(height);
+            width->setValue(selected.width());
+            height->setValue(selected.height());
+        }
+    });
+    const auto selectCustom = [presets] { presets->setCurrentIndex(0); };
+    QObject::connect(width, &QSpinBox::valueChanged, &dialog, selectCustom);
+    QObject::connect(height, &QSpinBox::valueChanged, &dialog, selectCustom);
 
     auto *crop = new QComboBox(&dialog);
     crop->setObjectName("libraryCropMode");
