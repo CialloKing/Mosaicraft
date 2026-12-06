@@ -148,6 +148,20 @@ void checkPageFrame(QWidget &wizard, QWidget &page, QPushButton &next)
 
 QString displayText(QString caption) { return caption.remove(u'&'); }
 
+void enterInstallDirectory(QLineEdit &field, QPushButton &next, const QString &path)
+{
+    field.setText(path);
+    // The wizard validates edits on a timer, so Next may still reflect the previous path.
+    QElapsedTimer timer;
+    timer.start();
+    while (!next.isEnabled() && timer.elapsed() < 5000)
+    {
+        QApplication::processEvents();
+        QThread::msleep(10);
+    }
+    check(next.isEnabled(), "A valid installation directory did not enable Next.");
+}
+
 void exercise(const QString &captures)
 {
     QTemporaryDir destination(QDir::tempPath() + QStringLiteral("/Mosaicraft 安装 测试-XXXXXX"));
@@ -163,7 +177,11 @@ void exercise(const QString &captures)
     check(stack && next && back && wizard->windowTitle().contains(QStringLiteral("安装向导")), "Language or navigation missing.");
     auto page = [&](int number, const char *file) {
         QApplication::processEvents();
-        check(stack->currentIndex() == number, "Wrong page order.");
+        if (stack->currentIndex() != number)
+        {
+            throw std::runtime_error(QStringLiteral("Expected setup page %1 (%2), got page %3.")
+                .arg(QString::fromLatin1(file)).arg(number).arg(stack->currentIndex()).toStdString());
+        }
         if (number) checkPageFrame(*wizard, *stack->currentWidget(), *next);
         if (!captures.isEmpty())
             check(wizard->grab().save(QDir(captures).filePath(QString::fromLatin1(file) + ".png")), "Cannot save capture.");
@@ -238,7 +256,7 @@ void exercise(const QString &captures)
     next->click();
     check(stack->currentIndex() == 3 && !next->isEnabled() &&
           wizard->findChild<QLabel *>("locationProblem")->isVisible(), "Invalid location was accepted.");
-    edit->setText(destination.path());
+    enterInstallDirectory(*edit, *next, destination.path());
     back->click();
     next->click();
     check(next->isEnabled() && sameDirectory(edit->text(), destination.path()), "Going back discarded the entered path.");
@@ -281,7 +299,7 @@ void exercise(const QString &captures)
     personal->click(); menu->setChecked(true); desktop->setChecked(false);
     next->click(); next->click();
     check(sameDirectory(edit->text(), defaultDirectory(false)), "Wrong current-user target.");
-    edit->setText(destination.path());
+    enterInstallDirectory(*edit, *next, destination.path());
     next->click();
     page(4, "ready-user");
     check(summaryMenu->isVisible() && sameDirectory(summaryMenu->text(), shortcutLocation(false, false)) &&
@@ -371,7 +389,7 @@ void exerciseCompletion(const QString &captures)
     next->click();
     wizard->findChild<QCheckBox *>("acceptAgreement")->click();
     next->click();
-    wizard->findChild<QLineEdit *>("installDirectory")->setText(destination.path());
+    enterInstallDirectory(*wizard->findChild<QLineEdit *>("installDirectory"), *next, destination.path());
     next->click();
     next->click();
     auto details = wizard->findChild<QPlainTextEdit *>("installDetails");
