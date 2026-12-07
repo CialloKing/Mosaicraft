@@ -2767,6 +2767,13 @@ TEST_CASE("overlay samples global pixel centers across tile boundaries and clamp
         CHECK((x < 4 ? left : right).at<cv::Vec3b>(0, x % 4)[0] == expected[x]);
     }
     CHECK(right.at<cv::Vec3b>(1, 3) == cv::Vec3b(240, 32, 64));
+    TileCompositor enlargedRows(target, 2, 1, cv::Size(4, 4));
+    enlargedRows.sample(1, right);
+    CHECK(right.at<cv::Vec3b>(1, 0) == cv::Vec3b(140, 8, 64));
+    CHECK(right.at<cv::Vec3b>(2, 3) == cv::Vec3b(240, 24, 64));
+    TileCompositor unscaled(target, 2, 1, cv::Size(2, 2));
+    unscaled.sample(1, right);
+    CHECK(cv::norm(right, target(cv::Rect(2, 0, 2, 2)), cv::NORM_INF) == 0);
     TileCompositor downsample(target, 2, 1, cv::Size(1, 1));
     downsample.sample(1, right);
     CHECK(right.at<cv::Vec3b>(0, 0) == cv::Vec3b(200, 16, 64));
