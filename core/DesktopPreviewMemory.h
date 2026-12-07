@@ -11,7 +11,8 @@ namespace mosaicraft
 enum class PreviewPixels
 {
     Canvas,
-    Worker
+    Worker,
+    Snapshot
 };
 
 inline uint64_t desktopPreviewMemoryLimit(uint64_t total, int percent)
@@ -26,11 +27,16 @@ inline size_t desktopPixelBudget(PreviewPixels owner, int percent, uint64_t tota
     constexpr uint64_t MiB = 1024 * 1024, GiB = 1024 * MiB;
     if (total == 0)
     {
-        return 64 * MiB; // 探测失败时，两侧各退回保守上限。
+        // 系统余量未知时，快照走磁盘，像素缓存仍使用保守上限。
+        return owner == PreviewPixels::Snapshot ? 0 : 64 * MiB;
     }
     const auto share = [owner](uint64_t bytes)
     {
-        // 画布和后台线程独立采样，按份额使用同一份可用内存。
+        // 压缩快照最多占后台份额的一半，为合成保留解码空间。
+        if (owner == PreviewPixels::Snapshot)
+        {
+            return bytes / 8;
+        }
         return owner == PreviewPixels::Worker ? bytes / 4 : bytes - bytes / 4;
     };
     const auto configured = desktopPreviewMemoryLimit(total, percent);

@@ -2496,6 +2496,9 @@ TEST_CASE("desktop pixel budgets share headroom and shrink under pressure")
     CHECK(desktopPixelBudget(gui, 50, 32 * GiB, 6 * GiB, GiB) == GiB);
     CHECK(desktopPixelBudget(gui, 50, 32 * GiB, 5 * GiB, GiB) == 0);
     CHECK(desktopPixelBudget(worker, 50, 0, 0, 0) == 64 * 1024 * 1024);
+    CHECK(desktopPixelBudget(PreviewPixels::Snapshot, 50, 32 * GiB, 24 * GiB, 0) == 2 * GiB);
+    CHECK(desktopPixelBudget(PreviewPixels::Snapshot, 50, 32 * GiB, 5 * GiB, 0) == 0);
+    CHECK(desktopPixelBudget(PreviewPixels::Snapshot, 50, 0, 0, 0) == 0);
 }
 
 TEST_CASE("library crop retries a secondary OOM and delivers stored pixels in order")

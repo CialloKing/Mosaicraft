@@ -34,6 +34,7 @@ using EditorPixels = std::shared_ptr<const cv::Mat>;
 struct EditorTileSpan
 {
     uint64_t offset = 0, bytes = 0;
+    std::shared_ptr<const std::vector<uint8_t>> compressed;
 };
 
 class ImageCache;
@@ -45,7 +46,7 @@ struct EditorTileRaster
     double overlay = 0;
     int columns = 0, rows = 0, width = 0, height = 0;
 
-    EditorPixels load(EditorTileSpan span, uint32_t key, size_t position, ImageCache &base) const;
+    EditorPixels load(const EditorTileSpan &span, uint32_t key, size_t position, ImageCache &base) const;
 };
 
 struct EditorPreviewResult

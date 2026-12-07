@@ -210,7 +210,7 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     {
         // Isolate two cold canvases from the main window's repaint and memory timers.
         const auto snapshot = std::make_shared<QTemporaryDir>(root.filePath("tile-snapshot-XXXXXX"));
-        const auto makePreview = [&](const QString &name, QColor color)
+        const auto makePreview = [&](const QString &name, QColor color, bool inMemory)
         {
             const auto file = snapshot->filePath(name);
             QImage tile(24, 32, QImage::Format_RGB32);
@@ -223,12 +223,24 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
             raster->file = file.toStdU16String();
             raster->width = 24;
             raster->height = 32;
+            mosaicraft::EditorTileSpan span{0, uint64_t(QFileInfo(file).size())};
+            if (inMemory)
+            {
+                QFile encoded(file);
+                if (!encoded.open(QIODevice::ReadOnly))
+                {
+                    return std::shared_ptr<PreviewImage>{};
+                }
+                const auto bytes = encoded.readAll();
+                span.compressed = std::make_shared<const std::vector<uint8_t>>(bytes.begin(), bytes.end());
+                raster->file.clear();
+            }
             tile.fill(Qt::black);
             return PreviewImage::openMosaic(snapshot, {1, 1}, tile.size(), QPixmap::fromImage(tile), raster,
-                                            {1}, {{}, {0, uint64_t(QFileInfo(file).size())}});
+                                            {1}, {{}, std::move(span)});
         };
-        const auto old = makePreview("old.png", Qt::red);
-        const auto current = makePreview("active.png", Qt::green);
+        const auto old = makePreview("old.png", Qt::red, false);
+        const auto current = makePreview("active.png", Qt::green, true);
         if (!require(old && current, "viewport switch fixtures"))
         {
             return 1;
@@ -650,10 +662,15 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
             qInfo() << "Preview feature and score backend:" << result->status.runtime.featureBackend
                     << result->status.runtime.scoreBackend << result->status.message;
         }
+        const bool hasDiskSpans = result && std::any_of(result->tiles.begin(), result->tiles.end(), [](const auto &span)
+        {
+            return span.bytes && !span.compressed;
+        });
         return require(completed && result && result->status.ok && result->overview && result->reference &&
                        runsOn(result->status.runtime.featureBackend) && runsOn(result->status.runtime.scoreBackend) &&
-                       result->raster && !result->cells.empty() &&
-                       QFileInfo(QDir(snapshot.path()).filePath("materials.bin")).isFile(), "packaged preview backend") ? 0 : 1;
+                       result->raster && result->tiles.size() > 1 &&
+                       QFileInfo(QDir(snapshot.path()).filePath("materials.bin")).isFile() == hasDiskSpans,
+                       "packaged preview backend") ? 0 : 1;
     }
     // A stale external CLI setting must have no effect on any desktop operation.
     settings.setValue("general/cli", root.filePath("missing-cli.exe"));
