@@ -230,8 +230,14 @@ function(release_inspect_cuda build suffix platform lockfile smart_crop_cutlass 
         list(APPEND modules SmartCropCudaInput)
     endif()
     list(LENGTH modules module_count)
+    # Multi-config builds place CUDA objects under the selected configuration.
+    # Older tags used the build root and still use this verifier.
+    set(object_dir "${build}/Release/cuda")
+    if(NOT IS_DIRECTORY "${object_dir}")
+        set(object_dir "${build}")
+    endif()
     foreach(module IN LISTS modules)
-        release_cuda_images("${inspector}" "${build}/${module}.${object_extension}" 1)
+        release_cuda_images("${inspector}" "${object_dir}/${module}.${object_extension}" 1)
     endforeach()
     if(image_container STREQUAL "shared-core")
         if(platform STREQUAL "windows")
