@@ -7,8 +7,10 @@
 #include "MosaicService.h"
 #include "OutputPublication.h"
 #include "UnicodeIO.h"
+#include "WorkerPool.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <filesystem>
 #include <unordered_map>
@@ -216,34 +218,38 @@ DatabaseHealthResult DatabaseService::health(const DatabaseRequest& request, Run
         runtime->stage("checking_files");
         runtime->advance("checking_files", 0, all.size(), "images");
     }
-    for (const auto& r : all)
+    struct FileCheck
     {
-        if (runtime) runtime->checkCanceled();
-        const auto status = inspectLibraryFile(r.filePath);
-        if (status == LibraryFileState::Missing)
+        LibraryFileState status;
+        bool corrupt = false;
+    };
+    const auto checkFile = [&](const ImageRecord &record)
+    {
+        FileCheck check{inspectLibraryFile(record.filePath)};
+        if (!request.deep || check.status != LibraryFileState::Available)
         {
-            ++out.health.missingFiles;
+            return check;
         }
-        else if (status == LibraryFileState::Unreadable)
+        const auto image = imreadUnicode(record.filePath);
+        if (image.empty())
         {
-            ++out.health.unreadableFiles;
+            check.corrupt = true;
+            return check;
         }
-        if (request.deep && status == LibraryFileState::Available)
+        uint64_t hash = 14695981039346656037ULL;
+        const auto bytes = image.total() * image.elemSize();
+        for (size_t i = 0; i < bytes; ++i)
         {
-            const auto image = imreadUnicode(r.filePath);
-            uint64_t hash = 14695981039346656037ULL;
-            if (!image.empty())
-            {
-                for (size_t i = 0; i < image.total() * image.elemSize(); ++i)
-                {
-                    hash = (hash ^ image.data[i]) * 1099511628211ULL;
-                }
-            }
-            if (image.empty() || std::to_string(hash) != r.fileHash)
-            {
-                ++out.health.corruptImages;
-            }
+            hash = (hash ^ image.data[i]) * 1099511628211ULL;
         }
+        check.corrupt = std::to_string(hash) != record.fileHash;
+        return check;
+    };
+    const auto summarizeFile = [&](const ImageRecord &r, const FileCheck &check)
+    {
+        out.health.missingFiles += check.status == LibraryFileState::Missing;
+        out.health.unreadableFiles += check.status == LibraryFileState::Unreadable;
+        out.health.corruptImages += check.corrupt;
         if (lightnessBand(r.avgL) == 0)
         {
             out.health.dark++;
@@ -264,6 +270,45 @@ DatabaseHealthResult DatabaseService::health(const DatabaseRequest& request, Run
         {
             ++checked;
             runtime->advance("checking_files", checked, all.size(), "images", checked == all.size());
+        }
+    };
+    constexpr size_t batchSize = 128;
+    const auto workers = std::min(4u, std::max(1u, std::thread::hardware_concurrency()));
+    if (request.deep && all.size() >= batchSize && workers > 1)
+    {
+        // 解码和摘要可独立执行。只保留一批状态，由调用线程按原顺序汇总并报告进度。
+        std::array<FileCheck, batchSize> checks{};
+        WorkerPool pool(workers);
+        for (size_t first = 0; first < all.size();)
+        {
+            const auto count = std::min(batchSize, all.size() - first);
+            pool.run(count, [&](size_t i)
+            {
+                if (!runtime || !runtime->cancellationRequested())
+                {
+                    checks[i] = checkFile(all[first + i]);
+                }
+            });
+            if (runtime)
+            {
+                runtime->checkCanceled();
+            }
+            for (size_t i = 0; i < count; ++i)
+            {
+                summarizeFile(all[first + i], checks[i]);
+            }
+            first += count;
+        }
+    }
+    else
+    {
+        for (const auto &record : all)
+        {
+            if (runtime)
+            {
+                runtime->checkCanceled();
+            }
+            summarizeFile(record, checkFile(record));
         }
     }
     if (runtime)
