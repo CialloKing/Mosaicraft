@@ -4,7 +4,7 @@
 #include "core/ConsoleGuard.h"
 #include "core/CudaCropTuning.h"
 #ifdef MOSAICRAFT_DESKTOP_WORKER
-#include "core/EditorSession.h"
+#include "DesktopWorker.h"
 #endif
 #include "core/LibraryVisuals.h"
 #include "core/NumericParsing.h"

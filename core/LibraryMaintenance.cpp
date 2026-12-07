@@ -1,13 +1,14 @@
 #include "LibraryMaintenance.h"
 
-#include "ApiJson.h"
-#include "ApiRequestParser.h"
+#include "RequestValidation.h"
+#include "json.hpp"
 #include "BuildService.h"
 #include "Database.h"
 #include "DatabaseService.h"
 #include "ImageNormalizer.h"
 #include "LibraryAccess.h"
 #include "ManagedLibrary.h"
+#include "MosaicPlanning.h"
 #include "OutputPublication.h"
 #include "ProjectService.h"
 #include "SmartCrop.h"
@@ -172,20 +173,20 @@ void removeObsolete(const fs::path &directory, const std::string &active, const 
     }
 }
 
-json verifiedLibrary(const fs::path &database, const DatabaseHealthResult &health, bool rebuilt)
+DesktopLibraryResult verifiedLibrary(const fs::path &database, const DatabaseHealthResult &health, bool rebuilt)
 {
-    if (!health.status.ok) return serviceResultToJson(health.status);
-    return {{"ok", true}, {"state", rebuilt ? "rebuilt" : "verified"}, {"empty", health.health.empty},
-            {"database", pathToUtf8(database)}};
+    if (!health.status.ok)
+    {
+        return {health.status};
+    }
+    DesktopLibraryResult result{health.status, pathToUtf8(database)};
+    result.rebuilt = rebuilt;
+    result.empty = health.health.empty;
+    return result;
 }
-} // namespace
 
-json maintainDesktopLibrary(const json &payload, RuntimeContext &runtime)
+DesktopLibraryResult maintain(BuildRequest request, RuntimeContext &runtime)
 {
-    BuildRequest request;
-    RequestError error;
-    if (!parseBuildRequestJson(payload.at("request").dump(), request, error))
-        throw std::invalid_argument(error.message);
     if (request.cropMode != CropMode::Center && !smartCropModelsInstalled())
     {
         request.cropMode = CropMode::Center;
@@ -210,7 +211,7 @@ json maintainDesktopLibrary(const json &payload, RuntimeContext &runtime)
     const LibraryAccess maintenanceLock(pathToUtf8(directory / "maintenance"), true, 5000);
     if (!maintenanceLock.acquired())
     {
-        return serviceResultToJson(ServiceResult::failure(2, maintenanceLock.error(), maintenanceLock.errorCode()));
+        return {ServiceResult::failure(2, maintenanceLock.error(), maintenanceLock.errorCode())};
     }
     const auto active = activeGeneration(directory);
     const auto activePath = directory / active;
@@ -242,8 +243,8 @@ json maintainDesktopLibrary(const json &payload, RuntimeContext &runtime)
         Database empty(pathToUtf8(stagedDb), Database::OpenMode::Build);
         if (!empty.createTables(request.normalizeWidth, request.normalizeHeight))
         {
-            return serviceResultToJson(ServiceResult::failure(2, empty.error().empty() ?
-                "cannot create an empty material library" : empty.error(), empty.errorCode(), "dbPath"));
+            return {ServiceResult::failure(2, empty.error().empty() ?
+                "cannot create an empty material library" : empty.error(), empty.errorCode(), "dbPath")};
         }
     }
     else
@@ -253,14 +254,14 @@ json maintainDesktopLibrary(const json &payload, RuntimeContext &runtime)
         request.dbPath.clear();
         request.appendMode = request.normalizeOnly = request.forceMode = false;
         const auto built = BuildService().run(request, runtime);
-        if (!built.ok) return serviceResultToJson(built);
+        if (!built.ok) return {built};
         const auto visuals = runtime.snapshot().buildVisuals;
         if (!visuals || visuals->normalized != snapshot.second)
             throw std::runtime_error("one or more source images could not be normalized");
     }
     runtime.stage("checking_library");
     const auto rebuilt = verify(stagedDb);
-    if (!rebuilt.status.ok) return serviceResultToJson(rebuilt.status);
+    if (!rebuilt.status.ok) return {rebuilt.status};
     runtime.stage("checking_source");
     if (snapshot != sourceSnapshot(source, directory, request, runtime))
         throw std::runtime_error("the material source changed during the rebuild");
@@ -275,5 +276,124 @@ json maintainDesktopLibrary(const json &payload, RuntimeContext &runtime)
     });
     removeObsolete(directory, generation, runtime);
     return verifiedLibrary(directory / generation / databaseFile, rebuilt, true);
+}
+} // namespace
+
+DesktopLibraryResult runDesktopLibrary(DesktopLibraryRequest input, RuntimeContext &runtime)
+{
+    using Op = DesktopLibraryOperation;
+    auto &request = input.build;
+    runtime.checkCanceled();
+    if (input.operation == Op::Summary || input.operation == Op::Import)
+    {
+        runtime.stage("reading_library");
+        const auto &path = request.dbPath;
+        Database database(path, Database::OpenMode::ReadOnly);
+        DesktopLibraryResult result{ServiceResult::success(), path};
+        if (!database.isOpen())
+        {
+            result.status = ServiceResult::failure(2, database.error(), database.errorCode(), "dbPath");
+        }
+        else if (!readLibraryDimensions(database, result.width, result.height))
+        {
+            result.status = ServiceResult::failure(2, "invalid library feature dimensions", "library_incompatible");
+        }
+        else
+        {
+            result.total = database.totalCount();
+        }
+        return result;
+    }
+    if (input.operation == Op::Report)
+    {
+        runtime.stage("reading_colors");
+        auto report = DatabaseService().stats({request.dbPath}, &runtime);
+        DesktopLibraryResult result{std::move(report.status)};
+        result.stats = std::move(report.stats);
+        return result;
+    }
+    if (input.operation == Op::Check)
+    {
+        runtime.stage("checking_library");
+        auto check = DatabaseService().health({request.dbPath}, &runtime);
+        DesktopLibraryResult result{std::move(check.status)};
+        if (result.status.ok || result.status.runtime.diagnostic.code == "library_integrity_failed")
+        {
+            result.health = std::move(check.health);
+        }
+        runtime.stage("counting_library_bytes");
+        uintmax_t bytes = 0;
+        size_t files = 0;
+        std::error_code error;
+        for (auto it = fs::recursive_directory_iterator(u8path(request.outputDir), error);
+             !error && it != fs::recursive_directory_iterator(); it.increment(error))
+        {
+            runtime.checkCanceled();
+            if (fs::is_regular_file(it->symlink_status(error)) && !error)
+            {
+                runtime.advance("files", ++files, -1, "files");
+                const auto size = it->file_size(error);
+                if (!error)
+                {
+                    bytes += size;
+                }
+            }
+        }
+        if (!error)
+        {
+            runtime.advance("files", files, -1, "files", true);
+            result.bytes = bytes;
+        }
+        return result;
+    }
+
+    request.appendMode = input.operation == Op::Append;
+    request.normalizeOnly = request.forceMode = request.allowPrompt = false;
+    std::string error, field;
+    if (!validateBuildRequest(request, error, &field))
+    {
+        return {runtimeResult(runtimeFailure(runtime, 1, error, "invalid_argument", field), runtime)};
+    }
+    if (input.operation == Op::Maintain)
+    {
+        return maintain(std::move(request), runtime);
+    }
+    if (input.operation == Op::Append)
+    {
+        if (request.inputDir.empty() || request.dbPath.empty() || request.cropMode != CropMode::Center)
+        {
+            throw std::invalid_argument("append requires a source, an existing library and center cropping");
+        }
+        protectOutput(pathToUtf8(u8path(request.dbPath).parent_path()), {request.inputDir});
+        return {BuildService().run(request, runtime)};
+    }
+
+    if (request.inputDir.empty() || request.outputDir.empty())
+    {
+        throw std::invalid_argument("library build requires source and output directories");
+    }
+    const auto destination = request.outputDir;
+    OutputPublication publication(destination, true, false, {request.inputDir});
+    request.outputDir = publication.workPath();
+    request.dbPath.clear();
+    if (input.operation == Op::CreateManaged)
+    {
+        auto result = maintain(std::move(request), runtime);
+        if (result.status.ok)
+        {
+            const auto relative = u8path(result.database).lexically_relative(u8path(publication.workPath()));
+            publication.commit(runtime);
+            result.database = pathToUtf8(u8path(destination) / relative);
+        }
+        return result;
+    }
+    auto result = BuildService().run(request, runtime);
+    if (result.ok)
+    {
+        runtime.stage("publishing_library");
+        publication.commit(runtime);
+        result.runtime = runtime.snapshot();
+    }
+    return {std::move(result)};
 }
 } // namespace mosaicraft

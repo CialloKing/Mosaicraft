@@ -294,6 +294,7 @@ add_library(mosaicraft_core STATIC
     core/DatabaseService.cpp
     core/FeatureExtractor.cpp
     core/LibraryFeatureStore.cpp
+    core/EditorSession.cpp
     core/ExecutablePath.cpp
     core/InspectService.cpp
     core/JobManager.cpp
@@ -418,24 +419,12 @@ else()
     target_link_libraries(mosaicraft_core PUBLIC SQLite::SQLite3)
 endif()
 
-if (MOSAICRAFT_CUDA)
-add_library(mosaicraft_cuda STATIC
-    ${CUDA_OBJ1}
-    ${CUDA_OBJ2}
-    ${CUDA_OBJ3}
-    ${CUDA_OBJ4}
-    ${CUDA_CROP_INPUT_OBJ}
-)
-target_include_directories(mosaicraft_cuda PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}
-)
-target_link_libraries(mosaicraft_cuda PUBLIC
-    CUDA::cudart
-    mosaicraft_core
-)
-else()
-add_library(mosaicraft_cuda INTERFACE)
-target_link_libraries(mosaicraft_cuda INTERFACE mosaicraft_core)
+add_library(Mosaicraft::Core ALIAS mosaicraft_core)
+if(MOSAICRAFT_CUDA)
+    set(cuda_objects ${CUDA_OBJ1} ${CUDA_OBJ2} ${CUDA_OBJ3} ${CUDA_OBJ4} ${CUDA_CROP_INPUT_OBJ})
+    set_source_files_properties(${cuda_objects} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+    target_sources(mosaicraft_core PRIVATE ${cuda_objects})
+    target_link_libraries(mosaicraft_core PRIVATE CUDA::cudart)
 endif()
 
 # ============================================================
@@ -450,7 +439,7 @@ add_executable(mosaicraft
 set(_desktop_worker_enabled OFF)
 if(MOSAICRAFT_BUILD_DESKTOP OR MOSAICRAFT_DESKTOP_BACKEND_INSTALL)
     set(_desktop_worker_enabled ON)
-    target_sources(mosaicraft PRIVATE core/EditorSession.cpp)
+    target_sources(mosaicraft PRIVATE src/DesktopWorker.cpp)
     target_compile_definitions(mosaicraft PRIVATE MOSAICRAFT_DESKTOP_WORKER)
 endif()
 
@@ -459,8 +448,7 @@ target_compile_definitions(mosaicraft PRIVATE
 )
 
 target_link_libraries(mosaicraft PRIVATE
-    mosaicraft_core
-    mosaicraft_cuda
+    Mosaicraft::Core
 )
 
 # Windows 13.5 uses the hybrid loader from CUDA::cudart. Its driver runtime
@@ -482,8 +470,7 @@ target_compile_definitions(mosaicraft_tests PRIVATE
     MOSAICRAFT_SMART_CROP_CUDA=$<BOOL:${MOSAICRAFT_SMART_CROP_CUDA}>
     MOSAICRAFT_SMART_CROP_VULKAN=$<BOOL:${MOSAICRAFT_SMART_CROP_VULKAN}>)
 target_link_libraries(mosaicraft_tests PRIVATE
-    mosaicraft_core
-    mosaicraft_cuda
+    Mosaicraft::Core
 )
 target_include_directories(mosaicraft_tests PRIVATE
     ${CMAKE_SOURCE_DIR}
@@ -510,8 +497,7 @@ if(MOSAICRAFT_SMART_CROP_CUTLASS)
     target_sources(mosaicraft_regression_tests PRIVATE tests/test_smart_crop_cuda_input.cpp)
 endif()
 target_link_libraries(mosaicraft_regression_tests PRIVATE
-    mosaicraft_core
-    mosaicraft_cuda
+    Mosaicraft::Core
 )
 target_include_directories(mosaicraft_regression_tests PRIVATE
     ${CMAKE_SOURCE_DIR}
@@ -552,7 +538,7 @@ endif()
 
 # 显式性能采样目标，不增加默认构建或 CTest 的负担。
 add_executable(mosaicraft_ann_benchmark EXCLUDE_FROM_ALL scripts/benchmark_ann.cpp)
-target_link_libraries(mosaicraft_ann_benchmark PRIVATE mosaicraft_core mosaicraft_cuda)
+target_link_libraries(mosaicraft_ann_benchmark PRIVATE Mosaicraft::Core)
 
 if(MOSAICRAFT_CUDA)
     set(CUDA_FLAT_BENCHMARK_OBJ "${CMAKE_BINARY_DIR}/FlatAnnBenchmark${CUDA_OBJ_EXT}")
@@ -574,23 +560,23 @@ if(MOSAICRAFT_CUDA)
     set_source_files_properties(${CUDA_FLAT_BENCHMARK_OBJ} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
     add_executable(mosaicraft_flat_ann_benchmark EXCLUDE_FROM_ALL ${CUDA_FLAT_BENCHMARK_OBJ})
     set_target_properties(mosaicraft_flat_ann_benchmark PROPERTIES LINKER_LANGUAGE CXX)
-    target_link_libraries(mosaicraft_flat_ann_benchmark PRIVATE mosaicraft_core mosaicraft_cuda)
+    target_link_libraries(mosaicraft_flat_ann_benchmark PRIVATE Mosaicraft::Core)
 endif()
 
 add_executable(mosaicraft_match_benchmark EXCLUDE_FROM_ALL scripts/benchmark_match.cpp)
-target_link_libraries(mosaicraft_match_benchmark PRIVATE mosaicraft_core mosaicraft_cuda)
+target_link_libraries(mosaicraft_match_benchmark PRIVATE Mosaicraft::Core)
 
 add_executable(mosaicraft_quality_benchmark EXCLUDE_FROM_ALL scripts/benchmark_quality.cpp)
-target_link_libraries(mosaicraft_quality_benchmark PRIVATE mosaicraft_core mosaicraft_cuda)
+target_link_libraries(mosaicraft_quality_benchmark PRIVATE Mosaicraft::Core)
 
 add_executable(mosaicraft_cuda_replay EXCLUDE_FROM_ALL scripts/benchmark_cuda_replay.cpp)
-target_link_libraries(mosaicraft_cuda_replay PRIVATE mosaicraft_core mosaicraft_cuda)
+target_link_libraries(mosaicraft_cuda_replay PRIVATE Mosaicraft::Core)
 
 add_executable(mosaicraft_compatible_benchmark EXCLUDE_FROM_ALL scripts/benchmark_compatible.cpp)
-target_link_libraries(mosaicraft_compatible_benchmark PRIVATE mosaicraft_core mosaicraft_cuda)
+target_link_libraries(mosaicraft_compatible_benchmark PRIVATE Mosaicraft::Core)
 
 add_executable(mosaicraft_score_benchmark EXCLUDE_FROM_ALL scripts/benchmark_scoring.cpp)
-target_link_libraries(mosaicraft_score_benchmark PRIVATE mosaicraft_core mosaicraft_cuda)
+target_link_libraries(mosaicraft_score_benchmark PRIVATE Mosaicraft::Core)
 
 add_executable(mosaicraft_arch_benchmark EXCLUDE_FROM_ALL scripts/benchmark_cuda_architectures.cpp)
-target_link_libraries(mosaicraft_arch_benchmark PRIVATE mosaicraft_core mosaicraft_cuda)
+target_link_libraries(mosaicraft_arch_benchmark PRIVATE Mosaicraft::Core)

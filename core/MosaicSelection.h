@@ -108,6 +108,8 @@ struct MosaicSelection
     std::unordered_map<int, PreviewAsset> assets;
     std::shared_ptr<const PreviewCatalog> catalog;
     std::vector<std::array<int, recommendationLimit>> recommendations;
+    bool useReferencePixels = false;
+    std::shared_ptr<const cv::Mat> referencePixels;
     std::vector<unsigned char> referenceJpeg;
     SelectionAnalysis analysis;
 

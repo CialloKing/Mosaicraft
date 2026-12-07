@@ -37,7 +37,7 @@ string(JOIN ", " cudaTemplateSizesJson ${cudaTemplateSizeValues})
 configure_file(tools/command-builder/index.html generated/index.html @ONLY)
 
 add_executable(MosaicraftWebUI src/server.cpp)
-target_link_libraries(MosaicraftWebUI PRIVATE mosaicraft_core mosaicraft_cuda)
+target_link_libraries(MosaicraftWebUI PRIVATE Mosaicraft::Core)
 target_include_directories(MosaicraftWebUI PRIVATE
     "${CMAKE_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/third_party/cpp-httplib")
 

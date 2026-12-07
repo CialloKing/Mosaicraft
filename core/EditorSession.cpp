@@ -1,18 +1,9 @@
 #include "EditorSession.h"
 
-#include "ApiJson.h"
-#include "ApiRequestParser.h"
-#include "Base64.h"
-#include "BuildService.h"
-#include "Database.h"
-#include "DatabaseService.h"
 #include "ImageCache.h"
 #include "DesktopPreviewMemory.h"
-#include "LibraryMaintenance.h"
-#include "ManagedLibrary.h"
 #include "MosaicPlanning.h"
 #include "MosaicSelection.h"
-#include "OutputPublication.h"
 #include "PreviewCandidates.h"
 #include "TileCompositor.h"
 #include "UnicodeIO.h"
@@ -24,7 +15,6 @@
 #include <chrono>
 #include <climits>
 #include <fstream>
-#include <iostream>
 #include <random>
 #include <stdexcept>
 #include <unordered_map>
@@ -32,27 +22,10 @@
 
 namespace mosaicraft
 {
-using nlohmann::json;
 
 namespace
 {
 constexpr int previewEdge = 1800;
-
-MosaicRequest parseEditorRequest(const json &payload)
-{
-    const auto fields = payload.find("request");
-    if (fields == payload.end() || !fields->is_object())
-    {
-        throw std::invalid_argument("editor requires a request object; use the matching desktop version");
-    }
-    MosaicRequest request;
-    RequestError error;
-    if (!parseMosaicRequestJson(fields->dump(), request, error))
-    {
-        throw std::invalid_argument(error.message);
-    }
-    return request;
-}
 
 using FileStamp = std::pair<uintmax_t, std::filesystem::file_time_type>;
 
@@ -71,49 +44,21 @@ std::array<FileStamp, 3> inputStamps(const MosaicRequest &request, const MosaicS
     return {fileStamp(request.inputPath), fileStamp(selection.dbPath), fileStamp(selection.dbPath + "-wal")};
 }
 
-std::string encodeImage(const cv::Mat &image)
+void requirePosition(size_t position, const MosaicSelection &selection)
 {
-    std::vector<unsigned char> jpeg;
-    if (!cv::imencode(".jpg", image, jpeg, {cv::IMWRITE_JPEG_QUALITY, 91}))
-    {
-        throw std::runtime_error("cannot encode editor preview");
-    }
-    return encodeBase64(jpeg);
-}
-
-size_t readPosition(const json &payload, const MosaicSelection &selection)
-{
-    const auto &value = payload.at("position");
-    if (!value.is_number_unsigned() || value >= selection.indices.size())
+    if (position >= selection.indices.size())
     {
         throw std::invalid_argument("invalid tile position");
     }
-    return value.get<size_t>();
 }
 
-size_t replaceAsset(MosaicSelection &selection, const json &payload)
+void replaceAsset(MosaicSelection &selection, const EditorEdit &edit)
 {
-    const auto &position = payload.at("position");
-    const auto &id = payload.at("imageId");
-    const auto &version = payload.at("version");
-    if (!position.is_number_unsigned() || position.get<uint64_t>() > SIZE_MAX)
-    {
-        throw std::invalid_argument("invalid tile position");
-    }
-    if (!id.is_number_unsigned() || id.get<uint64_t>() > INT_MAX)
-    {
-        throw std::invalid_argument("invalid replacement image ID");
-    }
-    if (!version.is_string())
-    {
-        throw std::invalid_argument("replacement image changed or is unavailable");
-    }
-    const auto tile = position.get<size_t>();
-    switch (selection.replaceAsset(tile, id.get<int>(), version.get_ref<const std::string &>()))
+    switch (selection.replaceAsset(edit.position, edit.imageId, edit.version))
     {
     case PreviewEditResult::Applied:
     case PreviewEditResult::Unchanged:
-        return tile;
+        return;
     case PreviewEditResult::InvalidPosition:
         throw std::invalid_argument("invalid tile position");
     case PreviewEditResult::InvalidImageId:
@@ -211,7 +156,7 @@ struct EditorFrame
             throw std::invalid_argument("editor preview dimensions exceed INT_MAX");
         if (renderConfig.overlayStrength > 0)
         {
-            nativeReference = workspace.target;
+            nativeReference = workspace.target.clone();
             if (nativeReference.empty())
             {
                 nativeReference = imreadUnicode(request.inputPath, cv::IMREAD_COLOR);
@@ -238,7 +183,7 @@ struct EditorFrame
                 nextSample = now + std::chrono::seconds(1);
             }
         };
-        // The GUI reads native tiles when zoomed in. Only the fit overview is reduced.
+        // 放大时使用原尺寸快照，只有总览需要缩小。
         std::ofstream index(directory / "cells.bin", std::ios::binary);
         index.exceptions(std::ios::failbit | std::ios::badbit);
         runtime.stage("writing_preview");
@@ -274,353 +219,225 @@ struct EditorFrame
     }
 };
 
-json buildDesktopLibrary(const std::string &operation, const json &parameters, RuntimeContext &runtime)
+} // namespace
+
+struct EditorSession::State
 {
-    if (operation == "create-managed-library")
-    {
-        const auto source = parameters.at("inputDir").get<std::string>();
-        if (source.empty())
-        {
-            throw std::invalid_argument("library build requires a source directory");
-        }
-        auto staged = parameters;
-        const auto destination = parameters.at("outputDir").get<std::string>();
-        OutputPublication output(destination, true, false, {source});
-        staged["outputDir"] = output.workPath();
-        auto result = maintainDesktopLibrary({{"request", staged}}, runtime);
-        if (result.value("ok", false))
-        {
-            const auto stage = u8path(output.workPath());
-            const auto database = u8path(result.at("database").get<std::string>());
-            output.commit(runtime);
-            result["database"] = pathToUtf8(u8path(destination) / database.lexically_relative(stage));
-        }
-        return result;
-    }
-
-    BuildRequest request;
-    RequestError error;
-    if (!parseBuildRequestJson(parameters.dump(), request, error))
-    {
-        throw std::invalid_argument(error.message);
-    }
-    request.appendMode = operation == "append-library";
-    request.normalizeOnly = request.forceMode = request.allowPrompt = false;
-    if (request.appendMode)
-    {
-        if (request.inputDir.empty() || request.dbPath.empty() || request.cropMode != CropMode::Center)
-        {
-            throw std::invalid_argument("append requires a source, an existing library and center cropping");
-        }
-        // Desktop adds from separate original material directories.
-        protectOutput(pathToUtf8(u8path(request.dbPath).parent_path()), {request.inputDir});
-        return serviceResultToJson(BuildService().run(request, runtime));
-    }
-    if (request.inputDir.empty() || request.outputDir.empty())
-    {
-        throw std::invalid_argument("library build requires source and output directories");
-    }
-    OutputPublication output(request.outputDir, true, false, {request.inputDir});
-    request.outputDir = output.workPath();
-    request.dbPath.clear();
-    auto result = BuildService().run(request, runtime);
-    if (result.ok)
-    {
-        runtime.stage("publishing_library");
-        output.commit(runtime);
-        result.runtime = runtime.snapshot();
-    }
-    return serviceResultToJson(result);
-}
-
-class EditorSession
-{
-public:
-    json dispatch(const json &payload, RuntimeContext &runtime)
-    {
-        const auto operation = payload.at("op").get<std::string>();
-        if (operation == "library-summary" || operation == "library-import")
-        {
-            runtime.stage("reading_library");
-            const auto path = payload.at("request").at("dbPath").get<std::string>();
-            Database database(path, Database::OpenMode::ReadOnly);
-            int width = 0, height = 0;
-            if (!database.isOpen())
-            {
-                return {{"ok", false}, {"database", path}, {"code", database.errorCode()},
-                        {"message", database.error()}};
-            }
-            if (!readLibraryDimensions(database, width, height))
-            {
-                return {{"ok", false}, {"database", path}, {"code", "library_incompatible"},
-                        {"message", "invalid library feature dimensions"}};
-            }
-            return {{"ok", true}, {"database", path}, {"width", width}, {"height", height},
-                    {"total", database.totalCount()}};
-        }
-        if (operation == "report-library" || operation == "check-library")
-        {
-            const auto &parameters = payload.at("request");
-            const auto path = parameters.at("dbPath").get<std::string>();
-            const DatabaseRequest request{path};
-            DatabaseService service;
-            if (operation == "report-library")
-            {
-                runtime.stage("reading_colors");
-                const auto result = service.stats(request, &runtime);
-                auto reply = serviceResultToJson(result.status);
-                reply["stats"] = databaseStatsToJson(result.stats);
-                return reply;
-            }
-
-            runtime.stage("checking_library");
-            const auto result = service.health(request, &runtime);
-            auto reply = serviceResultToJson(result.status);
-            if (result.status.ok || result.status.runtime.diagnostic.code == "library_integrity_failed")
-            {
-                reply["health"] = databaseHealthToJson(result.health);
-            }
-            runtime.stage("counting_library_bytes");
-            uintmax_t bytes = 0;
-            size_t files = 0;
-            std::error_code error;
-            const auto root = u8path(parameters.at("root").get<std::string>());
-            for (auto it = std::filesystem::recursive_directory_iterator(root, error);
-                 !error && it != std::filesystem::recursive_directory_iterator(); it.increment(error))
-            {
-                runtime.checkCanceled();
-                if (std::filesystem::is_regular_file(it->symlink_status(error)) && !error)
-                {
-                    runtime.advance("files", ++files, -1, "files");
-                    const auto size = it->file_size(error);
-                    if (!error)
-                    {
-                        bytes += size;
-                    }
-                }
-            }
-            if (!error)
-            {
-                runtime.advance("files", files, -1, "files", true);
-                reply["bytes"] = bytes;
-            }
-            return reply;
-        }
-        if (operation == "create-managed-library" || operation == "build-library" || operation == "append-library")
-        {
-            return buildDesktopLibrary(operation, payload.at("request"), runtime);
-        }
-        if (operation == "maintain-library")
-        {
-            return maintainDesktopLibrary(payload, runtime);
-        }
-        if (operation == "preview")
-        {
-            auto nextRequest = parseEditorRequest(payload);
-            const auto seed = nextRequest.config.seed ? *nextRequest.config.seed : std::random_device{}();
-            nextRequest.config.seed = seed;
-            MosaicSelection nextSelection;
-            auto nextWorkspace = std::exchange(workspace, PreviewWorkspace{});
-            const auto status = MosaicService().preview(nextRequest, seed, nextWorkspace, canceled, nextSelection, runtime);
-            if (!status.ok)
-            {
-                return serviceResultToJson(status);
-            }
-            const auto &config = nextRequest.config;
-            auto layoutIdentity = std::to_string(nextSelection.targetVersion) + ":" +
-                std::to_string(config.outW) + ":" + std::to_string(config.outH) + ":" +
-                std::to_string(config.tileW) + ":" + std::to_string(config.tileH) + ":" + nextSelection.dbPath;
-            // 百分比改变网格，未使用百分比的项目保持已有换图标识。
-            if (config.targetPercentMilli > 0)
-            {
-                layoutIdentity += ":" + std::to_string(config.targetPercentMilli) + "%";
-            }
-            const auto layout = std::to_string(previewFileVersion({layoutIdentity.begin(), layoutIdentity.end()}));
-            const auto edits = payload.value("edits", json::array());
-            if (!edits.is_array() || edits.size() > nextSelection.indices.size() ||
-                (!edits.empty() && payload.value("layout", std::string{}) != layout))
-            {
-                return {{"ok", false}, {"code", "saved_edits_stale"},
-                        {"message", "saved edits no longer match the target, library, or grid"}};
-            }
-            try
-            {
-                for (const auto &edit : edits)
-                {
-                    replaceAsset(nextSelection, edit);
-                }
-            }
-            catch (const std::invalid_argument &error)
-            {
-                return {{"ok", false}, {"code", "saved_edits_stale"}, {"message", error.what()}};
-            }
-            EditorFrame nextFrame;
-            nextFrame.compose(nextSelection, nextRequest, nextWorkspace,
-                              u8path(payload.at("previewDirectory").get<std::string>()), runtime);
-            auto response = json{{"ok", true}, {"image", encodeImage(nextFrame.image)},
-                                 {"reference", encodeBase64(nextSelection.referenceJpeg)}, {"seed", seed},
-                                 {"columns", nextSelection.columns}, {"rows", nextSelection.rows},
-                                 {"tileWidth", nextFrame.tileSize.width}, {"tileHeight", nextFrame.tileSize.height},
-                                 {"layout", layout}, {"distinctTiles", nextFrame.nextTile}};
-            selection = std::move(nextSelection);
-            request = std::move(nextRequest);
-            workspace = std::move(nextWorkspace);
-            sources = inputStamps(request, selection);
-            frame = std::move(nextFrame);
-            return response;
-        }
-        if (frame.directory.empty())
-        {
-            throw std::invalid_argument("generate a preview first");
-        }
-        if (operation == "export")
-        {
-            auto output = parseEditorRequest(payload);
-            output.config.seed = request.config.seed;
-            TaskResourceMonitor monitor(runtime, output.resourceMonitor);
-            return serviceResultToJson(MosaicService().run(output, runtime, &selection));
-        }
-        if (operation == "replace")
-        {
-            const auto position = readPosition(payload, selection);
-            const auto previousId = selection.imageIds[position];
-            const auto previousIndex = selection.indices[position];
-            const auto previousEdits = selection.manualEdits;
-            replaceAsset(selection, payload);
-            auto oldOverview = frame.image;
-            try
-            {
-                ImageCache cache(desktopPixelBudget(PreviewPixels::Worker, 0));
-                const auto key = frame.writeTile(selection, position, cache);
-                if (!key) throw std::runtime_error("cannot read replacement preview tile");
-                frame.image = oldOverview.clone();
-                frame.paintOverview(selection, position, cache);
-                return {{"ok", true}, {"image", encodeImage(frame.image)}, {"tileKey", key},
-                        {"imageId", selection.imageIds[position]}};
-            }
-            catch (...)
-            {
-                selection.imageIds[position] = previousId;
-                selection.indices[position] = previousIndex;
-                selection.manualEdits = previousEdits;
-                frame.image = std::move(oldOverview);
-                throw;
-            }
-        }
-        if (operation == "candidates")
-        {
-            runtime.stage("checking_preview");
-            const auto position = readPosition(payload, selection);
-            const auto currentSources = inputStamps(request, selection);
-            if (currentSources != sources)
-            {
-                if (!MosaicEngine::selectionCurrent(request.inputPath, selection.dbPath, request.config, selection))
-                {
-                    return serviceResultToJson(ServiceResult::failure(1,
-                        "the target or library changed; generate a new preview", "preview_stale"));
-                }
-                sources = currentSources;
-            }
-            PreviewCandidateRow row;
-            const auto status = previewCandidates(request, selection, workspace, position, request.config.candidates, row,
-                                                  &runtime);
-            if (!status.ok)
-            {
-                return serviceResultToJson(status);
-            }
-            json items = json::array();
-            runtime.stage("loading_candidates");
-            const auto count = row.candidates.size();
-            size_t completed = 0;
-            runtime.advance("candidates", 0, count, "images");
-            const auto append = [&](int imageId, json weight)
-            {
-                if (const auto *entry = selection.catalog->find(imageId))
-                {
-                    const auto asset = previewAsset(*entry);
-                    items.push_back({{"id", entry->id}, {"path", asset.available ? entry->path : ""},
-                                     {"name", entry->name}, {"version", asset.version()},
-                                     {"weight", std::move(weight)}});
-                }
-            };
-            const int current = selection.imageIds[position];
-            bool containsCurrent = false;
-            for (const auto &candidate : row.candidates)
-            {
-                append(candidate.imageId, 1.0 / (1.0 + std::max(0.0, candidate.matchScore)));
-                containsCurrent = containsCurrent || candidate.imageId == current;
-                ++completed;
-                runtime.advance("candidates", completed, count, "images", completed == count);
-            }
-            if (!containsCurrent && current > 0)
-            {
-                append(current, nullptr);
-            }
-            return {{"ok", true}, {"imageId", current}, {"candidates", std::move(items)}};
-        }
-        throw std::invalid_argument("unknown editor session operation");
-    }
-
-private:
     MosaicRequest request;
     MosaicSelection selection;
     PreviewWorkspace workspace;
     std::array<FileStamp, 3> sources{};
-    std::atomic_bool canceled{false};
     EditorFrame frame;
-};
-}
 
-int runEditorSession(std::istream &input, std::ostream &output, const std::filesystem::path &cancelFile)
-{
-    EditorSession session;
-    std::string line;
-    while (std::getline(input, line))
+    void requirePreview() const
     {
-        try
+        if (frame.directory.empty())
         {
-            if (line.size() > 16 * 1024 * 1024)
-            {
-                throw std::invalid_argument("editor request is too large");
-            }
-            const auto payload = json::parse(line);
-            RuntimeContext::ProgressHandler progress;
-            RuntimeContext::StageHandler stages;
-            const auto requestId = payload.value("progressRequestId", 0);
-            if (requestId > 0)
-            {
-                progress = [requestId](const ProgressSnapshot &snapshot)
-                {
-                    writeDesktopProgress(snapshot, requestId);
-                };
-            }
-            else if (payload.value("progress", false))
-            {
-                stages = [](const std::string &name)
-                {
-                    std::cerr << "MOSAICRAFT_STAGE " << name << std::endl;
-                };
-            }
-            RuntimeContext runtime(false, cancelFile, std::move(stages), std::move(progress));
-            runtime.checkCanceled();
-            const auto result = session.dispatch(payload, runtime);
-            output << result.dump(-1, ' ', false, json::error_handler_t::replace) << std::endl;
-            if (runtime.cancellationRequested())
-            {
-                break;
-            }
-        }
-        catch (const std::exception &error)
-        {
-            output << json{{"ok", false}, {"message", error.what()}}.dump(-1, ' ', false, json::error_handler_t::replace)
-                   << std::endl;
-        }
-        std::error_code error;
-        if (!cancelFile.empty() && std::filesystem::exists(cancelFile, error))
-        {
-            break;
+            throw std::invalid_argument("generate a preview first");
         }
     }
-    return 0;
+
+    bool sourcesCurrent()
+    {
+        const auto current = inputStamps(request, selection);
+        if (current != sources)
+        {
+            if (!MosaicEngine::selectionCurrent(request.inputPath, selection.dbPath, request.config, selection))
+            {
+                return false;
+            }
+            sources = current;
+        }
+        return true;
+    }
+};
+
+EditorSession::EditorSession() : m_state(std::make_unique<State>())
+{
 }
+
+EditorSession::~EditorSession() = default;
+
+const MosaicSelection &EditorSession::selection() const
+{
+    return m_state->selection;
+}
+
+void EditorSession::reset()
+{
+    m_state = std::make_unique<State>();
+}
+
+EditorPreviewResult EditorSession::preview(EditorPreviewRequest input, RuntimeContext &runtime)
+{
+    auto &nextRequest = input.mosaic;
+    const auto seed = nextRequest.config.seed ? *nextRequest.config.seed : std::random_device{}();
+    nextRequest.config.seed = seed;
+    runtime.checkCanceled();
+    MosaicSelection nextSelection;
+    nextSelection.useReferencePixels = true;
+    auto &state = *m_state;
+    auto &workspace = state.workspace;
+    EditorPreviewResult result;
+    // The workspace is scratch storage; the previously published frame and selection survive failures.
+    const std::atomic_bool canceled{false};
+    result.status = MosaicService().preview(nextRequest, seed, workspace, canceled, nextSelection, runtime);
+    if (!result.status.ok)
+    {
+        return result;
+    }
+
+    const auto &config = nextRequest.config;
+    auto layoutIdentity = std::to_string(nextSelection.targetVersion) + ":" +
+        std::to_string(config.outW) + ":" + std::to_string(config.outH) + ":" +
+        std::to_string(config.tileW) + ":" + std::to_string(config.tileH) + ":" + nextSelection.dbPath;
+    // Keep the persisted edit identity compatible with existing projects.
+    if (config.targetPercentMilli > 0)
+    {
+        layoutIdentity += ":" + std::to_string(config.targetPercentMilli) + "%";
+    }
+    result.layout = std::to_string(previewFileVersion({layoutIdentity.begin(), layoutIdentity.end()}));
+    try
+    {
+        if (input.edits.size() > nextSelection.indices.size() ||
+            (!input.edits.empty() && input.layout != result.layout))
+        {
+            throw std::invalid_argument("saved edits no longer match the target, library, or grid");
+        }
+        for (const auto &edit : input.edits)
+        {
+            replaceAsset(nextSelection, edit);
+        }
+    }
+    catch (const std::invalid_argument &error)
+    {
+        result.status = runtimeResult(runtimeFailure(runtime, 1, error.what(), "saved_edits_stale"), runtime);
+        return result;
+    }
+
+    EditorFrame nextFrame;
+    nextFrame.compose(nextSelection, nextRequest, workspace, input.snapshot, runtime);
+    result.overview = std::make_shared<const cv::Mat>(nextFrame.image);
+    result.reference = std::move(nextSelection.referencePixels);
+    result.snapshot = nextFrame.directory;
+    result.seed = seed;
+    result.columns = nextSelection.columns;
+    result.rows = nextSelection.rows;
+    result.tileWidth = nextFrame.tileSize.width;
+    result.tileHeight = nextFrame.tileSize.height;
+    result.distinctTiles = nextFrame.nextTile;
+    result.status = runtimeResult(std::move(result.status), runtime);
+    const auto sources = inputStamps(nextRequest, nextSelection);
+    runtime.checkCanceled();
+    state.selection = std::move(nextSelection);
+    state.request = std::move(nextRequest);
+    state.sources = sources;
+    state.frame = std::move(nextFrame);
+    return result;
+}
+
+ServiceResult EditorSession::exportSelection(MosaicRequest output, RuntimeContext &runtime)
+{
+    auto &state = *m_state;
+    state.requirePreview();
+    output.config.seed = state.request.config.seed;
+    TaskResourceMonitor monitor(runtime, output.resourceMonitor);
+    return MosaicService().run(output, runtime, &state.selection);
+}
+
+EditorReplaceResult EditorSession::replace(const EditorEdit &edit, RuntimeContext &runtime)
+{
+    auto &state = *m_state;
+    state.requirePreview();
+    runtime.checkCanceled();
+    auto &selection = state.selection;
+    auto &frame = state.frame;
+    requirePosition(edit.position, selection);
+    if (!state.sourcesCurrent())
+    {
+        return {runtimeResult(runtimeFailure(runtime, 1, "the target or library changed; generate a new preview",
+                                            "preview_stale"), runtime)};
+    }
+    const auto previousId = selection.imageIds[edit.position];
+    const auto previousIndex = selection.indices[edit.position];
+    const auto previousEdits = selection.manualEdits;
+    auto oldOverview = frame.image;
+    replaceAsset(selection, edit);
+    try
+    {
+        ImageCache cache(desktopPixelBudget(PreviewPixels::Worker, 0));
+        const auto key = frame.writeTile(selection, edit.position, cache);
+        if (!key)
+        {
+            throw std::runtime_error("cannot read replacement preview tile");
+        }
+        frame.image = oldOverview.clone();
+        frame.paintOverview(selection, edit.position, cache);
+        auto result = EditorReplaceResult{ServiceResult::success(), std::make_shared<const cv::Mat>(frame.image),
+                                          key, selection.imageIds[edit.position]};
+        runtime.checkCanceled();
+        return result;
+    }
+    catch (...)
+    {
+        selection.imageIds[edit.position] = previousId;
+        selection.indices[edit.position] = previousIndex;
+        selection.manualEdits = previousEdits;
+        frame.image = std::move(oldOverview);
+        throw;
+    }
+}
+
+EditorCandidatesResult EditorSession::candidates(size_t position, RuntimeContext &runtime)
+{
+    auto &state = *m_state;
+    state.requirePreview();
+    runtime.stage("checking_preview");
+    runtime.checkCanceled();
+    const auto &selection = state.selection;
+    requirePosition(position, selection);
+    EditorCandidatesResult result;
+    if (!state.sourcesCurrent())
+    {
+        result.status = runtimeResult(runtimeFailure(runtime, 1,
+            "the target or library changed; generate a new preview", "preview_stale"), runtime);
+        return result;
+    }
+    PreviewCandidateRow row;
+    result.status = previewCandidates(state.request, selection, state.workspace, position,
+                                      state.request.config.candidates, row, &runtime);
+    if (!result.status.ok)
+    {
+        return result;
+    }
+    runtime.stage("loading_candidates");
+    const auto count = row.candidates.size();
+    size_t completed = 0;
+    runtime.advance("candidates", 0, count, "images");
+    const auto append = [&](int imageId, std::optional<double> weight)
+    {
+        if (const auto *entry = selection.catalog->find(imageId))
+        {
+            const auto asset = previewAsset(*entry);
+            result.items.push_back({entry->id, asset.available ? entry->path : "", entry->name, asset.version(), weight});
+        }
+    };
+    result.imageId = selection.imageIds[position];
+    bool containsCurrent = false;
+    for (const auto &candidate : row.candidates)
+    {
+        runtime.checkCanceled();
+        append(candidate.imageId, 1.0 / (1.0 + std::max(0.0, candidate.matchScore)));
+        containsCurrent = containsCurrent || candidate.imageId == result.imageId;
+        ++completed;
+        runtime.advance("candidates", completed, count, "images", completed == count);
+    }
+    if (!containsCurrent && result.imageId > 0)
+    {
+        append(result.imageId, std::nullopt);
+    }
+    result.status = runtimeResult(std::move(result.status), runtime);
+    return result;
+}
+
 } // namespace mosaicraft

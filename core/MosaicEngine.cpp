@@ -2974,7 +2974,14 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
             cv::resize(target, reference, {std::max(1, static_cast<int>(target.cols * scale)),
                                           std::max(1, static_cast<int>(target.rows * scale))},
                        0, 0, cv::INTER_AREA);
-            cv::imencode(".jpg", reference, m_preview->referenceJpeg, {cv::IMWRITE_JPEG_QUALITY, 85});
+            if (m_preview->useReferencePixels)
+            {
+                m_preview->referencePixels = std::make_shared<const cv::Mat>(std::move(reference));
+            }
+            else
+            {
+                cv::imencode(".jpg", reference, m_preview->referenceJpeg, {cv::IMWRITE_JPEG_QUALITY, 85});
+            }
         }
         if (canceled())
         {

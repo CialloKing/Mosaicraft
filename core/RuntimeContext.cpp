@@ -34,6 +34,10 @@ std::filesystem::path desktopTaskCancellationFile()
 
 bool RuntimeContext::cancellationRequested() const noexcept
 {
+    if (m_cancel && m_cancel->load(std::memory_order_relaxed))
+    {
+        return true;
+    }
     if (m_cancelFile.empty()) return false;
     if (m_canceled.load(std::memory_order_relaxed)) return true;
     const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -192,6 +196,10 @@ void RuntimeContext::emit(const std::string &severity, const std::string &code, 
                 m_events.pop_front();
                 ++m_dropped;
             }
+        }
+        if (m_diagnosticHandler)
+        {
+            m_diagnosticHandler(event);
         }
         if (m_console && severity != "info")
         {
