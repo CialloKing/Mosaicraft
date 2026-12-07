@@ -37,6 +37,7 @@ def main():
                 help_result = subprocess.run([str(cli), *command, flag], capture_output=True, timeout=10)
                 assert help_result.returncode == 0 and b'Usage:' in help_result.stdout
                 assert b'\x1b' not in help_result.stdout + help_result.stderr
+                assert b'--brightness-jitter' not in help_result.stdout
         for old in ('mosaic', 'build', 'db-stats', 'db-health', 'db-usage', 'db-purge'):
             run(old, ok=False)
 
@@ -157,15 +158,16 @@ def main():
         assert (root / 'analyzed_analysis/.mosaicraft-output.json').is_file()
         with closing(sqlite3.connect(root / 'library/mosaicraft.db')) as db:
             before_usage = list(db.execute('SELECT * FROM usage_stats ORDER BY image_id'))
-        run('create', 'target.png', '-l', 'library', '-o', 'invalid', '--mode', 'html',
-            '--brightness-jitter', .04, ok=False)
+        for command, source in [('create', 'target.png'), ('render', 'artwork')]:
+            rejected = run(command, source, '-o', 'invalid', '--brightness-jitter', 0, ok=False)
+            assert 'unknown or inapplicable option' in rejected['message']
         assert not (root / 'invalid').exists()
         for command, flag in [('render', '--match-tile'), ('create', '--old-flag')]:
             run(command, 'artwork', '-o', 'result.png', flag, '9x16', ok=False)
         run('render', 'artwork/project.json', '-o', 'result.png', '--output-tile', '36x64',
-            '--brightness-jitter', .04, '--target-blend', .3, '--threads', 1)
+            '--target-blend', .3, '--threads', 1)
         run('render', 'artwork', '-o', 'again.png', '--output-tile', '36x64',
-            '--brightness-jitter', .04, '--target-blend', .3, '--threads', 4)
+            '--target-blend', .3, '--threads', 4)
         assert (root / 'result.png').read_bytes() == (root / 'again.png').read_bytes()
         with closing(sqlite3.connect(root / 'library/mosaicraft.db')) as db:
             assert before_usage == list(db.execute('SELECT * FROM usage_stats ORDER BY image_id'))

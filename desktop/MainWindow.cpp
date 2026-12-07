@@ -401,6 +401,7 @@ bool MainWindow::openBoundPath(const QString &path, const LibraryEntry *binding)
         document.target = body["target"].toString();
         document.manifest = body["portableProject"].toString();
         document.options = body["options"].toObject();
+        document.options.remove("brightnessJitter");
         document.library = body["library"].toString();
         document.libraryId = body["libraryId"].toString();
         document.libraryRoot = body["libraryRoot"].toString();
@@ -468,7 +469,6 @@ bool MainWindow::openBoundPath(const QString &path, const LibraryEntry *binding)
         restoreSize("matchWidth", "matchHeight", sizeFromArray(grid["matchTile"]));
         const auto appearance = manifest["appearance"].toObject();
         restore("targetBlend", appearance["targetBlend"]);
-        restore("brightnessJitter", appearance["brightnessJitter"]);
         const auto seed = manifest["seed"].toInteger(-1);
         if (seed >= 0 && seed <= 4294967295LL) restore("seedEdit", QString::number(seed));
     }

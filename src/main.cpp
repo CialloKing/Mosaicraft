@@ -270,10 +270,6 @@ json requestFields(const Arguments &args)
         fields[matching ? "tileW" : "nativeTileW"] = width;
         fields[matching ? "tileH" : "nativeTileH"] = height;
     }
-    if (args.has("brightness-jitter"))
-    {
-        fields["colorAdjust"] = fields["colorStrength"].get<double>() != 0;
-    }
     return fields;
 }
 
@@ -390,7 +386,6 @@ ServiceResult execute(const Arguments &args, json &data, RuntimeContext &runtime
         project.overwrite = args.has("overwrite");
         project.outputTileExplicit = args.has("output-tile");
         project.blendExplicit = args.has("target-blend");
-        project.jitterExplicit = args.has("brightness-jitter");
         return ProjectService().render(project, runtime);
     }
     if (args.group == "project")

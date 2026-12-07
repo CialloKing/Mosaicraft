@@ -11,13 +11,13 @@
 ./mosaicraft project info artwork
 ./mosaicraft project check artwork --deep
 ./mosaicraft render artwork -o result.tiff --output-tile 360x640
-./mosaicraft render artwork/project.json -o result.png --target-blend 0.2 --brightness-jitter 0.04
+./mosaicraft render artwork/project.json -o result.png --target-blend 0.2
 ./mosaicraft project pack artwork -o artwork.zip
 ```
 
 HTML 输出是完整目录：`project.json`、`index.html`、保留原名的目标图和 `assets/<素材索引>/<原图库图片文件名>`。目标 JPG/JPEG、PNG 直接复制源文件，其他格式按原始分辨率转为 PNG；匹配所需的缩放、放大和补边单独记录，回导时重建。每份唯一素材只复制一次，保留原文件名与字节，不生成 overview、缩略图或兼容显示副本。查看器复用实时预览的缩放、裁剪和中心优先加载队列，初始图块高 256 CSS 像素并居中，最大可放大到 65536 CSS 像素，从窗口中心向四周加载当前窗口内素材；拖动后取消窗口外请求并释放其解码位图，页面不可见时也会释放。不设位图缓存大小上限，仅保留当前窗口所需的素材，并发为 8；主动缩小或点击“适应窗口”后可能加载更多素材。复制整个目录即可移动；传输时用 `project pack` 生成完整 ZIP64，解压后离线打开 `index.html`。浏览器支持缩放、平移、全屏、目标参考和素材查看，不提供编辑或原生图片导出。工程采用当前内部结构，不设置格式版本，不再支持旧总览/缩略图工程。
 
-`render` 接受工程目录、其中的 `project.json` 或 `index.html`，不直接读取 ZIP。排列固定，不重新匹配、不打开原图库、不执行 CUDA 预检。可调整输出模式、编码、图块尺寸、叠加、亮度和外观种子；省略尺寸、外观和种子时继承工程。相同工程、参数及环境下重复输出具有相同解码像素；`render --seed` 只改变外观随机性。输出到新的 HTML 目录可以保存新的叠加效果。
+`render` 接受工程目录、其中的 `project.json` 或 `index.html`，不直接读取 ZIP。排列固定，不重新匹配、不打开原图库、不执行 CUDA 预检。可调整输出模式、编码、图块尺寸和目标叠加。省略图块尺寸、叠加强度和种子时继承工程。相同工程、参数及环境下重复输出具有相同解码像素。输出到新的 HTML 目录时，可通过 `--seed` 记录指定的种子，并保存目标叠加强度。
 
 Web UI 的「便携工程」页支持信息、检查、回导与打包，全部复用现有任务队列。HTML 下载需先打包；单独下载入口文件会被拒绝。Deep Zoom 继续保留。
 
@@ -42,7 +42,7 @@ Web UI 的「便携工程」页支持信息、检查、回导与打包，全部�
 | `--upscale`（后来称 `--target-upscale`） | 使用 `--target-size` 百分比或给出最终匹配尺寸；不再支持先缩放再放大。 |
 | `--topn-random` / `--penalty` | `--random-top` / `--reuse-penalty` |
 | `--overlay-strength` | `--target-blend` |
-| `--color-adjust --color-strength N` | `--brightness-jitter N`，默认 0 |
+| `--color-adjust --color-strength N`、`--brightness-jitter N` | 已移除，请从脚本中删除。 |
 | `--normalize-size` / `--png-level` / `--preview` | `--size` / `--png-compression` / `--thumbnail` |
 | `--cpu` / `--tiled` / `--deepzoom` | `--backend cpu` / `--mode tiles` / `--mode deepzoom` |
 | `--yes` / 结束等待按键 | 无交互补参和等待；覆盖使用 `--overwrite` |

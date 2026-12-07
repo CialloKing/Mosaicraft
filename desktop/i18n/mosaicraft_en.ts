@@ -503,10 +503,6 @@
         <translation>Output tile height</translation>
     </message>
     <message>
-        <source>亮度扰动</source>
-        <translation>Brightness Jitter</translation>
-    </message>
-    <message>
         <source>目标叠加</source>
         <translation>Target Blend</translation>
     </message>

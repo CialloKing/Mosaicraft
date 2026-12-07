@@ -63,15 +63,6 @@
     "advanced": false
   },
   {
-    "name": "brightness-jitter",
-    "short": "",
-    "type": "double",
-    "field": "colorStrength",
-    "commands": "create render",
-    "help": "Symmetric LAB brightness jitter 0..0.5 (default 0); HTML requires 0",
-    "advanced": false
-  },
-  {
     "name": "target-blend",
     "short": "",
     "type": "double",
@@ -86,7 +77,7 @@
     "type": "seed",
     "field": "seed",
     "commands": "create render",
-    "help": "Unsigned 32-bit seed; render changes appearance only",
+    "help": "Unsigned 32-bit seed for matching or recording in an HTML project",
     "advanced": true
   },
   {

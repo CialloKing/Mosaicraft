@@ -50,7 +50,7 @@ void MainWindow::setupExport()
 
     fields += {ui->outputMode,
                ui->outputPath, ui->outputFormat, ui->outputQuality, ui->outputPng, ui->writeMode, ui->exportThumbnail,
-               ui->allowOverwrite, ui->targetBlend, ui->brightnessJitter, ui->analyzeExport, ui->benchmarkExport,
+               ui->allowOverwrite, ui->targetBlend, ui->analyzeExport, ui->benchmarkExport,
                ui->monitorExport};
 
     auto view = ui->exportPreview;
@@ -323,15 +323,6 @@ void MainWindow::collectExportOptions(ExportOptions &options, const Document &do
         options.set("--target-blend", "overlayStrength", QString::number(blend, 'g', QLocale::FloatingPointShortest));
     else
         options.set("--target-blend", "overlayStrength", blend);
-    if (!html)
-    {
-        const auto strength = ui->brightnessJitter->value();
-        options.set("--brightness-jitter", "colorStrength", strength);
-        if (options.structured)
-        {
-            options.request.insert("colorAdjust", strength != 0);
-        }
-    }
     if (preview)
     {
         if (portable)

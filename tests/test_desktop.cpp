@@ -315,6 +315,9 @@ int MainWindow::smokeTest(const QString &captureDirectory)
     previousSchema.remove("libraryRoot");
     previousSchema.remove("libraryManaged");
     previousSchema["library"] = library;
+    auto previousOptions = previousSchema["options"].toObject();
+    previousOptions["brightnessJitter"] = 0.04;
+    previousSchema["options"] = previousOptions;
     const auto previousContents = QJsonDocument(previousSchema).toJson();
     if (!require(projectFile.open(QIODevice::WriteOnly | QIODevice::Truncate) &&
                  projectFile.write(previousContents) == previousContents.size(), "legacy project binding fixture"))
@@ -378,6 +381,7 @@ int MainWindow::smokeTest(const QString &captureDirectory)
                  create.contains("--match-tile") && create.contains("12x16") && create.contains("--png-compression") &&
                  create.value(create.indexOf("--png-compression") + 1) == "6" &&
                  create.contains("--seed") && !create.contains("--target-upscale") && !create.contains("--lbp-weight") &&
+                 !create.contains("--brightness-jitter") && findChild<QWidget *>("brightnessJitter") == nullptr &&
                  !ui->exportPreview->hasImage() && ui->outputQuality->isHidden(), "single image export arguments") ||
         !require(ui->exportProgress->isVisible() && ui->exportProgress->value() == 0 && !ui->summaryState->wordWrap(),
                  "export shows an idle progress bar and a single task line") ||
@@ -387,8 +391,7 @@ int MainWindow::smokeTest(const QString &captureDirectory)
     }
     ui->outputMode->setCurrentIndex(ui->outputMode->findData("html"));
     const auto html = buildExportArgs(documents[activeDocument], root.filePath("html"));
-    if (!require(ui->encodingCard->isHidden() && !ui->brightnessJitter->isHidden() &&
-                 !html.contains("--write-mode") && !html.contains("--brightness-jitter") &&
+    if (!require(ui->encodingCard->isHidden() && !html.contains("--write-mode") &&
                  !html.contains("--png-compression"), "HTML option filtering"))
     {
         return 1;

@@ -54,6 +54,8 @@ async function checkMosaicForm(page, server, target) {
     saved.fields['b-device'] = 'cuda:99';
     delete saved.fields['m-target-size'];
     saved.fields['m-outw'] = '600';
+    saved.fields['m-colorstr'] = '0.04';
+    saved.fields['r-jitter'] = '0.04';
     localStorage.setItem(key, JSON.stringify(saved));
     return {implicit, command, cmd, explicit, rejected, html, reenabled, rejectedLegacy};
   });
@@ -61,7 +63,9 @@ async function checkMosaicForm(page, server, target) {
   assert.match(state.command, /--match-tile\s+9x20/);
   assert.equal(state.implicit.targetSize, '50%');
   assert.match(state.cmd, /--target-size "50%"/);
-  assert.doesNotMatch(state.command, /--target-upscale/);
+  assert.doesNotMatch(state.command, /--target-upscale|--brightness-jitter/);
+  assert.equal(state.implicit.colorAdjust, undefined);
+  assert.equal(state.implicit.colorStrength, undefined);
   assert(state.rejectedLegacy);
   assert.equal(state.implicit.nativeTileW, undefined);
   assert.deepEqual([state.explicit.nativeTileW, state.explicit.nativeTileH], [180, 320]);
@@ -71,6 +75,7 @@ async function checkMosaicForm(page, server, target) {
   try {
     await page.reload({waitUntil:'domcontentloaded'});
     assert.equal(await page.locator('#m-input').inputValue(), target);
+    assert.equal(await page.locator('#m-colorstr, #r-jitter').count(), 0);
     assert.equal(await page.locator('#m-target-size').inputValue(), '600xauto');
     assert.equal(await page.locator('#m-device').inputValue(), 'cuda:0');
     assert.equal(await page.locator('#b-device').inputValue(), 'cuda:99');
@@ -336,7 +341,6 @@ async function checkDeepZoomFallback(browser, entry) {
           await page.locator('#r-info').click();
           await page.waitForFunction(() => document.querySelector('#r-info-result').textContent.includes('assetCount'));
           await page.locator('#r-output').fill(path.join(project, '..', 'browser-render.png'));
-          await page.locator('#r-jitter').fill('0.04');
           await page.locator('#r-mode').selectOption('html');
           assert(await page.locator('#r-format').isDisabled());
           await page.locator('#r-mode').selectOption('image');
