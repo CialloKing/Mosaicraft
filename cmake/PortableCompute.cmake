@@ -25,6 +25,11 @@ if(_score_arch MATCHES "(x86_64|amd64|x64)")
     else()
         set_property(SOURCE compute/FastDistance.cpp APPEND PROPERTY COMPILE_OPTIONS -mavx2 -ffp-contract=off)
         set_property(SOURCE compute/FastDistance512.cpp APPEND PROPERTY COMPILE_OPTIONS -mavx512f -mavx512bw -mavx512dq -ffp-contract=off)
+        if(MOSAICRAFT_LTO AND mosaicraft_ipo_supported)
+            # 保持基线分派和各指令集专用对象的编译边界。
+            set_property(SOURCE compute/FastDistance.cpp compute/FastDistance512.cpp APPEND PROPERTY
+                COMPILE_OPTIONS "$<$<CONFIG:Release>:-fno-lto>")
+        endif()
     endif()
 elseif(_score_arch MATCHES "(aarch64|arm64)" AND NOT MSVC)
     target_sources(mosaicraft_core PRIVATE compute/FastDistance.cpp)

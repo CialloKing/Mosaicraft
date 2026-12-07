@@ -326,6 +326,24 @@ add_library(mosaicraft_core SHARED
 )
 # 导入库由当前构建生成，CLI、Web UI 和 Qt 使用同一套核心接口。
 set_target_properties(mosaicraft_core mosaicraft_archive PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+option(MOSAICRAFT_LTO "Experiment with link-time optimization for the Release shared libraries" OFF)
+if(MOSAICRAFT_LTO)
+    if(WIN32 AND MSVC)
+        # CMake 的 DLL 导出扫描无法读取 MSVC /GL 对象。
+        message(WARNING "MOSAICRAFT_LTO is unavailable with MSVC DLL automatic exports")
+    else()
+        include(CheckIPOSupported)
+        check_ipo_supported(RESULT mosaicraft_ipo_supported OUTPUT ipo_error LANGUAGES C CXX)
+        if(mosaicraft_ipo_supported)
+            set_property(TARGET mosaicraft_core mosaicraft_archive PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+            message(STATUS "Mosaicraft LTO: enabled for Release shared libraries")
+        else()
+            message(WARNING "MOSAICRAFT_LTO is unavailable: ${ipo_error}")
+        endif()
+    endif()
+endif()
+
 if (NOT MOSAICRAFT_CUDA)
     target_sources(mosaicraft_core PRIVATE core/CudaStubs.cpp)
 endif()

@@ -115,6 +115,12 @@ CUDA/Vulkan 计算后端和智能裁剪推理使用各自的选项。双后端�
 
 如需直接配置预设，运行 `cmake --list-presets` 查看本机可用项。可将 `CMakeUserPresets.example.json` 复制为本地 `CMakeUserPresets.json` 并修改路径。自备依赖时准备 OpenCV **5.1.0** 的 `core`、`imgproc`、`imgcodecs` 和 SQLite、TIFF、PNG、JPEG、Zlib 开发库，可用 `OpenCV_DIR` 指向包含 `OpenCVConfig.cmake` 的目录。使用 Windows 预设时，显式提供自用的 `CMAKE_TOOLCHAIN_FILE` 或使用该预设预期的 vcpkg 布局。Linux 交叉编译需要目标工具链和目标库。macOS 的库必须包含目标架构。
 
+### Release 链接时优化实验
+
+直接配置时可加 `-DMOSAICRAFT_LTO=ON`，例如 `cmake --preset linux-x64 -B build/linux-x64-lto -DMOSAICRAFT_LTO=ON`。该选项默认关闭。通过 CMake 的 IPO 检查后，Release 的 `mosaicraft_core` 和 `mosaicraft_archive` 共享库启用链接时优化。AVX2、AVX-512 专用对象独立编译，以保持运行时指令集分派的边界。
+
+MSVC 构建依赖 CMake 扫描对象文件生成 DLL 导出表，该扫描无法识别 `/GL` 对象。MSVC 或 IPO 检查失败时，配置会给出警告并使用常规 Release 优化。
+
 ### Windows x64 预设与 Vulkan 智能裁剪
 
 `-DVULKAN=ON` 准备 Vulkan 计算后端。自定义预设启用 `MOSAICRAFT_SMART_CROP_VULKAN` 时，另需锁定的 ncnn SDK 和 Vulkan 推理模型。运行预设前，在仓库根目录用 PowerShell 准备所需文件。
