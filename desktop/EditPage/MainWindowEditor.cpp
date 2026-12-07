@@ -213,6 +213,25 @@ bool MainWindow::matchesPreview(const mosaicraft::MosaicRequest &request,
            a.threads == b.threads && mosaicraft::MosaicEngine::matchingKey(a) == mosaicraft::MosaicEngine::matchingKey(b);
 }
 
+bool MainWindow::canRefreshRendering() const
+{
+    if (activeDocument < 0 || busy())
+    {
+        return false;
+    }
+    const auto &document = documents[activeDocument];
+    if (!document.preview || !document.previewRequest || document.id != editorOwner || !document.manifest.isEmpty())
+    {
+        return false;
+    }
+    auto request = buildMosaicRequest(document, previewName, true);
+    const auto &previous = *document.previewRequest;
+    request.config.nativeTileW = previous.config.nativeTileW;
+    request.config.nativeTileH = previous.config.nativeTileH;
+    request.config.overlayStrength = previous.config.overlayStrength;
+    return matchesPreview(request, previous);
+}
+
 void MainWindow::updateEditorControls()
 {
     const auto document = activeDocument < 0 ? nullptr : &documents[activeDocument];
@@ -239,6 +258,7 @@ void MainWindow::updateEditorControls()
                                           ? tr("正在生成预览图…") : tr("生成预览图"));
     ui->parameterContent->setEnabled(open && available);
     ui->matchingCard->setEnabled(!portable);
+    ui->targetBlendSlider->setEnabled(!portable);
     ui->advancedMatchingCard->setEnabled(!portable);
     for (QWidget *widget : QList<QWidget *>{ui->targetSizeLabel, ui->targetWidth, ui->targetHeight, ui->targetLock,
                                           ui->matchSizeLabel, ui->matchWidth, ui->matchHeight, ui->matchLock})
@@ -544,6 +564,7 @@ void MainWindow::replaceTile(QListWidgetItem *item)
 void MainWindow::generatePreview()
 {
     if (busy() || activeDocument < 0) return;
+    renderCommit->stop();
     auto &document = documents[activeDocument];
     if (!QFileInfo(document.target).isFile() || !ensureDocumentLibrary(document))
     {
@@ -621,6 +642,7 @@ void MainWindow::refreshPreviewMemory()
         {
             cachedKiB += document.preview->cachedKiB();
             referenceBytes += document.reference.sizeInBytes();
+            referenceBytes += document.preview->fixedBytes();
             hasPreview = true;
         }
     }
@@ -672,6 +694,52 @@ void MainWindow::distributePreviewMemory(qsizetype budget)
 
 void MainWindow::setupPreviewSession()
 {
+    renderCommit = new QTimer(this);
+    renderCommit->setSingleShot(true);
+    connect(renderCommit, &QTimer::timeout, this, [this]
+    {
+        if (canRefreshRendering() && !previewCurrent())
+        {
+            generatePreview();
+        }
+    });
+    connect(ui->targetBlendSlider, &QSlider::valueChanged, this, [this](int value)
+    {
+        ui->targetBlend->setValue(value / 100.0);
+    });
+    connect(ui->targetBlendSlider, &QSlider::sliderPressed, renderCommit, &QTimer::stop);
+    connect(ui->targetBlendSlider, &QSlider::sliderReleased, this, [this]
+    {
+        if (canRefreshRendering())
+        {
+            renderCommit->start(0);
+        }
+    });
+    connect(ui->targetBlend, &QDoubleSpinBox::valueChanged, this, [this](double strength)
+    {
+        const QSignalBlocker block(ui->targetBlendSlider);
+        ui->targetBlendSlider->setValue(qRound(strength * 100));
+        if (canRefreshRendering())
+        {
+            auto &document = documents[activeDocument];
+            document.preview->setInteractiveOverlay(strength == document.previewRequest->config.overlayStrength
+                ? std::nullopt : std::optional<double>{strength});
+            if (!ui->targetBlendSlider->isSliderDown())
+            {
+                renderCommit->start(180);
+            }
+        }
+    });
+    for (auto *dimension : {ui->tileWidth, ui->tileHeight})
+    {
+        connect(dimension, &QLineEdit::editingFinished, this, [this]
+        {
+            if (canRefreshRendering())
+            {
+                renderCommit->start(0);
+            }
+        });
+    }
     // 即使用户停在当前视图，也要能因其他应用占用内存而回收缓存；不在 paint() 中查询系统。
     auto memoryTimer = new QTimer(this);
     connect(memoryTimer, &QTimer::timeout, this, &MainWindow::refreshPreviewMemory);
@@ -752,6 +820,7 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
     auto message = QString::fromStdString(status.message);
     bool ok = status.ok;
     auto files = operation == "preview" ? std::exchange(pendingPreview, {}) : nullptr;
+    bool keepCanvas = false;
     if (ok && preview)
     {
         const QSize grid(preview->columns, preview->rows);
@@ -761,8 +830,12 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
             // The new rendering shares the same append-only material snapshot.
             files = document.preview->snapshotDirectory();
         }
-        auto image = PreviewImage::openMosaic(std::move(files), grid, tile, QPixmap::fromImage(displayPixels(preview->overview)),
-                                              std::move(preview->raster), std::move(preview->cells), std::move(preview->tiles));
+        auto overview = QPixmap::fromImage(displayPixels(preview->overview));
+        keepCanvas = preview->reusedSelection && document.preview &&
+            document.preview->applyOverlay(preview->raster, overview, preview->layers);
+        auto image = keepCanvas ? document.preview : PreviewImage::openMosaic(std::move(files), grid, tile, std::move(overview),
+            std::move(preview->raster), std::move(preview->cells), std::move(preview->tiles), std::move(preview->layers),
+            displayPixels(preview->reference));
         ok = bool(image);
         if (ok)
         {
@@ -772,9 +845,12 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
             refreshPreviewMemory();
             document.previewGrid = grid;
             document.layout = QString::fromStdString(preview->layout);
-            document.selectedTile = -1;
-            ui->candidateList->clear();
-            document.view = ViewMode::Result;
+            if (!preview->reusedSelection)
+            {
+                document.selectedTile = -1;
+                ui->candidateList->clear();
+                document.view = ViewMode::Result;
+            }
             if (ui->seedEdit->text().isEmpty())
             {
                 const QSignalBlocker block(ui->seedEdit);
@@ -797,7 +873,8 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
     {
         ok = document.preview && document.preview->replaceTile(int(edit->position), replacement->tileKey,
                                                                replacement->tile,
-                                                               QPixmap::fromImage(displayPixels(replacement->overview)));
+                                                               QPixmap::fromImage(displayPixels(replacement->overview)),
+                                                               replacement->layers);
         if (ok)
         {
             for (qsizetype index = document.edits.size(); index-- > 0;)
@@ -822,7 +899,10 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
     if (ok && (preview || replacement))
     {
         updateTab();
-        refreshCanvas(bool(replacement));
+        if (!keepCanvas)
+        {
+            refreshCanvas(bool(replacement) || (preview && preview->reusedSelection));
+        }
         refreshExportPreview();
     }
     if (ok && candidates)
@@ -856,6 +936,10 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
     updateOutputControls();
     if (!ok)
     {
+        if (document.preview)
+        {
+            document.preview->setInteractiveOverlay({});
+        }
         if (diagnostic == "preview_stale")
         {
             refreshCanvas(true);

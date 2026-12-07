@@ -136,7 +136,8 @@ std::shared_ptr<PreviewImage> PreviewImage::openMosaic(std::shared_ptr<QTemporar
                                                        QSize tileSize, QPixmap overview,
                                                        std::shared_ptr<const mosaicraft::EditorTileRaster> raster,
                                                        std::vector<uint32_t> keys,
-                                                       std::vector<mosaicraft::EditorTileSpan> spans)
+                                                       std::vector<mosaicraft::EditorTileSpan> spans,
+                                                       mosaicraft::EditorOverview layers, QImage target)
 {
     const qint64 width = qint64(grid.width()) * tileSize.width();
     const qint64 height = qint64(grid.height()) * tileSize.height();
@@ -154,6 +155,8 @@ std::shared_ptr<PreviewImage> PreviewImage::openMosaic(std::shared_ptr<QTemporar
     image->tileCount = raster->reference ? cells : spans.size() - 1;
     image->tileSize = tileSize;
     image->overview = std::move(overview);
+    image->layers = std::move(layers);
+    image->target = std::move(target);
     image->tileKeys = std::move(keys);
     image->spans = std::move(spans);
     image->raster = std::move(raster);
@@ -196,6 +199,22 @@ qsizetype PreviewImage::cachedKiB() const
     return tiles.totalCost() + mosaicTiles.totalCost() + qsizetype((baseBytes + 1023) / 1024);
 }
 
+uint64_t PreviewImage::fixedBytes() const
+{
+    if (!layers.mosaic)
+    {
+        return 0;
+    }
+    // The full-resolution reference is shared with the document and counted there.
+    const auto bytes = [](const mosaicraft::EditorPixels &pixels)
+    {
+        return pixels ? uint64_t(pixels->total()) * pixels->elemSize() : 0;
+    };
+    return bytes(layers.mosaic) + bytes(layers.target) + bytes(layers.valid) +
+        uint64_t(overview.width()) * overview.height() * 4 +
+        uint64_t(interactiveOverview.width()) * interactiveOverview.height() * 4;
+}
+
 qsizetype PreviewImage::setCacheLimitKiB(qsizetype limit)
 {
     // 素材重复引用不会增加解码工作集；金字塔边缘块按完整块估算上界。
@@ -206,7 +225,7 @@ qsizetype PreviewImage::setCacheLimitKiB(qsizetype limit)
     }
     if (isMosaic())
     {
-        const auto baseLimit = raster->reference ? limit / 4 : 0;
+        const auto baseLimit = (raster->reference || layers.mosaic) ? limit / 4 : 0;
         if (limit - baseLimit < mosaicTiles.maxCost())
         {
             releaseViewport(requestedViewport);
@@ -221,7 +240,8 @@ qsizetype PreviewImage::setCacheLimitKiB(qsizetype limit)
     return limit;
 }
 
-bool PreviewImage::replaceTile(int position, quint32 key, mosaicraft::EditorTileSpan span, QPixmap newOverview)
+bool PreviewImage::replaceTile(int position, quint32 key, mosaicraft::EditorTileSpan span, QPixmap newOverview,
+                               mosaicraft::EditorOverview newLayers)
 {
     if (!isMosaic() || position < 0 || size_t(position) >= tileKeys.size() || !key || key > spans.size() || newOverview.isNull())
     {
@@ -241,8 +261,38 @@ bool PreviewImage::replaceTile(int position, quint32 key, mosaicraft::EditorTile
         tileCount = qMin(tileKeys.size(), spans.size() - 1);
     }
     overview = std::move(newOverview);
+    layers = std::move(newLayers);
     releaseViewport(requestedViewport);
     return true;
+}
+
+bool PreviewImage::applyOverlay(std::shared_ptr<const mosaicraft::EditorTileRaster> rendering, QPixmap newOverview,
+                                mosaicraft::EditorOverview newLayers)
+{
+    if (!raster || rendering->width != raster->width || rendering->height != raster->height || newOverview.isNull())
+    {
+        return false;
+    }
+    raster = std::move(rendering);
+    overview = std::move(newOverview);
+    layers = std::move(newLayers);
+    tileCount = raster->reference ? tileKeys.size() : spans.size() - 1;
+    mosaicTiles.clear();
+    releaseViewport(requestedViewport);
+    setInteractiveOverlay({});
+    Q_EMIT tileReady(QRectF(QPointF(), QSizeF(dimensions)));
+    return true;
+}
+
+void PreviewImage::setInteractiveOverlay(std::optional<double> strength)
+{
+    if (!layers.mosaic || interactiveOverlay == strength)
+    {
+        return;
+    }
+    interactiveOverlay = strength;
+    interactiveOverview = {};
+    Q_EMIT tileReady(QRectF(QPointF(), QSizeF(dimensions)));
 }
 
 QImage PreviewImage::loadTile(const QString &name) const
@@ -382,14 +432,19 @@ void PreviewImage::paint(QPainter *painter, QRectF visible, qreal density, const
     visible = visible.intersected(bounds);
     if (visible.isEmpty() || density <= 0) return;
     const bool mosaic = isMosaic();
+    if (interactiveOverlay && interactiveOverview.isNull())
+    {
+        interactiveOverview = QPixmap::fromImage(displayPixels(layers.blend(*interactiveOverlay)));
+    }
+    const auto &fallback = interactiveOverlay ? interactiveOverview : overview;
     if (mosaic && density < qMin(qreal(overview.width()) / dimensions.width(),
                                   qreal(overview.height()) / dimensions.height()))
     {
         releaseViewport(viewport);
-        painter->drawPixmap(bounds, overview, QRectF(overview.rect()));
+        painter->drawPixmap(bounds, fallback, QRectF(fallback.rect()));
         return;
     }
-    if (mosaic)
+    if (mosaic && !interactiveOverlay)
     {
         requestTiles(demand.isEmpty() ? visible : demand.intersected(bounds), viewport);
     }
@@ -418,15 +473,34 @@ void PreviewImage::paint(QPainter *painter, QRectF visible, qreal density, const
                     tile = visibleTiles.object(key);
                 }
                 const QRectF cell(origin, span);
+                QImage native;
+                if (interactiveOverlay && key)
+                {
+                    const auto asset = tileKeys[size_t(row) * grid.width() + column];
+                    if (raster->reference || !tile)
+                    {
+                        native = displayPixels(baseTiles->findShared(int(asset), tileSize.width(), tileSize.height()));
+                        tile = native.isNull() ? nullptr : &native;
+                    }
+                }
                 if (tile)
                 {
                     painter->drawImage(cell, *tile, QRectF(tile->rect()));
+                    if (interactiveOverlay && *interactiveOverlay > 0 && !target.isNull())
+                    {
+                        const auto sx = qreal(target.width()) / dimensions.width();
+                        const auto sy = qreal(target.height()) / dimensions.height();
+                        painter->save();
+                        painter->setOpacity(*interactiveOverlay);
+                        painter->drawImage(cell, target, QRectF(cell.x() * sx, cell.y() * sy, cell.width() * sx, cell.height() * sy));
+                        painter->restore();
+                    }
                 }
                 else if (key && !failed.contains(key))
                 {
                     const qreal sx = qreal(overview.width()) / dimensions.width();
                     const qreal sy = qreal(overview.height()) / dimensions.height();
-                    painter->drawPixmap(cell, overview, QRectF(cell.x() * sx, cell.y() * sy, cell.width() * sx, cell.height() * sy));
+                    painter->drawPixmap(cell, fallback, QRectF(cell.x() * sx, cell.y() * sy, cell.width() * sx, cell.height() * sy));
                 }
                 else
                 {

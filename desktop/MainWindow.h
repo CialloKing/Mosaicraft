@@ -160,6 +160,7 @@ private:
     void distributePreviewMemory(qsizetype budgetKiB);
     void closePreviewSession();
     void generatePreview();
+    bool canRefreshRendering() const;
     bool finishPortablePreview(const JobState &completed, bool ok, QString &message);
     void selectTile(QGraphicsView *view, const QPoint &point);
     void replaceTile(QListWidgetItem *item);
@@ -242,6 +243,7 @@ private:
     QPushButton *taskCancel = nullptr;
     std::unique_ptr<QTemporaryDir> previewFiles;
     std::shared_ptr<QTemporaryDir> pendingPreview;
+    QTimer *renderCommit = nullptr;
     QList<QWidget *> fields;
     QVector<Document> documents;
     QJsonObject defaultOptions;

@@ -1081,14 +1081,23 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         const auto &document = documents[activeDocument];
         const auto original = document.preview;
         const auto snapshot = original->snapshotDirectory();
-        ui->targetBlend->setValue(0.35);
-        if (!require(waitForWork([&] { generatePreview(); }) && previewCurrent() && document.preview != original &&
+        const auto unblended = nativePreviewTile(*original, {24, 32});
+        ui->targetBlendSlider->setSliderDown(true);
+        ui->targetBlendSlider->setValue(35);
+        qApp->processEvents();
+        if (!require(!busy() && ui->targetBlend->value() == 0.35 &&
+                     nativePreviewTile(*original, {24, 32}) != unblended, "dragging previews the blend without starting a task"))
+        {
+            return 1;
+        }
+        ui->targetBlendSlider->setSliderDown(false);
+        if (!require(waitForWork([&] { generatePreview(); }) && previewCurrent() && document.preview == original &&
                      document.preview->snapshotDirectory() == snapshot, "overlay-only preview reuses committed selection and snapshot"))
         {
             return 1;
         }
         const auto blended = nativePreviewTile(*document.preview, {24, 32});
-        if (!require(!blended.isNull() && blended != nativePreviewTile(*original, {24, 32}), "reused selection renders the new blend"))
+        if (!require(!blended.isNull() && blended != unblended, "reused selection renders the new blend"))
         {
             return 1;
         }
@@ -1151,6 +1160,7 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         const auto rendered = session.preview(input, render);
         if (!require(canceled && rematch.snapshot().diagnostic.code == "task_canceled" && rendered.status.ok &&
                      rendered.reusedSelection && !enteredMatching && rendered.snapshot == accepted.snapshot &&
+                     rendered.layers.mosaic->data == accepted.layers.mosaic->data &&
                      session.selection().imageIds == savedIds, "render-only retry uses the selection committed before cancellation"))
         {
             return 1;

@@ -28,14 +28,20 @@ public:
                                                   QSize tileSize, QPixmap overview,
                                                   std::shared_ptr<const mosaicraft::EditorTileRaster> raster,
                                                   std::vector<uint32_t> cells,
-                                                  std::vector<mosaicraft::EditorTileSpan> spans);
+                                                  std::vector<mosaicraft::EditorTileSpan> spans,
+                                                  mosaicraft::EditorOverview layers = {}, QImage target = {});
     static std::shared_ptr<PreviewImage> openPyramid(std::shared_ptr<QTemporaryDir> directory);
 
     QSize size() const { return dimensions; }
     qsizetype cachedKiB() const;
+    uint64_t fixedBytes() const;
     std::shared_ptr<QTemporaryDir> snapshotDirectory() const { return directory; }
     qsizetype setCacheLimitKiB(qsizetype limit);
-    bool replaceTile(int position, quint32 key, mosaicraft::EditorTileSpan span, QPixmap overview);
+    bool replaceTile(int position, quint32 key, mosaicraft::EditorTileSpan span, QPixmap overview,
+                     mosaicraft::EditorOverview layers = {});
+    bool applyOverlay(std::shared_ptr<const mosaicraft::EditorTileRaster> rendering, QPixmap overview,
+                      mosaicraft::EditorOverview layers);
+    void setInteractiveOverlay(std::optional<double> strength);
     void paint(QPainter *painter, QRectF visible, qreal density, const void *viewport = nullptr,
                QRectF demand = {});
     void releaseViewport(const void *viewport);
@@ -55,6 +61,10 @@ private:
     std::shared_ptr<QTemporaryDir> directory;
     QSize dimensions, tileSize, grid;
     QPixmap overview;
+    mosaicraft::EditorOverview layers;
+    QImage target;
+    QPixmap interactiveOverview;
+    std::optional<double> interactiveOverlay;
     std::shared_ptr<const mosaicraft::EditorTileRaster> raster;
     std::shared_ptr<mosaicraft::ImageCache> baseTiles;
     std::vector<uint32_t> tileKeys;

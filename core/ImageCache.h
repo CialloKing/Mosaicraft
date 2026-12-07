@@ -49,6 +49,13 @@ class ImageCache
     }
 
     using Image = std::shared_ptr<const cv::Mat>;
+
+    Image findShared(int id, int width, int height) const
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        const auto entry = m_entries.find(Key{id, width, height});
+        return entry == m_entries.end() ? Image{} : entry->second.image;
+    }
     struct Stats
     {
         size_t hits = 0, decodes = 0, peakBytes = 0, sharedLoads = 0, evictions = 0;

@@ -2,6 +2,7 @@
 #include "LibraryLocation.h"
 #include "Dialogs.h"
 #include "EditPage/DimensionEdit.h"
+#include "PreviewImage.h"
 #include "ui_LibraryWindow.h"
 #include "ui_MainWindow.h"
 
@@ -28,6 +29,7 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QSignalBlocker>
+#include <QTimer>
 #include <QUrl>
 #include <QVersionNumber>
 
@@ -262,10 +264,20 @@ QString MainWindow::documentName(const Document &document) const
 
 void MainWindow::showDocument(int index)
 {
+    if (activeDocument >= 0 && activeDocument < documents.size() && documents[activeDocument].preview)
+    {
+        documents[activeDocument].preview->setInteractiveOverlay({});
+    }
+    if (renderCommit)
+    {
+        renderCommit->stop();
+    }
     activeDocument = index >= 0 && index < documents.size() ? index : -1;
     const auto document = activeDocument >= 0 ? &documents[activeDocument] : nullptr;
     refreshPreviewMemory();
     applyOptions(document ? document->options : defaultOptions);
+    const QSignalBlocker blockBlend(ui->targetBlendSlider);
+    ui->targetBlendSlider->setValue(qRound(ui->targetBlend->value() * 100));
     if (document) documents[activeDocument].selectedTile = -1;
     ui->candidateList->clear();
     updateEditorControls();

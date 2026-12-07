@@ -31,6 +31,12 @@ struct EditorPreviewRequest
 // BGR pixels share storage with the published frame. Replacements create a new overview.
 using EditorPixels = std::shared_ptr<const cv::Mat>;
 
+struct EditorOverview
+{
+    EditorPixels mosaic, target, valid;
+    EditorPixels blend(double strength) const;
+};
+
 struct EditorTileSpan
 {
     uint64_t offset = 0, bytes = 0;
@@ -45,6 +51,7 @@ struct EditorTileRaster
     double overlay = 0;
     int columns = 0, rows = 0, width = 0, height = 0;
 
+    EditorPixels loadBase(EditorTileSpan span, uint32_t key, ImageCache &base) const;
     EditorPixels load(EditorTileSpan span, uint32_t key, size_t position, ImageCache &base) const;
 };
 
@@ -60,6 +67,7 @@ struct EditorPreviewResult
     bool reusedSelection = false;
     int columns = 0, rows = 0, tileWidth = 0, tileHeight = 0;
     std::string layout;
+    EditorOverview layers;
 };
 
 struct EditorCandidate
@@ -83,6 +91,7 @@ struct EditorReplaceResult
     uint32_t tileKey = 0;
     EditorTileSpan tile;
     int imageId = 0;
+    EditorOverview layers;
 };
 
 // A single caller serializes this session. Selection and caches stay on its task thread.
