@@ -4,6 +4,13 @@
 
 本页区分当前源码与公开安装包，详细历史记录见[历史档案](../README.md)。软件与数据版本的唯一来源是根目录 contracts.json；安装后的实际能力以该包 BUILD_INFO.txt、contracts.json 和 --help-all 为准。
 
+## v1.15.26
+
+- Qt 新增图库工作区，支持按工程选择图库、新建、追加、同步与覆盖报告。可按图库启用启动后台检查，任务列表显示阶段和处理速度。[快速开始](../../user_guide/quick-start.md#qt-桌面)
+- Qt 在进程内执行编辑与图库任务。切换成品和目标图时保留缩放和位置，对比保留目标图原始像素，性能设置可调整预览内存上限。[桌面预览内存](../../user_guide/quick-start.md#qt-桌面预览的内存)
+- CUDA 智能裁剪建库重叠读图、推理和编码，满足内存条件的纯 PNG 动漫图库可使用双读图线程。[实测记录](../test_results/gpu/smart-crop-history.md#纯-png-动漫建库并行读图)
+- CLI、Web UI 和 HTTP API 移除亮度扰动。HTTP API 升至 1.13，旧请求需删除 `colorAdjust`、`colorStrength` 和 `brightnessJitter`。图库格式仍为 1。[API 参考](../../user_guide/reference/api.md)
+
 ## v1.15.25
 
 - Web UI 图库报告显示颜色名称、数量与占比、颜色 × 亮度覆盖矩阵和亮度分布。少量格用虚线框标记。高级分析提供彩色 LAB a/b 气泡图和色度分布，现有图库可直接查看。[图库报告](../../user_guide/web-ui.md#图库报告)
