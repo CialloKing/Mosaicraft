@@ -212,6 +212,47 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     }
     const QDir root(scratch.path());
     {
+        // Isolate two cold canvases from the main window's repaint and memory timers.
+        const auto snapshot = std::make_shared<QTemporaryDir>(root.filePath("tile-snapshot-XXXXXX"));
+        const auto makePreview = [&](const QString &name, QColor color)
+        {
+            const auto file = snapshot->filePath(name);
+            QImage tile(24, 32, QImage::Format_RGB32);
+            tile.fill(color);
+            if (!tile.save(file, "PNG"))
+            {
+                return std::shared_ptr<PreviewImage>{};
+            }
+            auto raster = std::make_shared<mosaicraft::EditorTileRaster>();
+            raster->file = file.toStdU16String();
+            raster->width = 24;
+            raster->height = 32;
+            tile.fill(Qt::black);
+            return PreviewImage::openMosaic(snapshot, {1, 1}, tile.size(), QPixmap::fromImage(tile), raster,
+                                            {1}, {{}, {0, uint64_t(QFileInfo(file).size())}});
+        };
+        const auto old = makePreview("old.png", Qt::red);
+        const auto current = makePreview("active.png", Qt::green);
+        if (!require(old && current, "viewport switch fixtures"))
+        {
+            return 1;
+        }
+        bool lateTile = false;
+        connect(old.get(), &PreviewImage::tileReady, this, [&] { lateTile = true; });
+        {
+            QImage frame(24, 32, QImage::Format_RGB32);
+            QPainter painter(&frame);
+            old->paint(&painter, QRectF(frame.rect()), 1);
+        }
+        const bool queuedBeforeSwitch = old->detailPending();
+        const auto switched = nativePreviewTile(*current, {24, 32});
+        if (!require(queuedBeforeSwitch && !old->detailPending() && !lateTile && !switched.isNull() &&
+                     switched.pixelColor(0, 0) == Qt::green, "viewport switch discards old detail and repaints active pixels"))
+        {
+            return 1;
+        }
+    }
+    {
         const auto registryPath = root.filePath("libraries.json");
         QFile invalid(registryPath);
         const auto readError = [&](const QByteArray &contents) {
