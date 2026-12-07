@@ -1,4 +1,5 @@
 #include "../core/NormalizeService.h"
+#include "../core/OutputPublication.h"
 #include "../core/ProjectService.h"
 #include "../core/SmartCrop.h"
 #include <future>
@@ -853,8 +854,12 @@ TEST_CASE("portable HTML stays renderable after relocation and rejects corrupt m
     INFO(created.runtime.diagnostic.message);
     REQUIRE(created.ok);
     const auto relocated = workspace.root / u8path(u8"移动 后的作品");
-    fs::rename(original, relocated);
-    fs::rename(workspace.libraryDir(), workspace.root / "offline");
+    // 刚写完的目录可能被临时占用，沿用正式发布路径的重命名重试。
+    std::error_code moveError;
+    renameOutput(original, relocated, moveError);
+    REQUIRE_MESSAGE(!moveError, moveError.message());
+    renameOutput(workspace.libraryDir(), workspace.root / "offline", moveError);
+    REQUIRE_MESSAGE(!moveError, moveError.message());
     ProjectService project;
     ProjectRequest request;
     request.projectPath = utf8(relocated);
