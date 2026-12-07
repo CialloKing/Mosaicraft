@@ -43,17 +43,45 @@ class Fingerprint
     }
 };
 
-PreviewAsset assetVersion(const std::string &path, const std::string &hash)
+struct AssetStamp
 {
-    PreviewAsset asset{path, hash};
+    uintmax_t bytes;
+    std::filesystem::file_time_type modified{};
+    bool available = false;
+};
+
+AssetStamp assetStamp(const std::string &path)
+{
+    const auto file = u8path(path);
+#if defined(_WIN32) && defined(_MSVC_STL_VERSION)
+    WIN32_FILE_ATTRIBUTE_DATA attributes{};
+    if (GetFileAttributesExW(file.c_str(), GetFileExInfoStandard, &attributes) &&
+        !(attributes.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DEVICE)))
+    {
+        // MSVC 的文件时钟直接使用 FILETIME 的纪元和刻度。一次查询同时取得大小和修改时间。
+        using FileTime = std::filesystem::file_time_type;
+        static_assert(std::ratio_equal_v<FileTime::duration::period, std::ratio<1, 10000000>>);
+        const auto &time = attributes.ftLastWriteTime;
+        const auto ticks = (uint64_t(time.dwHighDateTime) << 32) | time.dwLowDateTime;
+        const auto bytes = (uintmax_t(attributes.nFileSizeHigh) << 32) | attributes.nFileSizeLow;
+        return {bytes, FileTime{FileTime::duration{static_cast<FileTime::rep>(ticks)}}, true};
+    }
+#endif
+    // 沿用标准库对符号链接目标、特殊文件和查询错误的处理。
     std::error_code error;
-    asset.bytes = std::filesystem::file_size(u8path(path), error);
+    AssetStamp stamp{std::filesystem::file_size(file, error)};
     if (!error)
     {
-        asset.modified = std::filesystem::last_write_time(u8path(path), error);
+        stamp.modified = std::filesystem::last_write_time(file, error);
     }
-    asset.available = !error;
-    return asset;
+    stamp.available = !error;
+    return stamp;
+}
+
+PreviewAsset assetVersion(const std::string &path, const std::string &hash)
+{
+    const auto stamp = assetStamp(path);
+    return {path, hash, stamp.bytes, stamp.modified, stamp.available};
 }
 } // namespace
 
@@ -270,7 +298,7 @@ std::shared_ptr<const PreviewCatalog> makePreviewCatalog(const std::vector<Image
 
 bool PreviewAsset::current() const
 {
-    const auto latest = assetVersion(path, hash);
+    const auto latest = assetStamp(path);
     return available == latest.available && (!available || (bytes == latest.bytes && modified == latest.modified));
 }
 

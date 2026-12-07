@@ -2065,6 +2065,29 @@ TEST_CASE("normalization retains resized encoding conversion and failure behavio
     CHECK_FALSE(normalizer.process(utf8(workspace.root / "missing.png"), converted));
 }
 
+TEST_CASE("preview asset version detects a timestamp-only change")
+{
+    TempWorkspace workspace;
+    const auto path = workspace.inputDir() / u8path("预览素材.jpg");
+    PreviewCatalogEntry entry{1, 0, {}, utf8(path), "hash"};
+    REQUIRE(writeBytesUnicode(entry.path, {1, 2, 3}));
+    const auto saved = previewAsset(entry);
+    REQUIRE(saved.available);
+    CHECK(saved.bytes == fs::file_size(path));
+    CHECK(saved.modified == fs::last_write_time(path));
+    CHECK(saved.current());
+
+    fs::last_write_time(path, saved.modified - std::chrono::seconds(10));
+    CHECK_FALSE(saved.current());
+    const auto updated = previewAsset(entry);
+    CHECK(updated.bytes == saved.bytes);
+    CHECK(updated.modified == fs::last_write_time(path));
+    CHECK(updated.version() != saved.version());
+    REQUIRE(fs::remove(path));
+    CHECK_FALSE(updated.current());
+    CHECK_FALSE(previewAsset(entry).available);
+}
+
 TEST_CASE("interactive selection is read-only and pins the exported tiles and analysis")
 {
     TempWorkspace workspace;
