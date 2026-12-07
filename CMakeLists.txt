@@ -155,13 +155,13 @@ if(MOSAICRAFT_CUDA)
         CONTENT "CudaArchitectures: ${CUDA_NATIVE_TARGETS}\nCudaPtx: ${CUDA_PTX_TARGET}\nNvcc: ${CUDAToolkit_NVCC_EXECUTABLE}\nCudaToolkit: ${CUDAToolkit_VERSION}\nCudaRuntimeMode: ${CUDA_RUNTIME_MODE}\nCudaImageContainer: shared-core\n")
 endif()
 
-# nvcc 平台适配：MSVC 需要额外的编译选项，对象文件扩展名也不同
+# 手动调用 nvcc 不会继承 CMake 的 Release 优化选项。
 if(MSVC)
-    set(NVCC_EXTRA_FLAGS -Xcompiler;/utf-8;--compiler-options;/MD)
+    set(NVCC_EXTRA_FLAGS -Xcompiler=/utf-8 -Xcompiler=/MD "$<$<CONFIG:Release>:-Xcompiler=/O2>")
     set(CUDA_OBJ_EXT ".obj")
 else()
     # 手动编译的 CUDA 对象也需要支持共享库重定位。
-    set(NVCC_EXTRA_FLAGS -Xcompiler=-fPIC)
+    set(NVCC_EXTRA_FLAGS -Xcompiler=-fPIC "$<$<CONFIG:Release>:-Xcompiler=-O3>")
     set(CUDA_OBJ_EXT ".o")
 endif()
 
@@ -174,10 +174,15 @@ set(NVCC_INCLUDE_FLAGS "")
 foreach(_include IN LISTS OpenCV_INCLUDE_DIRS)
     list(APPEND NVCC_INCLUDE_FLAGS "-I${_include}")
 endforeach()
-set(CUDA_OBJ1 "${CMAKE_BINARY_DIR}/CudaBackend${CUDA_OBJ_EXT}")
-set(CUDA_OBJ2 "${CMAKE_BINARY_DIR}/FeatureExtractorCuda${CUDA_OBJ_EXT}")
-set(CUDA_OBJ3 "${CMAKE_BINARY_DIR}/CompatibleFeatures${CUDA_OBJ_EXT}")
-set(CUDA_OBJ4 "${CMAKE_BINARY_DIR}/CompatibleScoring${CUDA_OBJ_EXT}")
+# 各配置的主机参数不同，不能共用对象。记录参数以便已有构建检测到变化。
+set(cuda_object_dir "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/cuda")
+set(cuda_compile_options "${cuda_object_dir}/compile-options.txt")
+file(GENERATE OUTPUT "${cuda_compile_options}" CONTENT "$<JOIN:${NVCC_EXTRA_FLAGS},\n>\n")
+set(cuda_compile_dependencies "${CMAKE_BINARY_DIR}/cuda-architectures.txt" "${cuda_compile_options}")
+set(CUDA_OBJ1 "${cuda_object_dir}/CudaBackend${CUDA_OBJ_EXT}")
+set(CUDA_OBJ2 "${cuda_object_dir}/FeatureExtractorCuda${CUDA_OBJ_EXT}")
+set(CUDA_OBJ3 "${cuda_object_dir}/CompatibleFeatures${CUDA_OBJ_EXT}")
+set(CUDA_OBJ4 "${cuda_object_dir}/CompatibleScoring${CUDA_OBJ_EXT}")
 
 add_custom_command(
     OUTPUT ${CUDA_OBJ1}
@@ -190,7 +195,7 @@ add_custom_command(
         ${NVCC_INCLUDE_FLAGS}
         ${NVCC_EXTRA_FLAGS}
     VERBATIM
-    DEPENDS "${CMAKE_SOURCE_DIR}/compute/FastScore.cuh" "${CMAKE_SOURCE_DIR}/core/GridWeights.inc" "${CMAKE_BINARY_DIR}/cuda-architectures.txt" "${CMAKE_SOURCE_DIR}/compute/CudaBackend.cu" "${CMAKE_SOURCE_DIR}/compute/CudaBackend.h" "${CMAKE_SOURCE_DIR}/compute/DeviceBuffer.cuh" "${CMAKE_SOURCE_DIR}/compute/CudaPreflight.cuh"
+    DEPENDS ${cuda_compile_dependencies} "${CMAKE_SOURCE_DIR}/compute/FastScore.cuh" "${CMAKE_SOURCE_DIR}/core/GridWeights.inc" "${CMAKE_SOURCE_DIR}/compute/CudaBackend.cu" "${CMAKE_SOURCE_DIR}/compute/CudaBackend.h" "${CMAKE_SOURCE_DIR}/compute/DeviceBuffer.cuh" "${CMAKE_SOURCE_DIR}/compute/CudaPreflight.cuh"
     COMMENT "Compiling CudaBackend.cu (${CUDA_ARCH})..."
 )
 
@@ -205,7 +210,7 @@ add_custom_command(
         ${NVCC_INCLUDE_FLAGS}
         ${NVCC_EXTRA_FLAGS}
     VERBATIM
-    DEPENDS "${CMAKE_BINARY_DIR}/cuda-architectures.txt" "${CMAKE_SOURCE_DIR}/compute/FeatureExtractorCuda.cu" "${CMAKE_SOURCE_DIR}/compute/FeatureExtractorCuda.h" "${CMAKE_SOURCE_DIR}/compute/TileCanny.cuh" "${CMAKE_SOURCE_DIR}/compute/TileResize.cuh" "${CMAKE_SOURCE_DIR}/compute/CudaBackend.h" "${CMAKE_SOURCE_DIR}/compute/DeviceBuffer.cuh" "${CMAKE_SOURCE_DIR}/compute/CudaPreflight.cuh"
+    DEPENDS ${cuda_compile_dependencies} "${CMAKE_SOURCE_DIR}/compute/FeatureExtractorCuda.cu" "${CMAKE_SOURCE_DIR}/compute/FeatureExtractorCuda.h" "${CMAKE_SOURCE_DIR}/compute/TileCanny.cuh" "${CMAKE_SOURCE_DIR}/compute/TileResize.cuh" "${CMAKE_SOURCE_DIR}/compute/CudaBackend.h" "${CMAKE_SOURCE_DIR}/compute/DeviceBuffer.cuh" "${CMAKE_SOURCE_DIR}/compute/CudaPreflight.cuh"
         "${CMAKE_SOURCE_DIR}/compute/TemplateFeatureSizes.h"
         "${CMAKE_SOURCE_DIR}/core/FeatureUtils.h" "${CMAKE_SOURCE_DIR}/core/GridWeights.inc" "${CMAKE_SOURCE_DIR}/core/FeatureExtractor.h" "${CMAKE_SOURCE_DIR}/core/UnicodeIO.h"
         "${CMAKE_SOURCE_DIR}/core/WorkerPool.h"
@@ -223,7 +228,7 @@ add_custom_command(
         ${NVCC_INCLUDE_FLAGS}
         ${NVCC_EXTRA_FLAGS}
     VERBATIM
-    DEPENDS "${CMAKE_BINARY_DIR}/cuda-architectures.txt" "${CMAKE_SOURCE_DIR}/compute/CompatibleFeatures.cu" "${CMAKE_SOURCE_DIR}/compute/CompatibleFeatures.h" "${CMAKE_SOURCE_DIR}/compute/TileResize.cuh"
+    DEPENDS ${cuda_compile_dependencies} "${CMAKE_SOURCE_DIR}/compute/CompatibleFeatures.cu" "${CMAKE_SOURCE_DIR}/compute/CompatibleFeatures.h" "${CMAKE_SOURCE_DIR}/compute/TileResize.cuh"
         "${CMAKE_SOURCE_DIR}/compute/CudaBackend.h" "${CMAKE_SOURCE_DIR}/compute/DeviceBuffer.cuh" "${CMAKE_SOURCE_DIR}/compute/CudaPreflight.cuh"
         "${CMAKE_SOURCE_DIR}/core/FeatureUtils.h" "${CMAKE_SOURCE_DIR}/core/GridWeights.inc" "${CMAKE_SOURCE_DIR}/core/FeatureExtractor.h"
         "${CMAKE_SOURCE_DIR}/core/WorkerPool.h"
@@ -241,13 +246,13 @@ add_custom_command(
         ${NVCC_INCLUDE_FLAGS}
         ${NVCC_EXTRA_FLAGS}
     VERBATIM
-    DEPENDS "${CMAKE_SOURCE_DIR}/compute/FastScore.cuh" "${CMAKE_BINARY_DIR}/cuda-architectures.txt" "${CMAKE_SOURCE_DIR}/compute/CompatibleScoring.cu" "${CMAKE_SOURCE_DIR}/compute/CompatibleScoring.h"
+    DEPENDS ${cuda_compile_dependencies} "${CMAKE_SOURCE_DIR}/compute/FastScore.cuh" "${CMAKE_SOURCE_DIR}/compute/CompatibleScoring.cu" "${CMAKE_SOURCE_DIR}/compute/CompatibleScoring.h"
         "${CMAKE_SOURCE_DIR}/compute/CudaBackend.h" "${CMAKE_SOURCE_DIR}/compute/DeviceBuffer.cuh" "${CMAKE_SOURCE_DIR}/compute/CudaPreflight.cuh"
         "${CMAKE_SOURCE_DIR}/core/MatchingBatch.h" "${CMAKE_SOURCE_DIR}/core/GridWeights.inc"
     COMMENT "Compiling CPU-compatible CUDA scoring..."
 )
 if(MOSAICRAFT_SMART_CROP_CUTLASS)
-    set(CUDA_CROP_INPUT_OBJ "${CMAKE_BINARY_DIR}/SmartCropCudaInput${CUDA_OBJ_EXT}")
+    set(CUDA_CROP_INPUT_OBJ "${cuda_object_dir}/SmartCropCudaInput${CUDA_OBJ_EXT}")
     add_custom_command(
         OUTPUT ${CUDA_CROP_INPUT_OBJ}
         COMMAND "${CUDAToolkit_NVCC_EXECUTABLE}"
@@ -255,8 +260,7 @@ if(MOSAICRAFT_SMART_CROP_CUTLASS)
             -o "${CUDA_CROP_INPUT_OBJ}"
             ${CUDA_CODE_FLAGS} -std=c++17 -ccbin "${CMAKE_CXX_COMPILER}" ${NVCC_EXTRA_FLAGS}
         VERBATIM
-        DEPENDS "${CMAKE_SOURCE_DIR}/compute/SmartCropCudaInput.cu" "${CMAKE_SOURCE_DIR}/compute/SmartCropCudaInput.h"
-            "${CMAKE_BINARY_DIR}/cuda-architectures.txt"
+        DEPENDS ${cuda_compile_dependencies} "${CMAKE_SOURCE_DIR}/compute/SmartCropCudaInput.cu" "${CMAKE_SOURCE_DIR}/compute/SmartCropCudaInput.h"
         COMMENT "Compiling CUDA smart crop input packing..."
     )
 endif()
@@ -548,7 +552,7 @@ add_executable(mosaicraft_ann_benchmark EXCLUDE_FROM_ALL scripts/benchmark_ann.c
 target_link_libraries(mosaicraft_ann_benchmark PRIVATE Mosaicraft::Core)
 
 if(MOSAICRAFT_CUDA)
-    set(CUDA_FLAT_BENCHMARK_OBJ "${CMAKE_BINARY_DIR}/FlatAnnBenchmark${CUDA_OBJ_EXT}")
+    set(CUDA_FLAT_BENCHMARK_OBJ "${cuda_object_dir}/FlatAnnBenchmark${CUDA_OBJ_EXT}")
     set(CUDA_FLAT_BENCHMARK_HOST_FLAGS)
     if(MSVC)
         set(CUDA_FLAT_BENCHMARK_HOST_FLAGS -Xcompiler=/Zc:preprocessor)
@@ -561,8 +565,7 @@ if(MOSAICRAFT_CUDA)
             -I"${CMAKE_SOURCE_DIR}/third_party/hnswlib" ${NVCC_INCLUDE_FLAGS} ${NVCC_EXTRA_FLAGS}
             ${CUDA_FLAT_BENCHMARK_HOST_FLAGS}
         VERBATIM
-        DEPENDS scripts/benchmark_flat_ann.cu compute/DeviceBuffer.cuh core/FeatureIndex.h
-            "${CMAKE_BINARY_DIR}/cuda-architectures.txt"
+        DEPENDS ${cuda_compile_dependencies} scripts/benchmark_flat_ann.cu compute/DeviceBuffer.cuh core/FeatureIndex.h
     )
     set_source_files_properties(${CUDA_FLAT_BENCHMARK_OBJ} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
     add_executable(mosaicraft_flat_ann_benchmark EXCLUDE_FROM_ALL ${CUDA_FLAT_BENCHMARK_OBJ})
