@@ -20,17 +20,15 @@ file(GET_RUNTIME_DEPENDENCIES
     DIRECTORIES ${_runtime_dirs}
     # Display-driver components belong to the host, including hybrid CUDA loading.
     PRE_EXCLUDE_REGEXES "api-ms-.*" "ext-ms-.*" "[Nn][Vv][Cc][Uu][Dd][Aa]\\.dll" "libcuda\\.so.*" "libnvidia-.*"
+        # Qt deployment handles its own libraries, transitive dependencies and plugins.
+        "^qt6.*[.]dll$" "^libQt6.*[.]so" "^Qt[A-Za-z]+$"
     POST_EXCLUDE_REGEXES ${_exclude}
     RESOLVED_DEPENDENCIES_VAR _resolved
     UNRESOLVED_DEPENDENCIES_VAR _unresolved)
 if(_unresolved)
     message(FATAL_ERROR "Unresolved runtime dependencies: ${_unresolved}")
 endif()
-if(WIN32)
-    set(_lib_dest "${CMAKE_INSTALL_PREFIX}")
-else()
-    set(_lib_dest "${CMAKE_INSTALL_PREFIX}/lib")
-endif()
+set(_lib_dest "${CMAKE_INSTALL_PREFIX}/@_native_lib_dest@")
 foreach(_dependency IN LISTS _resolved)
     if(_cutlass_enabled)
         get_filename_component(_name "${_dependency}" NAME)
@@ -40,12 +38,15 @@ foreach(_dependency IN LISTS _resolved)
         endif()
     endif()
     file(INSTALL "${_dependency}" DESTINATION "${_lib_dest}" FOLLOW_SYMLINK_CHAIN)
+    get_filename_component(_real "${_dependency}" REALPATH)
+    get_filename_component(_real_name "${_real}" NAME)
+    list(APPEND _native_libraries "${_lib_dest}/${_real_name}")
 endforeach()
 
 if(UNIX AND NOT APPLE)
     find_program(_patchelf patchelf REQUIRED)
-    file(GLOB _libraries "${_lib_dest}/*.so*")
-    foreach(_library IN LISTS _libraries)
+    list(REMOVE_DUPLICATES _native_libraries)
+    foreach(_library IN LISTS _native_libraries)
         if(NOT IS_SYMLINK "${_library}")
             execute_process(COMMAND "${_patchelf}" --set-rpath "$ORIGIN" "${_library}"
                 COMMAND_ERROR_IS_FATAL ANY)
@@ -55,7 +56,7 @@ elseif(APPLE)
     file(GLOB _libraries "${_lib_dest}/*.dylib")
     set(_binaries "@_install_executables@" ${_libraries})
     foreach(_binary IN LISTS _binaries)
-        if(IS_SYMLINK "${_binary}")
+        if(NOT EXISTS "${_binary}" OR IS_SYMLINK "${_binary}")
             continue()
         endif()
         # Dependency IDs differ between ports. Read each binary's actual load commands.

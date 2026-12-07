@@ -4,9 +4,9 @@
 
 ## 应用入口与核心服务
 
-CLI 和 Web UI 的入口分别在 `src/main.cpp` 和 `src/server.cpp`。两者复用 `core` 中的建库、生成、预览、检查和工程服务。CLI 选项定义集中在 `cli-options.json`。HTTP 端点及请求字段见[接口参考](../../user_guide/reference/api.md)。
+CLI、Web UI 服务端和 Qt 桌面端都链接 C++17 静态库 `Mosaicraft::Core`。建库、生成、预览、检查、工程和设备服务保留在核心库。CLI 解析命令行参数，Web UI 服务端负责 HTTP、JSON 和任务历史，浏览器通过 HTTP 请求计算。CLI 选项定义集中在 `cli-options.json`。HTTP 端点及请求字段见[接口参考](../../user_guide/reference/api.md)。
 
-桌面界面和 Qt 适配代码位于 `desktop/`。桌面版的 `mosaicraft` 在 `src/main.cpp` 提供内部 `desktop-worker` 模式，调用 `core` 中的编辑会话和素材库维护实现。Qt 将其作为子进程启动，通过标准输入和输出交换逐行 JSON。
+Qt 在一个后台线程串行调用核心。前台任务优先，并请求正在进行的启动图库检查尽快释放锁。任务通过 `RuntimeContext` 传递取消、进度和诊断，Qt 按任务 ID 将结果交回界面线程。桌面进程持有一个活动 `EditorSession`，复用匹配结果和候选缓存。总览和参考图共享只读像素，原尺寸贴图保存在临时快照中，由画布按需加载并与其他标签页分配缓存预算。关窗时等待计算和清理，无法中断的驱动调用可能延迟退出。
 
 编辑与导出页分别位于 `desktop/EditPage/` 和 `desktop/ExportPage/`。Qt Designer 可打开 `desktop/ui/` 中的窗口表单。在主窗口的 `workspaces` 中切换 `currentIndex` 可查看编辑页（0）和导出页（1）。素材库配置位于设置窗口的 `librarySettingsPage`。
 

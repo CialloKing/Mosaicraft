@@ -203,11 +203,17 @@ if(SMART_CROP)
 endif()
 message(STATUS "Building v${version} ${platform}-${arch} ${RUNTIME} (${CHANNEL}) at ${commit}")
 mosaicraft_vcpkg_configure_args(dependency_args "${repo}" "${VCPKG_ROOT}" "${VCPKG_INSTALLED_DIR}" "${triplet}" "${triplet}")
+set(legacy_desktop_args)
+set(legacy_desktop_cache)
+if(NOT EXISTS "${repo}/desktop/DesktopTasks.cpp")
+    set(legacy_desktop_cache "MOSAICRAFT_DESKTOP_BACKEND_INSTALL:BOOL=OFF")
+    set(legacy_desktop_args "-D${legacy_desktop_cache}")
+endif()
 execute_process(COMMAND "${CMAKE_COMMAND}" --preset "${preset}" -S "${repo}" -B "${BUILD_DIR}"
     ${dependency_args}
     "-DMOSAICRAFT_CUDA:BOOL=${cuda}" "-DMOSAICRAFT_VULKAN:BOOL=${vulkan}" "-DMOSAICRAFT_METAL:BOOL=${metal}"
     "-DMOSAICRAFT_VULKAN_AUTO:BOOL=${vulkan_auto}" -DMOSAICRAFT_BUNDLE_RUNTIME:BOOL=ON
-    -DMOSAICRAFT_DESKTOP_BACKEND_INSTALL:BOOL=OFF -DMOSAICRAFT_BUILD_DESKTOP:BOOL=OFF
+    ${legacy_desktop_args} -DMOSAICRAFT_BUILD_DESKTOP:BOOL=OFF
     "-DMOSAICRAFT_SMART_CROP_CUDA:BOOL=${SMART_CROP_CUDA}"
     "-DMOSAICRAFT_SMART_CROP_CUTLASS:BOOL=${SMART_CROP_CUTLASS}" "-DMOSAICRAFT_SMART_CROP_VULKAN:BOOL=${SMART_CROP_VULKAN}"
     "-DMOSAICRAFT_SMART_CROP_CUDA_REDIST:PATH=${SMART_CROP_CUDA_REDIST}"
@@ -218,7 +224,7 @@ set(expected_cache "MOSAICRAFT_CUDA:BOOL=${cuda}" "MOSAICRAFT_VULKAN:BOOL=${vulk
     "MOSAICRAFT_METAL:BOOL=${metal}" "MOSAICRAFT_VULKAN_AUTO:BOOL=${vulkan_auto}"
     "MOSAICRAFT_SMART_CROP_CUDA:BOOL=${SMART_CROP_CUDA}" "MOSAICRAFT_SMART_CROP_CUTLASS:BOOL=${SMART_CROP_CUTLASS}"
     "MOSAICRAFT_SMART_CROP_VULKAN:BOOL=${SMART_CROP_VULKAN}" "MOSAICRAFT_BUNDLE_RUNTIME:BOOL=ON"
-    "MOSAICRAFT_DESKTOP_BACKEND_INSTALL:BOOL=OFF" "MOSAICRAFT_SMART_CROP:BOOL=${SMART_CROP}")
+    ${legacy_desktop_cache} "MOSAICRAFT_SMART_CROP:BOOL=${SMART_CROP}")
 foreach(entry IN LISTS expected_cache)
     if(NOT entry IN_LIST cache)
         message(FATAL_ERROR "Release cache does not contain ${entry}")
