@@ -14,6 +14,16 @@ ctest --test-dir build/dev-cpu -C Release --no-tests=error --output-on-failure
 
 `mosaicraft_test_targets` 编译当前配置的测试及产品目标。也可配置 `-DTESTS=ON`，让普通构建同时编译测试。Windows 切换配置用 `--config RelWithDebInfo`，Linux/macOS 的 Ninja 在配置时设 `-DCMAKE_BUILD_TYPE=RelWithDebInfo`。运行 CTest 时传对应的 `-C`。Windows 可用桌面构建目录执行 `ctest --test-dir build/dev-desktop -C Release -R '^desktop_smoke$' --no-tests=error --output-on-failure`，覆盖真实建库、预览、换图、保存、重开和导出。当前 Windows 和 Linux 桌面归档会先单独检查 CLI，再从可执行路径隐藏它并运行 Qt 冒烟。历史归档沿用该版本的 worker 验证流程。
 
+### 清理依赖构建中间文件
+
+构建完成后，可在仓库根目录运行清理脚本。
+
+```sh
+cmake -P cmake/CleanDependencies.cmake
+```
+
+脚本清理 `build/` 下的 vcpkg 编译树、包暂存、默认下载目录、二进制缓存和依赖构建状态。已安装的库、头文件和 CMake 包配置保留在 `third_party/vcpkg_installed/`，项目产物与 `build/tools/` 中的工具链和 SDK 也会保留。以后安装新依赖时，vcpkg 会重新下载或构建所需文件。
+
 ## 源码安装
 
 先构建，再用 `--prefix` 指定安装目录。下面生成一份用于本地验证的 CLI / Web UI 安装树。

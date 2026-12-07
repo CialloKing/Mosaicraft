@@ -72,10 +72,12 @@ if(NOT BUILD_DIR)
 endif()
 cmake_path(ABSOLUTE_PATH BUILD_DIR BASE_DIRECTORY "${repo}" NORMALIZE)
 
-file(MAKE_DIRECTORY "${repo}/build/dependency-state")
 # Protect shared SDK extraction while leaving independent vcpkg variants free to prepare.
+set(cleanup_lock "${repo}/build/.dependency-cleanup.lock")
+file(LOCK "${cleanup_lock}" GUARD PROCESS TIMEOUT 120)
 set(sdk_lock "${repo}/build/dependency-state/prepare-sdk.lock")
 file(LOCK "${sdk_lock}" GUARD PROCESS TIMEOUT 120)
+file(LOCK "${cleanup_lock}" RELEASE)
 
 set(options)
 if(DESKTOP)
