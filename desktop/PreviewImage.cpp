@@ -1,6 +1,7 @@
 #include "PreviewImage.h"
 
 #include "core/DeepZoomLayout.h"
+#include "core/ImageCache.h"
 
 #include <QCoreApplication>
 #include <QFile>
@@ -12,7 +13,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstring>
 #include <limits>
 #include <utility>
 
@@ -78,12 +78,18 @@ private:
                 task = {image, image->revision, key};
                 const auto slot = &task;
                 const auto directory = image->directory;
-                pool.start([this, slot, directory, key]
+                const auto raster = image->raster;
+                const auto base = image->baseTiles;
+                const size_t position = raster->reference ? key - 1 : 0;
+                const auto asset = raster->reference ? image->tileKeys[position] : key;
+                const auto span = image->spans[asset];
+                pool.start([this, slot, directory, raster, base, span, asset, position]
                 {
                     QImage pixels;
                     try
                     {
-                        pixels.load(directory->filePath(QString::number(key) + ".png"));
+                        // Hold the temporary directory until every in-flight read has finished.
+                        pixels = displayPixels(raster->load(span, asset, position, *base));
                     }
                     catch (const std::exception &)
                     {
@@ -109,28 +115,49 @@ private:
     QThreadPool pool;
 };
 
+QImage displayPixels(const mosaicraft::EditorPixels &pixels)
+{
+    if (!pixels || pixels->empty())
+    {
+        return {};
+    }
+    // Qt copies the image handle while Core owns the original read-only BGR buffer.
+    auto owner = std::make_unique<mosaicraft::EditorPixels>(pixels);
+    const QImage image(pixels->ptr(), pixels->cols, pixels->rows, qsizetype(pixels->step), QImage::Format_BGR888,
+        [](void *item) { delete static_cast<mosaicraft::EditorPixels *>(item); }, owner.get());
+    if (!image.isNull())
+    {
+        owner.release();
+    }
+    return image;
+}
+
 std::shared_ptr<PreviewImage> PreviewImage::openMosaic(std::shared_ptr<QTemporaryDir> directory, QSize grid,
-                                                        QSize tileSize, QPixmap overview, qint64 distinctTiles)
+                                                       QSize tileSize, QPixmap overview,
+                                                       std::shared_ptr<const mosaicraft::EditorTileRaster> raster,
+                                                       std::vector<uint32_t> keys,
+                                                       std::vector<mosaicraft::EditorTileSpan> spans)
 {
     const qint64 width = qint64(grid.width()) * tileSize.width();
     const qint64 height = qint64(grid.height()) * tileSize.height();
     const qint64 cells = qint64(grid.width()) * grid.height();
-    if (!directory || grid.isEmpty() || tileSize.isEmpty() || overview.isNull() ||
+    if (!directory || !raster || spans.empty() || grid.isEmpty() || tileSize.isEmpty() || overview.isNull() ||
         width > std::numeric_limits<int>::max() || height > std::numeric_limits<int>::max() ||
-        cells > std::numeric_limits<int>::max()) return {};
-    QFile index(directory->filePath("cells.bin"));
-    const qint64 bytes = cells * qint64(sizeof(quint32));
-    if (!index.open(QIODevice::ReadOnly) || index.size() != bytes) return {};
-    auto keys = index.readAll();
-    if (keys.size() != bytes) return {};
+        cells > std::numeric_limits<int>::max() || size_t(cells) != keys.size())
+    {
+        return {};
+    }
 
     auto image = std::make_shared<PreviewImage>();
     image->dimensions = {int(width), int(height)};
     image->grid = grid;
-    image->tileCount = distinctTiles < 0 ? cells : qMin(cells, distinctTiles);
+    image->tileCount = raster->reference ? cells : spans.size() - 1;
     image->tileSize = tileSize;
     image->overview = std::move(overview);
     image->tileKeys = std::move(keys);
+    image->spans = std::move(spans);
+    image->raster = std::move(raster);
+    image->baseTiles = std::make_shared<mosaicraft::ImageCache>(0);
     image->directory = std::move(directory);
     return image;
 }
@@ -163,6 +190,12 @@ std::shared_ptr<PreviewImage> PreviewImage::openPyramid(std::shared_ptr<QTempora
     return image;
 }
 
+qsizetype PreviewImage::cachedKiB() const
+{
+    const auto baseBytes = baseTiles ? baseTiles->cachedBytes() : 0;
+    return tiles.totalCost() + mosaicTiles.totalCost() + qsizetype((baseBytes + 1023) / 1024);
+}
+
 qsizetype PreviewImage::setCacheLimitKiB(qsizetype limit)
 {
     // 素材重复引用不会增加解码工作集；金字塔边缘块按完整块估算上界。
@@ -173,11 +206,13 @@ qsizetype PreviewImage::setCacheLimitKiB(qsizetype limit)
     }
     if (isMosaic())
     {
-        if (limit < mosaicTiles.maxCost())
+        const auto baseLimit = raster->reference ? limit / 4 : 0;
+        if (limit - baseLimit < mosaicTiles.maxCost())
         {
             releaseViewport(requestedViewport);
         }
-        mosaicTiles.setMaxCost(limit);
+        baseTiles->setBudget(size_t(baseLimit) * 1024);
+        mosaicTiles.setMaxCost(limit - baseLimit);
     }
     else
     {
@@ -186,13 +221,25 @@ qsizetype PreviewImage::setCacheLimitKiB(qsizetype limit)
     return limit;
 }
 
-bool PreviewImage::replaceTile(int position, quint32 key, QPixmap newOverview)
+bool PreviewImage::replaceTile(int position, quint32 key, mosaicraft::EditorTileSpan span, QPixmap newOverview)
 {
-    if (!isMosaic() || position < 0 || position >= tileKeys.size() / qsizetype(sizeof(key)) || newOverview.isNull())
+    if (!isMosaic() || position < 0 || size_t(position) >= tileKeys.size() || !key || key > spans.size() || newOverview.isNull())
+    {
         return false;
-    // 新素材可能扩大工作集；worker 的 key 顺序分配，已存在的素材不会增加估值。
-    tileCount = qMin<quint64>(tileKeys.size() / sizeof(key), qMax(tileCount, quint64(key)));
-    std::memcpy(tileKeys.data() + qsizetype(position) * sizeof(key), &key, sizeof(key));
+    }
+    if (key == spans.size())
+    {
+        spans.push_back(span);
+    }
+    tileKeys[size_t(position)] = key;
+    if (raster->reference)
+    {
+        mosaicTiles.remove(quint32(position) + 1);
+    }
+    else
+    {
+        tileCount = qMin(tileKeys.size(), spans.size() - 1);
+    }
     overview = std::move(newOverview);
     releaseViewport(requestedViewport);
     return true;
@@ -216,10 +263,9 @@ QImage PreviewImage::loadTile(const QString &name) const
 
 quint32 PreviewImage::tileKey(int column, int row) const
 {
-    const qsizetype index = qsizetype(row) * grid.width() + column;
-    quint32 key;
-    std::memcpy(&key, tileKeys.constData() + index * sizeof(key), sizeof(key));
-    return key;
+    const auto index = size_t(row) * grid.width() + column;
+    const auto asset = tileKeys[index];
+    return asset && raster->reference ? quint32(index) + 1 : asset;
 }
 
 void PreviewImage::releaseViewport(const void *viewport)
@@ -233,6 +279,7 @@ void PreviewImage::releaseViewport(const void *viewport)
         wanted.clear();
         order.clear();
         attempted.clear();
+        failed.clear();
         visibleTiles.clear();
     }
 }
@@ -252,6 +299,7 @@ void PreviewImage::requestTiles(QRectF visible, const void *viewport)
         wanted.clear();
         order.clear();
         attempted.clear();
+        failed.clear();
         allRequested = false;
     }
     if (allRequested || !wanted.isEmpty())
@@ -317,6 +365,10 @@ void PreviewImage::finishTile(quint32 key, QImage image)
             visibleTiles.insert(key, new QImage(std::move(image)), cost);
         }
     }
+    else
+    {
+        failed.insert(key);
+    }
     if (wanted.isEmpty() && !allRequested)
     {
         requestTiles(requestedRect, requestedViewport);
@@ -370,7 +422,7 @@ void PreviewImage::paint(QPainter *painter, QRectF visible, qreal density, const
                 {
                     painter->drawImage(cell, *tile, QRectF(tile->rect()));
                 }
-                else if (key)
+                else if (key && !failed.contains(key))
                 {
                     const qreal sx = qreal(overview.width()) / dimensions.width();
                     const qreal sy = qreal(overview.height()) / dimensions.height();

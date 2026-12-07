@@ -522,7 +522,8 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         }
         return require(completed && result && result->status.ok && result->overview && result->reference &&
                        runsOn(result->status.runtime.featureBackend) && runsOn(result->status.runtime.scoreBackend) &&
-                       QFileInfo(QDir(snapshot.path()).filePath("cells.bin")).isFile(), "packaged preview backend") ? 0 : 1;
+                       result->raster && !result->cells.empty() &&
+                       QFileInfo(QDir(snapshot.path()).filePath("materials.bin")).isFile(), "packaged preview backend") ? 0 : 1;
     }
     // A stale external CLI setting must have no effect on any desktop operation.
     settings.setValue("general/cli", root.filePath("missing-cli.exe"));
@@ -1001,6 +1002,8 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     }
     ui->resultModeButton->click();
     auto previousPreview = documents[activeDocument].preview;
+    previousPreview->setCacheLimitKiB(1024);
+    const auto originalTile = nativePreviewTile(*previousPreview, {260, 32});
     refreshLibraryPage(managed.id);
     if (!require(previewCurrent() && makeFixture(3, {320, 240}).save(bitmap) &&
                  waitForWork([&] { showLibraryWindow(); }) &&
@@ -1010,6 +1013,13 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
                  "managed sync preserves visible pixels and invalidates the old preview session"))
     {
         qWarning().noquote() << logOutput->toPlainText();
+        return 1;
+    }
+    previousPreview->setCacheLimitKiB(0);
+    if (!require(!originalTile.isNull() && previousPreview->cachedKiB() == 0 &&
+                 nativePreviewTile(*previousPreview, {260, 32}) == originalTile,
+                 "evicted detail retains its original pixels after the old library was removed"))
+    {
         return 1;
     }
     libraryWindow->close();

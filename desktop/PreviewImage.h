@@ -1,6 +1,7 @@
 #pragma once
 
-#include <QByteArray>
+#include "core/EditorSession.h"
+
 #include <QCache>
 #include <QHash>
 #include <QImage>
@@ -16,22 +17,24 @@ class QTemporaryDir;
 
 class PreviewTileLoader;
 
+QImage displayPixels(const mosaicraft::EditorPixels &pixels);
+
 class PreviewImage : public QObject, public std::enable_shared_from_this<PreviewImage>
 {
     Q_OBJECT
 
 public:
     static std::shared_ptr<PreviewImage> openMosaic(std::shared_ptr<QTemporaryDir> directory, QSize grid,
-                                                   QSize tileSize, QPixmap overview, qint64 distinctTiles = -1);
+                                                  QSize tileSize, QPixmap overview,
+                                                  std::shared_ptr<const mosaicraft::EditorTileRaster> raster,
+                                                  std::vector<uint32_t> cells,
+                                                  std::vector<mosaicraft::EditorTileSpan> spans);
     static std::shared_ptr<PreviewImage> openPyramid(std::shared_ptr<QTemporaryDir> directory);
 
     QSize size() const { return dimensions; }
-    qsizetype cachedKiB() const
-    {
-        return tiles.totalCost() + mosaicTiles.totalCost();
-    }
+    qsizetype cachedKiB() const;
     qsizetype setCacheLimitKiB(qsizetype limit);
-    bool replaceTile(int position, quint32 key, QPixmap overview);
+    bool replaceTile(int position, quint32 key, mosaicraft::EditorTileSpan span, QPixmap overview);
     void paint(QPainter *painter, QRectF visible, qreal density, const void *viewport = nullptr,
                QRectF demand = {});
     void releaseViewport(const void *viewport);
@@ -42,7 +45,7 @@ Q_SIGNALS:
 
 private:
     friend class PreviewTileLoader;
-    bool isMosaic() const { return grid.isValid(); }
+    bool isMosaic() const { return bool(raster); }
     QImage loadTile(const QString &name) const;
     quint32 tileKey(int column, int row) const;
     void requestTiles(QRectF visible, const void *viewport);
@@ -51,7 +54,10 @@ private:
     std::shared_ptr<QTemporaryDir> directory;
     QSize dimensions, tileSize, grid;
     QPixmap overview;
-    QByteArray tileKeys;
+    std::shared_ptr<const mosaicraft::EditorTileRaster> raster;
+    std::shared_ptr<mosaicraft::ImageCache> baseTiles;
+    std::vector<uint32_t> tileKeys;
+    std::vector<mosaicraft::EditorTileSpan> spans;
     quint64 tileCount = 0;
     int topLevel = 0;
     mutable QCache<QString, QImage> tiles{0};
@@ -61,6 +67,7 @@ private:
     QHash<quint32, QRectF> wanted;
     QList<quint32> order;
     QSet<quint32> attempted;
+    QSet<quint32> failed;
     QRectF requestedRect;
     const void *requestedViewport = nullptr;
     quint64 revision = 0;

@@ -66,24 +66,6 @@ private:
     mutable QCache<QString, QIcon> thumbnails{160};
 };
 
-QImage displayPixels(const mosaicraft::EditorPixels &pixels)
-{
-    if (!pixels || pixels->empty())
-    {
-        return {};
-    }
-    // Give Qt shared ownership so the canvas can keep the original BGR buffer.
-    auto owner = std::make_unique<mosaicraft::EditorPixels>(pixels);
-    const QImage image(pixels->ptr(), pixels->cols, pixels->rows, qsizetype(pixels->step), QImage::Format_BGR888,
-        [](void *item) { delete static_cast<mosaicraft::EditorPixels *>(item); }, owner.get());
-    if (image.isNull())
-    {
-        return {};
-    }
-    owner.release();
-    return image;
-}
-
 void addImage(QGraphicsScene *scene, CanvasImageItem *item, const QRectF &area)
 {
     scene->addItem(item);
@@ -743,7 +725,7 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
         return;
     }
     auto &document = documents[activeDocument];
-    const auto *preview = std::get_if<EditorPreviewResult>(&result);
+    auto *preview = std::get_if<EditorPreviewResult>(&result);
     const auto *replacement = std::get_if<EditorReplaceResult>(&result);
     const auto *candidates = std::get_if<EditorCandidatesResult>(&result);
     const auto &status = preview ? preview->status : replacement ? replacement->status :
@@ -774,7 +756,7 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
         const QSize grid(preview->columns, preview->rows);
         const QSize tile(preview->tileWidth, preview->tileHeight);
         auto image = PreviewImage::openMosaic(std::move(files), grid, tile, QPixmap::fromImage(displayPixels(preview->overview)),
-                                              preview->distinctTiles);
+                                              std::move(preview->raster), std::move(preview->cells), std::move(preview->tiles));
         ok = bool(image);
         if (ok)
         {
@@ -808,6 +790,7 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
     else if (ok && replacement)
     {
         ok = document.preview && document.preview->replaceTile(int(edit->position), replacement->tileKey,
+                                                               replacement->tile,
                                                                QPixmap::fromImage(displayPixels(replacement->overview)));
         if (ok)
         {

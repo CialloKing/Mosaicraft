@@ -30,12 +30,32 @@ struct EditorPreviewRequest
 // BGR pixels share storage with the published frame. Replacements create a new overview.
 using EditorPixels = std::shared_ptr<const cv::Mat>;
 
+struct EditorTileSpan
+{
+    uint64_t offset = 0, bytes = 0;
+};
+
+class ImageCache;
+
+struct EditorTileRaster
+{
+    std::filesystem::path file;
+    EditorPixels reference;
+    double overlay = 0;
+    int columns = 0, rows = 0, width = 0, height = 0;
+
+    EditorPixels load(EditorTileSpan span, uint32_t key, size_t position, ImageCache &base) const;
+};
+
 struct EditorPreviewResult
 {
     ServiceResult status;
     EditorPixels overview, reference;
     std::filesystem::path snapshot;
-    uint32_t seed = 0, distinctTiles = 0;
+    std::shared_ptr<const EditorTileRaster> raster;
+    std::vector<uint32_t> cells;
+    std::vector<EditorTileSpan> tiles;
+    uint32_t seed = 0;
     int columns = 0, rows = 0, tileWidth = 0, tileHeight = 0;
     std::string layout;
 };
@@ -59,6 +79,7 @@ struct EditorReplaceResult
     ServiceResult status;
     EditorPixels overview;
     uint32_t tileKey = 0;
+    EditorTileSpan tile;
     int imageId = 0;
 };
 
