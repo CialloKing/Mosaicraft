@@ -1035,6 +1035,28 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         qWarning().noquote() << logOutput->toPlainText();
         return 1;
     }
+    {
+        const auto &document = documents[activeDocument];
+        const auto original = document.preview;
+        const auto snapshot = original->snapshotDirectory();
+        ui->targetBlend->setValue(0.35);
+        if (!require(waitForWork([&] { generatePreview(); }) && previewCurrent() && document.preview != original &&
+                     document.preview->snapshotDirectory() == snapshot, "overlay-only preview reuses committed selection and snapshot"))
+        {
+            return 1;
+        }
+        const auto blended = nativePreviewTile(*document.preview, {24, 32});
+        if (!require(!blended.isNull() && blended != nativePreviewTile(*original, {24, 32}), "reused selection renders the new blend"))
+        {
+            return 1;
+        }
+        ui->targetBlend->setValue(0);
+        if (!require(waitForWork([&] { generatePreview(); }) && previewCurrent() &&
+                     document.preview->snapshotDirectory() == snapshot, "restoring blend keeps the same snapshot"))
+        {
+            return 1;
+        }
+    }
     // 严格的小预算可复现多标签页的回收，不依赖测试机器的空闲内存。
     {
         Document background;

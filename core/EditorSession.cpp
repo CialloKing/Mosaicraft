@@ -1,5 +1,6 @@
 #include "EditorSession.h"
 
+#include "Database.h"
 #include "ImageCache.h"
 #include "DesktopPreviewMemory.h"
 #include "LibraryAccess.h"
@@ -189,13 +190,9 @@ struct EditorFrame
         return key;
     }
 
-    void compose(const MosaicSelection &selection, const MosaicRequest &request, std::filesystem::path files,
-                 RuntimeContext &runtime, int memoryPercent)
+    void compose(const MosaicSelection &selection, const MosaicRequest &request, const std::filesystem::path &files,
+                 RuntimeContext &runtime, int memoryPercent, const EditorFrame *previous = nullptr)
     {
-        if (!std::filesystem::is_directory(files) || !std::filesystem::is_empty(files))
-        {
-            throw std::invalid_argument("editor preview requires an empty temporary directory");
-        }
         auto renderConfig = request.config;
         orientOutputTile(renderConfig, selection.featureWidth, selection.featureHeight);
         tileSize = {renderConfig.nativeTileW, renderConfig.nativeTileH};
@@ -206,7 +203,8 @@ struct EditorFrame
         {
             throw std::invalid_argument("editor preview dimensions exceed INT_MAX");
         }
-        raster = std::make_shared<const EditorTileRaster>(EditorTileRaster{files / "materials.bin",
+        const auto snapshot = previous ? previous->raster->file : files / "materials.bin";
+        raster = std::make_shared<const EditorTileRaster>(EditorTileRaster{snapshot,
             renderConfig.overlayStrength > 0 ? selection.referencePixels : nullptr, renderConfig.overlayStrength,
             selection.columns, selection.rows, tileSize.width, tileSize.height});
         if (renderConfig.overlayStrength > 0 && !raster->reference)
@@ -214,8 +212,20 @@ struct EditorFrame
             throw std::invalid_argument("editor preview requires reference pixels for overlay");
         }
 
-        // 保存原始压缩字节，旧预览可在图库同步后重建同一张原尺寸贴图。
+        if (previous)
         {
+            sharedTiles = previous->sharedTiles;
+            tiles = previous->tiles;
+            cells = previous->cells;
+            snapshotBytes = previous->snapshotBytes;
+        }
+        else
+        {
+            // 保存原始压缩字节，旧预览可在图库同步后重建同一张原尺寸贴图。
+            if (!std::filesystem::is_directory(files) || !std::filesystem::is_empty(files))
+            {
+                throw std::invalid_argument("editor preview requires an empty temporary directory");
+            }
             const LibraryAccess access(selection.dbPath, false);
             if (!access.acquired())
             {
@@ -235,7 +245,7 @@ struct EditorFrame
             }
             output.close();
         }
-        runtime.metric("editorPreviewSnapshotBytes", double(snapshotBytes));
+        runtime.metric("editorPreviewSnapshotBytes", previous ? 0 : double(snapshotBytes));
         std::ifstream input(raster->file, std::ios::binary);
         if (!input)
         {
@@ -304,6 +314,9 @@ struct EditorSession::State
     MosaicSelection selection;
     PreviewWorkspace workspace;
     std::array<FileStamp, 3> sources{};
+    std::string layout, libraryFeatures;
+    std::vector<EditorEdit> edits;
+    int document = -1;
     EditorFrame frame;
 
     void requirePreview() const
@@ -326,6 +339,29 @@ struct EditorSession::State
             sources = current;
         }
         return true;
+    }
+
+    bool canReuseSelection(const EditorPreviewRequest &input) const
+    {
+        const auto &a = input.mosaic.config;
+        const auto &b = request.config;
+        const bool same = frame.raster && document >= 0 && document == input.document &&
+            request.inputPath == input.mosaic.inputPath && request.dbPath == input.mosaic.dbPath &&
+            a.seed == b.seed && a.threads == b.threads && MosaicEngine::matchingKey(a) == selection.matchingKey &&
+            a.outputTileExplicit == b.outputTileExplicit && (input.edits.empty() || input.layout == layout);
+        const bool changed = a.nativeTileW != b.nativeTileW || a.nativeTileH != b.nativeTileH ||
+            a.overlayStrength != b.overlayStrength;
+        if (!same || !changed || libraryFeatures.empty() || input.edits.size() != edits.size() ||
+            !std::equal(input.edits.begin(), input.edits.end(), edits.begin(), [](const EditorEdit &left, const EditorEdit &right)
+            {
+                return left.position == right.position && left.imageId == right.imageId && left.version == right.version;
+            }))
+        {
+            return false;
+        }
+        Database db(selection.dbPath, Database::OpenMode::ReadOnly);
+        return db.isOpen() && db.featureKey() == libraryFeatures &&
+            MosaicEngine::selectionCurrent(input.mosaic.inputPath, selection.dbPath, a, selection);
     }
 };
 
@@ -356,6 +392,36 @@ EditorPreviewResult EditorSession::preview(EditorPreviewRequest input, RuntimeCo
     auto &state = *m_state;
     auto &workspace = state.workspace;
     EditorPreviewResult result;
+    const auto publish = [&](const MosaicSelection &selection, const EditorFrame &frame, const std::string &layout)
+    {
+        result.overview = std::make_shared<const cv::Mat>(frame.image);
+        result.reference = selection.referencePixels;
+        result.raster = frame.raster;
+        result.snapshot = frame.raster->file.parent_path();
+        result.seed = seed;
+        result.columns = selection.columns;
+        result.rows = selection.rows;
+        result.tileWidth = frame.tileSize.width;
+        result.tileHeight = frame.tileSize.height;
+        result.cells = frame.cells;
+        result.tiles = frame.tiles;
+        result.layout = layout;
+        result.status = runtimeResult(std::move(result.status), runtime);
+    };
+    if (state.canReuseSelection(input))
+    {
+        EditorFrame nextFrame;
+        nextFrame.compose(state.selection, nextRequest, input.snapshot, runtime, memoryPercent, &state.frame);
+        runtime.backends(state.selection.featureBackend, state.selection.scoreBackend);
+        runtime.metric("editorPreviewSelectionReused", 1);
+        result.status = ServiceResult::success();
+        result.reusedSelection = true;
+        publish(state.selection, nextFrame, state.layout);
+        runtime.checkCanceled();
+        state.request = std::move(nextRequest);
+        state.frame = std::move(nextFrame);
+        return result;
+    }
     // The workspace is scratch storage; the previously published frame and selection survive failures.
     const std::atomic_bool canceled{false};
     result.status = MosaicService().preview(nextRequest, seed, workspace, canceled, nextSelection, runtime);
@@ -373,11 +439,11 @@ EditorPreviewResult EditorSession::preview(EditorPreviewRequest input, RuntimeCo
     {
         layoutIdentity += ":" + std::to_string(config.targetPercentMilli) + "%";
     }
-    result.layout = std::to_string(previewFileVersion({layoutIdentity.begin(), layoutIdentity.end()}));
+    auto layout = std::to_string(previewFileVersion({layoutIdentity.begin(), layoutIdentity.end()}));
     try
     {
         if (input.edits.size() > nextSelection.indices.size() ||
-            (!input.edits.empty() && input.layout != result.layout))
+            (!input.edits.empty() && input.layout != layout))
         {
             throw std::invalid_argument("saved edits no longer match the target, library, or grid");
         }
@@ -393,24 +459,20 @@ EditorPreviewResult EditorSession::preview(EditorPreviewRequest input, RuntimeCo
     }
 
     EditorFrame nextFrame;
+    Database db(nextSelection.dbPath, Database::OpenMode::ReadOnly);
+    auto featureKey = db.isOpen() ? db.featureKey() : std::string{};
     nextFrame.compose(nextSelection, nextRequest, input.snapshot, runtime, memoryPercent);
-    result.overview = std::make_shared<const cv::Mat>(nextFrame.image);
-    result.reference = nextSelection.referencePixels;
-    result.raster = nextFrame.raster;
-    result.snapshot = std::move(input.snapshot);
-    result.seed = seed;
-    result.columns = nextSelection.columns;
-    result.rows = nextSelection.rows;
-    result.tileWidth = nextFrame.tileSize.width;
-    result.tileHeight = nextFrame.tileSize.height;
-    result.cells = nextFrame.cells;
-    result.tiles = nextFrame.tiles;
-    result.status = runtimeResult(std::move(result.status), runtime);
+    runtime.metric("editorPreviewSelectionReused", 0);
+    publish(nextSelection, nextFrame, layout);
     const auto sources = inputStamps(nextRequest, nextSelection);
     runtime.checkCanceled();
     state.selection = std::move(nextSelection);
     state.request = std::move(nextRequest);
     state.sources = sources;
+    state.libraryFeatures = std::move(featureKey);
+    state.layout = std::move(layout);
+    state.edits = std::move(input.edits);
+    state.document = input.document;
     state.frame = std::move(nextFrame);
     return result;
 }
@@ -451,6 +513,12 @@ EditorReplaceResult EditorSession::replace(const EditorEdit &edit, RuntimeContex
                                             "preview_stale"), runtime)};
     }
     auto oldOverview = frame.image;
+    auto nextEdits = state.edits;
+    nextEdits.erase(std::remove_if(nextEdits.begin(), nextEdits.end(), [&](const EditorEdit &previous)
+    {
+        return previous.position == edit.position;
+    }), nextEdits.end());
+    nextEdits.push_back(edit);
     replaceAsset(selection, edit);
     try
     {
@@ -481,6 +549,7 @@ EditorReplaceResult EditorSession::replace(const EditorEdit &edit, RuntimeContex
                                           key, frame.tiles[key], selection.imageIds[edit.position]};
         runtime.checkCanceled();
         frame.cells[edit.position] = key;
+        state.edits = std::move(nextEdits);
         return result;
     }
     catch (...)

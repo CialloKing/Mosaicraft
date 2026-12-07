@@ -577,6 +577,7 @@ void MainWindow::generatePreview()
     input.mosaic = buildMosaicRequest(document, previewName, true);
     input.snapshot = mosaicraft::u8path(pendingPreview->path().toStdString());
     input.layout = document.layout.toStdString();
+    input.document = document.id;
     for (const auto value : document.edits)
     {
         const auto edit = value.toObject();
@@ -755,6 +756,11 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
     {
         const QSize grid(preview->columns, preview->rows);
         const QSize tile(preview->tileWidth, preview->tileHeight);
+        if (preview->reusedSelection && document.preview)
+        {
+            // The new rendering shares the same append-only material snapshot.
+            files = document.preview->snapshotDirectory();
+        }
         auto image = PreviewImage::openMosaic(std::move(files), grid, tile, QPixmap::fromImage(displayPixels(preview->overview)),
                                               std::move(preview->raster), std::move(preview->cells), std::move(preview->tiles));
         ok = bool(image);

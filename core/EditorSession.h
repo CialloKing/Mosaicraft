@@ -25,6 +25,7 @@ struct EditorPreviewRequest
     std::filesystem::path snapshot;
     std::vector<EditorEdit> edits;
     std::string layout;
+    int document = -1;
 };
 
 // BGR pixels share storage with the published frame. Replacements create a new overview.
@@ -56,6 +57,7 @@ struct EditorPreviewResult
     std::vector<uint32_t> cells;
     std::vector<EditorTileSpan> tiles;
     uint32_t seed = 0;
+    bool reusedSelection = false;
     int columns = 0, rows = 0, tileWidth = 0, tileHeight = 0;
     std::string layout;
 };

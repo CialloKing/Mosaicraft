@@ -33,6 +33,7 @@ public:
 
     QSize size() const { return dimensions; }
     qsizetype cachedKiB() const;
+    std::shared_ptr<QTemporaryDir> snapshotDirectory() const { return directory; }
     qsizetype setCacheLimitKiB(qsizetype limit);
     bool replaceTile(int position, quint32 key, mosaicraft::EditorTileSpan span, QPixmap overview);
     void paint(QPainter *painter, QRectF visible, qreal density, const void *viewport = nullptr,
