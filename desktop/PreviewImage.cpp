@@ -130,11 +130,11 @@ private:
                         dirty = image->finishTile(key, std::move(pixels));
                     }
                 }
-                schedule();
                 if (!dirty.isEmpty())
                 {
-                    Q_EMIT image->tileReady(dirty);
+                    image->queueRepaint(dirty);
                 }
+                schedule();
             }, Qt::QueuedConnection);
         });
     }
@@ -144,6 +144,31 @@ private:
     bool scanPosted = false;
     QThreadPool pool;
 };
+
+PreviewImage::PreviewImage()
+{
+    // A non-restarting timer bounds latency even if workers keep completing tiles.
+    repaintTimer.setSingleShot(true);
+    repaintTimer.setTimerType(Qt::PreciseTimer);
+    repaintTimer.setInterval(8);
+    connect(&repaintTimer, &QTimer::timeout, this, [this]
+    {
+        const auto dirty = std::exchange(dirtyRegion, {}).intersected(requestedRect);
+        if (!dirty.isEmpty())
+        {
+            Q_EMIT tileReady(dirty);
+        }
+    });
+}
+
+void PreviewImage::queueRepaint(QRectF dirty)
+{
+    dirtyRegion = dirtyRegion.united(dirty);
+    if (!repaintTimer.isActive())
+    {
+        repaintTimer.start();
+    }
+}
 
 QImage displayPixels(const mosaicraft::EditorPixels &pixels)
 {
@@ -178,7 +203,7 @@ std::shared_ptr<PreviewImage> PreviewImage::openMosaic(std::shared_ptr<QTemporar
         return {};
     }
 
-    auto image = std::make_shared<PreviewImage>();
+    auto image = std::shared_ptr<PreviewImage>(new PreviewImage);
     image->dimensions = {int(width), int(height)};
     image->grid = grid;
     image->tileCount = raster->reference ? cells : spans.size() - 1;
@@ -207,7 +232,7 @@ std::shared_ptr<PreviewImage> PreviewImage::openPyramid(std::shared_ptr<QTempora
     const QSize size(xml.attributes().value("Width").toInt(), xml.attributes().value("Height").toInt());
     if (size.isEmpty()) return {};
 
-    auto image = std::make_shared<PreviewImage>();
+    auto image = std::shared_ptr<PreviewImage>(new PreviewImage);
     image->dimensions = size;
     image->tileSize = {edge, edge};
     const auto levels = mosaicraft::deepZoomLevels(size.width(), size.height());
@@ -415,6 +440,8 @@ void PreviewImage::releaseViewport(const void *viewport)
         visibleTiles.clear();
         waitingForDetail = false;
         viewportAttached = false;
+        repaintTimer.stop();
+        dirtyRegion = {};
     }
 }
 
@@ -450,6 +477,8 @@ void PreviewImage::requestTiles(QRectF visible, const void *viewport)
     if (visible.isEmpty())
     {
         waitingForDetail = false;
+        repaintTimer.stop();
+        dirtyRegion = {};
     }
     PreviewTileLoader::instance().request(shared_from_this());
 }

@@ -9,6 +9,7 @@
 #include <QPixmap>
 #include <QRectF>
 #include <QSet>
+#include <QTimer>
 
 #include <memory>
 
@@ -49,6 +50,7 @@ Q_SIGNALS:
 private:
     friend class PreviewTileLoader;
     friend class MainWindow;
+    PreviewImage();
     // Walk clipped, concentric tile rings without sorting or queuing the whole viewport.
     struct TileWalk
     {
@@ -70,6 +72,7 @@ private:
     void requestTiles(QRectF visible, const void *viewport);
     void fillQueue(qsizetype limit);
     QRectF finishTile(quint32 key, QImage image);
+    void queueRepaint(QRectF dirty);
 
     std::shared_ptr<QTemporaryDir> directory;
     QSize dimensions, tileSize, grid;
@@ -90,6 +93,8 @@ private:
     QSet<quint64> inFlight;
     QSet<quint32> failed;
     QRectF requestedRect;
+    QRectF dirtyRegion;
+    QTimer repaintTimer;
     const void *requestedViewport = nullptr;
     quint64 detailJobsStarted = 0;
     bool waitingForDetail = false;
