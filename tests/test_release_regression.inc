@@ -926,7 +926,7 @@ TEST_CASE("portable HTML stays renderable after relocation and rejects corrupt m
     CHECK(readBytesUnicode(request.outputPath) == rendered);
     request.projectPath = utf8(relocated);
     request.outputPath = utf8(workspace.mosaicPath());
-    for (int mutation = 0; mutation < 4; ++mutation)
+    for (int mutation = 0; mutation < 5; ++mutation)
     {
         auto changed = manifest;
         switch (mutation)
@@ -935,10 +935,30 @@ TEST_CASE("portable HTML stays renderable after relocation and rejects corrupt m
         case 1: changed["resources"][0]["path"] = "../outside.png"; break;
         case 2: changed["resources"][0]["sha256"] = std::string(64, '0'); break;
         case 3: changed["grid"]["columns"] = 2.5; break;
+        case 4:
+        {
+            // 摘要不变时，深度校验仍须核对解码所得的尺寸。
+            auto &asset = changed["assets"][0];
+            asset["width"] = asset.at("width").get<int>() + 1;
+            for (auto &resource : changed["resources"])
+            {
+                if (resource.at("path") == asset.at("path"))
+                {
+                    resource["width"] = asset.at("width");
+                }
+            }
+            break;
+        }
         }
         const auto text = changed.dump();
         REQUIRE(writeBytesUnicode(manifestPath, {text.begin(), text.end()}));
-        CHECK_FALSE(run(&ProjectService::check));
+        RuntimeContext check(false);
+        const auto checked = project.check(request, check);
+        CHECK_FALSE(checked.ok);
+        if (mutation == 4)
+        {
+            CHECK(checked.message.find("project resource decode or dimension mismatch: ") == 0);
+        }
     }
     REQUIRE(writeBytesUnicode(manifestPath, bytes));
     request.config.outputMode = OutputMode::Html;

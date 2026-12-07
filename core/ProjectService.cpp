@@ -235,23 +235,50 @@ json browseSnapshot(const json &manifest)
 
 cv::Mat verifyResource(const Project &project, const json &resource, bool deep)
 {
-    const auto name = resource.at("path").get<std::string>();
+    const auto &name = resource.at("path").get_ref<const std::string &>();
     const auto path = resourcePath(project.root, name);
-    if (!fs::is_regular_file(path) || fs::file_size(path) != resource.at("bytes").get<uint64_t>() ||
-        sha256File(path) != resource.at("sha256").get<std::string>())
+    const auto size = resource.at("bytes").get<uint64_t>();
+    const auto &digest = resource.at("sha256").get_ref<const std::string &>();
+    const auto integrityError = [&]
     {
-        throw std::runtime_error("project resource missing, truncated or checksum mismatch: " + name);
+        return std::runtime_error("project resource missing, truncated or checksum mismatch: " + name);
+    };
+    if (!fs::is_regular_file(path) || fs::file_size(path) != size)
+    {
+        throw integrityError();
     }
-    if (deep && resource.value("width", 0) > 0)
+    const bool decode = deep && resource.value("width", 0) > 0;
+    cv::Mat image;
+    // 小素材共用校验与解码的压缩字节。大图先流式验摘要，以限制并行校验的内存开销。
+    constexpr uint64_t bufferedImageLimit = 4ULL * 1024 * 1024;
+    if (decode && size > 0 && size <= bufferedImageLimit)
     {
-        auto image = imreadUnicode(pathToUtf8(path));
-        if (image.empty() || image.cols != resource.at("width") || image.rows != resource.at("height"))
+        std::vector<uint8_t> bytes(static_cast<size_t>(size));
+        std::ifstream input(path, std::ios::binary);
+        if (!input.read(reinterpret_cast<char *>(bytes.data()), static_cast<std::streamsize>(size)) ||
+            input.peek() != std::char_traits<char>::eof() || input.bad() ||
+            picosha2::hash256_hex_string(bytes) != digest)
         {
-            throw std::runtime_error("project resource decode or dimension mismatch: " + name);
+            throw integrityError();
         }
-        return image;
+        image = decodeImageBytes(bytes);
     }
-    return {};
+    else
+    {
+        if (sha256File(path) != digest)
+        {
+            throw integrityError();
+        }
+        if (decode)
+        {
+            image = imreadUnicode(pathToUtf8(path));
+        }
+    }
+    if (decode && (image.empty() || image.cols != resource.at("width") || image.rows != resource.at("height")))
+    {
+        throw std::runtime_error("project resource decode or dimension mismatch: " + name);
+    }
+    return image;
 }
 
 struct ResourceCheck

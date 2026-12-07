@@ -129,10 +129,8 @@ inline std::vector<uint8_t> readBytesUnicode(const std::string& utf8Path)
     return data;
 }
 
-inline cv::Mat imreadUnicode(const std::string& utf8Path,
-                              int flags = cv::IMREAD_COLOR)
+inline cv::Mat decodeImageBytes(const std::vector<uint8_t> &data, int flags = cv::IMREAD_COLOR)
 {
-    const auto data = readBytesUnicode(utf8Path);
     if (data.empty())
     {
         return {};
@@ -146,6 +144,12 @@ inline cv::Mat imreadUnicode(const std::string& utf8Path,
         // 坏图作为加载失败交给调用方计数，不能让单个 tile 中止整轮输出。
         return {};
     }
+}
+
+inline cv::Mat imreadUnicode(const std::string& utf8Path,
+                              int flags = cv::IMREAD_COLOR)
+{
+    return decodeImageBytes(readBytesUnicode(utf8Path), flags);
 }
 
 inline bool writeBytesUnicode(const std::string& utf8Path, const std::vector<uint8_t>& data)
