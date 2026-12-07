@@ -119,6 +119,14 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     {
         return 1;
     }
+    for (const auto *button : {ui->targetModeButton, ui->resultModeButton, ui->compareModeButton})
+    {
+        if (!require(!button->icon().pixmap(button->iconSize()).isNull(), "embedded editor view icon") ||
+            !require(!button->toolTip().isEmpty(), "editor view icon tooltip"))
+        {
+            return 1;
+        }
+    }
     if (QApplication::platformName() == QStringLiteral("windows"))
     {
         const auto icon = qobject_cast<QLabel *>(ui->menuBar->cornerWidget(Qt::TopLeftCorner));

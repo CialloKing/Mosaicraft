@@ -20,7 +20,7 @@ QFrame#workspaceBar, QFrame#libraryToolbar, QFrame#canvasFooter { background: #2
 QFrame#editorCanvasPanel, QFrame#exportPreviewPanel, QFrame#exportDetailsPanel {
  background: #2c2c2c; border: 1px solid #444444; border-radius: 3px;
 }
-QFrame#modeRail { background: #303030; border: 1px solid #464646; border-radius: 3px; }
+QFrame#modeRail { background: #303030; border: 0; border-right: 1px solid #464646; }
 QWidget#canvasEmpty, QGraphicsView { background: #171717; border: none; }
 QLabel#brandName { font-size: 18px; font-weight: bold; letter-spacing: 0.5px; }
 QLabel[sectionTitle="true"] { color: #eeeeee; font-size: 15px; font-weight: bold; }
@@ -28,7 +28,6 @@ QLabel[muted="true"] { color: #b0b0b0; }
 QLabel[badge="true"] { color: #dedede; background: #3b3b3b; border: 1px solid #555555; border-radius: 2px; padding: 3px 8px; }
 QToolButton[workspaceButton="true"] { min-width: 72px; min-height: 30px; border: 1px solid transparent; }
 QToolButton[workspaceButton="true"]:checked { background: #474747; color: #f5f5f5; border-color: #696969; }
-QToolButton[railButton="true"] { min-width: 48px; min-height: 36px; padding: 3px; }
 QPushButton, QToolButton { background: #383838; border: 1px solid #535353; border-radius: 3px; padding: 5px 10px; }
 QPushButton:hover, QToolButton:hover { background: #484848; border-color: #737373; }
 QPushButton:focus, QToolButton:focus { border-color: #919191; }
@@ -38,6 +37,11 @@ QPushButton[primary="true"]:hover { background: #666666; }
 QPushButton[primary="true"]:disabled { background: #404040; color: #929292; border-color: #4b4b4b; }
 QToolButton:checked { background: #4e4e4e; color: #f6f6f6; border-color: #777777; }
 QToolButton:checked:disabled { background: #353535; color: #818181; border-color: #474747; }
+QFrame#modeRail QToolButton { min-width: 32px; min-height: 32px; padding: 0; background: transparent; border: 0; border-radius: 3px; }
+QFrame#modeRail QToolButton:hover:enabled, QFrame#modeRail QToolButton:focus:enabled { background: #414141; }
+QFrame#modeRail QToolButton:checked { background: #484848; }
+QFrame#modeRail QToolButton:checked:hover:enabled, QFrame#modeRail QToolButton:checked:focus:enabled { background: #525252; }
+QFrame#modeRail QToolButton:checked:disabled { background: #373737; }
 QToolButton#newTabButton { padding: 3px; min-width: 24px; max-width: 28px; }
 QWidget#captionControls QToolButton { font: 10px "Segoe MDL2 Assets"; background: transparent; border: 0; border-radius: 0; padding: 0; }
 QWidget#captionControls QToolButton:hover { background: #464646; }
@@ -134,13 +138,51 @@ QProgressBar::chunk { background: #a0a0a0; }
             </item>
             <item>
              <layout class="QHBoxLayout" name="canvasRow" stretch="0,1">
+              <property name="spacing"><number>4</number></property>
               <item>
                <widget class="QFrame" name="modeRail">
+                <property name="sizePolicy">
+                 <sizepolicy hsizetype="Fixed" vsizetype="Expanding"><horstretch>0</horstretch><verstretch>0</verstretch></sizepolicy>
+                </property>
                 <layout class="QVBoxLayout" name="railLayout">
-                 <property name="leftMargin"><number>4</number></property><property name="rightMargin"><number>4</number></property><property name="topMargin"><number>6</number></property>
-                 <item><widget class="QToolButton" name="targetModeButton"><property name="text"><string>目标</string></property><property name="toolTip"><string>查看原始目标图</string></property><property name="checkable"><bool>true</bool></property><property name="checked"><bool>true</bool></property><property name="autoExclusive"><bool>true</bool></property><property name="railButton" stdset="0"><bool>true</bool></property></widget></item>
-                 <item><widget class="QToolButton" name="resultModeButton"><property name="text"><string>成品</string></property><property name="toolTip"><string>查看生成的成品图</string></property><property name="checkable"><bool>true</bool></property><property name="autoExclusive"><bool>true</bool></property><property name="enabled"><bool>false</bool></property><property name="railButton" stdset="0"><bool>true</bool></property></widget></item>
-                 <item><widget class="QToolButton" name="compareModeButton"><property name="text"><string>对比</string></property><property name="toolTip"><string>并排查看目标和成品，并联动缩放和平移</string></property><property name="checkable"><bool>true</bool></property><property name="autoExclusive"><bool>true</bool></property><property name="enabled"><bool>false</bool></property><property name="railButton" stdset="0"><bool>true</bool></property></widget></item>
+                 <property name="spacing"><number>2</number></property>
+                 <property name="leftMargin"><number>3</number></property>
+                 <property name="topMargin"><number>4</number></property>
+                 <property name="rightMargin"><number>3</number></property>
+                 <property name="bottomMargin"><number>4</number></property>
+                 <item>
+                  <widget class="QToolButton" name="targetModeButton">
+                   <property name="icon"><iconset><normaloff>:/icons/view-modes/target.png</normaloff></iconset></property>
+                   <property name="iconSize"><size><width>24</width><height>24</height></size></property>
+                   <property name="toolTip"><string>查看原始目标图</string></property>
+                   <property name="accessibleName"><string>目标</string></property>
+                   <property name="checkable"><bool>true</bool></property>
+                   <property name="checked"><bool>true</bool></property>
+                   <property name="autoExclusive"><bool>true</bool></property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QToolButton" name="resultModeButton">
+                   <property name="icon"><iconset><normaloff>:/icons/view-modes/result.png</normaloff></iconset></property>
+                   <property name="iconSize"><size><width>24</width><height>24</height></size></property>
+                   <property name="toolTip"><string>查看生成的成品图</string></property>
+                   <property name="accessibleName"><string>成品</string></property>
+                   <property name="checkable"><bool>true</bool></property>
+                   <property name="autoExclusive"><bool>true</bool></property>
+                   <property name="enabled"><bool>false</bool></property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QToolButton" name="compareModeButton">
+                   <property name="icon"><iconset><normaloff>:/icons/view-modes/compare.png</normaloff></iconset></property>
+                   <property name="iconSize"><size><width>24</width><height>24</height></size></property>
+                   <property name="toolTip"><string>并排查看目标和成品，并联动缩放和平移</string></property>
+                   <property name="accessibleName"><string>对比</string></property>
+                   <property name="checkable"><bool>true</bool></property>
+                   <property name="autoExclusive"><bool>true</bool></property>
+                   <property name="enabled"><bool>false</bool></property>
+                  </widget>
+                 </item>
                  <item><spacer name="modeSpacer"><property name="orientation"><enum>Qt::Orientation::Vertical</enum></property><property name="sizeHint" stdset="0"><size><width>1</width><height>32</height></size></property></spacer></item>
                 </layout>
                </widget>
