@@ -157,6 +157,7 @@ private:
     void updateEditorAspectRatios();
     void setupPreviewSession();
     void refreshPreviewMemory();
+    void updatePreviewPrefetch();
     void distributePreviewMemory(qsizetype budgetKiB);
     void closePreviewSession();
     void generatePreview();

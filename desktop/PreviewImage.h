@@ -26,6 +26,7 @@ class PreviewImage : public QObject, public std::enable_shared_from_this<Preview
     Q_OBJECT
 
 public:
+    PreviewImage();
     static std::shared_ptr<PreviewImage> openMosaic(std::shared_ptr<QTemporaryDir> directory, QSize grid,
                                                   QSize tileSize, QPixmap overview,
                                                   std::shared_ptr<const mosaicraft::EditorTileRaster> raster,
@@ -41,6 +42,7 @@ public:
     void paint(QPainter *painter, QRectF visible, qreal density, const void *viewport = nullptr,
                QRectF demand = {});
     void releaseViewport(const void *viewport);
+    void setPrefetchPaused(bool paused);
     bool detailPending() const;
 
 Q_SIGNALS:
@@ -50,13 +52,15 @@ Q_SIGNALS:
 private:
     friend class PreviewTileLoader;
     friend class MainWindow;
-    PreviewImage();
     // Walk clipped, concentric tile rings without sorting or queuing the whole viewport.
     struct TileWalk
     {
         explicit TileWalk(QRect bounds = {});
         bool next(QPoint &position);
-        bool pending() const { return !band.isEmpty() || radius <= lastRadius; }
+        bool pending() const
+        {
+            return !band.isEmpty() || radius <= lastRadius;
+        }
 
         QRect bounds, band;
         QPoint center, cursor;
@@ -69,10 +73,16 @@ private:
     quint32 assetKey(quint32 key) const;
     QRect tileBounds(QRectF area) const;
     QRectF tileRect(QPoint position) const;
-    void requestTiles(QRectF visible, const void *viewport);
+    void requestTiles(QRectF area, const void *viewport, qreal density, bool detail = true);
     void fillQueue(qsizetype limit);
     QRectF finishTile(quint32 key, QImage image);
     void queueRepaint(QRectF dirty);
+    void updatePrefetch(QRectF visible, QPoint direction);
+    bool canPrefetch();
+    bool hasPrefetch() const;
+    quint32 nextPrefetch();
+    qsizetype keepVisibleRecent();
+    bool missingTile(quint32 key) const;
 
     std::shared_ptr<QTemporaryDir> directory;
     QSize dimensions, tileSize, grid;
@@ -88,15 +98,27 @@ private:
     // A small working set can paint the current viewport even with the reusable cache disabled.
     QCache<quint32, QImage> visibleTiles{8 * 1024};
     TileWalk walk;
+    QList<TileWalk> outskirts;
+    QRect outskirtsBounds;
+    QPoint panDirection;
+    qreal requestedDensity = 0;
+    size_t nextWarmCell = 0;
+    qsizetype detailTileKiB = 0;
     QHash<quint32, QRectF> visibleRegions;
     QList<quint32> queued;
     QSet<quint64> inFlight;
+    QSet<quint32> unseenReady;
     QSet<quint32> failed;
     QRectF requestedRect;
+    QRectF viewportArea;
     QRectF dirtyRegion;
     QTimer repaintTimer;
+    QTimer idleTimer;
     const void *requestedViewport = nullptr;
     quint64 detailJobsStarted = 0;
     bool waitingForDetail = false;
     bool viewportAttached = false;
+    bool prefetchEnabled = false;
+    bool prefetchPaused = false;
+    bool warmAllowed = false;
 };

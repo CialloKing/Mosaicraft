@@ -295,6 +295,51 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         {
             return 1;
         }
+
+        const auto prefetched = PreviewImage::openMosaic(snapshot, {6, 1}, frame.size(), old->overview, old->raster,
+                                                         {1, 2, 0, 0, 0, 0}, {{}, {0, offset}, {offset, bytes}});
+        prefetched->prefetchEnabled = true;
+        prefetched->setCacheLimitKiB(64);
+        prefetched->setPrefetchPaused(true);
+        const auto foreground = nativePreviewTile(*prefetched, frame.size());
+        const bool paused = prefetched->detailJobsStarted == 1;
+        prefetched->setPrefetchPaused(false);
+        QEventLoop warmup;
+        QTimer poll;
+        connect(&poll, &QTimer::timeout, &warmup, [&]
+        {
+            if (prefetched->mosaicTiles.contains(2))
+            {
+                warmup.quit();
+            }
+        });
+        poll.start(5);
+        QTimer::singleShot(2000, &warmup, &QEventLoop::quit);
+        warmup.exec();
+        const bool readyBeforePan = prefetched->mosaicTiles.contains(2);
+        const auto revealed = nativePreviewTile(*prefetched, frame.size(), {24, 0});
+        if (!require(paused && readyBeforePan && !foreground.isNull() && foreground.pixelColor(0, 0) == Qt::red &&
+                     prefetched->detailJobsStarted == 2 && !revealed.isNull() && revealed.pixelColor(0, 0) == Qt::green &&
+                     prefetched->mosaicTiles.contains(1), "prefetch respects pause and keeps the foreground cached"))
+        {
+            return 1;
+        }
+
+        prefetched->releaseViewport(nullptr);
+        prefetched->setCacheLimitKiB(0);
+        prefetched->setCacheLimitKiB(64);
+        {
+            QPainter painter(&frame);
+            prefetched->paint(&painter, frame.rect(), 0.1);
+        }
+        const bool overviewStartsCold = prefetched->detailJobsStarted == 2;
+        QTimer::singleShot(2000, &warmup, &QEventLoop::quit);
+        warmup.exec();
+        if (!require(overviewStartsCold && prefetched->mosaicTiles.contains(1) && prefetched->mosaicTiles.contains(2),
+                     "an idle overview can warm the entire small snapshot"))
+        {
+            return 1;
+        }
     }
     {
         const auto registryPath = root.filePath("libraries.json");
@@ -1087,8 +1132,11 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     }
     ui->resultModeButton->click();
     auto previousPreview = documents[activeDocument].preview;
+    // The direct pixel probe owns the demand while it pumps the event loop.
+    ui->canvasViews->setUpdatesEnabled(false);
     previousPreview->setCacheLimitKiB(1024);
     const auto originalTile = nativePreviewTile(*previousPreview, {260, 32});
+    ui->canvasViews->setUpdatesEnabled(true);
     refreshLibraryPage(managed.id);
     if (!require(previewCurrent() && makeFixture(3, {320, 240}).save(bitmap) &&
                  waitForWork([&] { showLibraryWindow(); }) &&
@@ -1100,9 +1148,12 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         qWarning().noquote() << logOutput->toPlainText();
         return 1;
     }
+    ui->canvasViews->setUpdatesEnabled(false);
     previousPreview->setCacheLimitKiB(0);
-    if (!require(!originalTile.isNull() && previousPreview->cachedKiB() == 0 &&
-                 nativePreviewTile(*previousPreview, {260, 32}) == originalTile,
+    const bool evictedDetail = previousPreview->cachedKiB() == 0;
+    const auto restoredDetail = nativePreviewTile(*previousPreview, {260, 32});
+    ui->canvasViews->setUpdatesEnabled(true);
+    if (!require(!originalTile.isNull() && evictedDetail && restoredDetail == originalTile,
                  "evicted detail retains its original pixels after the old library was removed"))
     {
         return 1;

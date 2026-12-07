@@ -215,6 +215,7 @@ bool MainWindow::matchesPreview(const mosaicraft::MosaicRequest &request,
 
 void MainWindow::updateEditorControls()
 {
+    updatePreviewPrefetch();
     const auto document = activeDocument < 0 ? nullptr : &documents[activeDocument];
     const bool open = document && QFileInfo(document->target).isFile();
     const bool available = !busy();
@@ -611,6 +612,17 @@ bool MainWindow::finishPortablePreview(const JobState &completed, bool ok, QStri
     return true;
 }
 
+void MainWindow::updatePreviewPrefetch()
+{
+    if (activeDocument >= 0)
+    {
+        if (const auto &preview = documents[activeDocument].preview)
+        {
+            preview->setPrefetchPaused(busy() || QGuiApplication::applicationState() != Qt::ApplicationActive);
+        }
+    }
+}
+
 void MainWindow::refreshPreviewMemory()
 {
     uint64_t cachedKiB = 0, referenceBytes = 0;
@@ -656,6 +668,7 @@ void MainWindow::distributePreviewMemory(qsizetype budget)
     {
         if (document.preview && document.preview.get() != active)
         {
+            document.preview->setPrefetchPaused(true);
             remaining -= document.preview->setCacheLimitKiB(qMin(idleShare, document.preview->cachedKiB()));
             retained += document.preview->cachedKiB();
         }
@@ -672,6 +685,7 @@ void MainWindow::distributePreviewMemory(qsizetype budget)
 
 void MainWindow::setupPreviewSession()
 {
+    connect(qApp, &QGuiApplication::applicationStateChanged, this, &MainWindow::updatePreviewPrefetch);
     // 即使用户停在当前视图，也要能因其他应用占用内存而回收缓存；不在 paint() 中查询系统。
     auto memoryTimer = new QTimer(this);
     connect(memoryTimer, &QTimer::timeout, this, &MainWindow::refreshPreviewMemory);
