@@ -669,6 +669,7 @@ void MainWindow::startPreview(bool automatic)
     input.mosaic = buildMosaicRequest(document, previewName, true);
     input.snapshot = mosaicraft::u8path(pendingPreview->path().toStdString());
     input.snapshotOwner = pendingPreview;
+    input.pixels = sharedPreviewPixels;
     input.layout = document.layout.toStdString();
     input.document = document.id;
     for (const auto value : document.edits)
@@ -729,7 +730,7 @@ void MainWindow::refreshPreviewMemory()
         ui->canvasInfo->setToolTip({});
         return;
     }
-    const uint64_t allowance = mosaicraft::desktopPixelBudget(mosaicraft::PreviewPixels::Canvas,
+    const uint64_t allowance = mosaicraft::desktopPixelBudget(mosaicraft::PreviewPixels::Shared,
         previewMemoryPercent(settings), cachedKiB * 1024 + referenceBytes);
     // 已发布的原尺寸参考图要继续可用，先从预算里扣除，再给可重读的贴图分配空间。
     qsizetype budget = (allowance - std::min(allowance, referenceBytes)) / 1024;
@@ -741,10 +742,24 @@ void MainWindow::refreshPreviewMemory()
     distributePreviewMemory(budget);
 }
 
+void MainWindow::updatePreviewMaterials()
+{
+    std::vector<mosaicraft::ImageCache::Material> used, active;
+    for (qsizetype index = 0; index < documents.size(); ++index)
+    {
+        if (documents[index].preview)
+        {
+            documents[index].preview->collectMaterials(index == activeDocument ? active : used);
+        }
+    }
+    used.insert(used.end(), active.begin(), active.end());
+    sharedPreviewPixels->keepMaterials(used, active);
+}
+
 void MainWindow::distributePreviewMemory(qsizetype budget)
 {
     const auto active = activeDocument >= 0 ? documents[activeDocument].preview.get() : nullptr;
-    const auto sharedBudget = active && sharedPreviewPixels ? budget / 3 : 0;
+    const auto sharedBudget = active && sharedPreviewPixels ? budget / 2 : 0;
     if (sharedPreviewPixels)
     {
         sharedPreviewPixels->setBudget(size_t(sharedBudget) * 1024);
@@ -965,7 +980,7 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
             document.preview->applyOverlay(preview->raster, overview, preview->layers);
         auto image = keepCanvas ? document.preview : PreviewImage::openMosaic(std::move(files), grid, tile, std::move(overview),
             std::move(preview->raster), std::move(preview->cells), std::move(preview->tiles), std::move(preview->layers),
-            displayPixels(preview->reference), sharedPreviewPixels);
+            displayPixels(preview->reference), std::move(preview->pixels));
         ok = bool(image);
         if (ok)
         {
@@ -1028,6 +1043,7 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
     }
     if (ok && (preview || replacement))
     {
+        updatePreviewMaterials();
         updateTab();
         if (!keepCanvas)
         {

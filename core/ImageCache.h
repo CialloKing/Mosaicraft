@@ -10,6 +10,7 @@
 #include <optional>
 #include <opencv2/imgproc.hpp>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace mosaicraft
@@ -39,6 +40,7 @@ class ImageCache
         std::shared_ptr<const cv::Mat> image;
         std::list<Key>::iterator position;
         size_t bytes;
+        bool idle;
     };
 
   public:
@@ -50,11 +52,65 @@ class ImageCache
 
     using Image = std::shared_ptr<const cv::Mat>;
 
-    Image findShared(int id, int width, int height) const
+    Image findShared(int id, int width, int height, bool touch = false)
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         const auto entry = m_entries.find(Key{id, width, height});
-        return entry == m_entries.end() ? Image{} : entry->second.image;
+        if (entry == m_entries.end())
+        {
+            return {};
+        }
+        if (touch)
+        {
+            touchEntry(entry->second);
+        }
+        return entry->second.image;
+    }
+
+    struct Material
+    {
+        int id, width, height;
+    };
+
+    void keepMaterials(const std::vector<Material> &used, const std::vector<Material> &active)
+    {
+        std::unordered_set<Key, Hash> retained;
+        for (const auto &material : used)
+        {
+            retained.insert({material.id, material.width, material.height});
+        }
+        std::unordered_set<Key, Hash> preferred;
+        for (const auto &material : active)
+        {
+            preferred.insert({material.id, material.width, material.height});
+        }
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_preferred = std::move(preferred);
+        for (auto entry = m_entries.begin(); entry != m_entries.end();)
+        {
+            const auto current = entry++;
+            if (!retained.count(current->first))
+            {
+                erase(current);
+            }
+        }
+        // Move nodes in eviction order so changing documents preserves recency within each group.
+        for (auto *list : {&m_idle, &m_lru})
+        {
+            for (auto node = list->begin(); node != list->end();)
+            {
+                const auto current = node++;
+                auto &entry = m_entries.find(*current)->second;
+                const bool idle = !m_preferred.count(*current);
+                if (entry.idle != idle)
+                {
+                    auto &destination = idle ? m_idle : m_lru;
+                    destination.splice(destination.end(), *list, current);
+                    entry.idle = idle;
+                }
+            }
+        }
+        m_prioritize = true;
     }
     struct Stats
     {
@@ -120,7 +176,8 @@ class ImageCache
                                    });
     }
 
-    template <class Loader> Image getSharedWithLoader(int imageId, int width, int height, Loader &&loader)
+    template <class Loader> Image getSharedWithLoader(int imageId, int width, int height, Loader &&loader,
+                                                     bool allowEviction = true, bool retain = true)
     {
         const Key key{imageId, width, height};
         std::shared_future<Image> pending;
@@ -135,7 +192,7 @@ class ImageCache
             auto found = m_entries.find(key);
             if (found != m_entries.end())
             {
-                m_lru.splice(m_lru.end(), m_lru, found->second.position);
+                touchEntry(found->second);
                 if (m_benchmark)
                 {
                     ++m_stats.hits;
@@ -176,22 +233,39 @@ class ImageCache
                 const size_t bytes = image ? image->total() * image->elemSize() : 0;
                 const auto uses = m_remaining.find(imageId);
                 const bool reusable = !m_managed || (uses != m_remaining.end() && uses->second > 1);
-                if (image && bytes <= m_budget && reusable)
+                if (image && bytes <= m_budget && reusable && retain)
                 {
-                    while (m_bytes > m_budget - bytes && !m_lru.empty())
+                    while (allowEviction && m_bytes > m_budget - bytes)
                     {
-                        erase(m_entries.find(m_lru.front()));
+                        evict();
                         if (m_benchmark)
                         {
                             ++m_stats.evictions;
                         }
                     }
-                    m_lru.push_back(key);
-                    m_entries.emplace(key, Entry{image, std::prev(m_lru.end()), bytes});
-                    m_bytes += bytes;
-                    if (m_benchmark)
+                    if (m_bytes <= m_budget - bytes)
                     {
-                        m_stats.peakBytes = std::max(m_stats.peakBytes, m_bytes);
+                        const bool idle = m_prioritize && !m_preferred.count(key);
+                        auto &list = idle ? m_idle : m_lru;
+                        auto [entry, inserted] = m_entries.emplace(key, Entry{image, list.end(), bytes, idle});
+                        if (inserted)
+                        {
+                            try
+                            {
+                                list.push_back(key);
+                            }
+                            catch (...)
+                            {
+                                m_entries.erase(entry);
+                                throw;
+                            }
+                            entry->second.position = std::prev(list.end());
+                            m_bytes += bytes;
+                            if (m_benchmark)
+                            {
+                                m_stats.peakBytes = std::max(m_stats.peakBytes, m_bytes);
+                            }
+                        }
                     }
                 }
                 promise->set_value(image);
@@ -222,7 +296,7 @@ class ImageCache
         m_budget = bytes;
         while (m_bytes > m_budget)
         {
-            erase(m_entries.find(m_lru.front()));
+            evict();
         }
     }
 
@@ -231,6 +305,7 @@ class ImageCache
         std::lock_guard<std::mutex> lock(m_mutex);
         m_entries.clear();
         m_lru.clear();
+        m_idle.clear();
         m_bytes = 0;
     }
 
@@ -240,10 +315,16 @@ class ImageCache
         return m_bytes;
     }
 
+    size_t budget() const
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        return m_budget;
+    }
+
   private:
     mutable std::mutex m_mutex;
     std::unordered_map<Key, Entry, Hash> m_entries;
-    std::list<Key> m_lru;
+    std::list<Key> m_lru, m_idle;
     size_t m_budget;
     size_t m_bytes = 0;
     bool m_benchmark = false, m_managed = false;
@@ -251,6 +332,20 @@ class ImageCache
     Stats m_stats;
     std::unordered_map<int, size_t> m_remaining;
     std::unordered_map<Key, std::shared_future<Image>, Hash> m_loading;
+    std::unordered_set<Key, Hash> m_preferred;
+    bool m_prioritize = false;
+
+    void touchEntry(const Entry &entry)
+    {
+        auto &list = entry.idle ? m_idle : m_lru;
+        list.splice(list.end(), list, entry.position);
+    }
+
+    void evict()
+    {
+        // A background project's old pixels go first. Within each group use recency.
+        erase(m_entries.find((m_idle.empty() ? m_lru : m_idle).front()));
+    }
 
     std::unique_lock<std::mutex> accessLock()
     {
@@ -267,7 +362,7 @@ class ImageCache
     void erase(std::unordered_map<Key, Entry, Hash>::iterator entry)
     {
         m_bytes -= entry->second.bytes;
-        m_lru.erase(entry->second.position);
+        (entry->second.idle ? m_idle : m_lru).erase(entry->second.position);
         m_entries.erase(entry);
     }
 };

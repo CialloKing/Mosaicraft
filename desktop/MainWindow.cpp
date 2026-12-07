@@ -280,6 +280,10 @@ void MainWindow::showDocument(int index)
     }
     activeDocument = index >= 0 && index < documents.size() ? index : -1;
     const auto document = activeDocument >= 0 ? &documents[activeDocument] : nullptr;
+    if (sharedPreviewPixels && !editorTask)
+    {
+        updatePreviewMaterials();
+    }
     refreshPreviewMemory();
     applyOptions(document ? document->options : defaultOptions);
     const QSignalBlocker blockBlend(ui->targetBlendSlider);

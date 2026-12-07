@@ -11,7 +11,8 @@ namespace mosaicraft
 enum class PreviewPixels
 {
     Canvas,
-    Worker
+    Worker,
+    Shared
 };
 
 inline uint64_t desktopPreviewMemoryLimit(uint64_t total, int percent)
@@ -30,7 +31,10 @@ inline size_t desktopPixelBudget(PreviewPixels owner, int percent, uint64_t tota
     }
     const auto share = [owner](uint64_t bytes)
     {
-        // 画布和后台线程独立采样，按份额使用同一份可用内存。
+        if (owner == PreviewPixels::Shared)
+        {
+            return bytes;
+        }
         return owner == PreviewPixels::Worker ? bytes / 4 : bytes - bytes / 4;
     };
     const auto configured = desktopPreviewMemoryLimit(total, percent);

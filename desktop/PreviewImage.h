@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/EditorSession.h"
+#include "core/ImageCache.h"
 
 #include <QCache>
 #include <QHash>
@@ -36,6 +37,7 @@ public:
     QSize size() const { return dimensions; }
     qsizetype cachedKiB() const;
     uint64_t fixedBytes() const;
+    void collectMaterials(std::vector<mosaicraft::ImageCache::Material> &used) const;
     std::shared_ptr<QTemporaryDir> snapshotDirectory() const { return directory; }
     qsizetype setCacheLimitKiB(qsizetype limit);
     bool replaceTile(int position, quint32 key, mosaicraft::EditorTileSpan span, QPixmap overview,

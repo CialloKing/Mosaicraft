@@ -648,6 +648,8 @@ EditorPreviewResult EditorSession::preview(EditorPreviewRequest input, RuntimeCo
     auto &state = *m_state;
     auto &workspace = state.workspace;
     EditorPreviewResult result;
+    result.pixels = input.pixels ? std::move(input.pixels) :
+        std::make_shared<ImageCache>(desktopPixelBudget(PreviewPixels::Shared, memoryPercent, 0));
     const auto publish = [&](const MosaicSelection &selection, const EditorFrame &frame, const std::string &layout)
     {
         result.layers = frame.layers();

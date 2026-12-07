@@ -12,6 +12,8 @@ namespace mosaicraft
 
 inline constexpr int defaultEditorMemoryPercent = 50;
 
+class ImageCache;
+
 struct EditorEdit
 {
     size_t position = 0;
@@ -27,6 +29,7 @@ struct EditorPreviewRequest
     std::string layout;
     int document = -1;
     std::shared_ptr<const void> snapshotOwner;
+    std::shared_ptr<ImageCache> pixels;
 };
 
 // BGR pixels share storage with the published frame. Replacements create a new overview.
@@ -47,8 +50,6 @@ struct EditorTileSpan
     int identity = 0;
 };
 
-class ImageCache;
-
 struct EditorTileRaster
 {
     std::filesystem::path file;
@@ -67,6 +68,7 @@ struct EditorPreviewResult
     EditorPixels overview, reference;
     std::filesystem::path snapshot;
     std::shared_ptr<const EditorTileRaster> raster;
+    std::shared_ptr<ImageCache> pixels;
     std::vector<uint32_t> cells;
     std::vector<EditorTileSpan> tiles;
     uint32_t seed = 0;

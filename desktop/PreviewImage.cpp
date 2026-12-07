@@ -217,6 +217,23 @@ uint64_t PreviewImage::fixedBytes() const
         uint64_t(interactiveOverview.width()) * interactiveOverview.height() * 4;
 }
 
+void PreviewImage::collectMaterials(std::vector<mosaicraft::ImageCache::Material> &used) const
+{
+    if (!isMosaic())
+    {
+        return;
+    }
+    std::vector<bool> seen(spans.size());
+    for (const auto asset : tileKeys)
+    {
+        if (asset && !seen[asset])
+        {
+            seen[asset] = true;
+            used.push_back({raster->cacheKey(spans[asset], asset), tileSize.width(), tileSize.height()});
+        }
+    }
+}
+
 qsizetype PreviewImage::setCacheLimitKiB(qsizetype limit)
 {
     // 素材重复引用不会增加解码工作集；金字塔边缘块按完整块估算上界。

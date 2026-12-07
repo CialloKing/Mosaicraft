@@ -247,6 +247,7 @@ private:
     std::unique_ptr<QTemporaryDir> previewFiles;
     std::shared_ptr<QTemporaryDir> pendingPreview;
     std::shared_ptr<mosaicraft::ImageCache> sharedPreviewPixels;
+    void updatePreviewMaterials();
     QTimer *renderCommit = nullptr;
     bool automaticPreview = false, queuedRematch = false, queuedPreview = false;
     int automaticDocument = -1;
