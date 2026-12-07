@@ -468,6 +468,10 @@ std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &propert
         key.push_back(nlohmann::json::array({"build", static_cast<int>(request.backend), request.device,
                                             request.encoding.jpgQuality, request.encoding.pngLevel,
                                             request.encoding.webpQuality.value_or(-1), featureReserve, encodeWorkers}));
+        if (queueBytes >= detail::kCudaCropLargeQueueBytes)
+        {
+            key.push_back("wider-library-prefetch");
+        }
         if (overlapModels)
         {
             key.push_back("concurrent-crop-models");
@@ -538,7 +542,8 @@ void detail::CudaCropSchedule::configure(const BuildRequest &request, SmartCropS
         const auto available = availableMemory(&total);
         const auto budget = std::min(total / 24, available / 6);
         // 按档分配，让大图解码可以重叠，同时为编解码器和特征工作区留余量。
-        for (const auto size : {4 * kCudaCropDefaultQueueBytes, 2 * kCudaCropDefaultQueueBytes})
+        for (const auto size :
+            {kCudaCropLargeQueueBytes, 2 * kCudaCropDefaultQueueBytes})
         {
             if (size <= budget)
             {

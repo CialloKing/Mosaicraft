@@ -16,6 +16,7 @@ class SmartCropSession;
 namespace mosaicraft::detail
 {
 inline constexpr std::size_t kCudaCropDefaultQueueBytes = 256ull * 1024 * 1024;
+inline constexpr std::size_t kCudaCropLargeQueueBytes = 4 * kCudaCropDefaultQueueBytes;
 
 bool canPreencodeCropOutput(std::string_view path, std::size_t pixelBytes, const LibraryEncodingOptions &encoding);
 
