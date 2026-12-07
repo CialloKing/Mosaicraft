@@ -497,6 +497,8 @@ add_executable(mosaicraft_regression_tests EXCLUDE_FROM_ALL
 )
 if(MOSAICRAFT_SMART_CROP_CUTLASS)
     target_sources(mosaicraft_regression_tests PRIVATE tests/test_smart_crop_cuda_input.cpp)
+    # The tensor parity test allocates device buffers directly through the CUDA runtime.
+    target_link_libraries(mosaicraft_regression_tests PRIVATE CUDA::cudart)
 endif()
 target_link_libraries(mosaicraft_regression_tests PRIVATE
     Mosaicraft::Core
