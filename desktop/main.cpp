@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "PreviewImage.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
@@ -97,12 +98,18 @@ int main(int argc, char *argv[])
         app.installTranslator(&translator);
     }
 
-    MainWindow window(*settings);
-    if (smoke)
+    const auto result = [&]
     {
-        window.show();
-        return window.smokeTest(parser.value("capture-dir"), parser.value("smoke-backend"));
-    }
-    window.start(parser.positionalArguments().value(0));
-    return app.exec();
+        MainWindow window(*settings);
+        if (smoke)
+        {
+            window.show();
+            return window.smokeTest(parser.value("capture-dir"), parser.value("smoke-backend"));
+        }
+        window.start(parser.positionalArguments().value(0));
+        return app.exec();
+    }();
+    // Destroying the views cancels their renders. Drain the workers while Qt can still receive queued results.
+    PreviewImage::waitForFrames();
+    return result;
 }

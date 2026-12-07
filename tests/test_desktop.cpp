@@ -73,7 +73,7 @@ QImage nativePreviewTile(PreviewImage &preview, QSize size)
     if (preview.detailPending())
     {
         QEventLoop loop;
-        QObject::connect(&preview, &PreviewImage::tileReady, &loop, [&]
+        QObject::connect(&preview, &PreviewImage::frameChanged, &loop, [&]
         {
             if (!preview.detailPending())
             {
@@ -215,7 +215,8 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     {
         // Isolate two cold canvases from the main window's repaint and memory timers.
         const auto snapshot = std::make_shared<QTemporaryDir>(root.filePath("tile-snapshot-XXXXXX"));
-        const auto makePreview = [&](const QString &name, QColor color)
+        const auto makePreview = [&](const QString &name, QColor color, QSize grid,
+                                     std::shared_ptr<mosaicraft::ImageCache> cache = {})
         {
             const auto file = snapshot->filePath(name);
             QImage tile(24, 32, QImage::Format_RGB32);
@@ -228,27 +229,62 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
             raster->file = file.toStdU16String();
             raster->width = 24;
             raster->height = 32;
-            tile.fill(Qt::black);
-            return PreviewImage::openMosaic(snapshot, {1, 1}, tile.size(), QPixmap::fromImage(tile), raster,
-                                            {1}, {{}, {0, uint64_t(QFileInfo(file).size())}});
+            return PreviewImage::openMosaic(snapshot, grid, tile.size(), raster,
+                                            std::vector<uint32_t>(size_t(grid.width()) * grid.height(), 1),
+                                            {{}, {0, uint64_t(QFileInfo(file).size())}}, {}, std::move(cache));
         };
-        const auto old = makePreview("old.png", Qt::red);
-        const auto current = makePreview("active.png", Qt::green);
+        const auto old = makePreview("old.png", Qt::red, {100, 50});
+        const auto cache = std::make_shared<mosaicraft::ImageCache>(1024 * 1024, true);
+        const auto current = makePreview("active.png", Qt::green, {100, 50}, cache);
         if (!require(old && current, "viewport switch fixtures"))
         {
             return 1;
         }
-        bool lateTile = false;
-        connect(old.get(), &PreviewImage::tileReady, this, [&] { lateTile = true; });
+        const auto frameAt = [](PreviewImage &preview, QRectF area, qreal scale)
         {
-            QImage frame(24, 32, QImage::Format_RGB32);
+            QImage frame(240, 160, QImage::Format_RGB32);
+            frame.setDevicePixelRatio(2);
             QPainter painter(&frame);
-            old->paint(&painter, QRectF(frame.rect()), 1);
-        }
+            painter.scale(scale, scale);
+            painter.translate(-area.topLeft());
+            preview.paint(&painter, area, scale * frame.devicePixelRatio());
+            return frame;
+        };
+        const QRectF whole(0, 0, 2400, 1600), closeup(0, 0, 120, 80);
+        bool lateFrame = false;
+        connect(old.get(), &PreviewImage::frameChanged, this, [&] { lateFrame = true; });
+        frameAt(*old, whole, 0.05);
         const bool queuedBeforeSwitch = old->detailPending();
-        const auto switched = nativePreviewTile(*current, {24, 32});
-        if (!require(queuedBeforeSwitch && !old->detailPending() && !lateTile && !switched.isNull() &&
-                     switched.pixelColor(0, 0) == Qt::green, "viewport switch discards old detail and repaints active pixels"))
+        old->releaseViewport(nullptr);
+        const auto close = frameAt(*current, closeup, 1);
+        frameAt(*current, closeup.translated(12, 12), 1);
+        const bool hotShared = cache->stats().decodes == 1;
+        cache->setBudget(0);
+        const auto held = frameAt(*current, whole, 0.05);
+        const bool pending = current->detailPending();
+        const QRectF latest(24, 32, 120, 80);
+        frameAt(*current, latest, 1);
+        QEventLoop loop;
+        connect(current.get(), &PreviewImage::frameChanged, &loop, &QEventLoop::quit);
+        QTimer::singleShot(5000, &loop, &QEventLoop::quit);
+        loop.exec();
+        const auto switched = frameAt(*current, latest, 1);
+        if (!require(hotShared && queuedBeforeSwitch && pending && !lateFrame && !current->detailPending() &&
+                     close == held && switched == close && switched.pixelColor(0, 0) == Qt::green,
+                     "cold viewport retains a complete 2x frame and discards superseded requests"))
+        {
+            return 1;
+        }
+        QFile damaged(snapshot->filePath("active.png"));
+        if (!require(damaged.open(QIODevice::WriteOnly) && damaged.write("bad", 3) == 3,
+                     "damaged snapshot fixture"))
+        {
+            return 1;
+        }
+        damaged.close();
+        current->releaseViewport(nullptr);
+        if (!require(frameAt(*current, closeup, 1).pixelColor(0, 0) == QColor(52, 44, 48) &&
+                     !current->detailPending(), "unreadable material paints the final error placeholder"))
         {
             return 1;
         }
@@ -562,7 +598,7 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
             qInfo() << "Preview feature and score backend:" << result->status.runtime.featureBackend
                     << result->status.runtime.scoreBackend << result->status.message;
         }
-        return require(completed && result && result->status.ok && result->overview && result->reference &&
+        return require(completed && result && result->status.ok && result->pixels && result->reference &&
                        runsOn(result->status.runtime.featureBackend) && runsOn(result->status.runtime.scoreBackend) &&
                        result->raster && !result->cells.empty() &&
                        QFileInfo(QDir(snapshot.path()).filePath("materials.bin")).isFile(), "packaged preview backend") ? 0 : 1;
@@ -1057,8 +1093,9 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         qWarning().noquote() << logOutput->toPlainText();
         return 1;
     }
-    previousPreview->setCacheLimitKiB(0);
-    if (!require(!originalTile.isNull() && previousPreview->cachedKiB() == 0 &&
+    distributePreviewMemory(0);
+    previousPreview->releaseViewport(nullptr);
+    if (!require(!originalTile.isNull() && sharedPreviewPixels->cachedBytes() == 0 &&
                  nativePreviewTile(*previousPreview, {260, 32}) == originalTile,
                  "evicted detail retains its original pixels after the old library was removed"))
     {
@@ -1085,8 +1122,9 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         ui->targetBlendSlider->setSliderDown(true);
         ui->targetBlendSlider->setValue(35);
         qApp->processEvents();
-        if (!require(!busy() && ui->targetBlend->value() == 0.35 &&
-                     nativePreviewTile(*original, {24, 32}) != unblended, "dragging previews the blend without starting a task"))
+        const auto draggedBlend = nativePreviewTile(*original, {24, 32});
+        if (!require(!busy() && ui->targetBlend->value() == 0.35 && draggedBlend != unblended,
+                     "dragging previews the blend without starting a task"))
         {
             return 1;
         }
@@ -1097,7 +1135,7 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
             return 1;
         }
         const auto blended = nativePreviewTile(*document.preview, {24, 32});
-        if (!require(!blended.isNull() && blended != unblended, "reused selection renders the new blend"))
+        if (!require(!blended.isNull() && blended == draggedBlend, "the same blend paints identical pixels after release"))
         {
             return 1;
         }
@@ -1154,13 +1192,13 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         bool enteredMatching = false;
         mosaicraft::RuntimeContext render(false, [&](const std::string &stage)
         {
-            enteredMatching |= stage != "composing_preview";
+            enteredMatching |= stage != "decoding_preview_materials";
         });
         input.mosaic.config.overlayStrength = 0.35;
         const auto rendered = session.preview(input, render);
         if (!require(canceled && rematch.snapshot().diagnostic.code == "task_canceled" && rendered.status.ok &&
                      rendered.reusedSelection && !enteredMatching && rendered.snapshot == accepted.snapshot &&
-                     rendered.layers.mosaic->data == accepted.layers.mosaic->data &&
+                     rendered.pixels == accepted.pixels &&
                      session.selection().imageIds == savedIds, "render-only retry uses the selection committed before cancellation"))
         {
             return 1;
@@ -1174,8 +1212,8 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
                      metrics.at("editorPreviewSnapshotBytes") == 0 &&
                      metrics.at("editorPreviewSnapshotReusedBytes") > 0 &&
                      metrics.at("editorPreviewSnapshotPinnedBytes") > 0 &&
-                     cv::norm(*rendered.overview, *reused.overview, cv::NORM_INF) == 0,
-                     "repeat matching reuses compressed versions and preserves the overview"))
+                     rendered.cells == reused.cells && reused.pixels == rendered.pixels,
+                     "repeat matching reuses compressed versions and preserves the selection"))
         {
             return 1;
         }
@@ -1204,23 +1242,22 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         auto &current = *documents[activeDocument].preview;
         auto *const views = ui->canvasViews;
         views->setUpdatesEnabled(false);
-        // 先准备后台贴图，再登记后台标签，避免内存定时器按空缓存压缩预算。
-        old.setCacheLimitKiB(1024);
         const auto oldPixels = nativePreviewTile(old, {260, 32});
         Document background;
         background.preview = std::move(previousPreview);
         documents.append(std::move(background));
-        // 两个素材最多只需两张 24×32 RGB32 贴图，而不是按全部 40 格预算。
-        const auto currentLimit = current.setCacheLimitKiB(1024);
+        updatePreviewMaterials();
         const auto pixels = nativePreviewTile(current, {24, 32});
-        const bool warmed = !oldPixels.isNull() && !pixels.isNull() && old.cachedKiB() > 3 &&
-                            current.cachedKiB() > 0 && currentLimit <= 6;
-        distributePreviewMemory(12);
-        const bool activeRetained = old.cachedKiB() == 0 && current.cachedKiB() > 0 && current.cachedKiB() <= 12;
+        const bool warmed = !oldPixels.isNull() && !pixels.isNull() && sharedPreviewPixels->cachedBytes() > 0;
+        const auto frames = sharedPreviewPixels->residentBytes() - sharedPreviewPixels->cachedBytes();
+        distributePreviewMemory(qsizetype((frames + 1023) / 1024) + 12);
+        const bool activeRetained = sharedPreviewPixels->cachedBytes() > 0 && sharedPreviewPixels->cachedBytes() <= 12 * 1024;
         distributePreviewMemory(0);
-        const bool evicted = current.cachedKiB() == 0;
+        const bool evicted = sharedPreviewPixels->cachedBytes() == 0;
+        current.releaseViewport(nullptr);
         const auto restored = nativePreviewTile(current, {24, 32});
         documents.removeLast();
+        updatePreviewMaterials();
         refreshPreviewMemory();
         views->setUpdatesEnabled(true);
         if (!require(warmed && activeRetained && evicted && restored == pixels,
@@ -1267,7 +1304,11 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     const auto centersAlign = [&] {
         return QLineF(left->mapToScene(left->viewport()->rect().center()), right->mapToScene(right->viewport()->rect().center())).length() < 2.0;
     };
-    if (!require(right->isVisible() && left->transform() == right->transform() && centersAlign(), "synchronized compare zoom"))
+    const auto compareCommitted = [&]
+    {
+        return right->isVisible() && left->transform() == right->transform() && centersAlign();
+    };
+    if (!require(waitUntil([&] { right->viewport()->update(); }, compareCommitted), "synchronized compare zoom"))
     {
         return 1;
     }
@@ -1283,11 +1324,16 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     QApplication::sendEvent(left->viewport(), &press);
     QApplication::sendEvent(left->viewport(), &move);
     QApplication::sendEvent(left->viewport(), &release);
-    if (!require(canvasCenter != originalCenter && centersAlign(), "synchronized compare pan"))
+    if (!require(canvasCenter != originalCenter && waitUntil([&] { right->viewport()->update(); }, compareCommitted),
+                 "synchronized compare pan"))
     {
         return 1;
     }
     fitCanvas();
+    if (!require(waitUntil([&] { right->viewport()->update(); }, compareCommitted), "compare fit commits the latest viewport"))
+    {
+        return 1;
+    }
     if (!require(capture("06-compare", this), "compare capture"))
     {
         return 1;

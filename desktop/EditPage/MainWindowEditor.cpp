@@ -136,6 +136,7 @@ void MainWindow::setupEditor()
         view->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         view->setTransformationAnchor(QGraphicsView::NoAnchor);
         view->setResizeAnchor(QGraphicsView::NoAnchor);
+        view->setViewportUpdateMode(QGraphicsView::FullViewportUpdate);
         view->viewport()->setCursor(Qt::OpenHandCursor);
     }
     ui->seedEdit->setValidator(new QRegularExpressionValidator(QRegularExpression("[0-9]{0,10}"), ui->seedEdit));
@@ -163,7 +164,7 @@ void MainWindow::setupEditor()
         {
             setViewMode(ViewMode::Result);
         }
-        refreshCanvas(true);
+        updateCanvasSelection();
     });
     connect(ui->candidateList, &QListWidget::itemClicked, this, &MainWindow::replaceTile);
     connect(ui->zoomPicker, &QComboBox::activated, this, [this](int index) {
@@ -373,6 +374,7 @@ void MainWindow::refreshCanvas(bool preserveView)
     const auto previousArea = ui->canvasViews->currentIndex() == 1 ? canvasScene->sceneRect() : QRectF();
     canvasScene->clear();
     compareScene->clear();
+    canvasSelection = nullptr;
     const auto document = activeDocument < 0 ? nullptr : &documents[activeDocument];
     const auto mode = document ? document->view : ViewMode::Target;
     const bool comparing = mode == ViewMode::Compare;
@@ -423,31 +425,32 @@ void MainWindow::refreshCanvas(bool preserveView)
     const QRectF area(QPointF{}, mode == ViewMode::Target ? left->boundingRect().size() : QSizeF(resultSize));
     const auto resultItem = [&] { return preview ? new CanvasImageItem(preview) : new CanvasImageItem(output); };
     addImage(canvasScene, mode == ViewMode::Result ? resultItem() : left.release(), area);
-    auto resultScene = canvasScene;
+    const bool atomicViewport = preview && preview->isMosaic();
+    ui->editorImageView->setViewportUpdateMode(atomicViewport && !comparing ? QGraphicsView::FullViewportUpdate
+                                                                            : QGraphicsView::MinimalViewportUpdate);
+    ui->compareImageView->setViewportUpdateMode(atomicViewport ? QGraphicsView::FullViewportUpdate
+                                                                : QGraphicsView::MinimalViewportUpdate);
     if (comparing)
     {
-        addImage(compareScene, resultItem(), area);
-        resultScene = compareScene;
+        auto *result = resultItem();
+        addImage(compareScene, result, area);
+        if (atomicViewport)
+        {
+            connect(preview.get(), &PreviewImage::frameChanged, result, [this, result](const void *viewport)
+            {
+                if (viewport == result && !result->detailPending())
+                {
+                    placeCanvasView(ui->editorImageView);
+                }
+            });
+        }
         if (changing)
         {
             const auto half = ui->compareSplitter->width() / 2;
             ui->compareSplitter->setSizes({half, half});
         }
     }
-    if (mode != ViewMode::Target && ui->inspectorTabs->currentWidget() == ui->candidatesTab &&
-        document->selectedTile >= 0 && previewCurrent())
-    {
-        const auto grid = document->previewGrid;
-        const auto w = area.width() / grid.width();
-        const auto h = area.height() / grid.height();
-        QPen pen(QColor("#e3e3e3"), 2);
-        pen.setCosmetic(true);
-        const int column = document->selectedTile % grid.width();
-        const int row = document->selectedTile / grid.width();
-        const auto x = std::ceil(column * w);
-        const auto y = std::ceil(row * h);
-        resultScene->addRect(QRectF(QPointF(x, y), QPointF(std::ceil((column + 1) * w), std::ceil((row + 1) * h))), pen);
-    }
+    updateCanvasSelection();
     ui->canvasInfo->setText(comparing ? tr("对比 · 左侧目标 / 右侧成品")
                                       : (mode == ViewMode::Result ? tr("成品图") : tr("目标图")));
     if (!preserveView || fitView || previousArea.isEmpty())
@@ -498,15 +501,65 @@ void MainWindow::placeCanvas()
     const auto area = canvasScene->sceneRect();
     canvasCenter.setX(qBound(area.left(), canvasCenter.x(), area.right()));
     canvasCenter.setY(qBound(area.top(), canvasCenter.y(), area.bottom()));
-    for (auto view : {ui->editorImageView, ui->compareImageView})
+    const auto preview = activeDocument >= 0 ? documents[activeDocument].preview : nullptr;
+    const bool comparingMosaic = !ui->compareImageView->isHidden() && preview && preview->isMosaic();
+    if (!ui->compareImageView->isHidden())
     {
-        if (view->isHidden()) continue;
-        const auto halfWidth = view->viewport()->width() / (2 * zoom);
-        const auto halfHeight = view->viewport()->height() / (2 * zoom);
-        view->setSceneRect(area.adjusted(-halfWidth, -halfHeight, halfWidth, halfHeight));
-        view->setTransform(QTransform::fromScale(zoom, zoom));
-        view->centerOn(canvasCenter);
+        placeCanvasView(ui->compareImageView);
+        if (comparingMosaic)
+        {
+            ui->compareImageView->viewport()->update();
+        }
     }
+    if (!comparingMosaic)
+    {
+        placeCanvasView(ui->editorImageView);
+    }
+}
+
+void MainWindow::placeCanvasView(QGraphicsView *view)
+{
+    const auto area = canvasScene->sceneRect();
+    const auto halfWidth = view->viewport()->width() / (2 * zoom);
+    const auto halfHeight = view->viewport()->height() / (2 * zoom);
+    view->setSceneRect(area.adjusted(-halfWidth, -halfHeight, halfWidth, halfHeight));
+    view->setTransform(QTransform::fromScale(zoom, zoom));
+    view->centerOn(canvasCenter);
+    for (auto *item : view->scene()->items())
+    {
+        if (auto *canvas = dynamic_cast<CanvasImageItem *>(item))
+        {
+            canvas->viewportMoved(*view);
+        }
+    }
+}
+
+void MainWindow::updateCanvasSelection()
+{
+    if (canvasSelection)
+    {
+        delete std::exchange(canvasSelection, nullptr);
+    }
+    if (activeDocument < 0 || ui->inspectorTabs->currentWidget() != ui->candidatesTab || !previewCurrent())
+    {
+        return;
+    }
+    const auto &document = documents[activeDocument];
+    if (document.view == ViewMode::Target || document.selectedTile < 0)
+    {
+        return;
+    }
+    const auto grid = document.previewGrid;
+    const auto area = canvasScene->sceneRect();
+    const auto w = area.width() / grid.width();
+    const auto h = area.height() / grid.height();
+    const int column = document.selectedTile % grid.width();
+    const int row = document.selectedTile / grid.width();
+    QPen pen(QColor("#e3e3e3"), 2);
+    pen.setCosmetic(true);
+    auto *scene = document.view == ViewMode::Compare ? compareScene : canvasScene;
+    canvasSelection = scene->addRect(QRectF(QPointF(std::ceil(column * w), std::ceil(row * h)),
+        QPointF(std::ceil((column + 1) * w), std::ceil((row + 1) * h))), pen);
 }
 
 bool MainWindow::handleCanvasEvent(QObject *object, QEvent *event)
@@ -594,7 +647,18 @@ void MainWindow::selectTile(QGraphicsView *view, const QPoint &point)
     auto &document = documents[activeDocument];
     if (document.view == ViewMode::Target || (document.view == ViewMode::Compare && view != ui->compareImageView)) return;
     const auto pixel = view->mapToScene(point);
-    if (!document.preview) return;
+    if (!document.preview)
+    {
+        return;
+    }
+    for (auto *item : view->scene()->items(pixel))
+    {
+        const auto *canvas = dynamic_cast<const CanvasImageItem *>(item);
+        if (canvas && canvas->detailPending())
+        {
+            return;
+        }
+    }
     const auto size = document.preview->size();
     if (pixel.x() < 0 || pixel.y() < 0 || pixel.x() >= size.width() || pixel.y() >= size.height()) return;
     const auto grid = document.previewGrid;
@@ -602,7 +666,7 @@ void MainWindow::selectTile(QGraphicsView *view, const QPoint &point)
     const int row = int(qint64(pixel.y()) * grid.height() / size.height());
     document.selectedTile = row * grid.width() + column;
     ui->candidateList->clear();
-    refreshCanvas(true);
+    updateCanvasSelection();
     startEditorTask("candidates", [position = size_t(document.selectedTile)](auto &session, auto &runtime)
     {
         return session.candidates(position, runtime);
@@ -618,10 +682,9 @@ void MainWindow::replaceTile(QListWidgetItem *item)
     const auto version = item->data(AssetVersion).toString();
     if (document.selectedTile < 0 || id == currentCandidate || version.isEmpty()) return;
     const mosaicraft::EditorEdit edit{size_t(document.selectedTile), id, version.toStdString()};
-    const int memoryPercent = previewMemoryPercent(settings);
-    startEditorTask("replace", [edit, memoryPercent](auto &session, auto &runtime)
+    startEditorTask("replace", [edit](auto &session, auto &runtime)
     {
-        return session.replace(edit, runtime, memoryPercent);
+        return session.replace(edit, runtime);
     }, {}, edit);
 }
 
@@ -717,7 +780,6 @@ void MainWindow::refreshPreviewMemory()
         {
             cachedKiB += document.preview->cachedKiB();
             referenceBytes += document.reference.sizeInBytes();
-            referenceBytes += document.preview->fixedBytes();
         }
     }
     const uint64_t allowance = mosaicraft::desktopPixelBudget(mosaicraft::PreviewPixels::Shared,
@@ -730,6 +792,13 @@ void MainWindow::refreshPreviewMemory()
         budget = qMin<qsizetype>(budget, 64 * 1024);
     }
     distributePreviewMemory(budget);
+    for (const auto &document : std::as_const(documents))
+    {
+        if (document.preview)
+        {
+            document.preview->retryViewports();
+        }
+    }
 }
 
 void MainWindow::updatePreviewMaterials()
@@ -749,19 +818,15 @@ void MainWindow::updatePreviewMaterials()
 void MainWindow::distributePreviewMemory(qsizetype budget)
 {
     const auto active = activeDocument >= 0 ? documents[activeDocument].preview.get() : nullptr;
-    const auto sharedBudget = activeDocument >= 0 && sharedPreviewPixels ? budget / 2 : 0;
-    if (sharedPreviewPixels)
-    {
-        sharedPreviewPixels->setBudget(size_t(sharedBudget) * 1024);
-    }
+    const auto sharedBudget = activeDocument >= 0 && sharedPreviewPixels ? budget : 0;
     const auto inactive = std::count_if(documents.cbegin(), documents.cend(), [active](const Document &document)
     {
         return document.preview && document.preview.get() != active;
     });
     // 后台项目只保留已有热块，不给每个标签页都分配一份可增长的额度。
-    const auto idleShare = inactive ? (budget - sharedBudget) / 4 / inactive : 0;
-    auto remaining = budget - sharedBudget;
-    qsizetype retained = sharedPreviewPixels ? sharedPreviewPixels->cachedBytes() / 1024 : 0;
+    const auto idleShare = inactive ? budget / 4 / inactive : 0;
+    auto remaining = budget;
+    qsizetype retained = 0;
     for (const auto &document : std::as_const(documents))
     {
         if (document.preview && document.preview.get() != active)
@@ -775,9 +840,14 @@ void MainWindow::distributePreviewMemory(qsizetype budget)
         remaining -= active->setCacheLimitKiB(remaining);
         retained += active->cachedKiB();
     }
+    if (sharedPreviewPixels)
+    {
+        sharedPreviewPixels->setBudget(size_t(qMin(remaining, sharedBudget)) * 1024);
+        retained += sharedPreviewPixels->cachedBytes() / 1024;
+    }
     ui->canvasInfo->setToolTip(tr("所有工程的贴图缓存：%1 MiB / 自动预算 %2 MiB")
         .arg(QLocale().toString(retained / 1024.0, 'f', 1))
-        .arg(QLocale().toString((budget - remaining) / 1024.0, 'f', 1)));
+        .arg(QLocale().toString(budget / 1024.0, 'f', 1)));
 }
 
 void MainWindow::setupPreviewSession()
@@ -853,6 +923,10 @@ void MainWindow::startEditorTask(const QString &operation, DesktopTasks::Work wo
                                 std::optional<mosaicraft::EditorEdit> edit)
 {
     editorOperation = operation;
+    if (operation == "export")
+    {
+        refreshPreviewMemory();
+    }
     QString message = tr("正在更新预览图…");
     if (operation == "preview")
     {
@@ -916,6 +990,7 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
         !matchesPreview(buildMosaicRequest(documents[activeDocument], previewName, true), *request)))
     {
         pendingPreview.reset();
+        updatePreviewMaterials();
         if (preview && preview->status.ok)
         {
             // The worker may have completed just before cancellation. Its selection is no longer the visible one.
@@ -965,18 +1040,20 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
             // The new rendering shares the same append-only material snapshot.
             files = document.preview->snapshotDirectory();
         }
-        auto overview = QPixmap::fromImage(displayPixels(preview->overview));
-        keepCanvas = preview->reusedSelection && document.preview &&
-            document.preview->applyOverlay(preview->raster, overview, preview->layers);
-        auto image = keepCanvas ? document.preview : PreviewImage::openMosaic(std::move(files), grid, tile, std::move(overview),
-            std::move(preview->raster), std::move(preview->cells), std::move(preview->tiles), std::move(preview->layers),
-            displayPixels(preview->reference), std::move(preview->pixels));
+        auto target = displayPixels(preview->reference);
+        if (document.preview && preview->reusedSelection &&
+            document.preview->size() == QSize(grid.width() * tile.width(), grid.height() * tile.height()))
+        {
+            keepCanvas = document.preview->applyOverlay(preview->raster->overlay);
+        }
+        auto image = keepCanvas ? document.preview : PreviewImage::openMosaic(std::move(files), grid, tile,
+            std::move(preview->raster), std::move(preview->cells), std::move(preview->tiles), target, std::move(preview->pixels));
         ok = bool(image);
         if (ok)
         {
             document.preview = std::move(image);
             editorOwner = document.id;
-            document.reference = displayPixels(preview->reference);
+            document.reference = std::move(target);
             refreshPreviewMemory();
             document.previewGrid = grid;
             document.layout = QString::fromStdString(preview->layout);
@@ -1011,12 +1088,10 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
     }
     else if (ok && replacement)
     {
-        ok = document.preview && document.preview->replaceTile(int(edit->position), replacement->tileKey,
-                                                               replacement->tile,
-                                                               QPixmap::fromImage(displayPixels(replacement->overview)),
-                                                               replacement->layers);
+        ok = document.preview && document.preview->replaceTile(int(edit->position), replacement->tileKey, replacement->tile);
         if (ok)
         {
+            keepCanvas = true;
             for (qsizetype index = document.edits.size(); index-- > 0;)
             {
                 if (document.edits[index].toObject()["position"].toInteger(-1) == qint64(edit->position))
@@ -1077,6 +1152,7 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
     updateOutputControls();
     if (!ok)
     {
+        updatePreviewMaterials();
         if (document.preview)
         {
             document.preview->setInteractiveOverlay({});

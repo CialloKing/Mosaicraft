@@ -29,6 +29,7 @@ void ImagePreviewView::setImage(const QPixmap &pixmap)
 {
     if (!tiled && pixmapKey == pixmap.cacheKey()) return;
     tiled.reset();
+    setViewportUpdateMode(MinimalViewportUpdate);
     pixmapKey = pixmap.cacheKey();
     setItem(pixmap.isNull() ? nullptr : new CanvasImageItem(pixmap, true));
 }
@@ -41,6 +42,7 @@ void ImagePreviewView::setPreview(std::shared_ptr<PreviewImage> preview)
         return;
     }
     tiled = std::move(preview);
+    setViewportUpdateMode(tiled && tiled->isMosaic() ? FullViewportUpdate : MinimalViewportUpdate);
     pixmapKey = 0;
     setItem(tiled ? new CanvasImageItem(tiled, true) : nullptr);
 }
@@ -71,6 +73,7 @@ void ImagePreviewView::fitImage()
     const auto scale = qMin(1.0, fitScale());
     setTransform(QTransform::fromScale(scale, scale));
     centerOn(item);
+    item->viewportMoved(*this);
     Q_EMIT zoomChanged(scale);
 }
 
@@ -98,13 +101,39 @@ void ImagePreviewView::zoomAt(qreal factor, QPoint anchor)
     fitting = false;
     setTransform(QTransform::fromScale(scale, scale));
     centerOn(point + QPointF(viewport()->rect().center() - anchor) / scale);
+    item->viewportMoved(*this);
     Q_EMIT zoomChanged(scale);
 }
 
 void ImagePreviewView::resizeEvent(QResizeEvent *event)
 {
     QGraphicsView::resizeEvent(event);
-    if (fitting) fitImage();
+    if (fitting)
+    {
+        fitImage();
+    }
+    else if (item)
+    {
+        item->viewportMoved(*this);
+    }
+}
+
+void ImagePreviewView::hideEvent(QHideEvent *event)
+{
+    if (item)
+    {
+        item->releaseViewport();
+    }
+    QGraphicsView::hideEvent(event);
+}
+
+void ImagePreviewView::scrollContentsBy(int dx, int dy)
+{
+    QGraphicsView::scrollContentsBy(dx, dy);
+    if (item)
+    {
+        item->viewportMoved(*this);
+    }
 }
 
 void ImagePreviewView::wheelEvent(QWheelEvent *event)

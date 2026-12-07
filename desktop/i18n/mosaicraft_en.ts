@@ -142,10 +142,6 @@
         <translation>Encoding the output…</translation>
     </message>
     <message>
-        <source>正在合成预览总览…</source>
-        <translation>Composing the preview overview…</translation>
-    </message>
-    <message>
         <source>正在解码原尺寸预览素材…</source>
         <translation>Decoding full-size preview materials…</translation>
     </message>
@@ -1934,6 +1930,21 @@ A local Qt Widgets workspace.</translation>
     <message>
         <source>目录“%1”已登记为图库“%2”。</source>
         <translation>Folder "%1" is already registered as library "%2".</translation>
+    </message>
+</context>
+<context>
+    <name>PreviewImage</name>
+    <message>
+        <source>内存不足，无法绘制预览</source>
+        <translation>Not enough memory to draw the preview</translation>
+    </message>
+    <message>
+        <source>正在绘制完整预览…</source>
+        <translation>Rendering the preview…</translation>
+    </message>
+    <message>
+        <source>%L1 张预览素材无法读取</source>
+        <translation>%L1 preview materials could not be read</translation>
     </message>
 </context>
 </TS>

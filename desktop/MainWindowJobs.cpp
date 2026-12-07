@@ -94,7 +94,7 @@ QString MainWindow::progressStageLabel(const QString &stage) const
         {"preparing_images", tr("正在归一化素材并提取特征…")}, {"building_index", tr("正在准备搜索索引…")},
         {"matching", tr("正在匹配素材…")}, {"writing_output", tr("正在写入成品…")},
         {"composing_output", tr("正在拼贴成品…")}, {"encoding_output", tr("正在编码成品…")},
-        {"writing_preview", tr("正在生成预览图…")}, {"composing_preview", tr("正在合成预览总览…")},
+        {"writing_preview", tr("正在生成预览图…")},
         {"decoding_preview_materials", tr("正在解码原尺寸预览素材…")},
         {"building_pyramid", tr("正在构建缩放图层…")}, {"analyzing", tr("正在汇总结果…")},
         {"reordering_library", tr("正在整理素材编号…")}, {"finalizing", tr("正在完成任务…")},
@@ -429,6 +429,10 @@ void MainWindow::runJob(Job type, const QString &destination)
         };
     }
     job = {type, activeDocument, destination};
+    if (type == Job::Export)
+    {
+        refreshPreviewMemory();
+    }
     updateEditorControls();
     updateOutputControls();
     setTaskMessage(type == Job::Export ? tr("正在导出作品…") : tr("正在生成预览图…"));

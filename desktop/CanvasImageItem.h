@@ -6,6 +6,7 @@
 #include <memory>
 
 class PreviewImage;
+class QGraphicsView;
 
 class CanvasImageItem final : public QGraphicsObject
 {
@@ -16,9 +17,13 @@ public:
     ~CanvasImageItem() override;
 
     QRectF boundingRect() const override;
+    bool detailPending() const;
+    void releaseViewport();
+    void viewportMoved(const QGraphicsView &view);
     void paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWidget *widget) override;
 
 private:
+    QRectF viewportArea(const QGraphicsView &view) const;
     void drawPixelGrid(QPainter *painter, const QRectF &visible) const;
 
     QImage pixels;

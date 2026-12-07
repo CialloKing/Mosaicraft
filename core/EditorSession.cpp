@@ -6,7 +6,6 @@
 #include "MosaicPlanning.h"
 #include "MosaicSelection.h"
 #include "PreviewCandidates.h"
-#include "TileCompositor.h"
 #include "UnicodeIO.h"
 #include "WorkerPool.h"
 
@@ -44,8 +43,6 @@ struct EditorSnapshotSegment
 
 namespace
 {
-constexpr int previewEdge = 1800;
-
 using FileStamp = std::pair<uintmax_t, std::filesystem::file_time_type>;
 
 FileStamp fileStamp(const std::string &path)
@@ -85,11 +82,6 @@ void replaceAsset(MosaicSelection &selection, const EditorEdit &edit)
     default:
         throw std::invalid_argument("replacement image changed or is unavailable");
     }
-}
-
-int boundary(int cell, int cells, int pixels)
-{
-    return static_cast<int>((int64_t(cell) * pixels + cells - 1) / cells);
 }
 
 cv::Mat readSnapshot(std::istream &input, EditorTileSpan span, cv::Size size)
@@ -310,34 +302,8 @@ private:
     std::ofstream output;
 };
 
-class OverviewReader
-{
-public:
-    cv::Mat load(const EditorTileSpan &span, cv::Size size)
-    {
-        if (inputs.size() >= 32 && !inputs.count(span.segment.get()))
-        {
-            inputs.clear();
-        }
-        auto [input, inserted] = inputs.try_emplace(span.segment.get());
-        if (inserted)
-        {
-            input->second.open(span.segment->file, std::ios::binary);
-            if (!input->second)
-            {
-                throw std::runtime_error("cannot read editor preview snapshot");
-            }
-        }
-        return readSnapshot(input->second, span, size);
-    }
-
-private:
-    std::unordered_map<const EditorSnapshotSegment *, std::ifstream> inputs;
-};
-
 struct EditorFrame
 {
-    cv::Mat image, reference, valid;
     std::shared_ptr<const EditorTileRaster> raster;
     cv::Size tileSize;
     std::unordered_map<int, uint32_t> sharedTiles;
@@ -346,7 +312,8 @@ struct EditorFrame
     std::shared_ptr<const void> snapshotOwner;
     std::shared_ptr<ImageCache> pixels;
 
-    void warmMaterials(const MosaicSelection &selection, const MosaicRequest &request, RuntimeContext &runtime)
+    void warmMaterials(const MosaicSelection &selection, const MosaicRequest &request, RuntimeContext &runtime,
+                       bool newReference = false)
     {
         using Clock = std::chrono::steady_clock;
         const auto started = Clock::now();
@@ -373,7 +340,7 @@ struct EditorFrame
         const size_t total = used.size();
         used.erase(std::remove_if(used.begin(), used.end(), [&](uint32_t key)
         {
-            return bool(pixels->findShared(raster->cacheKey(tiles[key], key), tileSize.width, tileSize.height));
+            return tiles[key].bytes && pixels->findShared(raster->cacheKey(tiles[key], key), tileSize.width, tileSize.height);
         }), used.end());
         std::stable_sort(used.begin(), used.end(), [&](uint32_t a, uint32_t b)
         {
@@ -387,7 +354,12 @@ struct EditorFrame
         const auto requested = request.config.threads > 0 ? unsigned(request.config.threads) :
             std::min(8u, std::max(1u, std::thread::hardware_concurrency()));
         const auto spill = std::min<uint64_t>(pixels->budget() / 8, 128ull * 1024 * 1024);
-        const auto workerLimit = std::min<size_t>({requested, used.size(), size_t(spill / std::max<uint64_t>(1, sourceBytes))});
+        const auto referenceBytes = newReference && selection.referencePixels ?
+            selection.referencePixels->total() * selection.referencePixels->elemSize() : 0;
+        // Until the desktop publishes the new reference, its periodic accounting only sees the previous reference.
+        const auto referenceLease = referenceBytes ? pixels->tryWorkspace(referenceBytes, true, desktopPreviewFallbackBytes) : nullptr;
+        const auto workerLimit = referenceBytes && !referenceLease ? 0 :
+            std::min<size_t>({requested, used.size(), size_t(spill / std::max<uint64_t>(1, sourceBytes))});
         size_t processed = total - used.size(), offset = 0;
         std::atomic_size_t failed{0};
         report(processed, true);
@@ -443,43 +415,6 @@ struct EditorFrame
         runtime.metric("editorPreviewDeferredMaterials", double(total - processed));
     }
 
-    EditorOverview layers() const
-    {
-        return {std::make_shared<const cv::Mat>(image), std::make_shared<const cv::Mat>(reference),
-                std::make_shared<const cv::Mat>(valid)};
-    }
-
-    void paintOverview(size_t position, uint32_t key, const EditorTileSpan &span, OverviewReader &input, ImageCache &cache)
-    {
-        const auto column = static_cast<int>(position % raster->columns);
-        const auto row = static_cast<int>(position / raster->columns);
-        const auto left = boundary(column, raster->columns, image.cols);
-        const auto right = boundary(column + 1, raster->columns, image.cols);
-        const auto top = boundary(row, raster->rows, image.rows);
-        const auto bottom = boundary(row + 1, raster->rows, image.rows);
-        if (left == right || top == bottom)
-        {
-            return;
-        }
-        const cv::Rect region(left, top, right - left, bottom - top);
-        auto tile = image(region);
-        if (key)
-        {
-            const auto pixels = cache.getSharedWithLoader(raster->cacheKey(span, key), region.width, region.height, [&]
-            {
-                return input.load(span, region.size());
-            });
-            if (pixels)
-            {
-                pixels->copyTo(tile);
-                valid(region).setTo(255);
-                return;
-            }
-        }
-        tile.setTo(cv::Scalar());
-        valid(region).setTo(0);
-    }
-
     uint32_t storeTile(const MosaicSelection &selection, size_t position, SnapshotCapture &capture)
     {
         const int id = selection.imageIds[position];
@@ -493,11 +428,6 @@ struct EditorFrame
             return previous->second;
         }
         auto span = capture.material(selection.libraryUuid.empty() ? selection.dbPath : selection.libraryUuid, id, asset->second);
-        if (!span.bytes)
-        {
-            sharedTiles.emplace(id, 0);
-            return 0;
-        }
         if (tiles.size() > size_t(INT_MAX))
         {
             throw std::runtime_error("editor preview snapshot is too large");
@@ -508,8 +438,8 @@ struct EditorFrame
         return key;
     }
 
-    void compose(const MosaicSelection &selection, const MosaicRequest &request, const std::filesystem::path &files,
-                 RuntimeContext &runtime, int memoryPercent, const EditorFrame *previous, SnapshotCapture *capture)
+    void prepareSnapshot(const MosaicSelection &selection, const MosaicRequest &request, const std::filesystem::path &files,
+                         RuntimeContext &runtime, const EditorFrame *previous, SnapshotCapture *capture)
     {
         auto renderConfig = request.config;
         orientOutputTile(renderConfig, selection.featureWidth, selection.featureHeight);
@@ -524,7 +454,7 @@ struct EditorFrame
         const auto snapshot = previous ? previous->raster->file : files / "materials.bin";
         raster = std::make_shared<const EditorTileRaster>(EditorTileRaster{snapshot,
             renderConfig.overlayStrength > 0 ? selection.referencePixels : nullptr, renderConfig.overlayStrength,
-            selection.columns, selection.rows, tileSize.width, tileSize.height});
+            selection.columns, selection.rows, tileSize.width, tileSize.height, selection.featureWidth, selection.featureHeight});
         if (renderConfig.overlayStrength > 0 && !raster->reference)
         {
             throw std::invalid_argument("editor preview requires reference pixels for overlay");
@@ -565,75 +495,20 @@ struct EditorFrame
         }
         runtime.metric("editorPreviewSnapshotBytes", capture ? double(capture->written) : 0);
         runtime.metric("editorPreviewSnapshotReusedBytes", capture ? double(capture->reused) : 0);
-        const auto overviewStart = Clock::now();
-        runtime.metric("editorPreviewSnapshotMs", std::chrono::duration<double, std::milli>(overviewStart - snapshotStart).count());
-        runtime.stage("composing_preview");
-        const double scale = std::min(1.0, double(previewEdge) / std::max(width, height));
-        const cv::Size size(std::max(1, cvRound(width * scale)), std::max(1, cvRound(height * scale)));
-        if (previous && previous->image.size() == size)
-        {
-            image = previous->image;
-            reference = previous->reference;
-            valid = previous->valid;
-            runtime.metric("editorPreviewOverviewReused", 1);
-            runtime.metric("editorPreviewOverviewMs", 0);
-            return;
-        }
-        OverviewReader input;
-        ImageCache cache(desktopPixelBudget(PreviewPixels::Worker, memoryPercent, 0));
-        auto nextSample = Clock::now() + std::chrono::seconds(1);
-        const auto updateBudget = [&]()
-        {
-            const auto now = Clock::now();
-            if (now >= nextSample)
-            {
-                cache.setBudget(desktopPixelBudget(PreviewPixels::Worker, memoryPercent, cache.cachedBytes()));
-                nextSample = now + std::chrono::seconds(1);
-            }
-        };
-        image.create(size, CV_8UC3);
-        valid.create(size, CV_8UC1);
-        if (selection.referencePixels)
-        {
-            cv::resize(*selection.referencePixels, reference, size, 0, 0, cv::INTER_AREA);
-        }
-        for (int top = 0; top < size.height;)
-        {
-            runtime.checkCanceled();
-            const int row = static_cast<int>(int64_t(top) * selection.rows / size.height);
-            for (int left = 0; left < size.width;)
-            {
-                const int column = static_cast<int>(int64_t(left) * selection.columns / size.width);
-                updateBudget();
-                const auto position = size_t(row) * selection.columns + column;
-                const auto key = cells[position];
-                paintOverview(position, key, tiles[key], input, cache);
-                left = boundary(column + 1, selection.columns, size.width);
-            }
-            top = boundary(row + 1, selection.rows, size.height);
-        }
-        runtime.metric("editorPreviewOverviewMs", std::chrono::duration<double, std::milli>(Clock::now() - overviewStart).count());
+        const auto snapshotEnd = Clock::now();
+        runtime.metric("editorPreviewSnapshotMs", std::chrono::duration<double, std::milli>(snapshotEnd - snapshotStart).count());
     }
 };
 
 } // namespace
 
-EditorPixels EditorOverview::blend(double strength) const
-{
-    if (strength <= 0 || !target || target->empty())
-    {
-        return mosaic;
-    }
-    cv::Mat pixels;
-    cv::addWeighted(*mosaic, 1 - strength, *target, strength, 0, pixels);
-    // A missing material has always painted black, regardless of the target strength.
-    pixels.setTo(cv::Scalar(), *valid == 0);
-    return std::make_shared<const cv::Mat>(std::move(pixels));
-}
-
 EditorPixels EditorTileRaster::loadBase(EditorTileSpan span, uint32_t key, ImageCache &base,
                                        bool allowEviction, bool retain) const
 {
+    if (!span.bytes)
+    {
+        return {};
+    }
     return base.getSharedWithLoader(cacheKey(span, key), width, height, [&]
     {
         std::ifstream input(span.segment ? span.segment->file : file, std::ios::binary);
@@ -641,22 +516,15 @@ EditorPixels EditorTileRaster::loadBase(EditorTileSpan span, uint32_t key, Image
     }, allowEviction, retain);
 }
 
+uint64_t EditorTileRaster::decodeWorkingBytes(const EditorTileSpan &span, bool includeOutput) const
+{
+    const auto decoded = uint64_t(std::max(width, sourceWidth)) * std::max(height, sourceHeight) * 3;
+    return span.bytes + decoded + (includeOutput ? uint64_t(width) * height * 3 : 0);
+}
+
 int EditorTileRaster::cacheKey(const EditorTileSpan &span, uint32_t key) const
 {
     return span.identity ? span.identity : int(key);
-}
-
-EditorPixels EditorTileRaster::load(EditorTileSpan span, uint32_t key, size_t position, ImageCache &base) const
-{
-    const auto native = loadBase(span, key, base);
-    if (!native || !reference)
-    {
-        return native;
-    }
-    cv::Mat targetTile, pixels;
-    TileCompositor(*reference, columns, rows, {width, height}).sample(position, targetTile);
-    cv::addWeighted(*native, 1 - overlay, targetTile, overlay, 0, pixels);
-    return std::make_shared<const cv::Mat>(std::move(pixels));
 }
 
 struct EditorSession::State
@@ -749,11 +617,9 @@ EditorPreviewResult EditorSession::preview(EditorPreviewRequest input, RuntimeCo
     auto &workspace = state.workspace;
     EditorPreviewResult result;
     result.pixels = input.pixels ? std::move(input.pixels) :
-        std::make_shared<ImageCache>(desktopPixelBudget(PreviewPixels::Shared, memoryPercent, 0));
+        (state.frame.pixels ? state.frame.pixels : std::make_shared<ImageCache>(desktopPixelBudget(PreviewPixels::Shared, memoryPercent, 0)));
     const auto publish = [&](const MosaicSelection &selection, const EditorFrame &frame, const std::string &layout)
     {
-        result.layers = frame.layers();
-        result.overview = result.layers.blend(frame.raster->overlay);
         result.reference = selection.referencePixels;
         result.raster = frame.raster;
         result.snapshot = frame.raster->file.parent_path();
@@ -769,7 +635,7 @@ EditorPreviewResult EditorSession::preview(EditorPreviewRequest input, RuntimeCo
     if (state.canReuseSelection(input))
     {
         EditorFrame nextFrame;
-        nextFrame.compose(state.selection, nextRequest, input.snapshot, runtime, memoryPercent, &state.frame, nullptr);
+        nextFrame.prepareSnapshot(state.selection, nextRequest, input.snapshot, runtime, &state.frame, nullptr);
         nextFrame.pixels = result.pixels;
         if (nextFrame.tileSize != state.frame.tileSize)
         {
@@ -829,9 +695,10 @@ EditorPreviewResult EditorSession::preview(EditorPreviewRequest input, RuntimeCo
     EditorFrame nextFrame;
     nextFrame.snapshotOwner = input.snapshotOwner;
     SnapshotCapture capture(*state.snapshots, input.snapshot, std::move(input.snapshotOwner));
-    nextFrame.compose(nextSelection, nextRequest, input.snapshot, runtime, memoryPercent, nullptr, &capture);
+    nextFrame.prepareSnapshot(nextSelection, nextRequest, input.snapshot, runtime, nullptr, &capture);
     nextFrame.pixels = result.pixels;
-    nextFrame.warmMaterials(nextSelection, nextRequest, runtime);
+    nextFrame.warmMaterials(nextSelection, nextRequest, runtime,
+                            nextSelection.referencePixels != state.selection.referencePixels);
     runtime.metric("editorPreviewSelectionReused", 0);
     publish(nextSelection, nextFrame, layout);
     const auto sources = inputStamps(nextRequest, nextSelection);
@@ -859,7 +726,7 @@ ServiceResult EditorSession::exportSelection(MosaicRequest output, RuntimeContex
     return MosaicService().run(output, runtime, &state.selection);
 }
 
-EditorReplaceResult EditorSession::replace(const EditorEdit &edit, RuntimeContext &runtime, int memoryPercent)
+EditorReplaceResult EditorSession::replace(const EditorEdit &edit, RuntimeContext &runtime)
 {
     auto &state = *m_state;
     state.requirePreview();
@@ -884,8 +751,6 @@ EditorReplaceResult EditorSession::replace(const EditorEdit &edit, RuntimeContex
         return {runtimeResult(runtimeFailure(runtime, 1, "the material changed; generate a new preview",
                                             "preview_stale"), runtime)};
     }
-    auto oldOverview = frame.image;
-    auto oldValid = frame.valid;
     auto nextEdits = state.edits;
     nextEdits.erase(std::remove_if(nextEdits.begin(), nextEdits.end(), [&](const EditorEdit &previous)
     {
@@ -895,7 +760,6 @@ EditorReplaceResult EditorSession::replace(const EditorEdit &edit, RuntimeContex
     replaceAsset(selection, edit);
     try
     {
-        ImageCache cache(desktopPixelBudget(PreviewPixels::Worker, memoryPercent, 0));
         const LibraryAccess access(selection.dbPath, false);
         if (!access.acquired())
         {
@@ -904,21 +768,19 @@ EditorReplaceResult EditorSession::replace(const EditorEdit &edit, RuntimeContex
         SnapshotCapture capture(*state.snapshots, frame.raster->file.parent_path(), frame.snapshotOwner);
         const auto key = frame.storeTile(selection, edit.position, capture);
         capture.seal();
-        if (!key)
+        if (!key || !frame.tiles[key].bytes)
         {
             throw std::runtime_error("cannot read replacement preview tile");
         }
-        if (!frame.raster->load(frame.tiles[key], key, edit.position, cache))
+        const auto &span = frame.tiles[key];
+        const auto scratch = frame.raster->decodeWorkingBytes(span);
+        const auto base = frame.pixels->findShared(frame.raster->cacheKey(span, key), frame.tileSize.width, frame.tileSize.height);
+        const auto workspace = base ? nullptr : frame.pixels->tryWorkspace(scratch, true, desktopPreviewFallbackBytes);
+        if (!base && (!workspace || !frame.raster->loadBase(span, key, *frame.pixels, false)))
         {
             throw std::runtime_error("cannot read replacement preview tile");
         }
-        frame.image = oldOverview.clone();
-        frame.valid = oldValid.clone();
-        OverviewReader input;
-        frame.paintOverview(edit.position, key, frame.tiles[key], input, cache);
-        auto layers = frame.layers();
-        auto result = EditorReplaceResult{ServiceResult::success(), layers.blend(frame.raster->overlay),
-                                          key, frame.tiles[key], selection.imageIds[edit.position], std::move(layers)};
+        auto result = EditorReplaceResult{ServiceResult::success(), key, span, selection.imageIds[edit.position]};
         runtime.checkCanceled();
         capture.publish();
         frame.cells[edit.position] = key;
@@ -945,8 +807,6 @@ EditorReplaceResult EditorSession::replace(const EditorEdit &edit, RuntimeContex
         }
         frame.tiles.resize(oldTileCount);
         frame.cells[edit.position] = oldKey;
-        frame.image = std::move(oldOverview);
-        frame.valid = std::move(oldValid);
         throw;
     }
 }

@@ -32,14 +32,8 @@ struct EditorPreviewRequest
     std::shared_ptr<ImageCache> pixels;
 };
 
-// BGR pixels share storage with the published frame. Replacements create a new overview.
+// Core and Qt share immutable BGR material pixels.
 using EditorPixels = std::shared_ptr<const cv::Mat>;
-
-struct EditorOverview
-{
-    EditorPixels mosaic, target, valid;
-    EditorPixels blend(double strength) const;
-};
 
 struct EditorSnapshotSegment;
 
@@ -55,18 +49,18 @@ struct EditorTileRaster
     std::filesystem::path file;
     EditorPixels reference;
     double overlay = 0;
-    int columns = 0, rows = 0, width = 0, height = 0;
+    int columns = 0, rows = 0, width = 0, height = 0, sourceWidth = 0, sourceHeight = 0;
 
+    uint64_t decodeWorkingBytes(const EditorTileSpan &span, bool includeOutput = true) const;
     int cacheKey(const EditorTileSpan &span, uint32_t key) const;
     EditorPixels loadBase(EditorTileSpan span, uint32_t key, ImageCache &base,
                           bool allowEviction = true, bool retain = true) const;
-    EditorPixels load(EditorTileSpan span, uint32_t key, size_t position, ImageCache &base) const;
 };
 
 struct EditorPreviewResult
 {
     ServiceResult status;
-    EditorPixels overview, reference;
+    EditorPixels reference;
     std::filesystem::path snapshot;
     std::shared_ptr<const EditorTileRaster> raster;
     std::shared_ptr<ImageCache> pixels;
@@ -76,7 +70,6 @@ struct EditorPreviewResult
     bool reusedSelection = false;
     int columns = 0, rows = 0, tileWidth = 0, tileHeight = 0;
     std::string layout;
-    EditorOverview layers;
 };
 
 struct EditorCandidate
@@ -96,11 +89,9 @@ struct EditorCandidatesResult
 struct EditorReplaceResult
 {
     ServiceResult status;
-    EditorPixels overview;
     uint32_t tileKey = 0;
     EditorTileSpan tile;
     int imageId = 0;
-    EditorOverview layers;
 };
 
 // A single caller serializes this session. Selection and caches stay on its task thread.
@@ -112,8 +103,7 @@ public:
     EditorPreviewResult preview(EditorPreviewRequest request, RuntimeContext &runtime,
                                 int memoryPercent = defaultEditorMemoryPercent);
     EditorCandidatesResult candidates(size_t position, RuntimeContext &runtime);
-    EditorReplaceResult replace(const EditorEdit &edit, RuntimeContext &runtime,
-                                int memoryPercent = defaultEditorMemoryPercent);
+    EditorReplaceResult replace(const EditorEdit &edit, RuntimeContext &runtime);
     ServiceResult exportSelection(MosaicRequest request, RuntimeContext &runtime);
     const MosaicSelection &selection() const;
     void reset();

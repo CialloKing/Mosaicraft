@@ -8,6 +8,7 @@
 
 namespace mosaicraft
 {
+inline constexpr size_t desktopPreviewFallbackBytes = 64 * 1024 * 1024;
 enum class PreviewPixels
 {
     Canvas,
@@ -27,7 +28,7 @@ inline size_t desktopPixelBudget(PreviewPixels owner, int percent, uint64_t tota
     constexpr uint64_t MiB = 1024 * 1024, GiB = 1024 * MiB;
     if (total == 0)
     {
-        return 64 * MiB; // 探测失败时，两侧各退回保守上限。
+        return desktopPreviewFallbackBytes;
     }
     const auto share = [owner](uint64_t bytes)
     {

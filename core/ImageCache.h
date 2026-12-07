@@ -337,10 +337,11 @@ class ImageCache
         size_t bytes;
     };
 
-    std::unique_ptr<Workspace> tryWorkspace(uint64_t bytes, bool allowEviction)
+    std::unique_ptr<Workspace> tryWorkspace(uint64_t bytes, bool allowEviction, size_t minimum = 0)
     {
         std::lock_guard<std::mutex> lock(m_mutex);
-        const auto limit = cacheBudget();
+        const auto total = std::max(m_budget, minimum);
+        const auto limit = total - std::min(total, m_workspace);
         if (bytes > limit || (!allowEviction && bytes > limit - std::min(limit, m_bytes)))
         {
             return {};
@@ -355,6 +356,13 @@ class ImageCache
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         return m_bytes + m_workspace;
+    }
+
+    size_t freeWorkspace(size_t minimum = 0) const
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        const auto total = std::max(m_budget, minimum);
+        return total - std::min(total, m_workspace);
     }
 
   private:

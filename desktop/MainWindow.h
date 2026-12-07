@@ -20,6 +20,7 @@ class QDialog;
 class QDragEnterEvent;
 class QDropEvent;
 class QGraphicsScene;
+class QGraphicsRectItem;
 class QGraphicsView;
 class QLabel;
 class QListWidgetItem;
@@ -150,9 +151,11 @@ private:
     void updateEditorControls();
     void setViewMode(ViewMode mode);
     void refreshCanvas(bool preserveView = false);
+    void updateCanvasSelection();
     void fitCanvas();
     void setZoom(qreal factor, bool fit);
     void placeCanvas();
+    void placeCanvasView(QGraphicsView *view);
     bool handleCanvasEvent(QObject *object, QEvent *event);
     void updateEditorAspectRatios();
     void setupPreviewSession();
@@ -228,6 +231,7 @@ private:
     QSettings &settings;
     LibraryRegistry libraries;
     QGraphicsScene *canvasScene;
+    QGraphicsRectItem *canvasSelection = nullptr;
     QGraphicsScene *compareScene;
     QNetworkAccessManager *network;
     DesktopTasks tasks;

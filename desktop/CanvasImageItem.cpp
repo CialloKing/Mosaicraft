@@ -40,17 +40,38 @@ CanvasImageItem::CanvasImageItem(std::shared_ptr<PreviewImage> source, bool smoo
     : preview(std::move(source)), smooth(smooth)
 {
     setFlag(ItemUsesExtendedStyleOption);
-    QObject::connect(preview.get(), &PreviewImage::tileReady, this, [this](const QRectF &region)
+    QObject::connect(preview.get(), &PreviewImage::frameChanged, this, [this](const void *viewport)
     {
-        update(region);
+        if (!viewport || viewport == this)
+        {
+            update();
+        }
     });
 }
 
 CanvasImageItem::~CanvasImageItem()
 {
+    releaseViewport();
+}
+
+void CanvasImageItem::releaseViewport()
+{
     if (preview)
     {
         preview->releaseViewport(this);
+    }
+}
+
+QRectF CanvasImageItem::viewportArea(const QGraphicsView &view) const
+{
+    return mapFromScene(view.mapToScene(view.viewport()->rect())).boundingRect();
+}
+
+void CanvasImageItem::viewportMoved(const QGraphicsView &view)
+{
+    if (preview && preview->isMosaic())
+    {
+        preview->viewportMoved(this, viewportArea(view), view.transform().m11() * view.viewport()->devicePixelRatioF());
     }
 }
 
@@ -59,9 +80,17 @@ QRectF CanvasImageItem::boundingRect() const
     return QRectF(QPointF(), QSizeF(preview ? preview->size() : pixels.size()));
 }
 
+bool CanvasImageItem::detailPending() const
+{
+    return preview && preview->detailPending(this);
+}
+
 void CanvasImageItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWidget *widget)
 {
-    if (!preview && pixels.isNull()) return;
+    if (!preview && pixels.isNull())
+    {
+        return;
+    }
     const auto transform = painter->worldTransform();
     const auto scaleX = std::hypot(transform.m11(), transform.m12());
     const auto scaleY = std::hypot(transform.m21(), transform.m22());
@@ -72,7 +101,7 @@ void CanvasImageItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *o
     {
         painter->setRenderHint(QPainter::SmoothPixmapTransform, smooth || qMax(scaleX, scaleY) * density < 1);
         const auto *view = widget ? qobject_cast<QGraphicsView *>(widget->parentWidget()) : nullptr;
-        const auto requested = view ? mapFromScene(view->mapToScene(view->viewport()->rect())).boundingRect() : visible;
+        const auto requested = view ? viewportArea(*view) : visible;
         preview->paint(painter, visible, qMax(scaleX, scaleY) * density, this, requested);
     }
     else if (smooth)
@@ -96,7 +125,7 @@ void CanvasImageItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *o
         painter->setRenderHint(QPainter::SmoothPixmapTransform, sample != pixels.size() && image == &pixels);
         painter->drawImage(boundingRect(), *image, QRectF(image->rect()));
     }
-    if (!smooth && qMin(scaleX, scaleY) >= pixelGridScale)
+    if (!smooth && qMin(scaleX, scaleY) >= pixelGridScale && !detailPending())
     {
         drawPixelGrid(painter, visible);
     }
