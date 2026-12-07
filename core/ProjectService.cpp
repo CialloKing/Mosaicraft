@@ -797,15 +797,30 @@ ServiceResult ProjectService::pack(const ProjectRequest &request, RuntimeContext
         }
         protectOutput(request.outputPath, {pathToUtf8(project.root)});
         OutputPublication publication(request.outputPath, false, request.overwrite, {pathToUtf8(project.root)});
-        std::ofstream output(u8path(publication.workPath()), std::ios::binary);
+        struct Output
+        {
+            std::ofstream stream;
+            mz_uint64 position = 0;
+        };
+        Output output;
+        output.stream.open(u8path(publication.workPath()), std::ios::binary);
         mz_zip_archive zip{};
         zip.m_pIO_opaque = &output;
         zip.m_pWrite = [](void *opaque, mz_uint64 offset, const void *buffer, size_t size) -> size_t
         {
-            auto &stream = *static_cast<std::ofstream *>(opaque);
-            stream.seekp(static_cast<std::streamoff>(offset));
-            stream.write(static_cast<const char *>(buffer), static_cast<std::streamsize>(size));
-            return stream ? size : 0;
+            auto &destination = *static_cast<Output *>(opaque);
+            // 连续写入 ZIP 头、文件名和内容时，跳过会刷新缓冲区的 seekp。
+            if (offset != destination.position)
+            {
+                destination.stream.seekp(static_cast<std::streamoff>(offset));
+            }
+            destination.stream.write(static_cast<const char *>(buffer), static_cast<std::streamsize>(size));
+            if (!destination.stream)
+            {
+                return 0;
+            }
+            destination.position = offset + size;
+            return size;
         };
         if (!mz_zip_writer_init_v2(&zip, 0, MZ_ZIP_FLAG_WRITE_ZIP64))
         {
@@ -838,8 +853,8 @@ ServiceResult ProjectService::pack(const ProjectRequest &request, RuntimeContext
         {
             throw std::runtime_error("cannot finalize ZIP64 archive");
         }
-        output.close();
-        if (!output)
+        output.stream.close();
+        if (!output.stream)
         {
             throw std::runtime_error("ZIP64 write failed");
         }
