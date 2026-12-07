@@ -15,6 +15,7 @@ file(READ "${contracts}" contract_json)
 string(JSON mosaicraft_version GET "${contract_json}" softwareVersion)
 
 qt_add_executable(MosaicraftDesktop WIN32 MACOSX_BUNDLE
+    DesktopTasks.cpp
     CanvasImageItem.cpp
     CanvasImageItem.h
     PreviewImage.cpp
@@ -42,7 +43,7 @@ qt_add_executable(MosaicraftDesktop WIN32 MACOSX_BUNDLE
     ui/MainWindow.ui
     ui/SettingsDialog.ui
 )
-target_link_libraries(MosaicraftDesktop PRIVATE Qt6::Widgets Qt6::Network)
+target_link_libraries(MosaicraftDesktop PRIVATE Qt6::Widgets Qt6::Network Mosaicraft::Core)
 
 set(mosaicraft_icon_dir "${CMAKE_CURRENT_SOURCE_DIR}/resources")
 qt_add_resources(MosaicraftDesktop mosaicraft_app_icon
@@ -66,6 +67,7 @@ elseif(APPLE)
 endif()
 target_include_directories(MosaicraftDesktop PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_compile_definitions(MosaicraftDesktop PRIVATE
+    QT_NO_KEYWORDS
     MOSAICRAFT_DESKTOP_VERSION="${mosaicraft_version}"
 )
 if(MSVC)
@@ -137,8 +139,7 @@ if(MOSAICRAFT_DEPLOY_QT)
         message(FATAL_ERROR "MOSAICRAFT_DEPLOY_QT requires the Qt Image Formats component (WebP and TIFF). Install it in the selected Qt SDK or prepare the pinned SDK with cmake -DMODE=Qt -P cmake/PrepareRelease.cmake.")
     endif()
     include(GNUInstallDirs)
-    if(WIN32 AND TARGET mosaicraft)
-        # The root install places the native backend and its DLLs at the prefix.
+    if(WIN32 AND NOT MOSAICRAFT_DESKTOP_ARCHIVE_LAYOUT)
         set(CMAKE_INSTALL_BINDIR .)
     endif()
     install(TARGETS MosaicraftDesktop BUNDLE DESTINATION . RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
@@ -155,33 +156,30 @@ if(MOSAICRAFT_DEPLOY_QT)
         list(APPEND deploy_options INCLUDE_PLUGINS ${included_plugins})
     endif()
     if(WIN32)
-        # The native backend installer already puts the MSVC runtime beside the GUI.
-        list(APPEND deploy_options NO_COMPILER_RUNTIME)
-    endif()
-    if(WIN32 AND TARGET mosaicraft)
         qt6_generate_deploy_script(TARGET MosaicraftDesktop OUTPUT_SCRIPT deploy_script CONTENT "
-            set(QT_DEPLOY_BIN_DIR .)
-            set(QT_DEPLOY_LIB_DIR .)
+            set(QT_DEPLOY_BIN_DIR \"${CMAKE_INSTALL_BINDIR}\")
+            set(QT_DEPLOY_LIB_DIR \"${CMAKE_INSTALL_BINDIR}\")
             qt6_deploy_runtime_dependencies(EXECUTABLE \"$<TARGET_FILE:MosaicraftDesktop>\"
                 GENERATE_QT_CONF NO_COMPILER_RUNTIME INCLUDE_PLUGINS qwebp qtiff)")
-    else()
+    elseif(APPLE)
         qt_generate_deploy_app_script(TARGET MosaicraftDesktop OUTPUT_SCRIPT deploy_script ${deploy_options})
+    else()
+        # The root install already deployed the native binaries and their dependencies.
+        qt6_generate_deploy_script(TARGET MosaicraftDesktop OUTPUT_SCRIPT deploy_script CONTENT "
+            qt6_deploy_runtime_dependencies(EXECUTABLE \"$<TARGET_FILE:MosaicraftDesktop>\" GENERATE_QT_CONF
+                ${deploy_options} POST_EXCLUDE_FILES \${_resolved})")
     endif()
-    install(SCRIPT "${deploy_script}")
+    set(MOSAICRAFT_QT_DEPLOY_SCRIPT "${deploy_script}" PARENT_SCOPE)
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../BRAND-NOTICE.txt" DESTINATION .)
     if(WIN32)
         install(FILES "${mosaicraft_icon_dir}/mosaicraft-project-icon.ico" DESTINATION "${CMAKE_INSTALL_BINDIR}")
-        if(TARGET mosaicraft AND NOT CMAKE_CROSSCOMPILING)
-            install(CODE [[
-                if("$ENV{DESTDIR}" STREQUAL "" AND NOT "$ENV{MOSAICRAFT_STAGE_INSTALL}" STREQUAL "1")
-                    execute_process(COMMAND "${CMAKE_INSTALL_PREFIX}/MosaicraftDesktop.exe" --register-project-file
-                        COMMAND_ERROR_IS_FATAL ANY)
-                endif()
-            ]])
-        endif()
         if(TARGET mosaicraft)
             set(MOSAICRAFT_QT_IFW_BIN_DIR "$ENV{MOSAICRAFT_QT_IFW_BIN_DIR}" CACHE PATH "Directory containing binarycreator.exe and installerbase.exe")
             if(MOSAICRAFT_QT_IFW_BIN_DIR)
+                set(installer_targets MosaicraftDesktop mosaicraft)
+                if(TARGET MosaicraftWebUI)
+                    list(APPEND installer_targets MosaicraftWebUI)
+                endif()
                 add_custom_target(mosaicraft_desktop_installer
                     COMMAND "${CMAKE_COMMAND}" "-DBUILD_DIR=${CMAKE_BINARY_DIR}" "-DBUILD_CONFIG=$<CONFIG>"
                         "-DQT_IFW_BIN_DIR=${MOSAICRAFT_QT_IFW_BIN_DIR}"
@@ -189,36 +187,14 @@ if(MOSAICRAFT_DEPLOY_QT)
                         "-DSETUP_PLATFORM=${CMAKE_GENERATOR_PLATFORM}" "-DSETUP_COMPILER=${CMAKE_CXX_COMPILER}"
                         "-DOUTPUT_FILE=${CMAKE_BINARY_DIR}/Mosaicraft_v${mosaicraft_version}_desktop_setup.exe"
                         -P "${CMAKE_CURRENT_SOURCE_DIR}/../cmake/MakeDesktopInstaller.cmake"
-                    DEPENDS MosaicraftDesktop
+                    DEPENDS ${installer_targets}
                     VERBATIM)
             endif()
         endif()
     endif()
 endif()
 
-if(TARGET mosaicraft)
-    add_dependencies(MosaicraftDesktop mosaicraft)
-    if(TARGET MosaicraftWebUI)
-        add_dependencies(MosaicraftDesktop MosaicraftWebUI)
-    endif()
-    if(APPLE)
-        # Stage on every requested build, even when only the backend changed.
-        set(backend_dir "$<TARGET_BUNDLE_CONTENT_DIR:MosaicraftDesktop>/MacOS")
-        add_custom_target(mosaicraft_desktop_backend
-            COMMAND ${CMAKE_COMMAND} -E make_directory "${backend_dir}"
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "$<TARGET_FILE:mosaicraft>" "${backend_dir}"
-            VERBATIM
-        )
-        add_dependencies(MosaicraftDesktop mosaicraft_desktop_backend)
-    endif()
-endif()
-
 include(CTest)
 if(BUILD_TESTING)
     add_test(NAME desktop_smoke COMMAND MosaicraftDesktop --smoke-test -platform offscreen)
-    if(TARGET mosaicraft)
-        set_tests_properties(desktop_smoke PROPERTIES
-            ENVIRONMENT "MOSAICRAFT_DESKTOP_SMOKE_CLI=$<TARGET_FILE_DIR:MosaicraftDesktop>/$<TARGET_FILE_NAME:mosaicraft>")
-    endif()
 endif()

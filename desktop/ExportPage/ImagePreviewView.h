@@ -22,7 +22,7 @@ public:
     void zoomIn();
     void zoomOut();
 
-signals:
+Q_SIGNALS:
     void zoomChanged(qreal scale);
 
 protected:

@@ -1,13 +1,14 @@
 #pragma once
 
 #include "LibraryPage/LibraryRegistry.h"
+#include "DesktopTasks.h"
+#include "core/ProjectService.h"
 
 #include <QHash>
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QMainWindow>
 #include <QPixmap>
-#include <QStringConverter>
 #include <QStringList>
 
 #include <memory>
@@ -28,7 +29,6 @@ class QStackedWidget;
 class QTableWidget;
 class QNetworkAccessManager;
 class QPlainTextEdit;
-class QProcess;
 class QProgressBar;
 class QSettings;
 class QTemporaryDir;
@@ -46,7 +46,7 @@ public:
     ~MainWindow() override;
     void start(const QString &path);
     bool openPath(const QString &path);
-    int smokeTest(const QString &captureDirectory);
+    int smokeTest(const QString &captureDirectory, const QString &backend = {});
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -80,7 +80,7 @@ private:
         QSize previewGrid;
         std::shared_ptr<PreviewImage> preview;
         QPixmap reference;
-        QJsonObject previewRequest;
+        std::optional<mosaicraft::MosaicRequest> previewRequest;
         QJsonArray edits;
         QString layout;
         QJsonObject options;
@@ -96,8 +96,6 @@ private:
         Job type = Job::None;
         int documentIndex = -1;
         QString destination;
-        QByteArray response;
-        QString diagnostics;
         QString libraryOperation;
         LibraryEntry libraryEntry;
         bool makeDefault = false;
@@ -111,22 +109,23 @@ private:
     void setupEditor();
     void setupExport();
     void setupDocumentOptions();
-    void setupJobProcess();
     void setupLibraryPage();
     void startLibraryChecks();
     void checkNextStartupLibrary();
-    void finishStartupLibraryCheck(bool processSucceeded, const QString &processError = {});
+    void finishStartupLibraryCheck(quint64 id, DesktopTaskResult result);
     void cancelStartupLibraryCheck(const QString &id);
     void setupLogWindow();
     void updateLogWindow();
     void appendLog(const QString &text, bool completeLine = true);
-    void readTaskOutput(QProcess *child, bool finished = false);
-    void showTaskProgress(QProcess *child, const QJsonObject &progress);
+    void showTaskProgress(quint64 id, const mosaicraft::ProgressSnapshot &progress);
+    quint64 submitTask(DesktopTasks::Work work, DesktopTasks::Completion done, bool background = false);
+    void yieldStartupCheck();
+    std::function<void(QDialog &, std::function<void(const DesktopCapabilities &)>)> deviceProbe();
+    void probeCapabilities(QDialog &dialog, std::function<void(const DesktopCapabilities &)> done);
     QString progressStageLabel(const QString &stage) const;
     void setupTaskDialog();
     void setTaskMessage(const QString &message);
     void dismissTaskDialog();
-    void prepareTaskProcess(QProcess *child);
     void stopTasks();
     void finishClosing();
     void switchWorkspace(Workspace workspace);
@@ -160,9 +159,12 @@ private:
     bool finishPortablePreview(const JobState &completed, bool ok, QString &message);
     void selectTile(QGraphicsView *view, const QPoint &point);
     void replaceTile(QListWidgetItem *item);
-    void sendEditorRequest(QJsonObject request);
-    void receiveEditorReply(const QJsonObject &reply);
-    void editorDisconnected(const QString &error);
+    void startEditorTask(const QString &operation, DesktopTasks::Work work,
+                         std::optional<mosaicraft::MosaicRequest> request = {},
+                         std::optional<mosaicraft::EditorEdit> edit = {});
+    void finishEditorTask(quint64 id, DesktopTaskResult result, std::optional<mosaicraft::MosaicRequest> request,
+                          std::optional<mosaicraft::EditorEdit> edit);
+    bool matchesPreview(const mosaicraft::MosaicRequest &request, const mosaicraft::MosaicRequest &previous) const;
     void formChanged();
     QJsonObject captureOptions() const;
     void applyOptions(const QJsonObject &options);
@@ -171,19 +173,17 @@ private:
     void refreshExportPreview();
     void chooseOutput();
     QString suggestedOutput() const;
-    struct ExportOptions;
-    void collectExportOptions(ExportOptions &options, const Document &document, const QString &destination,
-                              bool preview) const;
-    void collectExecutionOptions(ExportOptions &options, bool useDevice) const;
-    QJsonObject buildEditorRequest(const Document &document, const QString &destination, bool preview = false) const;
-    QStringList buildExportArgs(const Document &document, const QString &destination, bool preview = false) const;
+    mosaicraft::MosaicRequest buildMosaicRequest(const Document &document, const QString &destination,
+                                                 bool preview = false) const;
+    mosaicraft::ProjectRequest buildProjectRequest(const Document &document, const QString &destination,
+                                                   bool preview = false) const;
+    void applyEncodingOptions(mosaicraft::MosaicEngine::Config &config) const;
+    void applyExecutionOptions(mosaicraft::MosaicEngine::Config &config, bool useDevice) const;
     void exportDocument();
     void runExport(const QString &destination);
-    void finishExport(const JobState &completed, bool ok, const QJsonObject &body);
-    void runJob(Job type, const QStringList &args, const QString &destination);
-    void finishJob(bool processSucceeded, const QString &failure = {});
-    QString taskResultMessage(const QByteArray &response, const QString &diagnostics, const QString &processError,
-                              QJsonObject &result) const;
+    void finishExport(const JobState &completed, bool ok, const mosaicraft::ServiceResult &body);
+    void runJob(Job type, const QString &destination);
+    void finishJob(quint64 id, DesktopTaskResult result);
     void refreshLibraryPage(const QString &select = {});
     void updateLibraryActions();
     void loadLibrarySummaries();
@@ -193,29 +193,26 @@ private:
     void appendLibrary();
     void syncLibrary();
     void checkSelectedLibrary();
-    QString saveLibraryCheck(const QString &id, const QString &database, bool ok, const QJsonObject &result,
+    QString saveLibraryCheck(const QString &id, const QString &database, bool ok, const mosaicraft::DesktopLibraryResult &result,
                              const QString &message);
-    QString libraryFailure(const QJsonObject &result, const QString &message) const;
+    QString libraryFailure(const mosaicraft::ServiceResult &result, const QString &message) const;
     QString libraryTaskFailure(const QString &operation, const LibraryEntry &entry, const QString &database,
                                const QString &reason) const;
     QString libraryDatabaseUnavailable(const LibraryEntry &entry) const;
-    QString libraryCliUnavailable() const;
     void showLibraryReport();
     void renderLibraryReport(const LibraryEntry &entry, const QJsonObject &stats);
-    QJsonObject libraryBuildRequest(const LibraryEntry &entry, bool append = false) const;
+    static mosaicraft::BuildRequest libraryReadRequest(const QString &database, const QString &root = {});
+    mosaicraft::BuildRequest libraryBuildRequest(const LibraryEntry &entry, bool append = false) const;
     void invalidateLibraryPreviews(const QString &root);
     void cancelLibraryTask();
-    void startLibraryWorker(QProcess *child, const QString &cli, const QString &operation,
-                            const QJsonObject &request);
-    bool runLibraryTask(const QString &operation, const QJsonObject &request, const QString &message,
+    bool runLibraryTask(const QString &operation, mosaicraft::BuildRequest request, const QString &message,
                         const LibraryEntry &entry = {}, bool makeDefault = false);
-    void finishLibraryTask(const JobState &task, bool ok, const QJsonObject &result, const QString &message);
+    void finishLibraryTask(const JobState &task, const mosaicraft::DesktopLibraryResult &result, const QString &message);
     void bindLibrary(Document &document, const LibraryEntry &entry) const;
     QString documentLibraryRoot(const Document &document) const;
     bool chooseProjectLibrary(LibraryEntry &entry, bool allowEmpty, const QString &selected = {});
     bool ensureDocumentLibrary(Document &document);
     QString documentLibrary(const Document &document) const;
-    QString resolveCli() const;
     void showAbout();
     void checkUpdates();
 
@@ -225,18 +222,13 @@ private:
     QGraphicsScene *canvasScene;
     QGraphicsScene *compareScene;
     QNetworkAccessManager *network;
-    QProcess *process;
-    QProcess *editor;
-    QProcess *startupLibraryProcess = nullptr;
+    DesktopTasks tasks;
+    quint64 jobTask = 0, editorTask = 0, startupTask = 0;
     QStringList startupLibraryChecks;
     QString startupLibraryId;
     QString startupLibraryDatabase;
     QDialog *logWindow = nullptr;
     QPlainTextEdit *logOutput = nullptr;
-    QStringDecoder jobOutputDecoder{QStringDecoder::Utf8};
-    QStringDecoder editorOutputDecoder{QStringDecoder::Utf8};
-    QStringDecoder startupOutputDecoder{QStringDecoder::Utf8};
-    QString jobOutputTail, editorOutputTail, startupOutputTail, startupDiagnostics;
     QWidget *taskDialog = nullptr;
     QLabel *taskMessage = nullptr;
     QLabel *taskCounts = nullptr;
@@ -244,9 +236,6 @@ private:
     QLabel *backgroundProgressLabel = nullptr;
     QProgressBar *backgroundProgressBar = nullptr;
     QPushButton *taskCancel = nullptr;
-    QTimer *shutdownTimer = nullptr;
-    std::unique_ptr<QTemporaryDir> taskControl;
-    std::unique_ptr<QTemporaryDir> libraryTaskControl;
     std::unique_ptr<QTemporaryDir> previewFiles;
     std::shared_ptr<QTemporaryDir> pendingPreview;
     QList<QWidget *> fields;
@@ -282,10 +271,7 @@ private:
     QPointF panStart;
     QGraphicsView *dragView = nullptr;
     qreal zoom = 1;
-    QByteArray editorCommand, editorResponse;
-    QJsonObject editorRequest;
     QString editorOperation, pendingExport;
-    int editorProgressId = 0;
     int editorOwner = -1;
     int currentCandidate = 0;
     int nextDocumentId = 0;

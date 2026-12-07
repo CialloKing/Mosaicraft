@@ -1,4 +1,6 @@
 #include "MainWindow.h"
+#include "core/ApiJson.h"
+#include <QJsonDocument>
 
 #include "LibraryLocation.h"
 #include "LibraryDialog.h"
@@ -313,7 +315,7 @@ void MainWindow::loadLibrarySummaries()
         const auto database = libraryDatabaseAt(entry.root, entry.managed);
         if (!database.isEmpty() && librarySummaries.value(entry.id)["stamp"] != libraryStamp(database))
         {
-            runLibraryTask("library-summary", {{"dbPath", database}}, {}, entry);
+            runLibraryTask("library-summary", libraryReadRequest(database), {}, entry);
             return;
         }
     }
@@ -339,20 +341,22 @@ void MainWindow::importLibrary()
         libraryFeedback->setText(libraryTaskFailure("library-import", entry, {}, libraryDatabaseUnavailable(entry)));
         return;
     }
-    runLibraryTask("library-import", {{"dbPath", database}}, tr("正在读取图库…"), entry);
+    runLibraryTask("library-import", libraryReadRequest(database), tr("正在读取图库…"), entry);
 }
 
-void MainWindow::finishLibraryTask(const JobState &task, bool ok, const QJsonObject &result, const QString &message)
+void MainWindow::finishLibraryTask(const JobState &task, const mosaicraft::DesktopLibraryResult &result, const QString &message)
 {
+    const bool ok = result.status.ok;
     const auto &entry = task.libraryEntry;
     const auto operation = task.libraryOperation;
     const auto error = [&] {
         return task.cancelRequested ? message : libraryTaskFailure(operation, entry, task.destination,
-                                                                   libraryFailure(result, message));
+                                                                   libraryFailure(result.status, message));
     };
     if (operation == "library-summary")
     {
-        auto summary = ok ? result : QJsonObject{{"error", error()}};
+        auto summary = ok ? QJsonObject{{"width", result.width}, {"height", result.height}, {"total", result.total}}
+                          : QJsonObject{{"error", error()}};
         summary["stamp"] = libraryStamp(task.destination);
         librarySummaries.insert(entry.id, summary);
         refreshLibraryPage();
@@ -363,17 +367,19 @@ void MainWindow::finishLibraryTask(const JobState &task, bool ok, const QJsonObj
         auto registered = entry;
         if (operation == "library-import")
         {
-            registered.options.size = {result["width"].toInt(), result["height"].toInt()};
+            registered.options.size = {result.width, result.height};
         }
         if (ok && libraries.store(registered, task.makeDefault))
         {
             if (operation == "library-import")
             {
-                auto summary = result;
+                QJsonObject summary{{"width", result.width}, {"height", result.height}, {"total", result.total}};
                 summary["stamp"] = libraryStamp(task.destination);
                 librarySummaries.insert(entry.id, summary);
             }
-            libraryFeedback->setText(operation == "library-import" ? tr("已导入图库。") : tr("图库已建成。"));
+            const auto notice = operation == "library-import" ? tr("已导入图库。") : tr("图库已建成。");
+            libraryFeedback->setText(notice);
+            appendLog(notice);
             refreshLibraryPage(entry.id);
             loadLibrarySummaries();
         }
@@ -388,7 +394,7 @@ void MainWindow::finishLibraryTask(const JobState &task, bool ok, const QJsonObj
     else if (operation == "maintain-library" || operation == "append-library")
     {
         const bool appended = operation == "append-library";
-        const bool changed = appended || result["state"].toString() == "rebuilt";
+        const bool changed = appended || result.rebuilt.value_or(false);
         if (changed)
         {
             // Append recovery can change paths even when processing new files fails.
@@ -423,10 +429,12 @@ void MainWindow::finishLibraryTask(const JobState &task, bool ok, const QJsonObj
     }
     else if (operation == "report-library")
     {
-        if (ok)
+        if (ok && result.stats)
         {
-            libraryReports.insert(entry.id, {{"stamp", libraryStamp(task.destination)}, {"stats", result["stats"]}});
-            renderLibraryReport(entry, result["stats"].toObject());
+            const auto stats = QJsonDocument::fromJson(QByteArray::fromStdString(
+                mosaicraft::databaseStatsToJson(*result.stats).dump())).object();
+            libraryReports.insert(entry.id, {{"stamp", libraryStamp(task.destination)}, {"stats", stats}});
+            renderLibraryReport(entry, stats);
             libraryFeedback->clear();
         }
         else
@@ -444,7 +452,7 @@ void MainWindow::finishLibraryTask(const JobState &task, bool ok, const QJsonObj
     updateLibraryActions();
 }
 
-QString MainWindow::saveLibraryCheck(const QString &id, const QString &database, bool ok, const QJsonObject &result,
+QString MainWindow::saveLibraryCheck(const QString &id, const QString &database, bool ok, const mosaicraft::DesktopLibraryResult &result,
                                     const QString &message)
 {
     const auto *entry = libraries.find(id);
@@ -459,17 +467,19 @@ QString MainWindow::saveLibraryCheck(const QString &id, const QString &database,
             : tr("检查期间图库数据库已更换为“%1”。请重新检查。").arg(displayPath(current));
         return libraryTaskFailure("check-library", *entry, database, reason);
     }
-    if (!result.contains("health") || (!ok && result["diagnostic"].toObject()["code"] != "library_integrity_failed"))
+    if (!result.health || (!ok && result.status.runtime.diagnostic.code != "library_integrity_failed"))
     {
-        return libraryTaskFailure("check-library", *entry, database, libraryFailure(result, message));
+        return libraryTaskFailure("check-library", *entry, database, libraryFailure(result.status, message));
     }
 
+    const auto health = QJsonDocument::fromJson(QByteArray::fromStdString(
+        mosaicraft::databaseHealthToJson(*result.health).dump())).object();
     auto checked = *entry;
     checked.check = {{"ok", ok}, {"at", QDateTime::currentDateTimeUtc().toString(Qt::ISODate)},
-                     {"database", database}, {"health", result["health"]}};
-    if (result.contains("bytes"))
+                     {"database", database}, {"health", health}};
+    if (result.bytes)
     {
-        checked.check.insert("bytes", result["bytes"]);
+        checked.check.insert("bytes", qint64(*result.bytes));
     }
     const auto saved = libraries.store(checked);
     if (saved)
@@ -493,7 +503,6 @@ QString MainWindow::saveLibraryCheck(const QString &id, const QString &database,
     {
         return tr("图库完整性检查通过。");
     }
-    const auto health = result["health"].toObject();
     return tr("图库“%1”发现完整性异常。缺失文件 %L2 个，无法读取 %L3 个，损坏图像 %L4 张，无效特征 %L5 条。详情见图库报告。")
         .arg(checked.name).arg(health["missingFiles"].toInteger()).arg(health["unreadableFiles"].toInteger())
         .arg(health["corruptImages"].toInteger()).arg(health["invalidFeatures"].toInteger());
@@ -503,7 +512,7 @@ void MainWindow::createLibrary()
 {
     LibraryEntry entry;
     bool makeDefault = false;
-    if (!editLibraryEntry(this, entry, true, makeDefault, resolveCli()))
+    if (!editLibraryEntry(this, entry, true, makeDefault, deviceProbe()))
     {
         return;
     }
@@ -530,7 +539,7 @@ void MainWindow::editLibrary()
         edited.options.size = {summary["width"].toInt(), summary["height"].toInt()};
     }
     bool makeDefault = false;
-    if (editLibraryEntry(this, edited, false, makeDefault, resolveCli()))
+    if (editLibraryEntry(this, edited, false, makeDefault, deviceProbe()))
     {
         const auto *current = libraries.find(edited.id);
         if (!current)
@@ -588,10 +597,10 @@ void MainWindow::syncLibrary()
     runLibraryTask("maintain-library", libraryBuildRequest(*entry), tr("正在同步来源…"), *entry);
 }
 
-QString MainWindow::libraryFailure(const QJsonObject &result, const QString &message) const
+QString MainWindow::libraryFailure(const mosaicraft::ServiceResult &result, const QString &message) const
 {
-    const auto diagnostic = result["diagnostic"].toObject();
-    const auto code = diagnostic["code"].toString(result["code"].toString());
+    const auto &diagnostic = result.runtime.diagnostic;
+    const auto code = QString::fromStdString(diagnostic.code);
     QStringList details;
     if (code == "library_incompatible")
     {
@@ -633,7 +642,7 @@ QString MainWindow::libraryFailure(const QJsonObject &result, const QString &mes
     {
         details.append(tr("图库锁文件已打开，但系统无法加锁。请查看下方的系统错误。"));
     }
-    const auto detail = diagnostic["message"].toString();
+    const auto detail = QString::fromStdString(diagnostic.message);
     if (!message.isEmpty())
     {
         details.append(message);
@@ -647,12 +656,12 @@ QString MainWindow::libraryFailure(const QJsonObject &result, const QString &mes
     {
         identifiers.append(tr("错误代码 %1").arg(code));
     }
-    const auto stage = diagnostic["stage"].toString();
+    const auto stage = QString::fromStdString(diagnostic.stage);
     if (!stage.isEmpty())
     {
         identifiers.append(tr("阶段 %1").arg(stage));
     }
-    const auto field = diagnostic["field"].toString();
+    const auto field = QString::fromStdString(diagnostic.field);
     if (!field.isEmpty())
     {
         identifiers.append(tr("字段 %1").arg(field));
@@ -661,7 +670,7 @@ QString MainWindow::libraryFailure(const QJsonObject &result, const QString &mes
     {
         details.append(identifiers.join(QStringLiteral(" · ")));
     }
-    const auto path = diagnostic["path"].toString();
+    const auto path = QString::fromStdString(diagnostic.path);
     if (!path.isEmpty())
     {
         details.append(tr("错误涉及的路径“%1”。").arg(displayPath(path)));
@@ -734,7 +743,7 @@ void MainWindow::checkSelectedLibrary()
         const auto database = libraryDatabaseAt(entry->root, entry->managed);
         if (!database.isEmpty())
         {
-            runLibraryTask("check-library", {{"dbPath", database}, {"root", entry->root}},
+            runLibraryTask("check-library", libraryReadRequest(database, entry->root),
                            tr("正在检查图库文件和特征…"), *entry);
         }
     }
@@ -756,6 +765,6 @@ void MainWindow::showLibraryReport()
             updateLibraryActions();
             return;
         }
-        runLibraryTask("report-library", {{"dbPath", database}}, tr("正在统计图库覆盖…"), *entry);
+        runLibraryTask("report-library", libraryReadRequest(database), tr("正在统计图库覆盖…"), *entry);
     }
 }

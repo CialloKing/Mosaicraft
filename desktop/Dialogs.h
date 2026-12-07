@@ -3,6 +3,9 @@
 #include <QSize>
 #include <QString>
 
+#include <functional>
+
+class QDialog;
 class QSettings;
 class QWidget;
 
@@ -21,5 +24,8 @@ struct LibraryBuildOptions
     QString cropDevice = QStringLiteral("auto");
 };
 
-bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const QString &cli);
+struct DesktopCapabilities;
+using DeviceProbe = std::function<void(QDialog &, std::function<void(const DesktopCapabilities &)>)>;
+
+bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const DeviceProbe &probe);
 LibraryBuildOptions libraryBuildOptions(const QSettings &settings);

@@ -175,22 +175,6 @@
         <translation>Background task progress</translation>
     </message>
     <message>
-        <source>无法启动命令行程序“%1”。%2</source>
-        <translation>Could not start the command-line program "%1". %2</translation>
-    </message>
-    <message>
-        <source>命令行程序异常退出（退出代码 %1）。</source>
-        <translation>The command-line program crashed (exit code %1).</translation>
-    </message>
-    <message>
-        <source>命令行程序退出代码为 %1。</source>
-        <translation>The command-line program exited with code %1.</translation>
-    </message>
-    <message>
-        <source>命令行程序报告失败，但未返回原因。</source>
-        <translation>The command-line program reported a failure without a reason.</translation>
-    </message>
-    <message>
         <source>任务结果缺少布尔类型的 ok 字段。</source>
         <translation>The task response is missing a boolean ok field.</translation>
     </message>
@@ -203,10 +187,6 @@
         <translation>Could not parse the task response at byte offset %1. %2</translation>
     </message>
     <message>
-        <source>命令行程序未返回任务结果。</source>
-        <translation>The command-line program returned no task response.</translation>
-    </message>
-    <message>
         <source>无法运行启动时图库检查。&#10;%1</source>
         <translation>Could not run startup library checks.&#10;%1</translation>
     </message>
@@ -215,20 +195,12 @@
         <translation>Could not create a temporary library-task directory in "%1". %2</translation>
     </message>
     <message>
-        <source>命令行程序“%1”%2。请在「设置 → 通用设置」重新选择程序。</source>
-        <translation>The command-line program "%1" %2. Select the program again in Settings → General.</translation>
-    </message>
-    <message>
         <source>不是可执行文件</source>
         <translation>is not an executable file</translation>
     </message>
     <message>
         <source>不存在</source>
         <translation>does not exist</translation>
-    </message>
-    <message>
-        <source>在客户端目录“%1”和系统 PATH 中均未找到 Mosaicraft CLI。请在「设置 → 通用设置」选择程序。</source>
-        <translation>Mosaicraft CLI was not found in the client directory "%1" or on PATH. Select the program in Settings → General.</translation>
     </message>
     <message>
         <source>系统无法打开图库“%1”的目录“%2”。</source>
@@ -911,16 +883,8 @@
         <translation>Could not create the preview directory.</translation>
     </message>
     <message>
-        <source>预览进程已结束。请确认当前 CLI 来自桌面版构建。</source>
-        <translation>The preview process ended. Check that the CLI was built with desktop support.</translation>
-    </message>
-    <message>
         <source>正在导出作品…</source>
         <translation>Exporting…</translation>
-    </message>
-    <message>
-        <source>未收到有效的 CLI 结果。</source>
-        <translation>No valid CLI result was received.</translation>
     </message>
     <message>
         <source>预览图已生成</source>
@@ -1009,10 +973,6 @@
 %1</translation>
     </message>
     <message>
-        <source>未找到 Mosaicraft CLI。请在「设置 → 通用设置」选择桌面版的程序。</source>
-        <translation>Mosaicraft CLI not found. Select the CLI built with desktop support in Settings → General.</translation>
-    </message>
-    <message>
         <source>无法读取生成的预览图。</source>
         <translation>Could not load the generated preview.</translation>
     </message>
@@ -1035,12 +995,10 @@
     <message>
         <source>Mosaicraft Desktop %1
 
-Qt Widgets 本地桌面工作区。
-使用 Mosaicraft CLI 建库、匹配和导出。</source>
+Qt Widgets 本地桌面工作区。</source>
         <translation>Mosaicraft Desktop %1
 
-A local Qt Widgets workspace.
-Uses the Mosaicraft CLI for library builds, matching, and exports.</translation>
+A local Qt Widgets workspace.</translation>
     </message>
     <message>
         <source>Mosaicraft 对图标与品牌标识保留所有权利，独立使用须经书面许可。</source>
@@ -1493,12 +1451,8 @@ Uses the Mosaicraft CLI for library builds, matching, and exports.</translation>
         <translation>Open Log Window</translation>
     </message>
     <message>
-        <source>设置本地 CLI 和默认的文件保存行为。</source>
-        <translation>Set the local CLI and defaults for saving files.</translation>
-    </message>
-    <message>
-        <source>CLI 程序</source>
-        <translation>CLI Executable</translation>
+        <source>设置默认的文件保存行为。</source>
+        <translation>Set defaults for saving files.</translation>
     </message>
     <message>
         <source>自动查找同目录或 PATH</source>
@@ -1525,8 +1479,8 @@ Uses the Mosaicraft CLI for library builds, matching, and exports.</translation>
         <translation>Do not keep</translation>
     </message>
     <message>
-        <source>这些设置应用于后续任务。程序会自动检测当前 CLI 可用的 GPU。</source>
-        <translation>Applies to future jobs. GPUs available to the current CLI are detected automatically.</translation>
+        <source>这些设置应用于后续任务。程序会自动检测可用的 GPU。</source>
+        <translation>Applies to future jobs. Available GPUs are detected automatically.</translation>
     </message>
     <message>
         <source>默认后端</source>
@@ -1559,10 +1513,6 @@ Uses the Mosaicraft CLI for library builds, matching, and exports.</translation>
     <message>
         <source>跟随系统</source>
         <translation>System Default</translation>
-    </message>
-    <message>
-        <source>选择本地 Mosaicraft CLI</source>
-        <translation>Choose Local Mosaicraft CLI</translation>
     </message>
     <message>
         <source>归一化与扫描</source>

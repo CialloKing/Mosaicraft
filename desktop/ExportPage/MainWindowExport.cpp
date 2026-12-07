@@ -27,10 +27,6 @@ void initializeCombo(QComboBox *control, const QStringList &values)
     }
 }
 
-QString dimensions(int width, int height)
-{
-    return QString("%1x%2").arg(width).arg(height);
-}
 
 }
 
@@ -191,166 +187,105 @@ void MainWindow::refreshExportPreview()
     ui->revealExportButton->setEnabled(document && !document->outputLocation.isEmpty());
 }
 
-// 表单值只收集一次；只有真正启动 CLI 才需要将其转成字符串参数。
-struct MainWindow::ExportOptions
+mosaicraft::MosaicRequest MainWindow::buildMosaicRequest(const Document &document, const QString &destination,
+                                                        bool preview) const
 {
-    bool structured = false;
-    QJsonObject request;
-    QStringList args;
-
-    template <typename T>
-    void set(const char *option, const char *field, const T &value)
+    using namespace mosaicraft;
+    MosaicRequest request;
+    request.inputPath = document.target.toStdString();
+    request.outputPath = destination.toStdString();
+    const auto library = documentLibrary(document);
+    if (!library.isEmpty())
     {
-        if (structured)
-        {
-            request.insert(field, QJsonValue(value));
-        }
-        else if constexpr (std::is_same_v<T, QString>)
-        {
-            args << option << value;
-        }
-        else
-        {
-            args << option << QString::number(value);
-        }
+        request.dbPath = QFileInfo(library).absoluteFilePath().toStdString();
     }
-
-    void size(const char *option, const char *widthField, const char *heightField, int width, int height)
+    auto &config = request.config;
+    config.outputMode = preview ? OutputMode::Image : parseOutputMode(ui->outputMode->currentData().toString().toStdString());
+    request.atomicOutput = true;
+    request.directoryOutput = config.outputMode != OutputMode::Image;
+    config.tileW = ui->matchWidth->value();
+    config.tileH = ui->matchHeight->value();
+    config.outW = ui->targetWidth->value();
+    config.outH = ui->targetHeight->value();
+    config.candidates = ui->candidates->value();
+    config.topNRandom = ui->randomTop->value();
+    config.lRange = ui->lightnessRange->value();
+    config.neighborWindow = ui->neighborWindow->value();
+    config.neighborPenalty = ui->neighborPenalty->value();
+    config.usePenalty = ui->reusePenalty->value();
+    config.labWeight = ui->labWeight->value();
+    config.gridWeight = ui->gridWeight->value();
+    config.tinyWeight = ui->tinyWeight->value();
+    config.edgeWeight = ui->edgeWeight->value();
+    config.scoreMode = parseScoreMode(ui->scoreMode->currentData().toString().toStdString());
+    config.adaptiveWeights = ui->adaptiveWeights->isChecked();
+    config.analyze = ui->analyzeExport->isChecked();
+    const auto seed = ui->seedEdit->text();
+    if (!seed.isEmpty())
     {
-        if (structured)
-        {
-            request.insert(widthField, width);
-            request.insert(heightField, height);
-        }
-        else
-        {
-            args << option << dimensions(width, height);
-        }
+        config.seed = static_cast<uint32_t>(seed.toULongLong());
     }
-
-    void flag(const char *option, const char *field, bool enabled)
-    {
-        if (!enabled)
-        {
-            return;
-        }
-        if (structured)
-        {
-            request.insert(field, true);
-        }
-        else
-        {
-            args << option;
-        }
-    }
-};
-
-QStringList MainWindow::buildExportArgs(const Document &document, const QString &destination, bool preview) const
-{
-    ExportOptions options;
-    collectExportOptions(options, document, destination, preview);
-    return std::move(options.args);
-}
-
-QJsonObject MainWindow::buildEditorRequest(const Document &document, const QString &destination, bool preview) const
-{
-    ExportOptions options{true};
-    collectExportOptions(options, document, destination, preview);
-    return std::move(options.request);
-}
-
-void MainWindow::collectExportOptions(ExportOptions &options, const Document &document, const QString &destination,
-                                      bool preview) const
-{
-    const bool portable = !document.manifest.isEmpty();
-    const auto mode = preview ? (portable ? QStringLiteral("deepzoom") : QStringLiteral("image"))
-                              : ui->outputMode->currentData().toString();
-    const bool image = mode == "image";
-    const bool html = mode == "html";
-    if (options.structured)
-    {
-        options.request.insert("inputPath", document.target);
-    }
-    else
-    {
-        options.args = {portable ? "render" : "create", portable ? document.manifest : document.target};
-    }
-    options.set("-o", "outputPath", destination);
-    options.set("--mode", "outputMode", mode);
-    if (!portable)
-    {
-        const auto library = documentLibrary(document);
-        if (!library.isEmpty())
-        {
-            options.set("-l", "dbPath", QFileInfo(library).absoluteFilePath());
-        }
-        options.size("--match-tile", "tileW", "tileH", ui->matchWidth->value(), ui->matchHeight->value());
-        options.set("--target-size", "targetSize", dimensions(ui->targetWidth->value(), ui->targetHeight->value()));
-        options.set("--candidates", "candidates", ui->candidates->value());
-        options.set("--random-top", "topNRandom", ui->randomTop->value());
-        options.set("--l-range", "lRange", ui->lightnessRange->value());
-        options.set("--neighbor-window", "neighborWindow", ui->neighborWindow->value());
-        options.set("--neighbor-penalty", "neighborPenalty", ui->neighborPenalty->value());
-        options.set("--reuse-penalty", "usePenalty", ui->reusePenalty->value());
-        options.set("--lab-weight", "labWeight", ui->labWeight->value());
-        options.set("--grid-weight", "gridWeight", ui->gridWeight->value());
-        options.set("--tiny-weight", "tinyWeight", ui->tinyWeight->value());
-        options.set("--edge-weight", "edgeWeight", ui->edgeWeight->value());
-        options.set("--score-mode", "scoreMode", ui->scoreMode->currentData().toString());
-        options.flag("--adaptive-weights", "adaptiveWeights", ui->adaptiveWeights->isChecked());
-        options.flag("--analyze", "analyze", ui->analyzeExport->isChecked());
-        options.flag("--resource-monitor", "resourceMonitor", !preview && ui->monitorExport->isChecked());
-        const auto seed = ui->seedEdit->text();
-        if (!seed.isEmpty())
-        {
-            bool numeric = false;
-            const auto value = seed.toLongLong(&numeric);
-            if (options.structured && numeric)
-            {
-                options.set("--seed", "seed", value);
-            }
-            else
-            {
-                options.set("--seed", "seed", seed);
-            }
-        }
-    }
-    collectExecutionOptions(options, !portable);
-    options.size("--output-tile", "nativeTileW", "nativeTileH", ui->tileWidth->value(), ui->tileHeight->value());
-    const auto blend = portable ? document.options.value("targetBlend").toDouble(ui->targetBlend->value())
-                                : ui->targetBlend->value();
-    if (portable && !options.structured)
-        options.set("--target-blend", "overlayStrength", QString::number(blend, 'g', QLocale::FloatingPointShortest));
-    else
-        options.set("--target-blend", "overlayStrength", blend);
+    applyExecutionOptions(config, true);
+    config.nativeTileW = ui->tileWidth->value();
+    config.nativeTileH = ui->tileHeight->value();
+    config.outputTileExplicit = true;
+    config.overlayStrength = ui->targetBlend->value();
     if (preview)
     {
-        if (portable)
-        {
-            options.set("--quality", "quality", 100);
-        }
-        return;
+        return request;
     }
-    options.flag("--benchmark", "benchmark", ui->benchmarkExport->isChecked());
-    options.flag("--overwrite", "overwrite", ui->allowOverwrite->isChecked());
-    if (image)
+    request.resourceMonitor = ui->monitorExport->isChecked();
+    request.overwrite = ui->allowOverwrite->isChecked();
+    applyEncodingOptions(config);
+    return request;
+}
+
+mosaicraft::ProjectRequest MainWindow::buildProjectRequest(const Document &document, const QString &destination,
+                                                          bool preview) const
+{
+    using namespace mosaicraft;
+    ProjectRequest request;
+    request.projectPath = document.manifest.toStdString();
+    request.outputPath = destination.toStdString();
+    auto &config = request.config;
+    config.outputMode = preview ? OutputMode::DeepZoom : parseOutputMode(ui->outputMode->currentData().toString().toStdString());
+    applyExecutionOptions(config, false);
+    config.nativeTileW = ui->tileWidth->value();
+    config.nativeTileH = ui->tileHeight->value();
+    config.outputTileExplicit = true;
+    config.overlayStrength = document.options.value("targetBlend").toDouble(ui->targetBlend->value());
+    if (!preview)
     {
-        const auto format = ui->outputFormat->currentData().toString();
-        options.set("--format", "format", format);
-        options.set("--write-mode", "writeMode", ui->writeMode->currentData().toString());
-        options.flag("--thumbnail", "generatePreview", ui->exportThumbnail->isChecked());
-        if (format == "png")
+        applyEncodingOptions(config);
+    }
+    request.outputTileExplicit = true;
+    request.blendExplicit = true;
+    request.overwrite = !preview && ui->allowOverwrite->isChecked();
+    return request;
+}
+
+void MainWindow::applyEncodingOptions(mosaicraft::MosaicEngine::Config &config) const
+{
+    using mosaicraft::OutputMode;
+    config.benchmark = ui->benchmarkExport->isChecked();
+    if (config.outputMode == OutputMode::Image)
+    {
+        config.outputFormat = ui->outputFormat->currentData().toString().toStdString();
+        config.formatExplicit = !config.outputFormat.empty();
+        config.writeMode = ui->writeMode->currentData().toString().toStdString();
+        config.generatePreview = ui->exportThumbnail->isChecked();
+        if (config.outputFormat == "png")
         {
-            options.set("--png-compression", "pngLevel", ui->outputPng->value());
+            config.pngCompressionLevel = ui->outputPng->value();
         }
-        if (format == "jpg" || format == "webp")
+        else if (config.outputFormat == "jpg" || config.outputFormat == "webp")
         {
-            options.set("--quality", "quality", ui->outputQuality->value());
+            config.jpegQuality = ui->outputQuality->value();
         }
     }
-    else if (!html)
+    else if (config.outputMode != OutputMode::Html)
     {
-        options.set("--quality", "quality", ui->outputQuality->value());
+        config.jpegQuality = ui->outputQuality->value();
     }
 }
 
@@ -391,30 +326,33 @@ void MainWindow::runExport(const QString &destination)
     const auto &document = documents[activeDocument];
     if (previewCurrent())
     {
-        sendEditorRequest({{"op", "export"}, {"request", buildEditorRequest(document, destination)},
-                           {"destination", destination}});
+        auto request = buildMosaicRequest(document, destination);
+        startEditorTask("export", [request](auto &session, auto &runtime)
+        {
+            return session.exportSelection(request, runtime);
+        }, request);
     }
     else
     {
-        runJob(Job::Export, buildExportArgs(document, destination), destination);
+        runJob(Job::Export, destination);
     }
 }
 
-void MainWindow::collectExecutionOptions(ExportOptions &options, bool useDevice) const
+void MainWindow::applyExecutionOptions(mosaicraft::MosaicEngine::Config &config, bool useDevice) const
 {
-    options.set("--threads", "threads", qBound(0, settings.value("preferences/threads", 0).toInt(), 256));
+    config.threads = qBound(0, settings.value("preferences/threads", 0).toInt(), 256);
     if (useDevice)
     {
-        options.set("--backend", "backend", settings.value("preferences/backend", "auto").toString());
-        const auto device = settings.value("preferences/device").toString();
-        if (!device.isEmpty())
+        config.backend = mosaicraft::parseBackend(settings.value("preferences/backend", "auto").toString().toStdString());
+        config.device = settings.value("preferences/device", "auto").toString().toStdString();
+        if (config.device.empty())
         {
-            options.set("--device", "device", device);
+            config.device = "auto";
         }
     }
 }
 
-void MainWindow::finishExport(const JobState &completed, bool ok, const QJsonObject &body)
+void MainWindow::finishExport(const JobState &completed, bool ok, const mosaicraft::ServiceResult &body)
 {
     auto &document = documents[completed.documentIndex];
     document.resultMessage = ok ? tr("导出完成") : tr("导出失败");
@@ -424,16 +362,15 @@ void MainWindow::finishExport(const JobState &completed, bool ok, const QJsonObj
         document.resultImage.clear();
         document.outputLocation = completed.destination;
         QString thumbnail;
-        for (const auto value : body["artifacts"].toArray())
+        for (const auto &artifact : body.runtime.artifacts)
         {
-            const auto artifact = value.toObject();
-            const auto path = artifact["path"].toString();
-            if (artifact["kind"].toString() == "image")
+            const auto path = QString::fromStdString(artifact.path);
+            if (artifact.kind == "image")
             {
                 document.resultImage = path;
                 document.outputLocation = path;
             }
-            if (artifact["id"].toString() == "preview")
+            if (artifact.id == "preview")
             {
                 thumbnail = path;
             }
@@ -442,10 +379,10 @@ void MainWindow::finishExport(const JobState &completed, bool ok, const QJsonObj
         {
             document.resultImage = thumbnail;
         }
-        const auto runtime = body["runtime"].toObject();
-        document.resultSize = {runtime["width"].toInt(), runtime["height"].toInt()};
-        const auto backend = runtime["featureBackend"].toString();
-        const auto device = runtime["device"].toString();
+        const auto &runtime = body.runtime;
+        document.resultSize = {int(runtime.width), int(runtime.height)};
+        const auto backend = QString::fromStdString(runtime.featureBackend);
+        const auto device = QString::fromStdString(runtime.computeDevice);
         if (!backend.isEmpty() && backend != "none")
         {
             document.resultMessage += tr(" · 后端 %1").arg(backend);

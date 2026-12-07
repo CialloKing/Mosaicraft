@@ -97,10 +97,10 @@ class RuntimeContext
     using ProgressHandler = std::function<void(const ProgressSnapshot &)>;
     using DiagnosticHandler = std::function<void(const Diagnostic &)>;
 
-    explicit RuntimeContext(bool console = true, const std::filesystem::path &cancelFile = {},
-                            StageHandler stageHandler = {}, ProgressHandler progressHandler = {},
+    explicit RuntimeContext(bool console = true, StageHandler stageHandler = {},
+                            ProgressHandler progressHandler = {},
                             const std::atomic_bool *cancel = nullptr, DiagnosticHandler diagnosticHandler = {})
-        : m_console(console), m_cancelFile(cancelFile), m_stageHandler(std::move(stageHandler)),
+        : m_console(console), m_stageHandler(std::move(stageHandler)),
           m_progressHandler(std::move(progressHandler)), m_cancel(cancel),
           m_diagnosticHandler(std::move(diagnosticHandler))
     {
@@ -136,14 +136,11 @@ class RuntimeContext
 
   private:
     bool m_console;
-    const std::filesystem::path m_cancelFile;
     const StageHandler m_stageHandler;
     // 观察者在进度锁内按顺序收到快照，不应再访问当前 RuntimeContext。
     const ProgressHandler m_progressHandler;
     const std::atomic_bool *const m_cancel;
     const DiagnosticHandler m_diagnosticHandler;
-    mutable std::atomic<int64_t> m_nextCancelCheck{0};
-    mutable std::atomic_bool m_canceled{false};
     std::string m_usageDb, m_usageHash, m_usageTarget;
     std::unordered_map<int, int> m_pendingUsage;
     mutable std::mutex m_mutex;
@@ -156,7 +153,6 @@ class RuntimeContext
 };
 
 std::string truncateUtf8(const std::string &text, size_t bytes);
-std::filesystem::path desktopTaskCancellationFile();
 
 // 解析器在读取字段时记录字段名，避免从面向人的英文错误中反推字段。
 struct RequestError

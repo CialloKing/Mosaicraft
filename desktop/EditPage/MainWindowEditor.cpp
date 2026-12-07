@@ -14,7 +14,8 @@
 #include <QLocale>
 #include <QMessageBox>
 #include <QMouseEvent>
-#include <QProcess>
+#include <QImage>
+#include "core/UnicodeIO.h"
 #include <QRegularExpressionValidator>
 #include <QSignalBlocker>
 #include <QStyledItemDelegate>
@@ -64,11 +65,22 @@ private:
     mutable QCache<QString, QIcon> thumbnails{160};
 };
 
-QPixmap replyPixmap(const QJsonObject &reply, const QString &member)
+QPixmap displayPixels(const mosaicraft::EditorPixels &pixels)
 {
-    QPixmap image;
-    image.loadFromData(QByteArray::fromBase64(reply[member].toString().toLatin1()), "JPEG");
-    return image;
+    if (!pixels || pixels->empty())
+    {
+        return {};
+    }
+    // A display backend can retain the QImage storage after fromImage returns.
+    auto owner = std::make_unique<mosaicraft::EditorPixels>(pixels);
+    const QImage image(pixels->ptr(), pixels->cols, pixels->rows, qsizetype(pixels->step), QImage::Format_BGR888,
+        [](void *item) { delete static_cast<mosaicraft::EditorPixels *>(item); }, owner.get());
+    if (image.isNull())
+    {
+        return {};
+    }
+    owner.release();
+    return QPixmap::fromImage(image);
 }
 
 void addImage(QGraphicsScene *scene, CanvasImageItem *item, const QRectF &area)
@@ -194,11 +206,23 @@ void MainWindow::updateEditorAspectRatios()
 
 bool MainWindow::previewCurrent() const
 {
-    if (activeDocument < 0) return false;
+    if (activeDocument < 0)
+    {
+        return false;
+    }
     const auto &document = documents[activeDocument];
-    return document.manifest.isEmpty() && document.id == editorOwner && editor->state() == QProcess::Running &&
-           editor->program() == resolveCli() &&
-           document.previewRequest == buildEditorRequest(document, previewName, true);
+    return document.manifest.isEmpty() && document.id == editorOwner && document.previewRequest &&
+           matchesPreview(buildMosaicRequest(document, previewName, true), *document.previewRequest);
+}
+
+bool MainWindow::matchesPreview(const mosaicraft::MosaicRequest &request,
+                                const mosaicraft::MosaicRequest &previous) const
+{
+    const auto &a = request.config;
+    const auto &b = previous.config;
+    return request.inputPath == previous.inputPath && request.dbPath == previous.dbPath && a.seed == b.seed &&
+           a.nativeTileW == b.nativeTileW && a.nativeTileH == b.nativeTileH && a.overlayStrength == b.overlayStrength &&
+           a.threads == b.threads && mosaicraft::MosaicEngine::matchingKey(a) == mosaicraft::MosaicEngine::matchingKey(b);
 }
 
 void MainWindow::updateEditorControls()
@@ -482,7 +506,10 @@ void MainWindow::selectTile(QGraphicsView *view, const QPoint &point)
     document.selectedTile = row * grid.width() + column;
     ui->candidateList->clear();
     refreshCanvas(true);
-    sendEditorRequest({{"op", "candidates"}, {"position", document.selectedTile}});
+    startEditorTask("candidates", [position = size_t(document.selectedTile)](auto &session, auto &runtime)
+    {
+        return session.candidates(position, runtime);
+    });
 }
 
 void MainWindow::replaceTile(QListWidgetItem *item)
@@ -493,8 +520,11 @@ void MainWindow::replaceTile(QListWidgetItem *item)
     markCurrentCandidate(ui->candidateList, currentCandidate);
     const auto version = item->data(AssetVersion).toString();
     if (document.selectedTile < 0 || id == currentCandidate || version.isEmpty()) return;
-    sendEditorRequest({{"op", "replace"}, {"position", document.selectedTile},
-                       {"imageId", id}, {"version", version}});
+    const mosaicraft::EditorEdit edit{size_t(document.selectedTile), id, version.toStdString()};
+    startEditorTask("replace", [edit](auto &session, auto &runtime)
+    {
+        return session.replace(edit, runtime);
+    }, {}, edit);
 }
 
 void MainWindow::generatePreview()
@@ -503,6 +533,12 @@ void MainWindow::generatePreview()
     auto &document = documents[activeDocument];
     if (!QFileInfo(document.target).isFile() || !ensureDocumentLibrary(document))
     {
+        return;
+    }
+    const auto seed = ui->seedEdit->text();
+    if (document.manifest.isEmpty() && !seed.isEmpty() && seed.toULongLong() > 4294967295ULL)
+    {
+        QMessageBox::warning(this, windowTitle(), tr("随机种子需在 0 到 4294967295 之间。"));
         return;
     }
     if (!previewFiles) previewFiles = std::make_unique<QTemporaryDir>();
@@ -519,15 +555,25 @@ void MainWindow::generatePreview()
     if (!document.manifest.isEmpty())
     {
         const auto path = pendingPreview->filePath("pyramid");
-        runJob(Job::PortablePreview, buildExportArgs(document, path, true), path);
+        runJob(Job::PortablePreview, path);
         if (!busy()) pendingPreview.reset();
         return;
     }
-    sendEditorRequest({{"op", "preview"},
-                       {"request", buildEditorRequest(document, previewName, true)},
-                       {"previewDirectory", pendingPreview->path()},
-                       {"layout", document.layout}, {"edits", document.edits}});
-    if (!busy()) pendingPreview.reset();
+    mosaicraft::EditorPreviewRequest input;
+    input.mosaic = buildMosaicRequest(document, previewName, true);
+    input.snapshot = mosaicraft::u8path(pendingPreview->path().toStdString());
+    input.layout = document.layout.toStdString();
+    for (const auto value : document.edits)
+    {
+        const auto edit = value.toObject();
+        input.edits.push_back({size_t(edit["position"].toInteger(-1)), edit["imageId"].toInt(-1),
+                               edit["version"].toString().toStdString()});
+    }
+    const auto request = input.mosaic;
+    startEditorTask("preview", [input = std::move(input)](auto &session, auto &runtime) mutable
+    {
+        return session.preview(std::move(input), runtime);
+    }, request);
 }
 
 bool MainWindow::finishPortablePreview(const JobState &completed, bool ok, QString &message)
@@ -613,199 +659,183 @@ void MainWindow::setupPreviewSession()
     ui->candidateList->setLayoutMode(QListView::Batched);
     ui->candidateList->setItemDelegate(new CandidateDelegate(ui->candidateList));
     connect(ui->candidateList, &QListWidget::itemActivated, this, &MainWindow::replaceTile);
-    connect(editor, &QProcess::started, this, [this] {
-        if (closing) return;
-        editor->write(editorCommand);
-        editorCommand.clear();
-    });
-    connect(editor, &QProcess::readyReadStandardOutput, this, [this] {
-        const auto bytes = editor->readAllStandardOutput();
-        if (closing) return;
-        editorResponse.append(bytes);
-        const auto newline = editorResponse.indexOf('\n');
-        if (newline >= 0)
-        {
-            const auto body = QJsonDocument::fromJson(editorResponse.first(newline)).object();
-            editorResponse.remove(0, newline + 1);
-            receiveEditorReply(body);
-        }
-    });
-    connect(editor, &QProcess::readyReadStandardError, this, [this] {
-        readTaskOutput(editor);
-    });
-    connect(editor, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
-        if (error == QProcess::FailedToStart) editorDisconnected(editor->errorString());
-    });
-    connect(editor, &QProcess::finished, this, [this] {
-        readTaskOutput(editor, true);
-        editorDisconnected(tr("预览进程已结束。请确认当前 CLI 来自桌面版构建。"));
-    });
 }
 
-void MainWindow::sendEditorRequest(QJsonObject request)
+void MainWindow::startEditorTask(const QString &operation, DesktopTasks::Work work,
+                                std::optional<mosaicraft::MosaicRequest> request,
+                                std::optional<mosaicraft::EditorEdit> edit)
 {
-    const auto cli = resolveCli();
-    if (cli.isEmpty())
-    {
-        QMessageBox::warning(this, windowTitle(), tr("未找到 Mosaicraft CLI。请在「设置 → 通用设置」选择桌面版的程序。"));
-        return;
-    }
-    if (editor->state() == QProcess::Running && editor->program() != cli)
-    {
-        closePreviewSession();
-        if (editor->state() != QProcess::NotRunning) return;
-    }
-    editorRequest = std::move(request);
-    editorOperation = editorRequest["op"].toString();
-    editorProgressId = editorProgressId == std::numeric_limits<int>::max() ? 1 : editorProgressId + 1;
-    editorRequest.insert("progressRequestId", editorProgressId);
-    editorCommand = QJsonDocument(editorRequest).toJson(QJsonDocument::Compact) + '\n';
+    editorOperation = operation;
     QString message = tr("正在更新预览图…");
-    if (editorOperation == "preview") message = tr("正在生成预览图…");
-    if (editorOperation == "candidates") message = tr("正在加载候选素材…");
-    if (editorOperation == "export")
+    if (operation == "preview")
+    {
+        message = tr("正在生成预览图…");
+    }
+    else if (operation == "candidates")
+    {
+        message = tr("正在加载候选素材…");
+    }
+    else if (operation == "export")
     {
         message = tr("正在导出作品…");
     }
     setTaskMessage(message);
     updateEditorControls();
     updateOutputControls();
-    if (editor->state() == QProcess::NotRunning)
+    editorTask = submitTask(std::move(work), [this, request = std::move(request), edit = std::move(edit)]
+        (quint64 id, DesktopTaskResult result) mutable
     {
-        editorResponse.clear();
-        prepareTaskProcess(editor);
-        editor->start(cli, {"desktop-worker"});
-    }
-    else
-    {
-        editor->write(editorCommand);
-        editorCommand.clear();
-    }
+        finishEditorTask(id, std::move(result), std::move(request), std::move(edit));
+    });
 }
 
-void MainWindow::receiveEditorReply(const QJsonObject &reply)
+void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
+                                  std::optional<mosaicraft::MosaicRequest> request,
+                                  std::optional<mosaicraft::EditorEdit> edit)
 {
-    if (closing || editorOperation.isEmpty() || activeDocument < 0) return;
-    auto &document = documents[activeDocument];
+    using namespace mosaicraft;
+    if (id != editorTask)
+    {
+        return;
+    }
+    editorTask = 0;
     const auto operation = std::exchange(editorOperation, QString{});
-    const auto request = std::exchange(editorRequest, QJsonObject{});
-    const auto diagnostic = reply["diagnostic"].toObject()["code"].toString();
+    if (closing)
+    {
+        finishClosing();
+        return;
+    }
+    auto &document = documents[activeDocument];
+    const auto *preview = std::get_if<EditorPreviewResult>(&result);
+    const auto *replacement = std::get_if<EditorReplaceResult>(&result);
+    const auto *candidates = std::get_if<EditorCandidatesResult>(&result);
+    const auto &status = preview ? preview->status : replacement ? replacement->status :
+        candidates ? candidates->status : std::get<ServiceResult>(result);
+    const auto &diagnostic = status.runtime.diagnostic.code;
     if (diagnostic == "preview_stale")
     {
-        document.previewRequest = {};
+        document.previewRequest.reset();
     }
     if (operation == "export")
     {
-        if (reply["ok"].toBool() && ui->reusePenalty->value() > 0)
+        if (status.ok && ui->reusePenalty->value() > 0)
         {
-            document.previewRequest = {};
+            document.previewRequest.reset();
         }
-        job = {Job::Export, activeDocument, request["destination"].toString(), QJsonDocument(reply).toJson(), {}};
-        finishJob(true);
+        job = {Job::Export, activeDocument, QString::fromStdString(request->outputPath)};
+        jobTask = id;
+        finishJob(id, std::move(result));
         return;
     }
     dismissTaskDialog();
 
-    auto message = reply["message"].toString(tr("未收到有效的 CLI 结果。"));
-    bool ok = reply["ok"].toBool();
+    auto message = QString::fromStdString(status.message);
+    bool ok = status.ok;
     auto files = operation == "preview" ? std::exchange(pendingPreview, {}) : nullptr;
-    if (ok && (operation == "preview" || operation == "replace"))
+    if (ok && preview)
     {
-        const auto image = replyPixmap(reply, "image");
-        const QSize grid(reply["columns"].toInt(), reply["rows"].toInt());
-        if (operation == "preview")
+        const QSize grid(preview->columns, preview->rows);
+        const QSize tile(preview->tileWidth, preview->tileHeight);
+        auto image = PreviewImage::openMosaic(std::move(files), grid, tile, displayPixels(preview->overview),
+                                              preview->distinctTiles);
+        ok = bool(image);
+        if (ok)
         {
-            const QSize tile(reply["tileWidth"].toInt(), reply["tileHeight"].toInt());
-            auto preview = PreviewImage::openMosaic(std::move(files), grid, tile, image,
-                                                    reply["distinctTiles"].toInteger(-1));
-            ok = bool(preview);
-            if (ok)
+            document.preview = std::move(image);
+            refreshPreviewMemory();
+            editorOwner = document.id;
+            document.reference = displayPixels(preview->reference);
+            document.previewGrid = grid;
+            document.layout = QString::fromStdString(preview->layout);
+            document.selectedTile = -1;
+            ui->candidateList->clear();
+            document.view = ViewMode::Result;
+            if (ui->seedEdit->text().isEmpty())
             {
-                document.preview = std::move(preview);
-                refreshPreviewMemory();
+                const QSignalBlocker block(ui->seedEdit);
+                ui->seedEdit->setText(QString::number(preview->seed));
+                document.options = captureOptions();
+                document.dirty = true;
             }
+            // Record the effective seed so later edits and exports use this selection.
+            request->config.seed = preview->seed;
+            document.previewRequest = std::move(request);
+            appendLog(tr("预览图已生成"));
         }
         else
         {
-            ok = document.preview && document.preview->replaceTile(request["position"].toInt(-1),
-                quint32(reply["tileKey"].toDouble()), image);
-        }
-        if (!ok) message = tr("无法读取生成的预览图。");
-        if (ok)
-        {
-            if (operation == "preview")
-            {
-                editorOwner = document.id;
-                document.reference = replyPixmap(reply, "reference");
-                document.previewGrid = grid;
-                document.layout = reply["layout"].toString();
-                document.selectedTile = -1;
-                ui->candidateList->clear();
-                document.view = ViewMode::Result;
-                if (ui->seedEdit->text().isEmpty())
-                {
-                    const QSignalBlocker block(ui->seedEdit);
-                    ui->seedEdit->setText(QString::number(qint64(reply["seed"].toDouble())));
-                    document.options = captureOptions();
-                    document.dirty = true;
-                }
-                // 记录实际发出的请求；缺省种子由已完成的预览确定。
-                document.previewRequest = request["request"].toObject();
-                document.previewRequest.insert("seed", reply["seed"]);
-                appendLog(tr("预览图已生成"));
-            }
-            else
-            {
-                auto edit = request;
-                edit.remove("op");
-                for (qsizetype index = document.edits.size(); index-- > 0;)
-                {
-                    if (document.edits[index].toObject()["position"] == request["position"]) document.edits.removeAt(index);
-                }
-                document.edits.append(edit);
-                currentCandidate = reply["imageId"].toInt();
-                markCurrentCandidate(ui->candidateList, currentCandidate);
-                document.dirty = true;
-            }
-            updateTab();
-            refreshCanvas(operation == "replace");
-            refreshExportPreview();
+            closePreviewSession();
+            message = tr("无法读取生成的预览图。");
         }
     }
-    else if (ok && operation == "candidates")
+    else if (ok && replacement)
     {
-        const auto candidates = reply["candidates"].toArray();
-        for (const auto value : candidates)
+        ok = document.preview && document.preview->replaceTile(int(edit->position), replacement->tileKey,
+                                                               displayPixels(replacement->overview));
+        if (ok)
         {
-            const auto candidate = value.toObject();
-            const auto path = candidate["path"].toString();
-            const auto name = candidate["name"].toString();
-            const bool scored = candidate["weight"].isDouble();
-            const auto weight = scored ? QLocale().toString(candidate["weight"].toDouble(), 'f', 5) : tr("当前素材");
+            for (qsizetype index = document.edits.size(); index-- > 0;)
+            {
+                if (document.edits[index].toObject()["position"].toInteger(-1) == qint64(edit->position))
+                {
+                    document.edits.removeAt(index);
+                }
+            }
+            document.edits.append(QJsonObject{{"position", qint64(edit->position)}, {"imageId", edit->imageId},
+                                               {"version", QString::fromStdString(edit->version)}});
+            currentCandidate = replacement->imageId;
+            markCurrentCandidate(ui->candidateList, currentCandidate);
+            document.dirty = true;
+        }
+        else
+        {
+            closePreviewSession();
+            message = tr("无法读取生成的预览图。");
+        }
+    }
+    if (ok && (preview || replacement))
+    {
+        updateTab();
+        refreshCanvas(bool(replacement));
+        refreshExportPreview();
+    }
+    if (ok && candidates)
+    {
+        for (const auto &candidate : candidates->items)
+        {
+            const auto path = QString::fromStdString(candidate.path);
+            const auto name = QString::fromStdString(candidate.name);
+            const auto weight = candidate.weight ? QLocale().toString(*candidate.weight, 'f', 5) : tr("当前素材");
             auto item = new QListWidgetItem(weight, ui->candidateList);
             item->setSizeHint(QSize(92, 88));
-            item->setData(ImageId, candidate["id"].toInt());
-            item->setData(AssetVersion, candidate["version"].toString());
+            item->setData(ImageId, candidate.imageId);
+            item->setData(AssetVersion, QString::fromStdString(candidate.version));
             item->setData(AssetPath, path);
-            item->setToolTip(scored ? tr("%1 · 匹配权重 %2").arg(name, weight) : name);
-            if (path.isEmpty()) item->setFlags(item->flags() & ~Qt::ItemIsEnabled);
+            item->setToolTip(candidate.weight ? tr("%1 · 匹配权重 %2").arg(name, weight) : name);
+            if (path.isEmpty())
+            {
+                item->setFlags(item->flags() & ~Qt::ItemIsEnabled);
+            }
         }
-        currentCandidate = reply["imageId"].toInt();
+        currentCandidate = candidates->imageId;
         markCurrentCandidate(ui->candidateList, currentCandidate);
+        if (!ui->candidateList->count())
+        {
+            const auto hint = tr("该子图没有候选素材。");
+            ui->candidateHint->setText(hint);
+            appendLog(hint);
+        }
     }
     updateEditorControls();
     updateOutputControls();
-    if (ok && operation == "candidates" && ui->candidateList->count() == 0)
-    {
-        const auto hint = tr("该子图没有候选素材。");
-        ui->candidateHint->setText(hint);
-        appendLog(hint);
-    }
     if (!ok)
     {
-        if (diagnostic == "preview_stale") refreshCanvas(true);
+        if (diagnostic == "preview_stale")
+        {
+            refreshCanvas(true);
+        }
         appendLog(tr("任务失败") + '\n' + message);
-        if (reply["code"].toString() == "saved_edits_stale" &&
+        if (diagnostic == "saved_edits_stale" &&
             QMessageBox::question(this, windowTitle(), tr("目标图、切块或素材库已变更。清除以前的换图记录并重新生成预览？"),
                                   QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes)
         {
@@ -814,42 +844,26 @@ void MainWindow::receiveEditorReply(const QJsonObject &reply)
             document.dirty = true;
             updateTab();
             generatePreview();
-            if (!busy()) pendingExport.clear();
+            if (!busy())
+            {
+                pendingExport.clear();
+            }
             return;
         }
         pendingExport.clear();
         QMessageBox::warning(this, windowTitle(), message);
     }
-    else if (operation == "preview" && !pendingExport.isEmpty())
+    else if (preview && !pendingExport.isEmpty())
     {
         runExport(std::exchange(pendingExport, QString{}));
     }
 }
 
-void MainWindow::editorDisconnected(const QString &error)
-{
-    if (closing) return;
-    editorOwner = -1;
-    editorResponse.clear();
-    if (!editorOperation.isEmpty())
-    {
-        receiveEditorReply({{"ok", false}, {"message", error}});
-    }
-    else
-    {
-        updateEditorControls();
-        updateOutputControls();
-    }
-}
-
 void MainWindow::closePreviewSession()
 {
-    editorOwner = -1;
-    if (editor->state() == QProcess::NotRunning) return;
-    editor->closeWriteChannel();
-    if (!editor->waitForFinished(1000))
+    if (editorOwner >= 0)
     {
-        editor->kill();
-        editor->waitForFinished(1000);
+        editorOwner = -1;
+        tasks.resetEditor();
     }
 }

@@ -22,7 +22,6 @@
 #include <QMimeData>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
-#include <QProcess>
 #include <QSaveFile>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -117,7 +116,7 @@ QPixmap loadPreviewImage(const QString &path, QSize limit, QSize *sourceSize)
 MainWindow::MainWindow(QSettings &settings, QWidget *parent)
     : QMainWindow(parent), ui(std::make_unique<Ui::MainWindow>()), settings(settings), libraries(settings),
       canvasScene(new QGraphicsScene(this)), compareScene(new QGraphicsScene(this)),
-      network(new QNetworkAccessManager(this)), process(new QProcess(this)), editor(new QProcess(this))
+      network(new QNetworkAccessManager(this)), tasks(*this)
 {
     ui->setupUi(this);
     ui->brandMark->setPixmap(windowIcon().pixmap(ui->brandMark->size(), ui->brandMark->devicePixelRatioF()));
@@ -129,7 +128,6 @@ MainWindow::MainWindow(QSettings &settings, QWidget *parent)
     setupLibraryPage();
     setupLogWindow();
     setupDocumentOptions();
-    setupJobProcess();
     setupPreviewSession();
     setupTaskDialog();
     showDocument(-1);
@@ -138,21 +136,7 @@ MainWindow::MainWindow(QSettings &settings, QWidget *parent)
 
 MainWindow::~MainWindow()
 {
-    for (auto *child : {process, startupLibraryProcess})
-    {
-        if (!child)
-        {
-            continue;
-        }
-        child->disconnect(this);
-        if (child->state() != QProcess::NotRunning)
-        {
-            child->kill();
-            child->waitForFinished(1000);
-        }
-    }
-    editor->disconnect(this);
-    closePreviewSession();
+    tasks.shutdown();
 }
 
 void MainWindow::setupMenu()
@@ -170,8 +154,7 @@ void MainWindow::setupMenu()
     connect(ui->actionSaveAs, &QAction::triggered, this, [this] { saveDocument(activeDocument, true); });
     connect(ui->actionExport, &QAction::triggered, this, [this] { switchWorkspace(Workspace::Export); });
     const auto openSettings = [this](SettingsPage page) {
-        const auto cli = resolveCli();
-        if (editSettings(this, settings, page, cli))
+        if (editSettings(this, settings, page, deviceProbe()))
         {
             updateRecentMenu();
             updateEditorControls();
@@ -179,10 +162,6 @@ void MainWindow::setupMenu()
             updateSummaries();
             appendLog(tr("设置已保存"));
             updateLogWindow();
-            if (cli != resolveCli())
-            {
-                librarySummaries.clear();
-            }
         }
     };
     connect(ui->actionGeneralSettings, &QAction::triggered, this, [openSettings] { openSettings(SettingsPage::General); });
@@ -536,7 +515,7 @@ void MainWindow::closeDocument(int index)
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
-    if (busy())
+    if (busy() || startupTask)
     {
         event->ignore();
         if (!closing) stopTasks();
@@ -725,7 +704,7 @@ void MainWindow::formChanged()
 void MainWindow::showAbout()
 {
     QMessageBox::about(this, tr("关于 Mosaicraft"),
-        tr("Mosaicraft Desktop %1\n\nQt Widgets 本地桌面工作区。\n使用 Mosaicraft CLI 建库、匹配和导出。")
+        tr("Mosaicraft Desktop %1\n\nQt Widgets 本地桌面工作区。")
             .arg(QCoreApplication::applicationVersion())
         + QStringLiteral("\n\n") + tr("Mosaicraft 对图标与品牌标识保留所有权利，独立使用须经书面许可。"));
 }

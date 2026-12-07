@@ -63,9 +63,10 @@ int main(int argc, char *argv[])
     const QCommandLineOption settingsFile("settings-file", "Use a separate INI file and store the library list beside it.", "path");
     parser.addOption(settingsFile);
     parser.addOption({"smoke-test", "Run local UI smoke checks without user settings."});
+    parser.addOption({"smoke-backend", "Check preview execution on cuda, vulkan, or CPU fallback with auto.", "backend"});
     parser.addOption({"capture-dir", "Save smoke-test workspace captures in this folder.", "directory"});
     parser.process(app);
-    const bool smoke = parser.isSet("smoke-test") || parser.isSet("capture-dir");
+    const bool smoke = parser.isSet("smoke-test") || parser.isSet("capture-dir") || parser.isSet("smoke-backend");
     auto iniPath = parser.value(settingsFile);
     std::unique_ptr<QTemporaryDir> scratch;
     if (smoke)
@@ -100,7 +101,7 @@ int main(int argc, char *argv[])
     if (smoke)
     {
         window.show();
-        return window.smokeTest(parser.value("capture-dir"));
+        return window.smokeTest(parser.value("capture-dir"), parser.value("smoke-backend"));
     }
     window.start(parser.positionalArguments().value(0));
     return app.exec();

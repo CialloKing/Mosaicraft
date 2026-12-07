@@ -431,18 +431,10 @@ endif()
 # 可执行文件
 # ============================================================
 option(MOSAICRAFT_BUILD_DESKTOP "Build the Qt Widgets desktop application" OFF)
-option(MOSAICRAFT_DESKTOP_BACKEND_INSTALL "Build the desktop-capable CLI in a separate backend build" OFF)
 option(MOSAICRAFT_DESKTOP_WEBUI "Include the optional Web UI in a desktop build" OFF)
 add_executable(mosaicraft
     src/main.cpp
 )
-set(_desktop_worker_enabled OFF)
-if(MOSAICRAFT_BUILD_DESKTOP OR MOSAICRAFT_DESKTOP_BACKEND_INSTALL)
-    set(_desktop_worker_enabled ON)
-    target_sources(mosaicraft PRIVATE src/DesktopWorker.cpp)
-    target_compile_definitions(mosaicraft PRIVATE MOSAICRAFT_DESKTOP_WORKER)
-endif()
-
 target_compile_definitions(mosaicraft PRIVATE
     $<$<BOOL:${MOSAICRAFT_CUDA}>:MOSAICRAFT_CUDA>
 )
@@ -454,10 +446,9 @@ target_link_libraries(mosaicraft PRIVATE
 # Windows 13.5 uses the hybrid loader from CUDA::cudart. Its driver runtime
 # is not an SDK DLL dependency; Packaging.cmake deploys actual non-driver imports.
 
-if(NOT _desktop_worker_enabled OR MOSAICRAFT_DESKTOP_WEBUI)
+if(NOT MOSAICRAFT_BUILD_DESKTOP OR MOSAICRAFT_DESKTOP_WEBUI)
     include(cmake/WebUI.cmake)
 endif()
-include(cmake/Packaging.cmake)
 
 # ============================================================
 # 单元测试 (doctest — 单头文件，跨平台)
@@ -483,11 +474,22 @@ enable_testing()
 if(MOSAICRAFT_BUILD_DESKTOP)
     add_subdirectory(desktop)
 endif()
+include(cmake/Packaging.cmake)
+if(MOSAICRAFT_QT_DEPLOY_SCRIPT)
+    install(SCRIPT "${MOSAICRAFT_QT_DEPLOY_SCRIPT}")
+    if(WIN32 AND NOT CMAKE_CROSSCOMPILING)
+        install(CODE "set(mosaicraft_desktop_bin \"${_native_dest}\")")
+        install(CODE [[
+            if("$ENV{DESTDIR}" STREQUAL "" AND NOT "$ENV{MOSAICRAFT_STAGE_INSTALL}" STREQUAL "1")
+                execute_process(COMMAND "${CMAKE_INSTALL_PREFIX}/${mosaicraft_desktop_bin}/MosaicraftDesktop.exe"
+                    --register-project-file COMMAND_ERROR_IS_FATAL ANY)
+            endif()
+        ]])
+    endif()
+endif()
 option(MOSAICRAFT_PYTHON_TESTS "Register optional Python integration and study tests" OFF)
 add_test(NAME cuda_architecture_config COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_SOURCE_DIR}/tests/test_cuda_architectures.cmake")
 add_test(NAME cuda_toolkit_config COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_SOURCE_DIR}/tests/test_cuda_toolkit.cmake")
-add_test(NAME desktop_worker_command COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mosaicraft>"
-    "-DWORKER_ENABLED=${_desktop_worker_enabled}" -P "${CMAKE_SOURCE_DIR}/tests/test_desktop_worker.cmake")
 add_test(NAME mosaicraft_tests COMMAND mosaicraft_tests)
 
 add_executable(mosaicraft_regression_tests EXCLUDE_FROM_ALL

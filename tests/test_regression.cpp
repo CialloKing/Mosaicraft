@@ -297,10 +297,11 @@ TEST_CASE("new libraries reject incompatible structures and remain portable")
     {
         REQUIRE(fixtureSql(workspace.dbPath(), "DROP TABLE image_features") == SQLITE_OK);
         RuntimeContext runtime(false);
-        const auto result = maintainDesktopLibrary({{"request", {{"inputDir", ""}, {"outputDir", utf8(workspace.libraryDir())}}}},
-                                                   runtime);
-        REQUIRE(result.at("ok") == false);
-        CHECK(result.at("diagnostic").at("code") == "library_incompatible");
+        BuildRequest request;
+        request.outputDir = utf8(workspace.libraryDir());
+        const auto result = runDesktopLibrary({DesktopLibraryOperation::Maintain, std::move(request)}, runtime);
+        REQUIRE_FALSE(result.status.ok);
+        CHECK(result.status.runtime.diagnostic.code == "library_incompatible");
         incompatible = true;
     }
     SUBCASE("missing required column")
@@ -1224,15 +1225,15 @@ TEST_CASE("a canceled publication preserves an existing export")
     TempWorkspace workspace;
     const auto destination = workspace.mosaicPath();
     std::ofstream(destination, std::ios::binary) << "existing";
-    const auto cancelFile = workspace.root / "cancel";
-    RuntimeContext runtime(false, cancelFile);
+    std::atomic_bool canceled{false};
+    RuntimeContext runtime(false, {}, {}, &canceled);
     fs::path staging;
     {
         OutputPublication publication(utf8(destination), false, true);
         const auto unpublished = u8path(publication.workPath());
         staging = unpublished.parent_path();
         std::ofstream(unpublished, std::ios::binary) << "replacement";
-        std::ofstream(cancelFile, std::ios::binary).close();
+        canceled.store(true);
         CHECK_THROWS_WITH(publication.commit(runtime), "task canceled");
         CHECK(runtime.snapshot().diagnostic.code == "task_canceled");
     }

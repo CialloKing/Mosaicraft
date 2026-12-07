@@ -11,7 +11,6 @@
 #include <QJsonDocument>
 #include <QListWidget>
 #include <QMessageBox>
-#include <QProcess>
 #include <QPushButton>
 #include <QSettings>
 #include <QStandardPaths>
@@ -148,112 +147,92 @@ bool MainWindow::ensureDocumentLibrary(Document &document)
     return true;
 }
 
-bool MainWindow::runLibraryTask(const QString &operation, const QJsonObject &request, const QString &message,
+bool MainWindow::runLibraryTask(const QString &operation, mosaicraft::BuildRequest request, const QString &message,
                                 const LibraryEntry &entry, bool makeDefault)
 {
     if (busy())
     {
         return false;
     }
-    const auto database = request["dbPath"].toString();
-    const auto cli = resolveCli();
-    if (cli.isEmpty())
+    using Op = mosaicraft::DesktopLibraryOperation;
+    const QHash<QString, Op> operations{{"library-summary", Op::Summary}, {"library-import", Op::Import},
+        {"report-library", Op::Report}, {"check-library", Op::Check}, {"create-managed-library", Op::CreateManaged},
+        {"build-library", Op::Build}, {"append-library", Op::Append}, {"maintain-library", Op::Maintain}};
+    const auto kind = operations.constFind(operation);
+    if (kind == operations.cend())
     {
-        libraryFeedback->setText(libraryTaskFailure(operation, entry, database, libraryCliUnavailable()));
         return false;
     }
-
     job.type = Job::Library;
     job.libraryOperation = operation;
-    job.destination = database;
+    job.destination = QString::fromStdString(request.dbPath);
     job.libraryEntry = entry;
     job.makeDefault = makeDefault;
-    prepareTaskProcess(process);
-    if (!libraryTaskControl->isValid())
-    {
-        const auto reason = tr("无法在“%1”创建图库任务临时目录。%2")
-                                .arg(QDir::toNativeSeparators(QStandardPaths::writableLocation(QStandardPaths::TempLocation)),
-                                     libraryTaskControl->errorString());
-        job = {};
-        libraryTaskControl.reset();
-        libraryFeedback->setText(libraryTaskFailure(operation, entry, database, reason));
-        return false;
-    }
-    if (!entry.id.isEmpty() && startupLibraryId == entry.id &&
-        (operation == "append-library" || operation == "maintain-library" || operation == "check-library"))
-    {
-        cancelStartupLibraryCheck(entry.id);
-        startupLibraryChecks.prepend(entry.id);
-    }
     if (!message.isEmpty())
     {
         taskCancel->setEnabled(true);
         taskCancel->show();
         setTaskMessage(message);
     }
-    else if (operation == "library-summary")
-    {
-        showTaskProgress(process, {{"stage", "reading_library"}});
-    }
     updateEditorControls();
     updateOutputControls();
     updateLibraryActions();
-    startLibraryWorker(process, cli, operation, request);
+    jobTask = submitTask([input = mosaicraft::DesktopLibraryRequest{*kind, std::move(request)}](auto &, auto &runtime)
+    {
+        return mosaicraft::runDesktopLibrary(input, runtime);
+    }, [this](quint64 id, DesktopTaskResult result)
+    {
+        finishJob(id, std::move(result));
+    });
+    if (operation == "library-summary")
+    {
+        showTaskProgress(jobTask, {"reading_library"});
+    }
     return true;
 }
 
-QString MainWindow::libraryCliUnavailable() const
+mosaicraft::BuildRequest MainWindow::libraryReadRequest(const QString &database, const QString &root)
 {
-    const auto configured = settings.value("general/cli").toString();
-    if (!configured.isEmpty())
-    {
-        const QFileInfo file(configured);
-        return tr("命令行程序“%1”%2。请在「设置 → 通用设置」重新选择程序。")
-            .arg(QDir::toNativeSeparators(file.absoluteFilePath()),
-                 file.exists() ? tr("不是可执行文件") : tr("不存在"));
-    }
-    return tr("在客户端目录“%1”和系统 PATH 中均未找到 Mosaicraft CLI。请在「设置 → 通用设置」选择程序。")
-        .arg(QDir::toNativeSeparators(QCoreApplication::applicationDirPath()));
+    mosaicraft::BuildRequest request;
+    request.dbPath = database.toStdString();
+    request.outputDir = root.toStdString();
+    return request;
 }
 
-void MainWindow::startLibraryWorker(QProcess *child, const QString &cli, const QString &operation,
-                                    const QJsonObject &request)
+mosaicraft::BuildRequest MainWindow::libraryBuildRequest(const LibraryEntry &entry, bool append) const
 {
-    const QJsonObject payload{{"op", operation}, {"request", request}, {"progress", true}, {"progressRequestId", 1}};
-    child->start(cli, {"desktop-worker"}, QIODevice::ReadWrite);
-    child->write(QJsonDocument(payload).toJson(QJsonDocument::Compact) + '\n');
-    child->closeWriteChannel();
-}
-
-QJsonObject MainWindow::libraryBuildRequest(const LibraryEntry &entry, bool append) const
-{
+    using namespace mosaicraft;
     const auto &options = entry.options;
-    QJsonObject request{{"inputDir", entry.source}, {"outputDir", entry.root}, {"recursive", options.recursive},
-                        {"jpgQuality", options.jpegQuality}, {"pngLevel", options.pngLevel},
-                        {"threads", qBound(0, settings.value("preferences/threads", 0).toInt(), 256)},
-                        {"backend", settings.value("preferences/backend", "auto").toString()}};
+    BuildRequest request;
+    request.inputDir = entry.source.toStdString();
+    request.outputDir = entry.root.toStdString();
+    request.recursive = options.recursive;
+    request.encoding.jpgQuality = options.jpegQuality;
+    request.encoding.pngLevel = options.pngLevel;
+    request.threads = qBound(0, settings.value("preferences/threads", 0).toInt(), 256);
+    request.backend = parseBackend(settings.value("preferences/backend", "auto").toString().toStdString());
     const auto device = settings.value("preferences/device").toString();
     if (!device.isEmpty())
     {
-        request.insert("device", device);
+        request.device = device.toStdString();
     }
     if (options.webpQuality > 0)
     {
-        request.insert("webpQuality", options.webpQuality);
+        request.encoding.webpQuality = options.webpQuality;
     }
+    request.appendMode = append;
     if (append)
     {
-        request.insert("dbPath", libraryDatabaseAt(entry.root, false));
-        request.insert("appendMode", true);
+        request.dbPath = libraryDatabaseAt(entry.root, false).toStdString();
     }
     else
     {
-        request.insert("normalizeWidth", options.size.width());
-        request.insert("normalizeHeight", options.size.height());
-        if (options.cropMode != "center")
+        request.normalizeWidth = options.size.width();
+        request.normalizeHeight = options.size.height();
+        request.cropMode = parseCropMode(options.cropMode.toStdString()).value_or(CropMode::Center);
+        if (request.cropMode != CropMode::Center)
         {
-            request.insert("cropMode", options.cropMode);
-            request.insert("cropDevice", options.cropDevice);
+            request.cropDevice = parseCropDevice(options.cropDevice.toStdString());
         }
     }
     return request;

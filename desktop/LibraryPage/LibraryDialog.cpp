@@ -1,4 +1,5 @@
 #include "LibraryDialog.h"
+#include "DesktopTasks.h"
 
 #include "LibraryLocation.h"
 #include "compute/TemplateFeatureSizes.h"
@@ -14,16 +15,12 @@
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
-#include <QJsonArray>
-#include <QJsonDocument>
 #include <QLabel>
 #include <QLineEdit>
-#include <QProcess>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QStandardItemModel>
-#include <QTimer>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -65,7 +62,7 @@ void addSizePresets(QComboBox &presets)
 }
 }
 
-bool editLibraryEntry(QWidget *parent, LibraryEntry &entry, bool creating, bool &makeDefault, const QString &cli)
+bool editLibraryEntry(QWidget *parent, LibraryEntry &entry, bool creating, bool &makeDefault, const DeviceProbe &probe)
 {
     QDialog dialog(parent);
     dialog.setWindowTitle(creating ? dialogText("新建图库") : dialogText("图库设置"));
@@ -221,41 +218,25 @@ bool editLibraryEntry(QWidget *parent, LibraryEntry &entry, bool creating, bool 
     QObject::connect(crop, &QComboBox::currentIndexChanged, &dialog, updateRows);
     updateRows();
 
-    QProcess probe(&dialog);
-    if (!cli.isEmpty())
+    probe(dialog, [&](const DesktopCapabilities &capabilities)
     {
-        QObject::connect(&probe, &QProcess::finished, &dialog, [&](int code, QProcess::ExitStatus status) {
-            if (status != QProcess::NormalExit || code != 0)
+        if (capabilities.smartCropBuild)
+        {
+            for (const auto &option : {qMakePair(QString("smart-real"), dialogText("智能裁剪 · 真人")),
+                                       qMakePair(QString("smart-anime"), dialogText("智能裁剪 · 动漫"))})
             {
-                return;
-            }
-            const auto features = QJsonDocument::fromJson(probe.readAllStandardOutput()).object()
-                                      ["data"].toObject()["features"].toArray();
-            if (features.contains("smart-crop-build"))
-            {
-                for (const auto &option : {qMakePair(QString("smart-real"), dialogText("智能裁剪 · 真人")),
-                                           qMakePair(QString("smart-anime"), dialogText("智能裁剪 · 动漫"))})
+                if (crop->findData(option.first) < 0)
                 {
-                    if (crop->findData(option.first) < 0)
-                    {
-                        crop->addItem(option.second, option.first);
-                    }
-                }
-                for (const auto &option : {qMakePair("smart-crop-cuda", "cuda"), qMakePair("smart-crop-vulkan", "vulkan"),
-                                           qMakePair("smart-crop-cuda-vulkan", "cuda+vulkan")})
-                {
-                    if (features.contains(QString::fromLatin1(option.first)) && device->findData(option.second) < 0)
-                    {
-                        device->addItem(QString::fromLatin1(option.second).toUpper(), option.second);
-                    }
+                    crop->addItem(option.second, option.first);
                 }
             }
-            updateRows();
-        });
-        probe.setStandardErrorFile(QProcess::nullDevice());
-        probe.start(cli, {"devices", "--json"}, QIODevice::ReadOnly);
-        QTimer::singleShot(10000, &probe, &QProcess::kill);
-    }
+            if (capabilities.smartCropCuda && device->findData("cuda") < 0)
+            {
+                device->addItem("CUDA", "cuda");
+            }
+        }
+        updateRows();
+    });
 
     auto *error = new QLabel(&dialog);
     error->setTextFormat(Qt::PlainText);
@@ -315,12 +296,5 @@ bool editLibraryEntry(QWidget *parent, LibraryEntry &entry, bool creating, bool 
         makeDefault = setDefault->isChecked();
         dialog.accept();
     });
-    const auto accepted = dialog.exec() == QDialog::Accepted;
-    probe.disconnect(&dialog);
-    if (probe.state() != QProcess::NotRunning)
-    {
-        probe.kill();
-        probe.waitForFinished(1000);
-    }
-    return accepted;
+    return dialog.exec() == QDialog::Accepted;
 }

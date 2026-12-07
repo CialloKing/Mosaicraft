@@ -30,7 +30,6 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPlainTextEdit>
-#include <QProcess>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QSettings>
@@ -97,10 +96,13 @@ QImage makeFixture(int index, const QSize &size)
 
 }
 
-int MainWindow::smokeTest(const QString &captureDirectory)
+int MainWindow::smokeTest(const QString &captureDirectory, const QString &backend)
 {
     const auto require = [](bool passed, const char *label) {
-        if (!passed) qWarning("Desktop smoke check failed: %s", label);
+        if (!passed)
+        {
+            qWarning("Desktop smoke check failed: %s", label);
+        }
         return passed;
     };
     if (!captureDirectory.isEmpty() && !require(QDir().mkpath(captureDirectory), "capture directory"))
@@ -160,8 +162,7 @@ int MainWindow::smokeTest(const QString &captureDirectory)
         return 1;
     }
 
-    const auto cli = qEnvironmentVariable("MOSAICRAFT_DESKTOP_SMOKE_CLI");
-    const auto scratchPattern = (cli.isEmpty() ? QDir::temp() : QDir::current()).filePath("desktop-smoke-XXXXXX");
+    const auto scratchPattern = QDir::current().filePath("desktop-smoke-XXXXXX");
     QTemporaryDir scratch(scratchPattern);
     QTranslator english;
     if (!require(english.load(":/i18n/mosaicraft_en.qm") && english.translate("MainWindow", "文件") == "File" &&
@@ -172,18 +173,6 @@ int MainWindow::smokeTest(const QString &captureDirectory)
         return 1;
     }
     const QDir root(scratch.path());
-    {
-        QJsonObject result;
-        const auto emptyResponse = taskResultMessage({}, {}, {}, result);
-        const auto malformedResponse = taskResultMessage("{", "stderr details", {}, result);
-        const auto incompleteResponse = taskResultMessage("{}", {}, {}, result);
-        if (!require(result.isEmpty() && emptyResponse.contains(tr("命令行程序未返回任务结果。")) &&
-                     malformedResponse.contains("stderr details") && malformedResponse != emptyResponse &&
-                     incompleteResponse.contains("ok"), "CLI response diagnostics distinguish empty, malformed and incomplete results"))
-        {
-            return 1;
-        }
-    }
     {
         const auto registryPath = root.filePath("libraries.json");
         QFile invalid(registryPath);
@@ -376,13 +365,12 @@ int MainWindow::smokeTest(const QString &captureDirectory)
     documents[activeDocument].dirty = false;
     closeDocument(activeDocument);
     ui->actionExport->trigger();
-    const auto create = buildExportArgs(documents[activeDocument], root.filePath("作品.png"));
-    if (!require(ui->workspaces->currentWidget() == ui->exportPage && create.front() == "create" &&
-                 create.contains("--match-tile") && create.contains("12x16") && create.contains("--png-compression") &&
-                 create.value(create.indexOf("--png-compression") + 1) == "6" &&
-                 create.contains("--seed") && !create.contains("--target-upscale") && !create.contains("--lbp-weight") &&
-                 !create.contains("--brightness-jitter") && findChild<QWidget *>("brightnessJitter") == nullptr &&
-                 !ui->exportPreview->hasImage() && ui->outputQuality->isHidden(), "single image export arguments") ||
+    const auto create = buildMosaicRequest(documents[activeDocument], root.filePath("作品.png"));
+    if (!require(ui->workspaces->currentWidget() == ui->exportPage &&
+                 create.config.tileW == 12 && create.config.tileH == 16 && create.config.pngCompressionLevel == 6 &&
+                 create.config.outputFormat == "png" && create.config.seed.has_value() &&
+                 findChild<QWidget *>("brightnessJitter") == nullptr &&
+                 !ui->exportPreview->hasImage() && ui->outputQuality->isHidden(), "single image export request") ||
         !require(ui->exportProgress->isVisible() && ui->exportProgress->value() == 0 && !ui->summaryState->wordWrap(),
                  "export shows an idle progress bar and a single task line") ||
         !require(capture("02-export", this), "export capture"))
@@ -390,94 +378,13 @@ int MainWindow::smokeTest(const QString &captureDirectory)
         return 1;
     }
     ui->outputMode->setCurrentIndex(ui->outputMode->findData("html"));
-    const auto html = buildExportArgs(documents[activeDocument], root.filePath("html"));
-    if (!require(ui->encodingCard->isHidden() && !html.contains("--write-mode") &&
-                 !html.contains("--png-compression"), "HTML option filtering"))
+    const auto html = buildMosaicRequest(documents[activeDocument], root.filePath("html"));
+    if (!require(ui->encodingCard->isHidden() && !html.config.formatExplicit && !html.config.generatePreview,
+                 "HTML option filtering"))
     {
         return 1;
     }
 
-    if (!cli.isEmpty()) settings.setValue("general/cli", QFileInfo(cli).absoluteFilePath());
-    QJsonObject expectedCapabilities;
-    if (const auto program = resolveCli(); !program.isEmpty())
-    {
-        QProcess discovery;
-        discovery.start(program, {"devices", "--json"});
-        if (!require(discovery.waitForFinished(10000) && discovery.exitCode() == 0, "CLI capabilities")) return 1;
-        const auto result = QJsonDocument::fromJson(discovery.readAllStandardOutput()).object();
-        if (!require(result["ok"].toBool(), "CLI capabilities JSON")) return 1;
-        expectedCapabilities = result["data"].toObject();
-    }
-    const QList<QAction *> settingActions{ui->actionGeneralSettings, ui->actionPreferences, ui->actionLanguage,
-                                          ui->actionDeveloperOptions};
-    for (int index = 0; index < settingActions.size(); ++index)
-    {
-        bool correctPage = false;
-        QTimer::singleShot(0, this, [&] {
-            auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            auto pages = dialog ? dialog->findChild<QStackedWidget *>("settingsPages") : nullptr;
-            correctPage = pages && pages->currentIndex() == index;
-            if (dialog)
-            {
-                if (index == 1)
-                {
-                    if (auto probe = dialog->findChild<QProcess *>(); probe && probe->state() != QProcess::NotRunning)
-                        probe->waitForFinished(10000);
-                    const auto device = dialog->findChild<QComboBox *>("defaultDevice");
-                    const auto backend = dialog->findChild<QComboBox *>("defaultBackend");
-                    correctPage = correctPage && device && backend && !device->isEditable() &&
-                                  !dialog->findChild<QComboBox *>("assetZoomWheel");
-                    if (correctPage)
-                    {
-                        int available = 0;
-                        for (const auto &entry : expectedCapabilities["devices"].toArray())
-                        {
-                            const auto gpu = entry.toObject();
-                            if (gpu["available"].toBool() && gpu["backend"].toString() != "cpu")
-                            {
-                                ++available;
-                                correctPage = correctPage && device->findData(gpu["id"].toString()) > 0;
-                            }
-                        }
-                        correctPage = correctPage && device->count() == available + 1 && capture("04-preferences", dialog);
-                        backend->setCurrentIndex(backend->findData("cpu"));
-                        correctPage = correctPage && device->count() == 1 && !device->isEnabled();
-                    }
-                }
-                if (index == 3)
-                {
-                    const auto option = dialog->findChild<QCheckBox *>("openLogWindow");
-                    correctPage = correctPage && option && !option->isChecked();
-                    if (option) option->setChecked(true);
-                    dialog->accept();
-                    return;
-                }
-                dialog->reject();
-            }
-        });
-        settingActions[index]->trigger();
-        if (!require(correctPage, "settings menu page routing"))
-        {
-            return 1;
-        }
-    }
-    if (!require(logWindow->isWindow() && logWindow->isVisible() && !logWindow->isModal() && logOutput->isReadOnly() &&
-                 settings.value(openLogWindowSetting).toBool(), "developer option opens a separate modeless log window"))
-    {
-        return 1;
-    }
-    ui->actionLibrarySettings->trigger();
-    if (!require(ui->workspaces->currentWidget() == ui->libraryPage &&
-                 ui->libraryWorkspaceButton->isChecked() && capture("05-library-workspace", this),
-                 "图库 menu opens the third workspace"))
-    {
-        return 1;
-    }
-    switchWorkspace(Workspace::Edit);
-    if (cli.isEmpty())
-    {
-        return 0;
-    }
     settings.setValue("preferences/backend", "cpu");
     settings.setValue("preferences/threads", 2);
     const auto waitUntil = [&](const auto &start, const auto &done)
@@ -525,6 +432,127 @@ int MainWindow::smokeTest(const QString &captureDirectory)
         qWarning().noquote() << logOutput->toPlainText();
         return 1;
     }
+    if (!backend.isEmpty())
+    {
+        if (!require(backend == "cuda" || backend == "vulkan" || backend == "auto", "requested smoke backend"))
+        {
+            return 1;
+        }
+        settings.setValue("preferences/backend", backend);
+        QTemporaryDir snapshot(root.filePath("backend-preview-XXXXXX"));
+        auto request = buildMosaicRequest(documents[activeDocument], root.filePath("backend.png"), true);
+        request.dbPath = activeLibrary().toStdString();
+        request.config.outW = 32;
+        request.config.outH = 32;
+        request.config.tileW = 16;
+        request.config.tileH = 16;
+        request.config.seed = 9;
+        const auto runsOn = [&backend](const std::string &actual)
+        {
+            if (backend == "cuda")
+            {
+                return actual == "template_cuda" || actual == "compatible_cuda";
+            }
+            return actual == (backend == "auto" ? "cpu" : "vulkan");
+        };
+        std::optional<mosaicraft::EditorPreviewResult> result;
+        bool finished = false;
+        const bool completed = snapshot.isValid() && waitUntil([&]
+        {
+            submitTask([request = std::move(request), path = std::filesystem::u8path(snapshot.path().toStdString())]
+                       (auto &session, auto &runtime) mutable
+            {
+                return session.preview({std::move(request), std::move(path)}, runtime);
+            }, [&](quint64, DesktopTaskResult reply)
+            {
+                if (auto *preview = std::get_if<mosaicraft::EditorPreviewResult>(&reply))
+                {
+                    result = std::move(*preview);
+                }
+                finished = true;
+            });
+        }, [&] { return finished; });
+        if (result)
+        {
+            qInfo() << "Preview feature and score backend:" << result->status.runtime.featureBackend
+                    << result->status.runtime.scoreBackend << result->status.message;
+        }
+        return require(completed && result && result->status.ok && result->overview && result->reference &&
+                       runsOn(result->status.runtime.featureBackend) && runsOn(result->status.runtime.scoreBackend) &&
+                       QFileInfo(QDir(snapshot.path()).filePath("cells.bin")).isFile(), "packaged preview backend") ? 0 : 1;
+    }
+    // A stale external CLI setting must have no effect on any desktop operation.
+    settings.setValue("general/cli", root.filePath("missing-cli.exe"));
+    const QList<QAction *> settingActions{ui->actionGeneralSettings, ui->actionPreferences, ui->actionLanguage,
+                                          ui->actionDeveloperOptions};
+    for (int index = 0; index < settingActions.size(); ++index)
+    {
+        bool correctPage = false;
+        QTimer::singleShot(0, this, [&] {
+            auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            auto pages = dialog ? dialog->findChild<QStackedWidget *>("settingsPages") : nullptr;
+            correctPage = pages && pages->currentIndex() == index;
+            if (dialog)
+            {
+                if (index == 1)
+                {
+                    const auto device = dialog->findChild<QComboBox *>("defaultDevice");
+                    const auto backend = dialog->findChild<QComboBox *>("defaultBackend");
+                    correctPage = correctPage && device && backend && !device->isEditable() &&
+                                  !dialog->findChild<QComboBox *>("assetZoomWheel");
+                    if (correctPage)
+                    {
+                        QEventLoop wait;
+                        QTimer poll;
+                        connect(&poll, &QTimer::timeout, &wait, [&]
+                        {
+                            if (device->property("probeComplete").toBool())
+                            {
+                                wait.quit();
+                            }
+                        });
+                        poll.start(20);
+                        QTimer::singleShot(10000, &wait, &QEventLoop::quit);
+                        if (!device->property("probeComplete").toBool())
+                        {
+                            wait.exec();
+                        }
+                        correctPage = device->property("probeComplete").toBool() &&
+                                      device->count() >= 1 && capture("04-preferences", dialog);
+                        backend->setCurrentIndex(backend->findData("cpu"));
+                        correctPage = correctPage && device->count() == 1 && !device->isEnabled();
+                    }
+                }
+                if (index == 3)
+                {
+                    const auto option = dialog->findChild<QCheckBox *>("openLogWindow");
+                    correctPage = correctPage && option && !option->isChecked();
+                    if (option) option->setChecked(true);
+                    dialog->accept();
+                    return;
+                }
+                dialog->reject();
+            }
+        });
+        settingActions[index]->trigger();
+        if (!require(correctPage, "settings menu page routing"))
+        {
+            return 1;
+        }
+    }
+    if (!require(logWindow->isWindow() && logWindow->isVisible() && !logWindow->isModal() && logOutput->isReadOnly() &&
+                 settings.value(openLogWindowSetting).toBool(), "developer option opens a separate modeless log window"))
+    {
+        return 1;
+    }
+    ui->actionLibrarySettings->trigger();
+    if (!require(ui->workspaces->currentWidget() == ui->libraryPage &&
+                 ui->libraryWorkspaceButton->isChecked() && capture("05-library-workspace", this),
+                 "图库 menu opens the third workspace"))
+    {
+        return 1;
+    }
+    switchWorkspace(Workspace::Edit);
     const auto firstLibrary = activeLibrary();
     {
         auto edited = managed;
@@ -555,7 +583,7 @@ int MainWindow::smokeTest(const QString &captureDirectory)
                 buttons->button(QDialogButtonBox::Save)->click();
             }
         });
-        if (!require(editLibraryEntry(this, edited, false, makeDefault, {}) && presetWorks &&
+        if (!require(editLibraryEntry(this, edited, false, makeDefault, deviceProbe()) && presetWorks &&
                      edited.options.size == QSize(256, 257), "size presets fill both dimensions and manual edits select Custom"))
         {
             return 1;
@@ -584,17 +612,15 @@ int MainWindow::smokeTest(const QString &captureDirectory)
     }
     {
         MainWindow startup(settings);
-        bool started = false;
-        connect(startup.process, &QProcess::started, &startup, [&] { started = true; });
         if (!require(waitUntil([&] { startup.start(target); }, [&] { return startup.activeDocument == 0; }) &&
-                     !started && startup.isVisible() && !startup.busy() &&
+                     !startup.jobTask && startup.isVisible() && !startup.busy() &&
                      startup.documents[0].libraryId == managed.id && activeLibrary() == firstLibrary &&
                      startup.libraries.error().isEmpty(), "startup loads the saved binding without maintenance"))
         {
             return 1;
         }
     }
-    if (!require(logOutput->toPlainText().contains("Found 2 image(s)") &&
+    if (!require(logOutput->toPlainText().contains(tr("图库已建成。")) &&
                  capture("11-developer-log", logWindow), "library process diagnostics appear in the log window"))
     {
         return 1;
@@ -629,7 +655,7 @@ int MainWindow::smokeTest(const QString &captureDirectory)
     }
     incompatible.close();
     if (!require(waitForWork([&] {
-                     runLibraryTask("library-import", {{"dbPath", invalidDb}}, tr("正在读取图库…"), invalid);
+                     runLibraryTask("library-import", libraryReadRequest(invalidDb), tr("正在读取图库…"), invalid);
                  }) && !libraries.find(invalid.id) &&
                  libraryFeedback->text().contains("library_incompatible") &&
                  libraryFeedback->text().contains(QDir::toNativeSeparators(invalidDb)),
@@ -640,7 +666,7 @@ int MainWindow::smokeTest(const QString &captureDirectory)
     const auto blockedLock = invalidDb + ".library.lock";
     if (!require(QFile::remove(blockedLock) && QDir().mkdir(blockedLock) &&
                  waitForWork([&] {
-                     runLibraryTask("library-import", {{"dbPath", invalidDb}}, tr("正在读取图库…"), invalid);
+                     runLibraryTask("library-import", libraryReadRequest(invalidDb), tr("正在读取图库…"), invalid);
                  }) && !libraries.find(invalid.id) &&
                  libraryFeedback->text().contains(tr("图库锁文件的位置存在同名目录。请检查下方路径并处理命名冲突。")) &&
                  libraryFeedback->text().contains("library_lock_path_conflict") &&
@@ -756,7 +782,7 @@ int MainWindow::smokeTest(const QString &captureDirectory)
     }
     const auto imported = LibraryRegistry::draft(independent.root, false);
     if (!require(waitForWork([&] {
-                     runLibraryTask("library-import", {{"dbPath", independentDb}}, tr("正在读取图库…"), imported);
+                     runLibraryTask("library-import", libraryReadRequest(independentDb), tr("正在读取图库…"), imported);
                  }) && libraries.findRoot(independent.root + "/.") == libraries.find(imported.id) &&
                  librarySummaries.value(imported.id)["total"].toInt() == 3,
                  "import registers the existing standalone library and normalizes its path"))
@@ -765,7 +791,6 @@ int MainWindow::smokeTest(const QString &captureDirectory)
     }
     {
         QSettings launchSettings(root.filePath("startup-check/settings.ini"), QSettings::IniFormat);
-        launchSettings.setValue("general/cli", resolveCli());
         LibraryRegistry entries(launchSettings);
         auto optedIn = imported;
         optedIn.checkOnStartup = true;
@@ -783,7 +808,7 @@ int MainWindow::smokeTest(const QString &captureDirectory)
                                  value > 0 && startup.backgroundProgressLabel->text().contains("张/秒");
         });
         startup.start({});
-        if (!require(startup.isVisible() && !startup.busy() && !startup.startupLibraryProcess &&
+        if (!require(startup.isVisible() && !startup.busy() && !startup.startupTask &&
                      startup.ui->workspaces->currentWidget() == startup.ui->editPage &&
                      waitUntil([] {}, [&] { return !startup.libraries.find(imported.id)->check.isEmpty(); }) &&
                      backgroundChecked && !startup.statusBar()->isVisible() && !startup.busy() && startup.taskDialog->isHidden() &&
@@ -855,7 +880,7 @@ int MainWindow::smokeTest(const QString &captureDirectory)
     ui->tileWidth->setValue(24);
     if (!require(waitForWork([&] { generatePreview(); }) && previewCurrent() &&
                  documents[activeDocument].previewGrid == QSize(8, 5) && documents[activeDocument].preview,
-                 "CLI preview selection and composition"))
+                 "editor preview selection and composition"))
     {
         qWarning().noquote() << logOutput->toPlainText();
         return 1;
@@ -1051,9 +1076,9 @@ int MainWindow::smokeTest(const QString &captureDirectory)
                      if (auto captionClose = findChild<QToolButton *>("captionClose")) captionClose->click();
                      else close();
                  }) && !canceledPreviewPath.isEmpty() && !isVisible() && closeTime.elapsed() < 5000 &&
-                 process->state() == QProcess::NotRunning && editor->state() == QProcess::NotRunning &&
+                 !jobTask && !editorTask && !startupTask &&
                  !QFileInfo::exists(canceledPreviewPath) && activeLibrary() == libraryBeforeClose,
-                 "window closes promptly during preview and cleans up both workers"))
+                 "window closes promptly during preview and cleans up in-process work"))
     {
         return 1;
     }

@@ -16,7 +16,8 @@
 #include <QLocale>
 #include <QMessageBox>
 #include <QPlainTextEdit>
-#include <QProcess>
+#include <QPointer>
+#include "core/SmartCrop.h"
 #include <QProgressBar>
 #include <QPushButton>
 #include <QScrollBar>
@@ -33,9 +34,6 @@
 
 namespace
 {
-constexpr qint64 responseLimit = 64LL * 1024 * 1024;
-constexpr auto cancellationFile = "cancel";
-constexpr int shutdownGraceMs = 1800;
 constexpr int logCharacterLimit = 256 * 1024;
 }
 
@@ -110,19 +108,19 @@ QString MainWindow::progressStageLabel(const QString &stage) const
     return labels.value(stage, stage);
 }
 
-void MainWindow::showTaskProgress(QProcess *child, const QJsonObject &progress)
+void MainWindow::showTaskProgress(quint64 id, const mosaicraft::ProgressSnapshot &progress)
 {
-    const bool startup = child == startupLibraryProcess;
-    const bool summary = child == process && job.libraryOperation == "library-summary";
+    const bool startup = id && id == startupTask;
+    const bool summary = id == jobTask && job.libraryOperation == "library-summary";
     if (closing || (startup && startupLibraryId.isEmpty()) ||
-        (child == process && (job.type == Job::None || job.cancelRequested)) ||
-        (child == editor && editorOperation.isEmpty()) ||
+        (id == jobTask && (job.type == Job::None || job.cancelRequested)) ||
+        (id == editorTask && editorOperation.isEmpty()) ||
         (!startup && !summary && taskDialog->isHidden()))
     {
         return;
     }
-    const auto stage = progressStageLabel(progress["stage"].toString());
-    const auto activities = progress["activities"].toArray();
+    const auto stage = progressStageLabel(QString::fromStdString(progress.stage));
+    const auto &activities = progress.activities;
     const QHash<QString, QString> activityLabels
     {
         {"normalization", tr("归一化")}, {"features", tr("特征处理")},
@@ -136,18 +134,13 @@ void MainWindow::showTaskProgress(QProcess *child, const QJsonObject &progress)
     QStringList counts;
     int percent = -1;
     bool unknownTotal = false;
-    for (const auto &value : activities)
+    for (const auto &item : activities)
     {
-        const auto item = value.toObject();
-        const auto completed = item["completed"].toInteger(-1);
-        const auto total = item["total"].toInteger(-1);
-        if (completed < 0)
-        {
-            continue;
-        }
-        const auto label = activityLabels.value(item["id"].toString());
+        const auto completed = qulonglong(item.completed);
+        const auto total = qlonglong(item.total);
+        const auto label = activityLabels.value(QString::fromStdString(item.id));
         auto count = total > 0 ? tr("%L1 / %L2").arg(completed).arg(total) : QLocale().toString(completed);
-        const auto unit = units.value(item["unit"].toString());
+        const auto unit = units.value(QString::fromStdString(item.unit));
         if (!unit.isEmpty())
         {
             count = tr("%1 %2").arg(count, unit);
@@ -157,7 +150,7 @@ void MainWindow::showTaskProgress(QProcess *child, const QJsonObject &progress)
             count = tr("已处理 %1").arg(count);
             unknownTotal = true;
         }
-        const auto rate = item["ratePerSecond"].toDouble();
+        const auto rate = item.ratePerSecond.value_or(0);
         if (rate > 0 && !unit.isEmpty())
         {
             const auto speed = rate < 0.1 ? tr("小于 %1").arg(QLocale().toString(0.1, 'f', 1))
@@ -167,7 +160,7 @@ void MainWindow::showTaskProgress(QProcess *child, const QJsonObject &progress)
         counts.append(label.isEmpty() ? count : tr("%1 %2").arg(label, count));
         if (total > 0)
         {
-            const int activityPercent = int(100.0 * qMin(completed, total) / total);
+            const int activityPercent = int(100.0 * qMin(completed, qulonglong(total)) / total);
             // 并行建库时，归一化处理完仍可能需要等待特征提取。
             percent = percent < 0 ? activityPercent : qMin(percent, activityPercent);
         }
@@ -218,67 +211,55 @@ void MainWindow::showTaskProgress(QProcess *child, const QJsonObject &progress)
     }
 }
 
-void MainWindow::readTaskOutput(QProcess *child, bool finished)
+quint64 MainWindow::submitTask(DesktopTasks::Work work, DesktopTasks::Completion done, bool background)
 {
-    const bool startup = child == startupLibraryProcess;
-    auto &decoder = startup ? startupOutputDecoder : child == process ? jobOutputDecoder : editorOutputDecoder;
-    auto &tail = startup ? startupOutputTail : child == process ? jobOutputTail : editorOutputTail;
-    tail += decoder(child->readAllStandardError());
-    tail.replace('\r', '\n');
-    if (finished && !tail.endsWith('\n'))
+    if (!background)
     {
-        tail += '\n';
+        yieldStartupCheck();
     }
-
-    const auto marker = QStringLiteral("MOSAICRAFT_PROGRESS ");
-    const auto legacyMarker = QStringLiteral("MOSAICRAFT_STAGE ");
-    const int requestId = child == editor ? editorProgressId : (startup || job.type == Job::Library ? 1 : 0);
-    QString logs;
-    qsizetype start = 0;
-    for (auto end = tail.indexOf('\n'); end >= 0; end = tail.indexOf('\n', start))
-    {
-        const QStringView line = QStringView(tail).mid(start, end - start);
-        start = end + 1;
-        if (line.startsWith(marker))
+    return tasks.submit(std::move(work), std::move(done),
+        [this](quint64 id, const auto &progress)
         {
-            const auto frame = QJsonDocument::fromJson(line.mid(marker.size()).toUtf8()).object();
-            // stderr and the final stdout reply may arrive in either order in the persistent preview session.
-            if (frame["requestId"].toInt(-1) == requestId)
+            if (id == jobTask || id == editorTask || id == startupTask)
             {
-                const auto progress = frame["progress"].toObject();
-                if (!progress.isEmpty())
-                {
-                    showTaskProgress(child, progress);
-                }
+                showTaskProgress(id, progress);
+            }
+        },
+        [this](quint64 id, const auto &event)
+        {
+            if (id == jobTask || id == editorTask || id == startupTask)
+            {
+                appendLog(QStringLiteral("[%1] %2").arg(QString::fromStdString(event.code),
+                                                       QString::fromStdString(event.message)));
+            }
+        }, background);
+}
+
+std::function<void(QDialog &, std::function<void(const DesktopCapabilities &)>)> MainWindow::deviceProbe()
+{
+    return [this](QDialog &dialog, auto done) { probeCapabilities(dialog, std::move(done)); };
+}
+
+void MainWindow::probeCapabilities(QDialog &dialog, std::function<void(const DesktopCapabilities &)> done)
+{
+    const QPointer<QDialog> guard(&dialog);
+    const auto task = tasks.submit([](auto &, auto &runtime) -> DesktopTaskResult
+    {
+        auto devices = mosaicraft::compute::devices();
+        runtime.checkCanceled();
+        const bool build = mosaicraft::smartCropAvailable() && mosaicraft::smartCropModelsInstalled();
+        return DesktopCapabilities{std::move(devices), build, build && mosaicraft::smartCropCudaAvailable()};
+    }, [guard, done = std::move(done)](quint64, DesktopTaskResult result)
+    {
+        if (guard)
+        {
+            if (const auto *capabilities = std::get_if<DesktopCapabilities>(&result))
+            {
+                done(*capabilities);
             }
         }
-        else if (child != editor && line.startsWith(legacyMarker))
-        {
-            showTaskProgress(child, {{"stage", line.mid(legacyMarker.size()).toString()}});
-        }
-        else if (!line.isEmpty())
-        {
-            logs += line;
-            logs += '\n';
-        }
-    }
-    tail.remove(0, start);
-    if (tail.size() > logCharacterLimit)
-    {
-        logs += std::exchange(tail, QString{});
-    }
-    if (startup)
-    {
-        startupDiagnostics = (startupDiagnostics + logs).right(16000);
-    }
-    else
-    {
-        if (child == process)
-        {
-            job.diagnostics = (job.diagnostics + logs).right(16000);
-        }
-        appendLog(logs, false);
-    }
+    }, {}, {}, true);
+    connect(&dialog, &QObject::destroyed, this, [this, task] { tasks.cancel(task); });
 }
 
 void MainWindow::setupTaskDialog()
@@ -332,21 +313,7 @@ void MainWindow::setupTaskDialog()
     statusBar()->addPermanentWidget(backgroundProgressBar);
     statusBar()->hide();
 
-    shutdownTimer = new QTimer(this);
-    shutdownTimer->setSingleShot(true);
-    connect(shutdownTimer, &QTimer::timeout, this, [this] {
-        for (auto child : {process, editor})
-        {
-            if (child->state() != QProcess::NotRunning) child->kill();
-        }
-    });
-    for (auto child : {process, editor})
-    {
-        connect(child, &QProcess::stateChanged, this, [this](QProcess::ProcessState state) {
-            if (closing && state == QProcess::NotRunning)
-                QTimer::singleShot(0, this, &MainWindow::finishClosing);
-        });
-    }
+
 }
 
 void MainWindow::setTaskMessage(const QString &message)
@@ -376,64 +343,27 @@ void MainWindow::dismissTaskDialog()
 
 }
 
-void MainWindow::prepareTaskProcess(QProcess *child)
-{
-    auto &decoder = child == process ? jobOutputDecoder : editorOutputDecoder;
-    auto &tail = child == process ? jobOutputTail : editorOutputTail;
-    decoder.resetState();
-    tail.clear();
-    auto environment = QProcessEnvironment::systemEnvironment();
-    environment.insert("MOSAICRAFT_DESKTOP_PROGRESS", "1");
-    auto &control = child == process && job.type == Job::Library ? libraryTaskControl : taskControl;
-    if (!control)
-    {
-        control = std::make_unique<QTemporaryDir>();
-    }
-    if (!control->isValid())
-    {
-        child->setProcessEnvironment(environment);
-        return;
-    }
-    environment.insert("MOSAICRAFT_DESKTOP_CANCEL_FILE", control->filePath(cancellationFile));
-    child->setProcessEnvironment(environment);
-}
-
 void MainWindow::stopTasks()
 {
     closing = true;
+    startupLibraryChecks.clear();
     setTaskMessage(tr("正在结束任务…"));
     updateOutputControls();
-    for (const auto *control : {taskControl.get(), libraryTaskControl.get()})
-    {
-        if (control && control->isValid())
-        {
-            QFile request(control->filePath(cancellationFile));
-            if (request.open(QIODevice::WriteOnly))
-            {
-                request.close();
-            }
-        }
-    }
-    editor->closeWriteChannel();
-    shutdownTimer->start(shutdownGraceMs);
-    QTimer::singleShot(0, this, &MainWindow::finishClosing);
+    tasks.cancelAll();
+    finishClosing();
 }
 
 void MainWindow::finishClosing()
 {
-    if (!closing || process->state() != QProcess::NotRunning || editor->state() != QProcess::NotRunning) return;
-
-    shutdownTimer->stop();
+    if (!closing || jobTask || editorTask || startupTask)
+    {
+        return;
+    }
     job = {};
-    editorCommand.clear();
-    editorResponse.clear();
-    editorRequest = {};
     editorOperation.clear();
-    editorOwner = -1;
+    closePreviewSession();
     pendingExport.clear();
     pendingPreview.reset();
-    taskControl.reset();
-    libraryTaskControl.reset();
     dismissTaskDialog();
     closing = false;
     updateEditorControls();
@@ -441,115 +371,85 @@ void MainWindow::finishClosing()
     close();
 }
 
-void MainWindow::setupJobProcess()
-{
-    connect(process, &QProcess::readyReadStandardOutput, this, [this] {
-        const auto bytes = process->readAllStandardOutput();
-        if (closing) return;
-        if (job.response.size() <= responseLimit)
-        {
-            job.response.append(bytes);
-        }
-    });
-    connect(process, &QProcess::readyReadStandardError, this, [this] {
-        readTaskOutput(process);
-    });
-    connect(process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
-        if (error == QProcess::FailedToStart)
-        {
-            finishJob(false, tr("无法启动命令行程序“%1”。%2")
-                                .arg(QDir::toNativeSeparators(process->program()), process->errorString()));
-        }
-    });
-    connect(process, &QProcess::finished, this, [this](int exitCode, QProcess::ExitStatus status) {
-        readTaskOutput(process, true);
-        const auto bytes = process->readAllStandardOutput();
-        if (job.response.size() <= responseLimit)
-        {
-            job.response.append(bytes);
-        }
-        if (status == QProcess::CrashExit)
-        {
-            finishJob(false, tr("命令行程序异常退出（退出代码 %1）。").arg(exitCode));
-        }
-        else
-        {
-            finishJob(exitCode == 0, exitCode == 0 ? QString{} : tr("命令行程序退出代码为 %1。").arg(exitCode));
-        }
-    });
-}
-
 bool MainWindow::busy() const
 {
     return closing || job.type != Job::None || !editorOperation.isEmpty();
 }
 
-QString MainWindow::resolveCli() const
+void MainWindow::runJob(Job type, const QString &destination)
 {
-    const auto configured = settings.value("general/cli").toString();
-    if (!configured.isEmpty())
+    if (busy())
     {
-        const QFileInfo file(configured);
-        return file.isFile() && file.isExecutable() ? file.absoluteFilePath() : QString{};
-    }
-#ifdef Q_OS_WIN
-    const auto filename = QStringLiteral("mosaicraft.exe");
-#else
-    const auto filename = QStringLiteral("mosaicraft");
-#endif
-    const QFileInfo adjacent(QDir(QCoreApplication::applicationDirPath()).filePath(filename));
-    return adjacent.isFile() && adjacent.isExecutable() ? adjacent.absoluteFilePath() : QStandardPaths::findExecutable(filename);
-}
-
-void MainWindow::runJob(Job type, const QStringList &args, const QString &destination)
-{
-    if (busy()) return;
-    const auto cli = resolveCli();
-    if (cli.isEmpty())
-    {
-        QMessageBox::warning(this, windowTitle(), tr("未找到 Mosaicraft CLI。请在「设置 → 通用设置」选择桌面版的程序。"));
         return;
     }
-    job = {type, activeDocument, destination, {}, {}};
+    const auto &document = documents[activeDocument];
+    DesktopTasks::Work work;
+    if (document.manifest.isEmpty())
+    {
+        auto request = buildMosaicRequest(document, destination);
+        work = [request = std::move(request)](auto &, auto &runtime)
+        {
+            mosaicraft::TaskResourceMonitor monitor(runtime, request.resourceMonitor);
+            return mosaicraft::MosaicService().run(request, runtime);
+        };
+    }
+    else
+    {
+        auto request = buildProjectRequest(document, destination, type == Job::PortablePreview);
+        work = [request = std::move(request)](auto &, auto &runtime)
+        {
+            return mosaicraft::ProjectService().render(request, runtime);
+        };
+    }
+    job = {type, activeDocument, destination};
     updateEditorControls();
     updateOutputControls();
     setTaskMessage(type == Job::Export ? tr("正在导出作品…") : tr("正在生成预览图…"));
-    prepareTaskProcess(process);
-    process->start(cli, args + QStringList{"--json"}, QIODevice::ReadOnly);
+    jobTask = submitTask(std::move(work), [this](quint64 id, DesktopTaskResult result)
+    {
+        finishJob(id, std::move(result));
+    });
 }
 
-void MainWindow::finishJob(bool processSucceeded, const QString &failure)
+void MainWindow::finishJob(quint64 id, DesktopTaskResult result)
 {
-    if (closing || job.type == Job::None)
+    if (id != jobTask)
     {
+        return;
+    }
+    jobTask = 0;
+    if (closing)
+    {
+        finishClosing();
         return;
     }
     const auto completed = std::exchange(job, JobState{});
     dismissTaskDialog();
-    QJsonObject body;
-    auto message = taskResultMessage(completed.response, completed.diagnostics, failure, body);
-    bool ok = processSucceeded && body["ok"].toBool();
+    const auto *library = std::get_if<mosaicraft::DesktopLibraryResult>(&result);
+    const auto &body = library ? library->status : std::get<mosaicraft::ServiceResult>(result);
+    bool ok = body.ok;
+    auto message = QString::fromStdString(body.message);
+    const auto detail = QString::fromStdString(body.runtime.diagnostic.message);
+    if (!ok && !detail.isEmpty() && detail != message)
+    {
+        if (!message.isEmpty())
+        {
+            message += '\n';
+        }
+        message += detail;
+    }
     if (completed.type == Job::Library)
     {
-        if (completed.libraryOperation == "library-summary" && startupLibraryId.isEmpty())
+        if (completed.libraryOperation == "library-summary")
         {
             statusBar()->hide();
         }
-        libraryTaskControl.reset();
         if (completed.cancelRequested && !ok)
         {
             message = tr("任务已取消。");
         }
-        finishLibraryTask(completed, ok, body, message);
+        finishLibraryTask(completed, library ? *library : mosaicraft::DesktopLibraryResult{body}, message);
         return;
-    }
-    if (!ok)
-    {
-        const auto detail = body["diagnostic"].toObject()["message"].toString();
-        if (!detail.isEmpty() && detail != body["message"].toString())
-        {
-            message += '\n' + detail;
-        }
     }
     if (completed.type == Job::PortablePreview)
     {
@@ -573,65 +473,11 @@ void MainWindow::finishJob(bool processSucceeded, const QString &failure)
     updateOutputControls();
 }
 
-QString MainWindow::taskResultMessage(const QByteArray &response, const QString &diagnostics, const QString &processError,
-                                      QJsonObject &result) const
-{
-    QStringList details;
-    if (!processError.isEmpty())
-    {
-        details.append(processError);
-    }
-    QJsonParseError parseError;
-    const auto document = QJsonDocument::fromJson(response, &parseError);
-    if (document.isObject() && document.object()["ok"].isBool())
-    {
-        result = document.object();
-        const auto message = result["message"].toString();
-        if (!message.isEmpty())
-        {
-            details.append(message);
-        }
-        else if (!result["ok"].toBool() && details.isEmpty() && result["diagnostic"].toObject()["message"].toString().isEmpty())
-        {
-            details.append(tr("命令行程序报告失败，但未返回原因。"));
-        }
-    }
-    else if (!response.trimmed().isEmpty())
-    {
-        if (parseError.error != QJsonParseError::NoError)
-        {
-            details.append(tr("任务结果在字节偏移 %1 处解析失败。%2").arg(parseError.offset).arg(parseError.errorString()));
-        }
-        else if (!document.isObject())
-        {
-            details.append(tr("任务结果的顶层必须是 JSON 对象。"));
-        }
-        else
-        {
-            details.append(tr("任务结果缺少布尔类型的 ok 字段。"));
-        }
-    }
-    else if (processError.isEmpty())
-    {
-        details.append(tr("命令行程序未返回任务结果。"));
-    }
-    if (result.isEmpty() && !diagnostics.trimmed().isEmpty())
-    {
-        details.append(diagnostics.trimmed().right(1400));
-    }
-    return details.join('\n');
-}
-
 void MainWindow::cancelLibraryTask()
 {
-    if (job.type != Job::Library || !libraryTaskControl || job.cancelRequested)
+    if (job.type == Job::Library && jobTask && !job.cancelRequested)
     {
-        return;
-    }
-    QFile request(libraryTaskControl->filePath(cancellationFile));
-    if (request.open(QIODevice::WriteOnly))
-    {
-        request.close();
+        tasks.cancel(jobTask);
         job.cancelRequested = true;
         taskCancel->setEnabled(false);
         setTaskMessage(tr("正在取消图库任务…"));

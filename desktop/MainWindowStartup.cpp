@@ -3,7 +3,6 @@
 #include "LibraryLocation.h"
 
 #include <QDir>
-#include <QProcess>
 #include <QStatusBar>
 #include <QTimer>
 
@@ -39,48 +38,18 @@ void MainWindow::startLibraryChecks()
         return;
     }
 
-    startupLibraryProcess = new QProcess(this);
-    connect(startupLibraryProcess, &QProcess::readyReadStandardError, this, [this]
-    {
-        readTaskOutput(startupLibraryProcess);
-    });
-    connect(startupLibraryProcess, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
-        if (status == QProcess::CrashExit)
-        {
-            finishStartupLibraryCheck(false, tr("命令行程序异常退出（退出代码 %1）。").arg(code));
-        }
-        else
-        {
-            finishStartupLibraryCheck(code == 0, code == 0 ? QString{} : tr("命令行程序退出代码为 %1。").arg(code));
-        }
-    });
-    connect(startupLibraryProcess, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
-        if (error == QProcess::FailedToStart)
-        {
-            finishStartupLibraryCheck(false, tr("无法启动命令行程序“%1”。%2")
-                                                .arg(QDir::toNativeSeparators(startupLibraryProcess->program()),
-                                                     startupLibraryProcess->errorString()));
-        }
-    });
     checkNextStartupLibrary();
 }
 
 void MainWindow::checkNextStartupLibrary()
 {
-    if (startupLibraryChecks.isEmpty() || !isVisible())
+    if (startupTask || startupLibraryChecks.isEmpty() || !isVisible() || closing)
     {
         return;
     }
     if (busy())
     {
         QTimer::singleShot(250, this, &MainWindow::checkNextStartupLibrary);
-        return;
-    }
-    const auto cli = resolveCli();
-    if (cli.isEmpty())
-    {
-        appendLog(tr("无法运行启动时图库检查。\n%1").arg(libraryCliUnavailable()));
-        startupLibraryChecks.clear();
         return;
     }
     while (!startupLibraryChecks.isEmpty())
@@ -98,39 +67,63 @@ void MainWindow::checkNextStartupLibrary()
         }
         startupLibraryId = entry->id;
         startupLibraryDatabase = database;
-        startupDiagnostics.clear();
-        startupOutputTail.clear();
-        startupOutputDecoder.resetState();
-        showTaskProgress(startupLibraryProcess, {{"stage", "checking_library"}});
-        startLibraryWorker(startupLibraryProcess, cli, "check-library", {{"dbPath", database}, {"root", entry->root}});
+        auto request = libraryReadRequest(database, entry->root);
+        startupTask = submitTask([request = std::move(request)](auto &, auto &runtime)
+        {
+            return mosaicraft::runDesktopLibrary({mosaicraft::DesktopLibraryOperation::Check, request}, runtime);
+        }, [this](quint64 id, DesktopTaskResult result)
+        {
+            finishStartupLibraryCheck(id, std::move(result));
+        }, true);
+        showTaskProgress(startupTask, {"checking_library"});
         return;
     }
 }
 
-void MainWindow::finishStartupLibraryCheck(bool processSucceeded, const QString &processError)
+void MainWindow::finishStartupLibraryCheck(quint64 task, DesktopTaskResult result)
 {
-    readTaskOutput(startupLibraryProcess, true);
-    statusBar()->hide();
-    const auto id = std::exchange(startupLibraryId, QString{});
-    if (job.libraryOperation == "library-summary")
+    if (task != startupTask)
     {
-        showTaskProgress(process, {{"stage", "reading_library"}});
+        return;
     }
-    const auto output = startupLibraryProcess->readAllStandardOutput();
-    const auto diagnostics = std::exchange(startupDiagnostics, QString{});
-    if (const auto *entry = libraries.find(id); entry && entry->checkOnStartup && !closing)
+    startupTask = 0;
+    if (closing)
     {
+        finishClosing();
+        return;
+    }
+    if (job.libraryOperation != "library-summary")
+    {
+        statusBar()->hide();
+    }
+    const auto id = std::exchange(startupLibraryId, QString{});
+    if (const auto *entry = libraries.find(id); entry && entry->checkOnStartup)
+    {
+        const auto *library = std::get_if<mosaicraft::DesktopLibraryResult>(&result);
+        auto reply = library ? *library : mosaicraft::DesktopLibraryResult{std::get<mosaicraft::ServiceResult>(result)};
         const auto name = entry->name;
-        QJsonObject result;
-        const auto detail = taskResultMessage(output, diagnostics, processError, result);
-        const auto message = saveLibraryCheck(id, startupLibraryDatabase, processSucceeded && result["ok"].toBool(),
-                                              result, detail);
+        const auto message = saveLibraryCheck(id, startupLibraryDatabase, reply.status.ok, reply,
+                                              QString::fromStdString(reply.status.message));
         if (!message.isEmpty())
         {
             appendLog(tr("启动时检查“%1”：%2").arg(name, message));
         }
     }
+    if (job.libraryOperation == "library-summary")
+    {
+        showTaskProgress(jobTask, {"reading_library"});
+    }
     QTimer::singleShot(0, this, &MainWindow::checkNextStartupLibrary);
+}
+
+void MainWindow::yieldStartupCheck()
+{
+    if (!startupLibraryId.isEmpty())
+    {
+        const auto id = startupLibraryId;
+        cancelStartupLibraryCheck(id);
+        startupLibraryChecks.prepend(id);
+    }
 }
 
 void MainWindow::cancelStartupLibraryCheck(const QString &id)
@@ -138,9 +131,8 @@ void MainWindow::cancelStartupLibraryCheck(const QString &id)
     startupLibraryChecks.removeAll(id);
     if (!id.isEmpty() && startupLibraryId == id)
     {
-        // This worker only reads the library. Stopping it releases its shared lock for foreground writes.
         startupLibraryId.clear();
         statusBar()->hide();
-        startupLibraryProcess->kill();
+        tasks.cancel(startupTask);
     }
 }

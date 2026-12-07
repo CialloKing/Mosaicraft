@@ -54,7 +54,7 @@ void ImagePreviewView::setItem(CanvasImageItem *next)
     scene()->setSceneRect(item ? item->boundingRect() : QRectF());
     setSceneRect(scene()->sceneRect());
     if (item) fitImage();
-    else emit zoomChanged(0);
+    else Q_EMIT zoomChanged(0);
 }
 
 qreal ImagePreviewView::fitScale() const
@@ -71,7 +71,7 @@ void ImagePreviewView::fitImage()
     const auto scale = qMin(1.0, fitScale());
     setTransform(QTransform::fromScale(scale, scale));
     centerOn(item);
-    emit zoomChanged(scale);
+    Q_EMIT zoomChanged(scale);
 }
 
 void ImagePreviewView::actualSize()
@@ -98,7 +98,7 @@ void ImagePreviewView::zoomAt(qreal factor, QPoint anchor)
     fitting = false;
     setTransform(QTransform::fromScale(scale, scale));
     centerOn(point + QPointF(viewport()->rect().center() - anchor) / scale);
-    emit zoomChanged(scale);
+    Q_EMIT zoomChanged(scale);
 }
 
 void ImagePreviewView::resizeEvent(QResizeEvent *event)

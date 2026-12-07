@@ -3,9 +3,6 @@
 #include "core/CliOptions.h"
 #include "core/ConsoleGuard.h"
 #include "core/CudaCropTuning.h"
-#ifdef MOSAICRAFT_DESKTOP_WORKER
-#include "DesktopWorker.h"
-#endif
 #include "core/LibraryVisuals.h"
 #include "core/NumericParsing.h"
 #include "core/NormalizeService.h"
@@ -62,9 +59,6 @@ void help(const std::string &group, const std::string &command, bool all)
                      "  inspect <target>           Image features and grid coverage\n"
                      "  devices --json             Enumerate compute devices and capabilities\n"
                      "Use '<command> --help' or '--help-all'."
-#ifndef MOSAICRAFT_DESKTOP_WORKER
-                     " Web UI: MosaicraftWebUI."
-#endif
                      "\n";
         return;
     }
@@ -574,29 +568,12 @@ int runMain(const std::vector<std::string> &argv)
             std::cout.rdbuf(previous);
         }
     };
-#ifdef MOSAICRAFT_DESKTOP_WORKER
-    if (argv.size() == 2 && argv[1] == "desktop-worker")
-    {
-        // Keep diagnostics off the JSON reply stream.
-        const StreamGuard guard{std::cout.rdbuf(std::cerr.rdbuf())};
-        std::ostream protocol(guard.previous);
-        return runEditorSession(std::cin, protocol, desktopTaskCancellationFile());
-    }
-#endif
     bool asJson = std::find(argv.begin(), argv.end(), "--json") != argv.end();
     bool quiet = std::find(argv.begin(), argv.end(), "--quiet") != argv.end();
     ServiceResult result;
     json data;
     Arguments args;
-    RuntimeContext::ProgressHandler progress;
-    if (std::getenv("MOSAICRAFT_DESKTOP_PROGRESS"))
-    {
-        progress = [](const ProgressSnapshot &snapshot)
-        {
-            writeDesktopProgress(snapshot, 0);
-        };
-    }
-    RuntimeContext runtime(false, desktopTaskCancellationFile(), {}, std::move(progress));
+    RuntimeContext runtime(false);
     try
     {
         if (argv.size() == 2 && (argv[1] == "--version" || argv[1] == "-V"))

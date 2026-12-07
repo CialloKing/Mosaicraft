@@ -25,7 +25,7 @@ public:
             const int number = text.toInt();
             if (number == currentValue) return;
             currentValue = number;
-            emit valueChanged(currentValue);
+            Q_EMIT valueChanged(currentValue);
         });
     }
 
@@ -38,7 +38,7 @@ public:
         setText(QString::number(clipped));
     }
 
-signals:
+Q_SIGNALS:
     void valueChanged(int value);
 
 protected:
