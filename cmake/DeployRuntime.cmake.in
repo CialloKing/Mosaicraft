@@ -40,7 +40,8 @@ foreach(_dependency IN LISTS _resolved)
     file(REAL_PATH "${_dependency}" _real)
     # Keep the installed project libraries and their CMake-adjusted search paths.
     # The scan still follows their dependencies and Qt can reuse its exclusion list.
-    if(_real IN_LIST _project_library_paths)
+    list(FIND _project_library_paths "${_real}" _project_library_index)
+    if(_project_library_index GREATER_EQUAL 0)
         continue()
     endif()
     if(_cutlass_enabled)
