@@ -70,6 +70,7 @@ public:
         bool copyOriginal = false;
         bool sameFile = false;
         std::optional<CropTrace> cropTrace;
+        cv::Mat covered;
 
         std::size_t bufferBytes() const;
     };
@@ -82,7 +83,7 @@ public:
     bool saveStandaloneImage(const std::string& inputPath, const std::string& outputPath,
                              PreparedImage& image, StandaloneTimings& timings);
     bool prepareLibraryImage(const std::string &inputPath, const std::string &outputPath,
-                             PreparedImage &image, StandaloneTimings &timings);
+                             PreparedImage &image, StandaloneTimings &timings, std::size_t readLimit = 0);
     bool saveLibraryImage(const std::string &inputPath, const std::string &outputPath, PreparedImage &image,
                           const LibraryEncodingOptions &encoding, cv::Mat &storedPixels, StandaloneTimings &timings);
     static void preencodeLibraryImage(const std::string &outputPath, PreparedImage &image,
@@ -104,10 +105,12 @@ private:
                      const LibraryEncodingOptions* encoding = nullptr, LibraryTimings* timings = nullptr,
                      StandaloneTimings* standalone = nullptr);
     PreparedImage prepareImage(const std::string& inputPath, const std::string& outputPath, bool library);
+    void precomputeCover(PreparedImage &image, std::size_t readLimit);
     void cropImage(PreparedImage& image);
     void saveImage(const std::string& outputPath, PreparedImage& image, const std::vector<int>& writeParams,
                    cv::Mat* storedPixels, bool compactPng, LibraryTimings* timings);
-    cv::Mat normalize(const cv::Mat& src, std::optional<CropTrace> *deferredTrace = nullptr);
+    cv::Mat normalize(const cv::Mat& src, std::optional<CropTrace> *deferredTrace = nullptr,
+                      const cv::Mat &precomputedCover = {});
     cv::Size2d coverDimensions(cv::Size input) const noexcept;
     int m_targetWidth;
     int m_targetHeight;

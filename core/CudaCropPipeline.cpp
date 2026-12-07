@@ -185,7 +185,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             Work item;
             item.index = index;
             item.paths = paths(index);
-            item.ok = library ? primary.prepareLibraryImage(item.paths.first, item.paths.second, item.image, timings)
+            item.ok = library ? primary.prepareLibraryImage(item.paths.first, item.paths.second, item.image, timings, readLimit)
                               : primary.prepareStandaloneImage(item.paths.first, item.paths.second, item.image, timings);
             if (!item.ok || item.image.copyOriginal)
             {

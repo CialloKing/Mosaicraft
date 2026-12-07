@@ -197,7 +197,8 @@ bool encodeImage(const std::string &outputPath, ImageNormalizer::PreparedImage &
 
 std::size_t ImageNormalizer::PreparedImage::bufferBytes() const
 {
-    return bytes.capacity() + (pixels.empty() ? 0 : static_cast<std::size_t>(pixels.datalimit - pixels.datastart));
+    return bytes.capacity() + (pixels.empty() ? 0 : static_cast<std::size_t>(pixels.datalimit - pixels.datastart)) +
+        covered.total() * covered.elemSize();
 }
 
 void ImageNormalizer::CropTrace::emit([[maybe_unused]] const std::string &outputPath) const
@@ -276,14 +277,42 @@ ImageNormalizer::PreparedImage ImageNormalizer::prepareImage(const std::string& 
         // 推理与写盘不需要保留将被重新编码的原始字节。
         std::vector<uint8_t>().swap(encoded);
     }
-    return PreparedImage{std::move(src), std::move(encoded), sameSizeAndFormat, sameFile, {}};
+    return PreparedImage
+    {
+        std::move(src), std::move(encoded), sameSizeAndFormat, sameFile, {}, {}
+    };
 }
 
 void ImageNormalizer::cropImage(PreparedImage& image)
 {
     if (!image.copyOriginal)
     {
-        image.pixels = normalize(image.pixels, &image.cropTrace);
+        image.pixels = normalize(image.pixels, &image.cropTrace, image.covered);
+        image.covered.release();
+    }
+}
+
+void ImageNormalizer::precomputeCover(PreparedImage &image, std::size_t readLimit)
+{
+    const auto sourceBytes = image.bufferBytes();
+    if (image.copyOriginal || sourceBytes >= readLimit)
+    {
+        return;
+    }
+    // 读槽同时持有原图和缩放图。大缩放图留给推理线程，避免扩大预读工作集。
+    constexpr std::size_t maxCoverBytes = 4ull * 1024 * 1024;
+    const auto size = coverDimensions(image.pixels.size());
+    if (size.width * size.height * image.pixels.elemSize() > std::min(readLimit - sourceBytes, maxCoverBytes))
+    {
+        return;
+    }
+    try
+    {
+        image.covered = resizeToCover(image.pixels);
+    }
+    catch (const std::exception &)
+    {
+        // 提前缩放是可选的。让正常裁剪在原有位置报告缩放故障。
     }
 }
 
@@ -413,13 +442,22 @@ bool ImageNormalizer::saveStandaloneImage(const std::string& inputPath, const st
 }
 
 bool ImageNormalizer::prepareLibraryImage(const std::string &inputPath, const std::string &outputPath,
-                                          PreparedImage &image, StandaloneTimings &timings)
+                                          PreparedImage &image, StandaloneTimings &timings, std::size_t readLimit)
 {
-    BenchmarkTimer timer(&timings.readDecodeMs);
-    return normalizeStage(inputPath, outputPath, [&]()
+    const bool prepared = [&]()
     {
-        image = prepareImage(inputPath, outputPath, true);
-    });
+        BenchmarkTimer timer(&timings.readDecodeMs);
+        return normalizeStage(inputPath, outputPath, [&]()
+        {
+            image = prepareImage(inputPath, outputPath, true);
+        });
+    }();
+    if (prepared && readLimit)
+    {
+        BenchmarkTimer timer(&timings.cropMs);
+        precomputeCover(image, readLimit);
+    }
+    return prepared;
 }
 
 bool ImageNormalizer::saveLibraryImage(const std::string &inputPath, const std::string &outputPath, PreparedImage &image,
@@ -452,13 +490,14 @@ cv::Mat ImageNormalizer::processToMat(const std::string& inputPath)
     return normalize(src);
 }
 
-cv::Mat ImageNormalizer::normalize(const cv::Mat& src, [[maybe_unused]] std::optional<CropTrace> *deferredTrace)
+cv::Mat ImageNormalizer::normalize(const cv::Mat& src, [[maybe_unused]] std::optional<CropTrace> *deferredTrace,
+                                   const cv::Mat &precomputedCover)
 {
     if (src.cols == m_targetWidth && src.rows == m_targetHeight)
     {
         return src;
     }
-    cv::Mat covered = resizeToCover(src);
+    const cv::Mat covered = precomputedCover.empty() ? resizeToCover(src) : precomputedCover;
 #if MOSAICRAFT_SMART_CROP
     const cv::Size target(m_targetWidth, m_targetHeight);
     if (m_smartCrop && covered.size() != target)
