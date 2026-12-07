@@ -161,6 +161,9 @@ private:
     void closePreviewSession();
     void generatePreview();
     bool canRefreshRendering() const;
+    bool canRefreshMatching() const;
+    void startPreview(bool automatic);
+    void queueMatchingPreview(const QObject *field);
     bool finishPortablePreview(const JobState &completed, bool ok, QString &message);
     void selectTile(QGraphicsView *view, const QPoint &point);
     void replaceTile(QListWidgetItem *item);
@@ -245,6 +248,8 @@ private:
     std::shared_ptr<QTemporaryDir> pendingPreview;
     std::shared_ptr<mosaicraft::ImageCache> sharedPreviewPixels;
     QTimer *renderCommit = nullptr;
+    bool automaticPreview = false, queuedRematch = false, queuedPreview = false;
+    int automaticDocument = -1;
     QList<QWidget *> fields;
     QVector<Document> documents;
     QJsonObject defaultOptions;

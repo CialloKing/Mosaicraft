@@ -368,7 +368,7 @@ void PreviewImage::requestTiles(QRectF visible, const void *viewport)
         return;
     }
     const auto tileKiB = qMax<qsizetype>(1, (quint64(tileSize.width()) * tileSize.height() * 3 + 1023) / 1024);
-    const auto batchSize = qBound<qsizetype>(1, qMax(mosaicTiles.maxCost(), visibleTiles.maxCost()) / tileKiB, 64);
+    const auto batchSize = std::clamp<qsizetype>(qMax(mosaicTiles.maxCost(), visibleTiles.maxCost()) / tileKiB, 1, 64);
     const int firstColumn = int(std::floor(visible.left() / tileSize.width()));
     const int lastColumn = int(std::ceil(visible.right() / tileSize.width()));
     const int firstRow = int(std::floor(visible.top() / tileSize.height()));

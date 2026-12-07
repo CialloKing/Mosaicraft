@@ -1179,6 +1179,24 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         {
             return 1;
         }
+
+        const auto beforeWeight = ui->labWeight->value();
+        const auto beforeAuto = document.preview;
+        if (!require(waitUntil([&]
+                     {
+                         ui->labWeight->setValue(beforeWeight + 0.05);
+                         ui->labWeight->setValue(beforeWeight + 0.10);
+                     }, [&] { return previewCurrent() && !busy(); }) && document.preview != beforeAuto &&
+                     document.previewRequest->config.labWeight == ui->labWeight->value(),
+                     "automatic matching publishes the final weight"))
+        {
+            return 1;
+        }
+        if (!require(waitUntil([&] { ui->labWeight->setValue(beforeWeight); }, [&] { return previewCurrent() && !busy(); }),
+                     "automatic matching can restore the previous weight"))
+        {
+            return 1;
+        }
     }
     // 严格的小预算可复现多标签页的回收，不依赖测试机器的空闲内存。
     {

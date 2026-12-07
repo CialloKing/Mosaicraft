@@ -216,7 +216,7 @@ bool MainWindow::matchesPreview(const mosaicraft::MosaicRequest &request,
 
 bool MainWindow::canRefreshRendering() const
 {
-    if (activeDocument < 0 || busy())
+    if (activeDocument < 0 || (busy() && !automaticPreview))
     {
         return false;
     }
@@ -231,6 +231,69 @@ bool MainWindow::canRefreshRendering() const
     request.config.nativeTileH = previous.config.nativeTileH;
     request.config.overlayStrength = previous.config.overlayStrength;
     return matchesPreview(request, previous);
+}
+
+bool MainWindow::canRefreshMatching() const
+{
+    if (activeDocument < 0)
+    {
+        return false;
+    }
+    const auto &document = documents[activeDocument];
+    if (!document.preview || !document.previewRequest || !document.manifest.isEmpty() ||
+        (!ui->seedEdit->text().isEmpty() && ui->seedEdit->text().toULongLong() > UINT32_MAX))
+    {
+        return false;
+    }
+    auto request = buildMosaicRequest(document, previewName, true);
+    const auto &previous = *document.previewRequest;
+    auto &current = request.config;
+    const auto &old = previous.config;
+    current.seed = old.seed;
+    current.topNRandom = old.topNRandom;
+    current.neighborWindow = old.neighborWindow;
+    current.neighborPenalty = old.neighborPenalty;
+    current.labWeight = old.labWeight;
+    current.gridWeight = old.gridWeight;
+    current.tinyWeight = old.tinyWeight;
+    current.edgeWeight = old.edgeWeight;
+    current.lbpWeight = old.lbpWeight;
+    current.nativeTileW = old.nativeTileW;
+    current.nativeTileH = old.nativeTileH;
+    current.overlayStrength = old.overlayStrength;
+    return matchesPreview(request, previous);
+}
+
+void MainWindow::queueMatchingPreview(const QObject *field)
+{
+    const bool rematch = field == ui->seedEdit || field == ui->randomTop || field == ui->neighborWindow ||
+        field == ui->neighborPenalty || field == ui->labWeight || field == ui->gridWeight ||
+        field == ui->tinyWeight || field == ui->edgeWeight;
+    const bool rendering = field == ui->targetBlend || field == ui->tileWidth || field == ui->tileHeight;
+    if (rendering)
+    {
+        if (automaticPreview && canRefreshMatching() && !canRefreshRendering())
+        {
+            queuedRematch = true;
+        }
+        return;
+    }
+    if (automaticPreview)
+    {
+        tasks.cancel(editorTask);
+    }
+    if (rematch && canRefreshMatching())
+    {
+        queuedRematch = true;
+        queuedPreview = true;
+        renderCommit->start(field == ui->seedEdit || field == ui->randomTop ? 180 : 350);
+    }
+    else
+    {
+        renderCommit->stop();
+        queuedPreview = false;
+        queuedRematch = false;
+    }
 }
 
 void MainWindow::updateEditorControls()
@@ -257,7 +320,7 @@ void MainWindow::updateEditorControls()
     ui->generatePreviewButton->setEnabled(open && available);
     ui->generatePreviewButton->setText(editorOperation == "preview" || job.type == Job::PortablePreview
                                           ? tr("正在生成预览图…") : tr("生成预览图"));
-    ui->parameterContent->setEnabled(open && available);
+    ui->parameterContent->setEnabled(open && (available || automaticPreview));
     ui->matchingCard->setEnabled(!portable);
     ui->targetBlendSlider->setEnabled(!portable);
     ui->advancedMatchingCard->setEnabled(!portable);
@@ -564,8 +627,15 @@ void MainWindow::replaceTile(QListWidgetItem *item)
 
 void MainWindow::generatePreview()
 {
+    startPreview(false);
+}
+
+void MainWindow::startPreview(bool automatic)
+{
     if (busy() || activeDocument < 0) return;
     renderCommit->stop();
+    queuedPreview = false;
+    queuedRematch = false;
     auto &document = documents[activeDocument];
     if (!QFileInfo(document.target).isFile() || !ensureDocumentLibrary(document))
     {
@@ -609,6 +679,8 @@ void MainWindow::generatePreview()
     }
     const auto request = input.mosaic;
     const int memoryPercent = previewMemoryPercent(settings);
+    automaticPreview = automatic;
+    automaticDocument = automatic ? document.id : -1;
     startEditorTask("preview", [input = std::move(input), memoryPercent](auto &session, auto &runtime) mutable
     {
         return session.preview(std::move(input), runtime, memoryPercent);
@@ -710,9 +782,16 @@ void MainWindow::setupPreviewSession()
     renderCommit->setSingleShot(true);
     connect(renderCommit, &QTimer::timeout, this, [this]
     {
-        if (canRefreshRendering() && !previewCurrent())
+        if (busy() || ui->targetBlendSlider->isSliderDown())
         {
-            generatePreview();
+            return;
+        }
+        const auto refresh = queuedRematch ? canRefreshMatching() : canRefreshRendering();
+        const bool requested = std::exchange(queuedPreview, false);
+        queuedRematch = false;
+        if (requested && refresh && !previewCurrent())
+        {
+            startPreview(true);
         }
     });
     connect(ui->targetBlendSlider, &QSlider::valueChanged, this, [this](int value)
@@ -722,8 +801,9 @@ void MainWindow::setupPreviewSession()
     connect(ui->targetBlendSlider, &QSlider::sliderPressed, renderCommit, &QTimer::stop);
     connect(ui->targetBlendSlider, &QSlider::sliderReleased, this, [this]
     {
-        if (canRefreshRendering())
+        if (canRefreshRendering() || (queuedRematch && canRefreshMatching()))
         {
+            queuedPreview = true;
             renderCommit->start(0);
         }
     });
@@ -731,13 +811,14 @@ void MainWindow::setupPreviewSession()
     {
         const QSignalBlocker block(ui->targetBlendSlider);
         ui->targetBlendSlider->setValue(qRound(strength * 100));
-        if (canRefreshRendering())
+        if (canRefreshRendering() || (queuedRematch && canRefreshMatching()))
         {
             auto &document = documents[activeDocument];
             document.preview->setInteractiveOverlay(strength == document.previewRequest->config.overlayStrength
                 ? std::nullopt : std::optional<double>{strength});
             if (!ui->targetBlendSlider->isSliderDown())
             {
+                queuedPreview = true;
                 renderCommit->start(180);
             }
         }
@@ -746,8 +827,9 @@ void MainWindow::setupPreviewSession()
     {
         connect(dimension, &QLineEdit::editingFinished, this, [this]
         {
-            if (canRefreshRendering())
+            if (canRefreshRendering() || (queuedRematch && canRefreshMatching()))
             {
+                queuedPreview = true;
                 renderCommit->start(0);
             }
         });
@@ -779,14 +861,26 @@ void MainWindow::startEditorTask(const QString &operation, DesktopTasks::Work wo
     {
         message = tr("正在导出作品…");
     }
-    setTaskMessage(message);
+    if (!automaticPreview)
+    {
+        setTaskMessage(message);
+    }
     updateEditorControls();
     updateOutputControls();
-    editorTask = submitTask(std::move(work), [this, request = std::move(request), edit = std::move(edit)]
+    auto done = [this, request = std::move(request), edit = std::move(edit)]
         (quint64 id, DesktopTaskResult result) mutable
     {
         finishEditorTask(id, std::move(result), std::move(request), std::move(edit));
-    });
+    };
+    if (automaticPreview)
+    {
+        yieldStartupCheck();
+        editorTask = tasks.submit(std::move(work), std::move(done));
+    }
+    else
+    {
+        editorTask = submitTask(std::move(work), std::move(done));
+    }
 }
 
 void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
@@ -800,18 +894,39 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
     }
     editorTask = 0;
     const auto operation = std::exchange(editorOperation, QString{});
+    const bool automatic = std::exchange(automaticPreview, false);
+    const auto owner = std::exchange(automaticDocument, -1);
     if (closing)
     {
         finishClosing();
         return;
     }
-    auto &document = documents[activeDocument];
     auto *preview = std::get_if<EditorPreviewResult>(&result);
     const auto *replacement = std::get_if<EditorReplaceResult>(&result);
     const auto *candidates = std::get_if<EditorCandidatesResult>(&result);
     const auto &status = preview ? preview->status : replacement ? replacement->status :
         candidates ? candidates->status : std::get<ServiceResult>(result);
     const auto &diagnostic = status.runtime.diagnostic.code;
+    if (automatic && (activeDocument < 0 || documents[activeDocument].id != owner ||
+        !matchesPreview(buildMosaicRequest(documents[activeDocument], previewName, true), *request)))
+    {
+        pendingPreview.reset();
+        if (preview && preview->status.ok)
+        {
+            // The worker may have completed just before cancellation. Its selection is no longer the visible one.
+            editorOwner = -1;
+            tasks.resetEditor();
+            queuedRematch = queuedPreview;
+        }
+        updateEditorControls();
+        updateOutputControls();
+        if (queuedPreview && !renderCommit->isActive())
+        {
+            renderCommit->start(0);
+        }
+        return;
+    }
+    auto &document = documents[activeDocument];
     if (diagnostic == "preview_stale")
     {
         document.previewRequest.reset();
@@ -827,7 +942,10 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
         finishJob(id, std::move(result));
         return;
     }
-    dismissTaskDialog();
+    if (!automatic)
+    {
+        dismissTaskDialog();
+    }
 
     auto message = QString::fromStdString(status.message);
     bool ok = status.ok;
@@ -973,11 +1091,18 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
             return;
         }
         pendingExport.clear();
-        QMessageBox::warning(this, windowTitle(), message);
+        if (!automatic)
+        {
+            QMessageBox::warning(this, windowTitle(), message);
+        }
     }
     else if (preview && !pendingExport.isEmpty())
     {
         runExport(std::exchange(pendingExport, QString{}));
+    }
+    if (queuedPreview && !renderCommit->isActive())
+    {
+        renderCommit->start(0);
     }
 }
 

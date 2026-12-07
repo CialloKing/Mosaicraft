@@ -272,6 +272,12 @@ void MainWindow::showDocument(int index)
     {
         renderCommit->stop();
     }
+    queuedPreview = false;
+    queuedRematch = false;
+    if (automaticPreview)
+    {
+        tasks.cancel(editorTask);
+    }
     activeDocument = index >= 0 && index < documents.size() ? index : -1;
     const auto document = activeDocument >= 0 ? &documents[activeDocument] : nullptr;
     refreshPreviewMemory();
@@ -725,6 +731,7 @@ void MainWindow::formChanged()
         document.options.insert("targetBlend", savedBlend);
     }
     document.dirty = true;
+    queueMatchingPreview(sender());
     if (!previewCurrent() && document.selectedTile >= 0)
     {
         document.selectedTile = -1;
