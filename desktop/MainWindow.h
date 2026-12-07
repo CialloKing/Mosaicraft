@@ -243,6 +243,7 @@ private:
     QPushButton *taskCancel = nullptr;
     std::unique_ptr<QTemporaryDir> previewFiles;
     std::shared_ptr<QTemporaryDir> pendingPreview;
+    std::shared_ptr<mosaicraft::ImageCache> sharedPreviewPixels;
     QTimer *renderCommit = nullptr;
     QList<QWidget *> fields;
     QVector<Document> documents;

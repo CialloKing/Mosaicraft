@@ -56,7 +56,7 @@ private:
     void schedule()
     {
         auto image = current.lock();
-        if (!image)
+        if (!image || image->interactiveOverlay)
         {
             return;
         }
@@ -137,7 +137,8 @@ std::shared_ptr<PreviewImage> PreviewImage::openMosaic(std::shared_ptr<QTemporar
                                                        std::shared_ptr<const mosaicraft::EditorTileRaster> raster,
                                                        std::vector<uint32_t> keys,
                                                        std::vector<mosaicraft::EditorTileSpan> spans,
-                                                       mosaicraft::EditorOverview layers, QImage target)
+                                                       mosaicraft::EditorOverview layers, QImage target,
+                                                       std::shared_ptr<mosaicraft::ImageCache> sharedPixels)
 {
     const qint64 width = qint64(grid.width()) * tileSize.width();
     const qint64 height = qint64(grid.height()) * tileSize.height();
@@ -160,7 +161,8 @@ std::shared_ptr<PreviewImage> PreviewImage::openMosaic(std::shared_ptr<QTemporar
     image->tileKeys = std::move(keys);
     image->spans = std::move(spans);
     image->raster = std::move(raster);
-    image->baseTiles = std::make_shared<mosaicraft::ImageCache>(0);
+    image->sharedBase = bool(sharedPixels);
+    image->baseTiles = sharedPixels ? std::move(sharedPixels) : std::make_shared<mosaicraft::ImageCache>(0);
     image->directory = std::move(directory);
     return image;
 }
@@ -195,7 +197,7 @@ std::shared_ptr<PreviewImage> PreviewImage::openPyramid(std::shared_ptr<QTempora
 
 qsizetype PreviewImage::cachedKiB() const
 {
-    const auto baseBytes = baseTiles ? baseTiles->cachedBytes() : 0;
+    const auto baseBytes = baseTiles && !sharedBase ? baseTiles->cachedBytes() : 0;
     return tiles.totalCost() + mosaicTiles.totalCost() + qsizetype((baseBytes + 1023) / 1024);
 }
 
@@ -225,12 +227,15 @@ qsizetype PreviewImage::setCacheLimitKiB(qsizetype limit)
     }
     if (isMosaic())
     {
-        const auto baseLimit = (raster->reference || layers.mosaic) ? limit / 4 : 0;
+        const auto baseLimit = !sharedBase && (raster->reference || layers.mosaic) ? limit / 4 : 0;
         if (limit - baseLimit < mosaicTiles.maxCost())
         {
             releaseViewport(requestedViewport);
         }
-        baseTiles->setBudget(size_t(baseLimit) * 1024);
+        if (!sharedBase)
+        {
+            baseTiles->setBudget(size_t(baseLimit) * 1024);
+        }
         mosaicTiles.setMaxCost(limit - baseLimit);
     }
     else
@@ -292,6 +297,10 @@ void PreviewImage::setInteractiveOverlay(std::optional<double> strength)
     }
     interactiveOverlay = strength;
     interactiveOverview = {};
+    if (!strength && !order.isEmpty())
+    {
+        PreviewTileLoader::instance().request(shared_from_this());
+    }
     Q_EMIT tileReady(QRectF(QPointF(), QSizeF(dimensions)));
 }
 
@@ -329,7 +338,8 @@ void PreviewImage::releaseViewport(const void *viewport)
         wanted.clear();
         order.clear();
         attempted.clear();
-        failed.clear();
+        completedTiles.clear();
+        completedRegion = {};
         visibleTiles.clear();
     }
 }
@@ -349,23 +359,32 @@ void PreviewImage::requestTiles(QRectF visible, const void *viewport)
         wanted.clear();
         order.clear();
         attempted.clear();
-        failed.clear();
+        completedTiles.clear();
+        completedRegion = {};
         allRequested = false;
     }
     if (allRequested || !wanted.isEmpty())
     {
         return;
     }
-    constexpr qsizetype batchSize = 64;
+    const auto tileKiB = qMax<qsizetype>(1, (quint64(tileSize.width()) * tileSize.height() * 3 + 1023) / 1024);
+    const auto batchSize = qBound<qsizetype>(1, qMax(mosaicTiles.maxCost(), visibleTiles.maxCost()) / tileKiB, 64);
     const int firstColumn = int(std::floor(visible.left() / tileSize.width()));
     const int lastColumn = int(std::ceil(visible.right() / tileSize.width()));
     const int firstRow = int(std::floor(visible.top() / tileSize.height()));
     const int lastRow = int(std::ceil(visible.bottom() / tileSize.height()));
     allRequested = true;
-    for (int row = firstRow; row < lastRow; ++row)
+    // Walk outward from the center so a bounded batch starts with nearby cells.
+    const auto centered = [](int first, int last, int index)
     {
-        for (int column = firstColumn; column < lastColumn; ++column)
+        return first + (last - first) / 2 + (index % 2 ? -(index + 1) / 2 : index / 2);
+    };
+    for (int y = 0; y < lastRow - firstRow; ++y)
+    {
+        const auto row = centered(firstRow, lastRow, y);
+        for (int x = 0; x < lastColumn - firstColumn; ++x)
         {
+            const auto column = centered(firstColumn, lastColumn, x);
             const auto key = tileKey(column, row);
             if (!key || attempted.contains(key) || mosaicTiles.contains(key) || visibleTiles.contains(key))
             {
@@ -390,6 +409,13 @@ void PreviewImage::requestTiles(QRectF visible, const void *viewport)
     }
     if (!order.isEmpty())
     {
+        const auto center = visible.center();
+        const auto distance = [&](quint32 key)
+        {
+            const auto delta = wanted.value(key).center() - center;
+            return QPointF::dotProduct(delta, delta);
+        };
+        std::stable_sort(order.begin(), order.end(), [&](quint32 a, quint32 b) { return distance(a) < distance(b); });
         PreviewTileLoader::instance().request(shared_from_this());
     }
 }
@@ -403,27 +429,36 @@ void PreviewImage::finishTile(quint32 key, QImage image)
     }
     order.removeOne(key);
     attempted.insert(key);
-    if (!image.isNull())
+    completedTiles.insert(key, std::move(image));
+    completedRegion = completedRegion.united(region);
+    if (!wanted.isEmpty())
     {
-        const auto cost = (image.sizeInBytes() + 1023) / 1024;
+        return;
+    }
+    // Publish complete batches together so the canvas does not repaint after each decode.
+    for (auto tile = completedTiles.begin(); tile != completedTiles.end(); ++tile)
+    {
+        if (tile->isNull())
+        {
+            continue;
+        }
+        const auto cost = (tile->sizeInBytes() + 1023) / 1024;
         if (cost <= mosaicTiles.maxCost())
         {
-            mosaicTiles.insert(key, new QImage(std::move(image)), cost);
+            mosaicTiles.insert(tile.key(), new QImage(std::move(*tile)), cost);
         }
         else if (cost <= visibleTiles.maxCost())
         {
-            visibleTiles.insert(key, new QImage(std::move(image)), cost);
+            visibleTiles.insert(tile.key(), new QImage(std::move(*tile)), cost);
         }
     }
-    else
-    {
-        failed.insert(key);
-    }
-    if (wanted.isEmpty() && !allRequested)
+    completedTiles.clear();
+    const auto ready = std::exchange(completedRegion, QRectF{});
+    if (!allRequested)
     {
         requestTiles(requestedRect, requestedViewport);
     }
-    Q_EMIT tileReady(region);
+    Q_EMIT tileReady(ready);
 }
 
 void PreviewImage::paint(QPainter *painter, QRectF visible, qreal density, const void *viewport, QRectF demand)
@@ -497,7 +532,7 @@ void PreviewImage::paint(QPainter *painter, QRectF visible, qreal density, const
                         painter->restore();
                     }
                 }
-                else if (key && !failed.contains(key))
+                else if (key)
                 {
                     const qreal sx = qreal(overview.width()) / dimensions.width();
                     const qreal sy = qreal(overview.height()) / dimensions.height();

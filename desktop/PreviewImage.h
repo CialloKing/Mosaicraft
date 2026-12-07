@@ -29,7 +29,8 @@ public:
                                                   std::shared_ptr<const mosaicraft::EditorTileRaster> raster,
                                                   std::vector<uint32_t> cells,
                                                   std::vector<mosaicraft::EditorTileSpan> spans,
-                                                  mosaicraft::EditorOverview layers = {}, QImage target = {});
+                                                  mosaicraft::EditorOverview layers = {}, QImage target = {},
+                                                  std::shared_ptr<mosaicraft::ImageCache> sharedPixels = {});
     static std::shared_ptr<PreviewImage> openPyramid(std::shared_ptr<QTemporaryDir> directory);
 
     QSize size() const { return dimensions; }
@@ -67,6 +68,7 @@ private:
     std::optional<double> interactiveOverlay;
     std::shared_ptr<const mosaicraft::EditorTileRaster> raster;
     std::shared_ptr<mosaicraft::ImageCache> baseTiles;
+    bool sharedBase = false;
     std::vector<uint32_t> tileKeys;
     std::vector<mosaicraft::EditorTileSpan> spans;
     quint64 tileCount = 0;
@@ -76,9 +78,10 @@ private:
     // A small working set can paint the current viewport even with the reusable cache disabled.
     QCache<quint32, QImage> visibleTiles{8 * 1024};
     QHash<quint32, QRectF> wanted;
+    QHash<quint32, QImage> completedTiles;
+    QRectF completedRegion;
     QList<quint32> order;
     QSet<quint32> attempted;
-    QSet<quint32> failed;
     QRectF requestedRect;
     const void *requestedViewport = nullptr;
     quint64 revision = 0;

@@ -4,6 +4,7 @@
 #include "MainWindow.h"
 #include "PreviewImage.h"
 #include "core/DesktopPreviewMemory.h"
+#include "core/ImageCache.h"
 #include "ui_MainWindow.h"
 
 #include <QAbstractButton>
@@ -635,7 +636,7 @@ bool MainWindow::finishPortablePreview(const JobState &completed, bool ok, QStri
 
 void MainWindow::refreshPreviewMemory()
 {
-    uint64_t cachedKiB = 0, referenceBytes = 0;
+    uint64_t cachedKiB = sharedPreviewPixels ? sharedPreviewPixels->cachedBytes() / 1024 : 0, referenceBytes = 0;
     bool hasPreview = false;
     for (const auto &document : std::as_const(documents))
     {
@@ -649,6 +650,10 @@ void MainWindow::refreshPreviewMemory()
     }
     if (!hasPreview)
     {
+        if (sharedPreviewPixels)
+        {
+            sharedPreviewPixels->setBudget(0);
+        }
         ui->canvasInfo->setToolTip({});
         return;
     }
@@ -667,14 +672,19 @@ void MainWindow::refreshPreviewMemory()
 void MainWindow::distributePreviewMemory(qsizetype budget)
 {
     const auto active = activeDocument >= 0 ? documents[activeDocument].preview.get() : nullptr;
+    const auto sharedBudget = active && sharedPreviewPixels ? budget / 3 : 0;
+    if (sharedPreviewPixels)
+    {
+        sharedPreviewPixels->setBudget(size_t(sharedBudget) * 1024);
+    }
     const auto inactive = std::count_if(documents.cbegin(), documents.cend(), [active](const Document &document)
     {
         return document.preview && document.preview.get() != active;
     });
     // 后台项目只保留已有热块，不给每个标签页都分配一份可增长的额度。
-    const auto idleShare = inactive ? budget / 4 / inactive : 0;
-    auto remaining = budget;
-    qsizetype retained = 0;
+    const auto idleShare = inactive ? (budget - sharedBudget) / 4 / inactive : 0;
+    auto remaining = budget - sharedBudget;
+    qsizetype retained = sharedPreviewPixels ? sharedPreviewPixels->cachedBytes() / 1024 : 0;
     for (const auto &document : std::as_const(documents))
     {
         if (document.preview && document.preview.get() != active)
@@ -695,6 +705,7 @@ void MainWindow::distributePreviewMemory(qsizetype budget)
 
 void MainWindow::setupPreviewSession()
 {
+    sharedPreviewPixels = std::make_shared<mosaicraft::ImageCache>(0);
     renderCommit = new QTimer(this);
     renderCommit->setSingleShot(true);
     connect(renderCommit, &QTimer::timeout, this, [this]
@@ -836,7 +847,7 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
             document.preview->applyOverlay(preview->raster, overview, preview->layers);
         auto image = keepCanvas ? document.preview : PreviewImage::openMosaic(std::move(files), grid, tile, std::move(overview),
             std::move(preview->raster), std::move(preview->cells), std::move(preview->tiles), std::move(preview->layers),
-            displayPixels(preview->reference));
+            displayPixels(preview->reference), sharedPreviewPixels);
         ok = bool(image);
         if (ok)
         {
