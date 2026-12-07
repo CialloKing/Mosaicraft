@@ -1,8 +1,11 @@
 #include "LibraryPng.h"
+#include "UnicodeIO.h"
 #include <png.h>
 #include <zlib.h>
 #include <array>
 #include <cstring>
+#include <exception>
+#include <fstream>
 #include <utility>
 
 namespace mosaicraft
@@ -24,6 +27,37 @@ struct Codec
         }
     }
 };
+}
+
+bool pngFitsParallelRead(const std::string &path, std::size_t budget) try
+{
+    std::ifstream input(u8path(path), std::ios::binary | std::ios::ate);
+    const auto length = input.tellg();
+    constexpr std::size_t coverBudget = 4ull * 1024 * 1024;
+    if (length < 33 || budget <= coverBudget ||
+        static_cast<std::uint64_t>(length) > (budget - coverBudget) / 2)
+    {
+        return false;
+    }
+    std::array<std::uint8_t, 33> header;
+    input.seekg(0);
+    if (!input.read(reinterpret_cast<char *>(header.data()), header.size()) ||
+        png_sig_cmp(header.data(), 0, 8) || png_get_uint_32(header.data() + 8) != 13 ||
+        std::memcmp(header.data() + 12, "IHDR", 4) || header[24] != 8 ||
+        (header[25] != PNG_COLOR_TYPE_RGB && header[25] != PNG_COLOR_TYPE_RGBA))
+    {
+        return false;
+    }
+    const std::uint64_t width = png_get_uint_32(header.data() + 16);
+    const std::uint64_t height = png_get_uint_32(header.data() + 20);
+    // 压缩数据按向量扩容的两倍估算，再为像素和等比缩放保留空间。
+    const auto pixels = (budget - coverBudget - 2 * static_cast<std::size_t>(length)) / 4;
+    return width && height && width * height <= pixels;
+}
+catch (const std::exception &)
+{
+    // 让正式读取报告路径或文件错误，预读估算不改变建库的跳过逻辑。
+    return false;
 }
 
 bool stripOversizedPngText(std::vector<uint8_t>& png)

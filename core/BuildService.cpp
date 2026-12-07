@@ -598,7 +598,9 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
         // 同卡的模板上传缓冲会延后分配，通用特征工作区的设备预算最多 256 MiB。
         const uint64_t featureReserve = preflight.available && preflight.device == smartCrop->cudaDevice()
             ? (gpuOk ? gpuBatch * (pixelsPerImage + 4096) : templatePixelBudget) : 0;
-        cropSchedule.configure(request, *smartCrop, files.size(), cropThreadBudget, featureReserve, hasPreencodeOutput);
+        const bool allPngInputs = std::all_of(files.begin(), files.end(), detail::isPngCropInput);
+        cropSchedule.configure(request, *smartCrop, files.size(), cropThreadBudget, featureReserve, hasPreencodeOutput,
+                               allPngInputs);
     }
     const bool useCropSchedule = cropSchedule.usesPipeline();
     const auto runCropSchedule = [&](std::function<void(size_t, cv::Mat)> consume, const std::function<void()> &checkCanceled)
@@ -611,7 +613,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
             }
             completeNormalization(index, !pixels.empty());
             consume(index, std::move(pixels));
-        }, static_cast<std::size_t>(cropSchedule.encodeWorkers())};
+        }, static_cast<std::size_t>(cropSchedule.encodeWorkers()), cropSchedule.parallelPngReads()};
         cropSchedule.run(request, *smartCrop, files.size(), [&](size_t index)
         {
             return detail::NormalizePaths{files[index], outPaths[index]};

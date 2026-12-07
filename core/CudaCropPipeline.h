@@ -19,6 +19,7 @@ inline constexpr std::size_t kCudaCropDefaultQueueBytes = 256ull * 1024 * 1024;
 inline constexpr std::size_t kCudaCropLargeQueueBytes = 4 * kCudaCropDefaultQueueBytes;
 
 bool canPreencodeCropOutput(std::string_view path, std::size_t pixelBytes, const LibraryEncodingOptions &encoding);
+bool isPngCropInput(std::string_view path);
 
 struct CudaCropPipelinePolicy
 {
@@ -60,6 +61,7 @@ struct CudaCropLibraryOutput
     const LibraryEncodingOptions &encoding;
     std::function<void(std::size_t, cv::Mat)> accept;
     std::size_t encodeWorkers = 0;
+    bool parallelPngReads = false;
 };
 
 void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t count,
@@ -77,7 +79,7 @@ public:
     CudaCropSchedule(const CudaCropSchedule &) = delete;
     CudaCropSchedule &operator=(const CudaCropSchedule &) = delete;
     void configure(const BuildRequest &request, SmartCropSession &session, std::size_t count, int threads,
-                   uint64_t featureReserve = 0, bool hasPreencodeOutput = false);
+                   uint64_t featureReserve = 0, bool hasPreencodeOutput = false, bool allPngInputs = false);
     int sessions() const
     {
         return m_sessions;
@@ -89,6 +91,10 @@ public:
     int modelWorkers() const
     {
         return m_overlapModels ? m_sessions : 0;
+    }
+    bool parallelPngReads() const
+    {
+        return m_parallelPngReads;
     }
     bool usesPipeline() const
     {
@@ -109,6 +115,7 @@ private:
     int m_sessions = 1, m_requested = 0, m_encodeWorkers = 0;
     bool m_singlePipeline = false;
     bool m_overlapModels = false;
+    bool m_parallelPngReads = false;
     uint64_t m_featureReserve = 0;
     uint64_t m_precisionWeightReserve = 0;
     std::size_t m_queueBytes = kCudaCropDefaultQueueBytes;

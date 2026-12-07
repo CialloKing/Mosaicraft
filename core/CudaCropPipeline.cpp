@@ -1,4 +1,5 @@
 #include "CudaCropPipeline.h"
+#include "LibraryPng.h"
 #include "SmartCrop.h"
 #include "WorkerPool.h"
 
@@ -46,6 +47,11 @@ bool canPreencodeCropOutput(std::string_view path, std::size_t pixelBytes, const
            (format == 2 && (!encoding.webpQuality || pixelBytes >= 540 * 960 * 3));
 }
 
+bool isPngCropInput(std::string_view path)
+{
+    return cropFormat(path) == 1;
+}
+
 void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t count,
                          const std::function<NormalizePaths(std::size_t)> &paths, const std::function<void(bool)> &complete,
                          ImageNormalizer::StandaloneTimings &timings, const CudaCropPipelinePolicy &policy,
@@ -85,8 +91,11 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
         std::uint64_t reusableInput = 0;
     };
 
-    const auto readLimit = queueBytes / 4;
-    const auto queueLimit = queueBytes - readLimit;
+    const bool parallelReads = library && library->parallelPngReads;
+    const std::size_t readers = parallelReads ? 2 : 1;
+    const auto readBudget = queueBytes / 4;
+    const auto readLimit = readBudget / readers;
+    const auto queueLimit = queueBytes - readBudget;
     const std::size_t encoders = library ? library->encodeWorkers : 0;
     // 大预算建库可以多攒一些廉价输入，跨过耗时较长的大图解码，仍按实际字节限流。
     const std::size_t prefetchSlots = library && queueBytes >= kCudaCropLargeQueueBytes ? 24 : 8;
@@ -111,7 +120,9 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
     double readerIdle = 0, writerBackpressure = 0, consumerBackpressure = 0;
     std::uint64_t reserved = 0;
     int running = 0, gpuRunning = 0;
-    bool stopped = false, exclusive = false, draining = false, reprobe = false, reading = false;
+    bool stopped = false, exclusive = false, draining = false, reprobe = false;
+    bool checkingRead = false, serialRead = false;
+    std::size_t nextRead = 0, nextPrepared = 0, reading = 0;
     std::exception_ptr failure;
     std::optional<SmartCropError> deviceFault;
     std::size_t onlineOoms = 0;
@@ -164,31 +175,64 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
     };
     const auto read = [&]()
     {
-        for (std::size_t index = 0; index < count; ++index)
+        for (;;)
         {
             std::unique_lock lock(mutex);
+            changed.wait(lock, [&]()
+            {
+                // 调优窗口只限制推理。读图按队列预算为下一窗口准备输入。
+                return stopped || nextRead >= firstFailure ||
+                    (!checkingRead && !serialRead && (pending.empty() || !pending.front().exclusive));
+            });
+            if (stopped || nextRead >= firstFailure)
+            {
+                return;
+            }
+            const auto index = nextRead++;
             const auto canceled = [&]()
             {
                 return stopped || index >= firstFailure;
             };
-            changed.wait(lock, [&]()
+            Work item;
+            ImageNormalizer::StandaloneTimings preparation;
+            item.index = index;
+            bool solo = false;
+            if (parallelReads)
             {
-                // 调优窗口只限制推理。读图按队列预算为下一窗口准备输入。
-                return canceled() || pending.empty() || !pending.front().exclusive;
-            });
-            if (canceled())
-            {
-                return;
+                // 先判断能否平分读槽，无法估算或超过预算的输入继续独立解码。
+                checkingRead = true;
+                lock.unlock();
+                item.paths = paths(index);
+                {
+                    BenchmarkTimer timer(&preparation.readDecodeMs);
+                    solo = !pngFitsParallelRead(item.paths.first, readLimit);
+                }
+                lock.lock();
+                changed.wait(lock, [&]()
+                {
+                    return canceled() || ((!solo || index == nextPrepared) &&
+                        (pending.empty() || !pending.front().exclusive));
+                });
+                checkingRead = false;
+                if (canceled())
+                {
+                    changed.notify_all();
+                    return;
+                }
+                serialRead = solo;
+                changed.notify_all();
             }
-            reading = true;
+            ++reading;
             updateDecodeIdle();
             lock.unlock();
             policy.checkCanceled();
-            Work item;
-            item.index = index;
-            item.paths = paths(index);
-            item.ok = library ? primary.prepareLibraryImage(item.paths.first, item.paths.second, item.image, timings, readLimit)
-                              : primary.prepareStandaloneImage(item.paths.first, item.paths.second, item.image, timings);
+            if (!parallelReads)
+            {
+                item.paths = paths(index);
+            }
+            const auto slot = solo ? readBudget : readLimit;
+            item.ok = library ? primary.prepareLibraryImage(item.paths.first, item.paths.second, item.image, preparation, slot)
+                              : primary.prepareStandaloneImage(item.paths.first, item.paths.second, item.image, preparation);
             if (!item.ok || item.image.copyOriginal)
             {
                 item.state = State::Done;
@@ -210,9 +254,11 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                     }
                 }
             }
-            item.exclusive = item.bytes > readLimit;
+            item.exclusive = item.bytes > slot;
             lock.lock();
-            reading = false;
+            timings.readDecodeMs += preparation.readDecodeMs;
+            timings.cropMs += preparation.cropMs;
+            --reading;
             updateDecodeIdle();
             {
                 const bool writerIsBackingUp = !pending.empty() && pending.front().state == State::Done;
@@ -221,8 +267,10 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                 BenchmarkTimer totalPressure(writerIsBackingUp ? &stats.writerBackpressureMs : nullptr);
                 changed.wait(lock, [&]()
                 {
-                    return canceled() || pending.empty() || (!item.exclusive && bytes <= queueLimit &&
-                           item.bytes <= queueLimit - bytes && pending.size() < maxPending);
+                    // 即使队首解码较慢，也可并行准备下一项。发布仍按原始下标。
+                    return canceled() || (index == nextPrepared && (pending.empty() ||
+                           (!pending.front().exclusive && !item.exclusive && bytes <= queueLimit &&
+                            item.bytes <= queueLimit - bytes && pending.size() < maxPending)));
                 });
             }
             if (canceled())
@@ -232,6 +280,11 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             stats.hostExclusiveImages += item.exclusive;
             bytes += item.bytes;
             pending.push_back(std::move(item));
+            ++nextPrepared;
+            if (solo)
+            {
+                serialRead = false;
+            }
             changed.notify_all();
         }
     };
@@ -806,14 +859,14 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
         changed.notify_all();
     };
 
-    const auto writer = lanes.size() + 1;
+    const auto writer = lanes.size() + readers;
     const auto roles = writer + 1 + encoders;
     WorkerPool workers(static_cast<unsigned>(roles));
     workers.run(roles, [&](std::size_t role)
     {
         try
         {
-            if (role == 0)
+            if (role < readers)
             {
                 read();
             }
@@ -827,7 +880,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             }
             else
             {
-                infer(role - 1);
+                infer(role - readers);
             }
         }
         catch (...)
@@ -841,9 +894,9 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             updateDecodeIdle();
             changed.notify_all();
         }
-        if (role > 1 && role < writer)
+        if (role > readers && role < writer)
         {
-            policy.release(role - 1);
+            policy.release(role - readers);
         }
     });
     for (const auto &lane : lanes)

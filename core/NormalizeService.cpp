@@ -402,7 +402,8 @@ detail::CudaCropMemory cudaCropMemory(int device)
 
 std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &properties, int threads,
                                                   const BuildRequest &request, uint64_t featureReserve, bool online,
-                                                  std::size_t queueBytes, int encodeWorkers, bool overlapModels)
+                                                  std::size_t queueBytes, int encodeWorkers, bool overlapModels,
+                                                  bool parallelPngReads)
 {
     int driver = 0, runtime = 0;
     const auto size = GetEnvironmentVariableW(L"LOCALAPPDATA", nullptr, 0);
@@ -476,6 +477,10 @@ std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &propert
         {
             key.push_back("concurrent-crop-models");
         }
+        if (parallelPngReads)
+        {
+            key.push_back("parallel-png-read");
+        }
     }
     return detail::CudaCropCache(std::filesystem::path(local) / L"Mosaicraft" / L"cuda-crop-tuning.sqlite3", key.dump());
 }
@@ -484,7 +489,7 @@ std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &propert
 
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
 void detail::CudaCropSchedule::configure(const BuildRequest &request, SmartCropSession &session, std::size_t count,
-                                        int threads, uint64_t featureReserve, bool hasPreencodeOutput)
+                                        int threads, uint64_t featureReserve, bool hasPreencodeOutput, bool allPngInputs)
 {
     const auto *value = std::getenv("MOSAICRAFT_SMART_CROP_CUDA_LANES");
     const int requested = request.cudaSessions.value_or(request.cudaRetune ? 0 :
@@ -551,13 +556,18 @@ void detail::CudaCropSchedule::configure(const BuildRequest &request, SmartCropS
                 break;
             }
         }
+        // 只给实测受 PNG 解码限制的建库增加读线程，并使用现有 CPU 和内存余量。
+        m_parallelPngReads = !request.normalizeOnly && request.cropMode == CropMode::SmartAnime &&
+            allPngInputs && count >= 32 &&
+            m_queueBytes >= kCudaCropLargeQueueBytes &&
+            threads > m_sessions + 2 + modelWorkers() + m_encodeWorkers;
     }
     if (!requested && m_sessions > 1)
     {
         try
         {
             m_cache = cudaCropCache(properties, threads, request, featureReserve, online, m_queueBytes,
-                                    m_encodeWorkers, m_overlapModels);
+                                    m_encodeWorkers, m_overlapModels, m_parallelPngReads);
         }
         catch (...)
         {
@@ -649,6 +659,7 @@ void detail::CudaCropSchedule::report(RuntimeContext &runtime, const ImageNormal
         runtime.metric("smartCropCudaMemoryDenials", static_cast<double>(m_stats.memoryDenied));
         runtime.metric("smartCropCudaWriterBackpressureMs", m_stats.writerBackpressureMs);
         runtime.metric("smartCropEncodeWorkers", m_encodeWorkers);
+        runtime.metric("smartCropReadWorkers", m_parallelPngReads ? 2 : 1);
         runtime.metric("smartCropModelWorkers", modelWorkers());
         runtime.metric("smartCropPreencodedImages", static_cast<double>(m_stats.preencodedImages));
         runtime.metric("smartCropPreencodeMs", m_stats.preencodeMs);
