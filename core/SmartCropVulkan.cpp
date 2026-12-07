@@ -17,36 +17,18 @@
 #include <cstring>
 #include <fstream>
 #include <memory>
+#include <mutex>
 
 namespace mosaicraft
 {
 namespace
 {
-struct VulkanInstance
-{
-    VulkanInstance()
-    {
-        if (ncnn::create_gpu_instance() != 0)
-        {
-            throw SmartCropError("smart_crop_vulkan_device", "cannot initialize ncnn Vulkan");
-        }
-    }
-
-    ~VulkanInstance()
-    {
-        ncnn::destroy_gpu_instance();
-    }
-};
-
-int gpuCount()
-{
-    static const VulkanInstance instance;
-    return ncnn::get_gpu_count();
-}
+std::mutex vulkanRuntimeMutex;
+std::size_t vulkanRuntimeUsers = 0;
 
 const ncnn::GpuInfo &gpuInfo(int device)
 {
-    if (device < 0 || device >= gpuCount())
+    if (device < 0 || device >= ncnn::get_gpu_count())
     {
         throw SmartCropError("smart_crop_vulkan_device", "Vulkan device index was not enumerated");
     }
@@ -193,6 +175,26 @@ struct SmartCropVulkan::Impl
     ncnn::Net saliency, face;
 };
 
+SmartCropVulkanRuntime::SmartCropVulkanRuntime()
+{
+    const std::lock_guard lock(vulkanRuntimeMutex);
+    if (vulkanRuntimeUsers == 0 && ncnn::create_gpu_instance() != 0)
+    {
+        throw SmartCropError("smart_crop_vulkan_device", "cannot initialize ncnn Vulkan");
+    }
+    ++vulkanRuntimeUsers;
+}
+
+SmartCropVulkanRuntime::~SmartCropVulkanRuntime()
+{
+    const std::lock_guard lock(vulkanRuntimeMutex);
+    if (--vulkanRuntimeUsers == 0)
+    {
+        // A Windows DLL exit handler can run after the display driver has shut down.
+        ncnn::destroy_gpu_instance();
+    }
+}
+
 SmartCropVulkan::SmartCropVulkan(int device, CropMode mode) : m_impl(std::make_unique<Impl>())
 {
     (void)gpuInfo(device);
@@ -211,7 +213,7 @@ SmartCropVulkan::~SmartCropVulkan() = default;
 
 int SmartCropVulkan::selectDevice(int requested, bool separateFromCuda)
 {
-    const int count = gpuCount();
+    const int count = ncnn::get_gpu_count();
     if (count == 0)
     {
         throw SmartCropError("smart_crop_vulkan_device", "no compatible Vulkan GPU was enumerated");

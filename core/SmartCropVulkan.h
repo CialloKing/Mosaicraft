@@ -7,6 +7,15 @@ namespace mosaicraft
 {
 enum class CropMode;
 
+class SmartCropVulkanRuntime
+{
+public:
+    SmartCropVulkanRuntime();
+    ~SmartCropVulkanRuntime();
+    SmartCropVulkanRuntime(const SmartCropVulkanRuntime &) = delete;
+    SmartCropVulkanRuntime &operator=(const SmartCropVulkanRuntime &) = delete;
+};
+
 class SmartCropVulkan
 {
 public:

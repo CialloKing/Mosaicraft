@@ -804,6 +804,10 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
     std::size_t vulkanMaxPixels = request.cropMode == CropMode::SmartAnime ? 768ull * 1024 : detail::kDualVulkanMaxPixels;
     const char *setting = std::getenv("MOSAICRAFT_SMART_CROP_PIPELINE");
     const std::string_view trial = setting ? setting : "";
+#if MOSAICRAFT_SMART_CROP_VULKAN
+    // Keep the Vulkan runtime alive until both inference sessions have released their networks.
+    std::optional<SmartCropVulkanRuntime> vulkanRuntime;
+#endif
     std::optional<SmartCropSession> smartCrop, secondary;
     if (request.cropMode != CropMode::Center)
     {
@@ -837,6 +841,7 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
                         }
                     }
                 }
+                vulkanRuntime.emplace();
                 vulkan = selectVulkanDevice(dual, legacyTrial);
 #else
                 throw SmartCropError("smart_crop_vulkan_unavailable", "this build does not support Vulkan smart crop");
