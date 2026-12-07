@@ -1158,27 +1158,34 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     }
     // 严格的小预算可复现多标签页的回收，不依赖测试机器的空闲内存。
     {
+        auto &old = *previousPreview;
+        auto &current = *documents[activeDocument].preview;
+        auto *const views = ui->canvasViews;
+        views->setUpdatesEnabled(false);
+        // 先准备后台贴图，再登记后台标签，避免内存定时器按空缓存压缩预算。
+        old.setCacheLimitKiB(1024);
+        const auto oldPixels = nativePreviewTile(old, {260, 32});
         Document background;
         background.preview = std::move(previousPreview);
         documents.append(std::move(background));
-        auto &old = *documents.last().preview;
-        auto &current = *documents[activeDocument].preview;
-        old.setCacheLimitKiB(1024);
         // 两个素材最多只需两张 24×32 RGB32 贴图，而不是按全部 40 格预算。
         const auto currentLimit = current.setCacheLimitKiB(1024);
-        nativePreviewTile(old, {260, 32});
         const auto pixels = nativePreviewTile(current, {24, 32});
-        const bool warmed = !pixels.isNull() && old.cachedKiB() > 3 && current.cachedKiB() > 0 && currentLimit <= 6;
+        const bool warmed = !oldPixels.isNull() && !pixels.isNull() && old.cachedKiB() > 3 &&
+                            current.cachedKiB() > 0 && currentLimit <= 6;
         distributePreviewMemory(12);
         const bool activeRetained = old.cachedKiB() == 0 && current.cachedKiB() > 0 && current.cachedKiB() <= 12;
         distributePreviewMemory(0);
-        if (!require(warmed && activeRetained && nativePreviewTile(current, {24, 32}) == pixels &&
-                     current.cachedKiB() == 0, "shared preview budget protects active tiles and evicts without changing pixels"))
+        const bool evicted = current.cachedKiB() == 0;
+        const auto restored = nativePreviewTile(current, {24, 32});
+        documents.removeLast();
+        refreshPreviewMemory();
+        views->setUpdatesEnabled(true);
+        if (!require(warmed && activeRetained && evicted && restored == pixels,
+                     "shared preview budget protects active tiles and evicts without changing pixels"))
         {
             return 1;
         }
-        documents.removeLast();
-        refreshPreviewMemory();
     }
     const auto left = ui->editorImageView;
     ui->targetModeButton->click();
