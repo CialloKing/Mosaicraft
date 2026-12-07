@@ -233,9 +233,10 @@ class ImageCache
                 const size_t bytes = image ? image->total() * image->elemSize() : 0;
                 const auto uses = m_remaining.find(imageId);
                 const bool reusable = !m_managed || (uses != m_remaining.end() && uses->second > 1);
-                if (image && bytes <= m_budget && reusable && retain)
+                const auto limit = cacheBudget();
+                if (image && bytes <= limit && reusable && retain)
                 {
-                    while (allowEviction && m_bytes > m_budget - bytes)
+                    while (allowEviction && m_bytes > limit - bytes)
                     {
                         evict();
                         if (m_benchmark)
@@ -243,7 +244,7 @@ class ImageCache
                             ++m_stats.evictions;
                         }
                     }
-                    if (m_bytes <= m_budget - bytes)
+                    if (m_bytes <= limit - bytes)
                     {
                         const bool idle = m_prioritize && !m_preferred.count(key);
                         auto &list = idle ? m_idle : m_lru;
@@ -294,10 +295,7 @@ class ImageCache
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         m_budget = bytes;
-        while (m_bytes > m_budget)
-        {
-            evict();
-        }
+        trim();
     }
 
     void clear()
@@ -321,12 +319,51 @@ class ImageCache
         return m_budget;
     }
 
+    class Workspace
+    {
+    public:
+        Workspace(ImageCache &owner, size_t bytes) : owner(owner), bytes(bytes)
+        {
+        }
+        Workspace(const Workspace &) = delete;
+        Workspace &operator=(const Workspace &) = delete;
+        ~Workspace()
+        {
+            std::lock_guard<std::mutex> lock(owner.m_mutex);
+            owner.m_workspace -= bytes;
+        }
+    private:
+        ImageCache &owner;
+        size_t bytes;
+    };
+
+    std::unique_ptr<Workspace> tryWorkspace(uint64_t bytes, bool allowEviction)
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        const auto limit = cacheBudget();
+        if (bytes > limit || (!allowEviction && bytes > limit - std::min(limit, m_bytes)))
+        {
+            return {};
+        }
+        auto lease = std::make_unique<Workspace>(*this, static_cast<size_t>(bytes));
+        m_workspace += static_cast<size_t>(bytes);
+        trim();
+        return lease;
+    }
+
+    size_t residentBytes() const
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        return m_bytes + m_workspace;
+    }
+
   private:
     mutable std::mutex m_mutex;
     std::unordered_map<Key, Entry, Hash> m_entries;
     std::list<Key> m_lru, m_idle;
     size_t m_budget;
     size_t m_bytes = 0;
+    size_t m_workspace = 0;
     bool m_benchmark = false, m_managed = false;
     std::vector<int> *m_accessTrace;
     Stats m_stats;
@@ -334,6 +371,19 @@ class ImageCache
     std::unordered_map<Key, std::shared_future<Image>, Hash> m_loading;
     std::unordered_set<Key, Hash> m_preferred;
     bool m_prioritize = false;
+
+    size_t cacheBudget() const
+    {
+        return m_budget - std::min(m_budget, m_workspace);
+    }
+
+    void trim()
+    {
+        while (m_bytes > cacheBudget())
+        {
+            evict();
+        }
+    }
 
     void touchEntry(const Entry &entry)
     {

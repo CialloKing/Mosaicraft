@@ -8,6 +8,7 @@
 #include "PreviewCandidates.h"
 #include "TileCompositor.h"
 #include "UnicodeIO.h"
+#include "WorkerPool.h"
 
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
@@ -343,6 +344,104 @@ struct EditorFrame
     std::vector<EditorTileSpan> tiles{{}};
     std::vector<uint32_t> cells;
     std::shared_ptr<const void> snapshotOwner;
+    std::shared_ptr<ImageCache> pixels;
+
+    void warmMaterials(const MosaicSelection &selection, const MosaicRequest &request, RuntimeContext &runtime)
+    {
+        using Clock = std::chrono::steady_clock;
+        const auto started = Clock::now();
+        runtime.stage("decoding_preview_materials");
+        const auto tileBytes = uint64_t(tileSize.width) * tileSize.height * 3;
+        const auto sourceBytes = uint64_t(selection.featureWidth) * selection.featureHeight * 3;
+        std::vector<size_t> distance(tiles.size(), std::numeric_limits<size_t>::max());
+        std::vector<uint32_t> used;
+        for (size_t i = 0; i < cells.size(); ++i)
+        {
+            const auto key = cells[i];
+            if (!key)
+            {
+                continue;
+            }
+            if (distance[key] == std::numeric_limits<size_t>::max())
+            {
+                used.push_back(key);
+            }
+            const auto dx = std::abs(int(i % selection.columns) - selection.columns / 2);
+            const auto dy = std::abs(int(i / selection.columns) - selection.rows / 2);
+            distance[key] = std::min(distance[key], size_t(dx) + dy);
+        }
+        const size_t total = used.size();
+        used.erase(std::remove_if(used.begin(), used.end(), [&](uint32_t key)
+        {
+            return bool(pixels->findShared(raster->cacheKey(tiles[key], key), tileSize.width, tileSize.height));
+        }), used.end());
+        std::stable_sort(used.begin(), used.end(), [&](uint32_t a, uint32_t b)
+        {
+            return distance[a] < distance[b];
+        });
+        const auto report = [&](size_t completed, bool force)
+        {
+            runtime.advance("preview_pixel_bytes", pixels->cachedBytes(), -1, "bytes", force);
+            runtime.advance("preview_materials", completed, total, "images", force);
+        };
+        const auto requested = request.config.threads > 0 ? unsigned(request.config.threads) :
+            std::min(8u, std::max(1u, std::thread::hardware_concurrency()));
+        const auto spill = std::min<uint64_t>(pixels->budget() / 8, 128ull * 1024 * 1024);
+        const auto workerLimit = std::min<size_t>({requested, used.size(), size_t(spill / std::max<uint64_t>(1, sourceBytes))});
+        size_t processed = total - used.size(), offset = 0;
+        std::atomic_size_t failed{0};
+        report(processed, true);
+        if (workerLimit)
+        {
+            WorkerPool pool(static_cast<unsigned>(workerLimit));
+            while (offset < used.size())
+            {
+                runtime.checkCanceled();
+                const auto budget = pixels->budget();
+                const auto free = budget - std::min(budget, pixels->residentBytes());
+                size_t count = 0;
+                uint64_t bytes = 0, scratch = 0;
+                while (count < pool.size() && offset + count < used.size())
+                {
+                    const auto &span = tiles[used[offset + count]];
+                    if (tileBytes > free - bytes || span.bytes > free - bytes - tileBytes ||
+                        sourceBytes > free - bytes - tileBytes - span.bytes)
+                    {
+                        break;
+                    }
+                    bytes += tileBytes + span.bytes + sourceBytes;
+                    scratch += span.bytes + sourceBytes;
+                    ++count;
+                }
+                if (!count)
+                {
+                    break;
+                }
+                auto workspace = pixels->tryWorkspace(scratch, false);
+                if (!workspace)
+                {
+                    break;
+                }
+                pool.run(count, [&](size_t index)
+                {
+                    runtime.checkCanceled();
+                    const auto key = used[offset + index];
+                    if (!raster->loadBase(tiles[key], key, *pixels, false))
+                    {
+                        ++failed;
+                    }
+                });
+                offset += count;
+                processed += count;
+                report(processed, false);
+            }
+        }
+        report(processed, true);
+        runtime.metric("editorPreviewDecodeMs", std::chrono::duration<double, std::milli>(Clock::now() - started).count());
+        runtime.metric("editorPreviewDecodedMaterials", double(offset));
+        runtime.metric("editorPreviewFailedMaterials", double(failed.load()));
+        runtime.metric("editorPreviewDeferredMaterials", double(total - processed));
+    }
 
     EditorOverview layers() const
     {
@@ -532,13 +631,14 @@ EditorPixels EditorOverview::blend(double strength) const
     return std::make_shared<const cv::Mat>(std::move(pixels));
 }
 
-EditorPixels EditorTileRaster::loadBase(EditorTileSpan span, uint32_t key, ImageCache &base) const
+EditorPixels EditorTileRaster::loadBase(EditorTileSpan span, uint32_t key, ImageCache &base,
+                                       bool allowEviction, bool retain) const
 {
     return base.getSharedWithLoader(cacheKey(span, key), width, height, [&]
     {
         std::ifstream input(span.segment ? span.segment->file : file, std::ios::binary);
         return readSnapshot(input, span, {width, height});
-    });
+    }, allowEviction, retain);
 }
 
 int EditorTileRaster::cacheKey(const EditorTileSpan &span, uint32_t key) const
@@ -670,6 +770,11 @@ EditorPreviewResult EditorSession::preview(EditorPreviewRequest input, RuntimeCo
     {
         EditorFrame nextFrame;
         nextFrame.compose(state.selection, nextRequest, input.snapshot, runtime, memoryPercent, &state.frame, nullptr);
+        nextFrame.pixels = result.pixels;
+        if (nextFrame.tileSize != state.frame.tileSize)
+        {
+            nextFrame.warmMaterials(state.selection, nextRequest, runtime);
+        }
         runtime.backends(state.selection.featureBackend, state.selection.scoreBackend);
         runtime.metric("editorPreviewSelectionReused", 1);
         result.status = ServiceResult::success();
@@ -725,6 +830,8 @@ EditorPreviewResult EditorSession::preview(EditorPreviewRequest input, RuntimeCo
     nextFrame.snapshotOwner = input.snapshotOwner;
     SnapshotCapture capture(*state.snapshots, input.snapshot, std::move(input.snapshotOwner));
     nextFrame.compose(nextSelection, nextRequest, input.snapshot, runtime, memoryPercent, nullptr, &capture);
+    nextFrame.pixels = result.pixels;
+    nextFrame.warmMaterials(nextSelection, nextRequest, runtime);
     runtime.metric("editorPreviewSelectionReused", 0);
     publish(nextSelection, nextFrame, layout);
     const auto sources = inputStamps(nextRequest, nextSelection);

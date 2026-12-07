@@ -682,6 +682,7 @@ void MainWindow::startPreview(bool automatic)
     const int memoryPercent = previewMemoryPercent(settings);
     automaticPreview = automatic;
     automaticDocument = automatic ? document.id : -1;
+    refreshPreviewMemory();
     startEditorTask("preview", [input = std::move(input), memoryPercent](auto &session, auto &runtime) mutable
     {
         return session.preview(std::move(input), runtime, memoryPercent);
@@ -709,8 +710,7 @@ bool MainWindow::finishPortablePreview(const JobState &completed, bool ok, QStri
 
 void MainWindow::refreshPreviewMemory()
 {
-    uint64_t cachedKiB = sharedPreviewPixels ? sharedPreviewPixels->cachedBytes() / 1024 : 0, referenceBytes = 0;
-    bool hasPreview = false;
+    uint64_t cachedKiB = sharedPreviewPixels ? sharedPreviewPixels->residentBytes() / 1024 : 0, referenceBytes = 0;
     for (const auto &document : std::as_const(documents))
     {
         if (document.preview)
@@ -718,17 +718,7 @@ void MainWindow::refreshPreviewMemory()
             cachedKiB += document.preview->cachedKiB();
             referenceBytes += document.reference.sizeInBytes();
             referenceBytes += document.preview->fixedBytes();
-            hasPreview = true;
         }
-    }
-    if (!hasPreview)
-    {
-        if (sharedPreviewPixels)
-        {
-            sharedPreviewPixels->setBudget(0);
-        }
-        ui->canvasInfo->setToolTip({});
-        return;
     }
     const uint64_t allowance = mosaicraft::desktopPixelBudget(mosaicraft::PreviewPixels::Shared,
         previewMemoryPercent(settings), cachedKiB * 1024 + referenceBytes);
@@ -759,7 +749,7 @@ void MainWindow::updatePreviewMaterials()
 void MainWindow::distributePreviewMemory(qsizetype budget)
 {
     const auto active = activeDocument >= 0 ? documents[activeDocument].preview.get() : nullptr;
-    const auto sharedBudget = active && sharedPreviewPixels ? budget / 2 : 0;
+    const auto sharedBudget = activeDocument >= 0 && sharedPreviewPixels ? budget / 2 : 0;
     if (sharedPreviewPixels)
     {
         sharedPreviewPixels->setBudget(size_t(sharedBudget) * 1024);
@@ -1007,6 +997,11 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
             request->config.seed = preview->seed;
             document.previewRequest = std::move(request);
             appendLog(tr("预览图已生成"));
+            const auto deferred = status.runtime.metrics.find("editorPreviewDeferredMaterials");
+            if (deferred != status.runtime.metrics.end() && deferred->second > 0)
+            {
+                appendLog(tr("%L1 张素材将在浏览时按需解码。").arg(qulonglong(deferred->second)));
+            }
         }
         else
         {

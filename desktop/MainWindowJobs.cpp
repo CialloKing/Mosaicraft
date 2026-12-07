@@ -95,6 +95,7 @@ QString MainWindow::progressStageLabel(const QString &stage) const
         {"matching", tr("正在匹配素材…")}, {"writing_output", tr("正在写入成品…")},
         {"composing_output", tr("正在拼贴成品…")}, {"encoding_output", tr("正在编码成品…")},
         {"writing_preview", tr("正在生成预览图…")}, {"composing_preview", tr("正在合成预览总览…")},
+        {"decoding_preview_materials", tr("正在解码原尺寸预览素材…")},
         {"building_pyramid", tr("正在构建缩放图层…")}, {"analyzing", tr("正在汇总结果…")},
         {"reordering_library", tr("正在整理素材编号…")}, {"finalizing", tr("正在完成任务…")},
         {"checking_library", tr("正在检查图库文件和特征…")}, {"checking_features", tr("正在检查图库特征…")},
@@ -138,6 +139,11 @@ void MainWindow::showTaskProgress(quint64 id, const mosaicraft::ProgressSnapshot
     for (const auto &item : activities)
     {
         const auto completed = qulonglong(item.completed);
+        if (item.id == "preview_pixel_bytes")
+        {
+            counts.append(tr("像素缓存 %1 MiB").arg(QLocale().toString(completed / 1048576.0, 'f', 1)));
+            continue;
+        }
         const auto total = qlonglong(item.total);
         const auto label = activityLabels.value(QString::fromStdString(item.id));
         auto count = total > 0 ? tr("%L1 / %L2").arg(completed).arg(total) : QLocale().toString(completed);

@@ -112,6 +112,10 @@ void RuntimeContext::advance(const std::string &id, uint64_t completed, int64_t 
                 }
                 found->completed = completed;
             }
+            if (unit == "bytes")
+            {
+                found->completed = completed;
+            }
             found->total = total;
         }
         last = now;

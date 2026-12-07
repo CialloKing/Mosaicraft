@@ -146,6 +146,18 @@
         <translation>Composing the preview overview…</translation>
     </message>
     <message>
+        <source>正在解码原尺寸预览素材…</source>
+        <translation>Decoding full-size preview materials…</translation>
+    </message>
+    <message>
+        <source>像素缓存 %1 MiB</source>
+        <translation>Pixel cache %1 MiB</translation>
+    </message>
+    <message>
+        <source>%L1 张素材将在浏览时按需解码。</source>
+        <translation>%L1 materials will be decoded as needed while browsing.</translation>
+    </message>
+    <message>
         <source>正在构建缩放图层…</source>
         <translation>Building zoom levels…</translation>
     </message>

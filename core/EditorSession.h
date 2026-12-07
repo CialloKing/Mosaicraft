@@ -58,7 +58,8 @@ struct EditorTileRaster
     int columns = 0, rows = 0, width = 0, height = 0;
 
     int cacheKey(const EditorTileSpan &span, uint32_t key) const;
-    EditorPixels loadBase(EditorTileSpan span, uint32_t key, ImageCache &base) const;
+    EditorPixels loadBase(EditorTileSpan span, uint32_t key, ImageCache &base,
+                          bool allowEviction = true, bool retain = true) const;
     EditorPixels load(EditorTileSpan span, uint32_t key, size_t position, ImageCache &base) const;
 };
 
