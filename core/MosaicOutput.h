@@ -6,6 +6,7 @@
 #include "ParallelPngWriter.h"
 #include <cstdint>
 #include <opencv2/core.hpp>
+#include <unordered_map>
 
 namespace mosaicraft
 {
@@ -60,7 +61,8 @@ bool writeIndexedMosaicOutput(const MosaicEngine::Config &config, const std::str
                               int tileW, int tileH, const std::vector<ImageRecord> &library,
                               const std::vector<int> &selected,
                               OutputStats &stats,
-                              const cv::Mat &target = cv::Mat(), RuntimeContext *runtime = nullptr);
+                              const cv::Mat &target = cv::Mat(), RuntimeContext *runtime = nullptr,
+                              std::unordered_map<int, cv::Mat> verifiedTiles = {});
 
 bool writeIndexedMosaicOutput(const MosaicEngine::Config &config, const detail::OutputPlan &plan,
                               const std::vector<ImageRecord> &library, const std::vector<int> &selected,

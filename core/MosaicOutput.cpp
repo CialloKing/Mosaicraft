@@ -165,7 +165,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                         int requestedTileW, int requestedTileH, const std::function<const ImageRecord &(size_t)> &recordAt,
                         const std::vector<int> &selected, OutputStats &stats, const cv::Mat &target,
                         RuntimeContext *runtime,
-                        const detail::OutputPlan *prepared = nullptr)
+                        const detail::OutputPlan *prepared = nullptr, std::unordered_map<int, cv::Mat> verifiedTiles = {})
 {
     try
     {
@@ -249,6 +249,15 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             stats.cacheLockWaitMs = std::chrono::duration<double, std::milli>(observed.lockWait).count();
         };
         cache.setUseCounts(std::move(useCounts));
+        // 复用现有写出缓存的预算和最后一次使用时的回收逻辑。
+        for (const auto &[id, pixels] : verifiedTiles)
+        {
+            if (pixels.cols == tileW && pixels.rows == tileH)
+            {
+                cache.insertIfSpace(id, pixels);
+            }
+        }
+        verifiedTiles.clear();
         auto finish = [&](size_t i)
         {
             if (selected[i] >= 0)
@@ -803,7 +812,7 @@ bool writeIndexedMosaicOutput(const MosaicEngine::Config &config, const std::str
                               int tileW, int tileH, const std::vector<ImageRecord> &library,
                               const std::vector<int> &selected,
                               OutputStats &stats,
-                              const cv::Mat &target, RuntimeContext *runtime)
+                              const cv::Mat &target, RuntimeContext *runtime, std::unordered_map<int, cv::Mat> verifiedTiles)
 {
     const ImageRecord missing;
     return writeOutput(
@@ -812,7 +821,7 @@ bool writeIndexedMosaicOutput(const MosaicEngine::Config &config, const std::str
         {
             return selected.at(i) < 0 ? missing : library.at(selected[i]);
         },
-        selected, stats, target, runtime);
+        selected, stats, target, runtime, nullptr, std::move(verifiedTiles));
 }
 
 bool writeIndexedMosaicOutput(const MosaicEngine::Config &config, const detail::OutputPlan &plan,

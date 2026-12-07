@@ -5,6 +5,8 @@
 #include "MosaicMetrics.h"
 #include "OutputPublication.h"
 #include "OutputPlan.h"
+#include "HostMemory.h"
+#include "ImageCache.h"
 #include "PortableViewer.h"
 #include "RequestValidation.h"
 #include "UnicodeIO.h"
@@ -285,16 +287,21 @@ struct ResourceCheck
 {
     const json *resource;
     cv::Mat *pixels = nullptr;
+    cv::Mat *tile = nullptr;
 };
 
 void verifyResources(const Project &project, const std::vector<ResourceCheck> &resources, bool deep,
-                     int requestedThreads, RuntimeContext &runtime)
+                     int requestedThreads, RuntimeContext &runtime, cv::Size tileSize = {})
 {
     const auto total = resources.size();
     const auto verify = [&](size_t i)
     {
         const auto &entry = resources[i];
         auto image = verifyResource(project, *entry.resource, deep);
+        if (entry.tile)
+        {
+            *entry.tile = ImageCache::resizeTile(image, tileSize);
+        }
         if (entry.pixels)
         {
             *entry.pixels = std::move(image);
@@ -926,33 +933,72 @@ ServiceResult ProjectService::render(const ProjectRequest &request, RuntimeConte
             throw std::invalid_argument(error);
         }
         config = validation.config;
+        const int columns = manifest["grid"]["columns"], rows = manifest["grid"]["rows"];
+        const auto selection = manifest["layout"].get<std::vector<int>>();
+        cv::Size tileSize;
+        size_t tileLimit = 0;
+        if (config.outputMode != OutputMode::Html)
+        {
+            detail::OutputPlan plan;
+            const detail::OutputFormat format{config.outputFormat, config.formatExplicit ? "explicit" : "fallback"};
+            if (detail::makeOutputPlan(format, request.outputPath, columns, rows, config.nativeTileW, config.nativeTileH,
+                                       config.outputMode == OutputMode::Image, plan, error))
+            {
+                tileSize = {plan.tileWidth, plan.tileHeight};
+                // 只保留写出尺寸的像素，限制额外内存和小贴图的缓存项数量。
+                const auto bytes = uint64_t(plan.tileWidth) * plan.tileHeight * 3;
+                const auto budget = std::min<uint64_t>(32ULL * 1024 * 1024, availableMemory() / 32);
+                tileLimit = static_cast<size_t>(std::min<uint64_t>(4096, budget / bytes));
+            }
+        }
+        std::vector<bool> used(tileLimit ? manifest["assets"].size() : 0);
+        if (tileLimit)
+        {
+            for (const int index : selection)
+            {
+                if (index >= 0)
+                {
+                    used[index] = true;
+                }
+            }
+        }
         const auto targetName = manifest["target"].get<std::string>();
-        std::set<std::string> required{targetName};
+        std::unordered_map<std::string, int> required;
         std::vector<ImageRecord> assets;
         for (const auto &asset : manifest["assets"])
         {
             const auto name = asset.at("path").get<std::string>();
-            required.insert(name);
             ImageRecord record;
             record.id = static_cast<int>(assets.size()) + 1;
             record.filePath = pathToUtf8(resourcePath(project.root, name));
+            auto entry = required.try_emplace(name, 0).first;
+            if (tileLimit && used[assets.size()])
+            {
+                entry->second = record.id;
+            }
             assets.push_back(std::move(record));
         }
         runtime.stage("validating_project");
         cv::Mat target;
+        std::unordered_map<int, cv::Mat> verifiedTiles;
         std::vector<ResourceCheck> checks;
-        checks.reserve(required.size());
+        checks.reserve(required.size() + 1);
         for (const auto &resource : manifest["resources"])
         {
             const auto &name = resource["path"].get_ref<const std::string &>();
-            if (required.count(name))
+            const auto asset = required.find(name);
+            if (asset != required.end() || name == targetName)
             {
-                checks.push_back({&resource, name == targetName ? &target : nullptr});
+                cv::Mat *tile = nullptr;
+                if (asset != required.end() && asset->second && verifiedTiles.size() < tileLimit)
+                {
+                    tile = &verifiedTiles.try_emplace(asset->second).first->second;
+                }
+                checks.push_back({&resource, name == targetName ? &target : nullptr, tile});
             }
         }
-        verifyResources(project, checks, true, config.threads, runtime);
+        verifyResources(project, checks, true, config.threads, runtime, tileSize);
         const auto targetPath = pathToUtf8(resourcePath(project.root, targetName));
-        const int columns = manifest["grid"]["columns"], rows = manifest["grid"]["rows"];
         const auto preparation = targetConfig(manifest);
         config.tileW = preparation.tileW;
         config.tileH = preparation.tileH;
@@ -969,7 +1015,6 @@ ServiceResult ProjectService::render(const ProjectRequest &request, RuntimeConte
             resizeTarget(target, geometry);
             padTarget(target, config, columns, rows);
         }
-        const auto selection = manifest["layout"].get<std::vector<int>>();
         protectOutput(request.outputPath, {pathToUtf8(project.root)});
         OutputPublication publication(request.outputPath, config.outputMode != OutputMode::Image, request.overwrite,
                                       {pathToUtf8(project.root)});
@@ -982,7 +1027,8 @@ ServiceResult ProjectService::render(const ProjectRequest &request, RuntimeConte
                             ? writeHtmlProject(config, path, targetPath, columns, rows, assets, selection, stats, runtime)
                             : writeIndexedMosaicOutput(
                                   config, path, columns,
-                                  rows, config.nativeTileW, config.nativeTileH, assets, selection, stats, target, &runtime);
+                                  rows, config.nativeTileW, config.nativeTileH, assets, selection, stats, target, &runtime,
+                                  std::move(verifiedTiles));
         if (!ok)
         {
             runtime.discardArtifacts();

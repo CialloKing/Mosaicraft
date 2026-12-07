@@ -86,6 +86,18 @@ class ImageCache
     {
         int64_t decodeNs = 0, resizeNs = 0;
     };
+
+    static cv::Mat resizeTile(cv::Mat source, cv::Size size)
+    {
+        if (source.empty() || source.size() == size)
+        {
+            return source;
+        }
+        cv::Mat resized;
+        cv::resize(source, resized, size, 0, 0, cv::INTER_AREA);
+        return resized;
+    }
+
     Image getShared(int imageId, const std::string &path, int width, int height, LoadTimes *times = nullptr)
     {
         return getSharedWithLoader(imageId, width, height,
@@ -103,8 +115,7 @@ class ImageCache
                                        {
                                            return source;
                                        }
-                                       cv::Mat resized;
-                                       cv::resize(source, resized, cv::Size(width, height), 0, 0, cv::INTER_AREA);
+                                       auto resized = resizeTile(std::move(source), {width, height});
                                        if (times)
                                        {
                                            times->resizeNs = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - decoded).count();
@@ -230,6 +241,10 @@ class ImageCache
         if (bytes <= m_budget - m_bytes && !m_entries.count(key))
         {
             insert(key, std::make_shared<const cv::Mat>(pixels), bytes);
+            if (m_benchmark)
+            {
+                m_stats.peakBytes = std::max(m_stats.peakBytes, m_bytes);
+            }
         }
     }
 
