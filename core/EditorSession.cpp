@@ -233,6 +233,26 @@ std::vector<uint8_t> readCompressed(std::istream &input, size_t bytes)
     return data;
 }
 
+std::vector<uint8_t> captureMaterial(const PreviewAsset &source)
+{
+    if (!source.current())
+    {
+        throw std::runtime_error("a material changed while the preview was being captured");
+    }
+    std::vector<uint8_t> bytes;
+    if (source.available && source.bytes && source.bytes <= uintmax_t(INT_MAX))
+    {
+        // 选图时已记录压缩文件大小，可直接填充最终缓冲区，前后仍校验源素材版本。
+        std::ifstream input(u8path(source.path), std::ios::binary);
+        bytes = readCompressed(input, static_cast<size_t>(source.bytes));
+    }
+    if (!source.current())
+    {
+        throw std::runtime_error("a material changed while the preview was being captured");
+    }
+    return bytes;
+}
+
 cv::Mat readSnapshot(std::istream &input, const EditorTileSpan &span, cv::Size size,
                      cv::Mat *native = nullptr, cv::Size nativeSize = {})
 {
@@ -341,25 +361,16 @@ struct EditorFrame
         {
             return previous->second;
         }
-        const auto &source = asset->second;
-        if (!source.current())
-        {
-            throw std::runtime_error("a material changed while the preview was being captured");
-        }
-        std::vector<uint8_t> bytes;
-        if (source.available && source.bytes && source.bytes <= uintmax_t(INT_MAX))
-        {
-            // 选图时已记录压缩文件大小，可直接填充最终缓冲区，前后仍校验源素材版本。
-            std::ifstream input(u8path(source.path), std::ios::binary);
-            bytes = readCompressed(input, static_cast<size_t>(source.bytes));
-        }
-        if (!source.current())
-        {
-            throw std::runtime_error("a material changed while the preview was being captured");
-        }
+        auto bytes = captureMaterial(asset->second);
+        const auto key = appendTile(bytes, output);
+        sharedTiles.emplace(id, key);
+        return key;
+    }
+
+    uint32_t appendTile(std::vector<uint8_t> &bytes, PreviewMaterialWriter &output)
+    {
         if (bytes.empty())
         {
-            sharedTiles.emplace(id, 0);
             return 0;
         }
         if (tiles.size() > size_t(INT_MAX) || bytes.size() > std::numeric_limits<uint64_t>::max() - snapshotBytes)
@@ -369,8 +380,96 @@ struct EditorFrame
         const auto key = static_cast<uint32_t>(tiles.size());
         tiles.push_back(output.append(bytes));
         snapshotBytes += tiles.back().bytes;
-        sharedTiles.emplace(id, key);
         return key;
+    }
+
+    void capture(const MosaicSelection &selection, PreviewMaterialWriter &output, RuntimeContext &runtime,
+                 int requestedThreads)
+    {
+        runtime.stage("writing_preview");
+        const auto count = selection.imageIds.size();
+        cells.reserve(count);
+        runtime.advance("tiles", 0, count, "tiles");
+        const auto cpuCount = std::max(1u, std::thread::hardware_concurrency());
+        const auto workers = std::min({4u, cpuCount, requestedThreads > 0 ? unsigned(requestedThreads) : cpuCount});
+        if (workers == 1 || selection.assets.size() < 64)
+        {
+            for (size_t position = 0; position < count; ++position)
+            {
+                runtime.checkCanceled();
+                cells.push_back(storeTile(selection, position, output));
+                runtime.advance("tiles", position + 1, count, "tiles", position + 1 == count);
+            }
+            return;
+        }
+
+        struct Read
+        {
+            const PreviewAsset *source;
+            uint32_t *key;
+            std::vector<uint8_t> bytes;
+        };
+        constexpr size_t batchSize = 64, maxCells = 1024, maxBytes = 16 * 1024 * 1024;
+        std::vector<Read> reads;
+        std::vector<const uint32_t *> pending;
+        reads.reserve(batchSize);
+        pending.reserve(maxCells);
+        WorkerPool pool(workers);
+        for (size_t position = 0; position < count;)
+        {
+            runtime.checkCanceled();
+            size_t bytes = 0;
+            reads.clear();
+            pending.clear();
+            for (; position < count && pending.size() < maxCells && reads.size() < batchSize; ++position)
+            {
+                const auto id = selection.imageIds[position];
+                const auto previous = sharedTiles.find(id);
+                if (previous != sharedTiles.end())
+                {
+                    pending.push_back(&previous->second);
+                    continue;
+                }
+                const auto asset = selection.assets.find(id);
+                if (asset == selection.assets.end())
+                {
+                    pending.push_back(nullptr);
+                    continue;
+                }
+                const auto &source = asset->second;
+                const auto expected = source.bytes <= uintmax_t(INT_MAX) ? static_cast<size_t>(source.bytes) : 0;
+                // 超预算的单个素材独占一批，避免并行保留多个超大文件。
+                if (!reads.empty() && expected > maxBytes - bytes)
+                {
+                    break;
+                }
+                bytes += std::min(expected, maxBytes);
+                // unordered_map 扩容不会使元素指针失效，同批的重复格子共用这一项。
+                auto &key = sharedTiles.emplace(id, 0).first->second;
+                reads.push_back({&source, &key, {}});
+                pending.push_back(&key);
+            }
+            if (!reads.empty())
+            {
+                pool.run(reads.size(), [&](size_t index)
+                {
+                    runtime.checkCanceled();
+                    auto &read = reads[index];
+                    read.bytes = captureMaterial(*read.source);
+                });
+                runtime.checkCanceled();
+                // 读取并行，仍按首次出现的顺序分配快照键并写入同一个文件。
+                for (auto &read : reads)
+                {
+                    *read.key = appendTile(read.bytes, output);
+                }
+            }
+            for (const auto *key : pending)
+            {
+                cells.push_back(key ? *key : 0);
+            }
+            runtime.advance("tiles", position, count, "tiles", position == count);
+        }
     }
 
     void compose(const MosaicSelection &selection, const MosaicRequest &request, const std::filesystem::path &files,
@@ -416,16 +515,7 @@ struct EditorFrame
                 throw std::runtime_error(access.error());
             }
             PreviewMaterialWriter output(raster->file, 0, memoryPercent);
-            runtime.stage("writing_preview");
-            const auto count = selection.imageIds.size();
-            cells.reserve(count);
-            runtime.advance("tiles", 0, count, "tiles");
-            for (size_t position = 0; position < count; ++position)
-            {
-                runtime.checkCanceled();
-                cells.push_back(storeTile(selection, position, output));
-                runtime.advance("tiles", position + 1, count, "tiles", position + 1 == count);
-            }
+            capture(selection, output, runtime, renderConfig.threads);
             diskBytes = output.close();
         }
         runtime.metric("editorPreviewSnapshotBytes", previous ? 0 : double(snapshotBytes));
