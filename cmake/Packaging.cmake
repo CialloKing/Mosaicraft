@@ -54,7 +54,9 @@ if(TARGET MosaicraftWebUI)
     install(TARGETS MosaicraftWebUI RUNTIME DESTINATION "${_native_dest}" COMPONENT WebUI)
     install(FILES "${CMAKE_BINARY_DIR}/generated/index.html" DESTINATION "${_native_dest}" COMPONENT WebUI)
 endif()
-if(TARGET MosaicraftDesktop AND MOSAICRAFT_DEPLOY_QT)
+# macdeployqt resolves the bundle's dependencies. Scanning it alongside the CLI
+# can report the same library in the bundle's Frameworks and the vcpkg tree.
+if(TARGET MosaicraftDesktop AND MOSAICRAFT_DEPLOY_QT AND NOT APPLE)
     list(APPEND _runtime_targets MosaicraftDesktop)
 endif()
 if(MOSAICRAFT_BUNDLE_RUNTIME)
@@ -159,11 +161,7 @@ foreach(_target IN LISTS _runtime_targets)
     list(APPEND _build_executables "$<TARGET_FILE:${_target}>")
     if(NOT _target STREQUAL "MosaicraftWebUI" OR NOT MOSAICRAFT_DESKTOP_ARCHIVE_LAYOUT)
         # The optional Web UI component may be staged separately.
-        set(_program_dest "${_native_dest}")
-        if(APPLE AND _target STREQUAL "MosaicraftDesktop")
-            set(_program_dest "MosaicraftDesktop.app/Contents/MacOS")
-        endif()
-        list(APPEND _install_executables "\${CMAKE_INSTALL_PREFIX}/${_program_dest}/$<TARGET_FILE_NAME:${_target}>")
+        list(APPEND _install_executables "\${CMAKE_INSTALL_PREFIX}/${_native_dest}/$<TARGET_FILE_NAME:${_target}>")
     endif()
 endforeach()
 configure_file("${CMAKE_CURRENT_LIST_DIR}/DeployRuntime.cmake.in"
