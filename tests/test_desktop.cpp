@@ -909,9 +909,36 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         documents.removeLast();
         refreshPreviewMemory();
     }
+    const auto left = ui->editorImageView;
+    ui->targetModeButton->click();
+    QApplication::processEvents();
+    const auto targetArea = canvasScene->sceneRect();
+    const auto targetFitScale = zoom;
+    ui->resultModeButton->click();
+    QApplication::processEvents();
+    const auto resultArea = canvasScene->sceneRect();
+    const auto resultFitScale = zoom;
+    const auto centerMatches = [left](const QRectF &area)
+    {
+        const auto point = area.topLeft() + QPointF(area.width() * 0.63, area.height() * 0.41);
+        return (left->mapFromScene(point) - left->viewport()->rect().center()).manhattanLength() <= 3;
+    };
+    canvasCenter = resultArea.topLeft() + QPointF(resultArea.width() * 0.63, resultArea.height() * 0.41);
+    setZoom(resultFitScale * 1.5, false);
+    ui->targetModeButton->click();
+    QApplication::processEvents();
+    const bool preservedTarget = !fitView && qFuzzyCompare(left->transform().m11(), targetFitScale * 1.5) &&
+                                 centerMatches(targetArea);
+    ui->resultModeButton->click();
+    QApplication::processEvents();
+    if (!require(targetArea.size() != resultArea.size() && preservedTarget && !fitView &&
+                 qFuzzyCompare(left->transform().m11(), resultFitScale * 1.5) && centerMatches(resultArea),
+                 "target and result retain image-relative zoom and position when switching"))
+    {
+        return 1;
+    }
     ui->compareModeButton->click();
     QApplication::processEvents();
-    auto left = ui->editorImageView;
     auto right = ui->compareImageView;
     const QPoint wheelPoint = right->viewport()->rect().center() + QPoint(20, 12);
     QWheelEvent wheel(wheelPoint, right->viewport()->mapToGlobal(wheelPoint), {}, {0, 120}, Qt::NoButton,

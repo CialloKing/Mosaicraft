@@ -91,6 +91,11 @@ void addImage(QGraphicsScene *scene, CanvasImageItem *item, const QRectF &area)
     scene->setSceneRect(area);
 }
 
+qreal fitScale(const QSize &viewport, const QRectF &area)
+{
+    return qMin(qMax(1, viewport.width() - 16) / area.width(), qMax(1, viewport.height() - 16) / area.height());
+}
+
 void markCurrentCandidate(QListWidget *list, int imageId)
 {
     QListWidgetItem *current = nullptr;
@@ -287,14 +292,19 @@ void MainWindow::updateEditorControls()
 
 void MainWindow::setViewMode(ViewMode mode)
 {
-    if (activeDocument < 0) return;
-    documents[activeDocument].view = mode;
-    refreshCanvas();
+    if (activeDocument < 0)
+    {
+        return;
+    }
+    auto &view = documents[activeDocument].view;
+    const bool preserveView = view != ViewMode::Compare && mode != ViewMode::Compare;
+    view = mode;
+    refreshCanvas(preserveView);
 }
 
 void MainWindow::refreshCanvas(bool preserveView)
 {
-    const auto previousArea = canvasScene->sceneRect();
+    const auto previousArea = ui->canvasViews->currentIndex() == 1 ? canvasScene->sceneRect() : QRectF();
     canvasScene->clear();
     compareScene->clear();
     const auto document = activeDocument < 0 ? nullptr : &documents[activeDocument];
@@ -363,14 +373,24 @@ void MainWindow::refreshCanvas(bool preserveView)
     }
     ui->canvasInfo->setText(comparing ? tr("对比 · 左侧目标 / 右侧成品")
                                       : (mode == ViewMode::Result ? tr("成品图") : tr("目标图")));
-    if (preserveView && previousArea == area && !fitView)
-    {
-        placeCanvas();
-    }
-    else
+    if (!preserveView || fitView || previousArea.isEmpty())
     {
         fitCanvas();
+        return;
     }
+    if (previousArea == area)
+    {
+        placeCanvas();
+        return;
+    }
+
+    // The target and result use different pixel coordinates. Keep the same
+    // point in the image and the same magnification relative to fitting it.
+    const auto offset = canvasCenter - previousArea.topLeft();
+    canvasCenter = area.topLeft() + QPointF(offset.x() / previousArea.width() * area.width(),
+                                         offset.y() / previousArea.height() * area.height());
+    const auto viewport = ui->editorImageView->viewport()->size();
+    setZoom(zoom * (fitScale(viewport, area) / fitScale(viewport, previousArea)), false);
 }
 
 void MainWindow::fitCanvas()
@@ -383,7 +403,7 @@ void MainWindow::fitCanvas()
         available = available.boundedTo(ui->compareImageView->viewport()->size());
     }
     canvasCenter = area.center();
-    setZoom(qMin((available.width() - 16) / area.width(), (available.height() - 16) / area.height()), true);
+    setZoom(fitScale(available, area), true);
 }
 
 void MainWindow::setZoom(qreal factor, bool fit)
