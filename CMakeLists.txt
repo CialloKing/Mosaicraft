@@ -156,12 +156,13 @@ if(MOSAICRAFT_CUDA)
 endif()
 
 # 手动调用 nvcc 不会继承 CMake 的 Release 优化选项。
+# 将可选优化作为主机参数列表的后缀，以免其他配置向 nvcc 传入空参数。
 if(MSVC)
-    set(NVCC_EXTRA_FLAGS -Xcompiler=/utf-8 -Xcompiler=/MD "$<$<CONFIG:Release>:-Xcompiler=/O2>")
+    set(NVCC_EXTRA_FLAGS "-Xcompiler=/utf-8,/MD$<$<CONFIG:Release>:,/O2>")
     set(CUDA_OBJ_EXT ".obj")
 else()
     # 手动编译的 CUDA 对象也需要支持共享库重定位。
-    set(NVCC_EXTRA_FLAGS -Xcompiler=-fPIC "$<$<CONFIG:Release>:-Xcompiler=-O3>")
+    set(NVCC_EXTRA_FLAGS "-Xcompiler=-fPIC$<$<CONFIG:Release>:,-O3>")
     set(CUDA_OBJ_EXT ".o")
 endif()
 
@@ -177,7 +178,7 @@ endforeach()
 # 各配置的主机参数不同，不能共用对象。记录参数以便已有构建检测到变化。
 set(cuda_object_dir "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/cuda")
 set(cuda_compile_options "${cuda_object_dir}/compile-options.txt")
-file(GENERATE OUTPUT "${cuda_compile_options}" CONTENT "$<JOIN:${NVCC_EXTRA_FLAGS},\n>\n")
+file(GENERATE OUTPUT "${cuda_compile_options}" CONTENT "${NVCC_EXTRA_FLAGS}\n")
 set(cuda_compile_dependencies "${CMAKE_BINARY_DIR}/cuda-architectures.txt" "${cuda_compile_options}")
 set(CUDA_OBJ1 "${cuda_object_dir}/CudaBackend${CUDA_OBJ_EXT}")
 set(CUDA_OBJ2 "${cuda_object_dir}/FeatureExtractorCuda${CUDA_OBJ_EXT}")
