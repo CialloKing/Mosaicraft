@@ -1,6 +1,7 @@
 #include "CanvasImageItem.h"
 #include "PreviewImage.h"
 
+#include <QGraphicsView>
 #include <QPainter>
 #include <QStyleOptionGraphicsItem>
 #include <QVarLengthArray>
@@ -39,6 +40,18 @@ CanvasImageItem::CanvasImageItem(std::shared_ptr<PreviewImage> source, bool smoo
     : preview(std::move(source)), smooth(smooth)
 {
     setFlag(ItemUsesExtendedStyleOption);
+    QObject::connect(preview.get(), &PreviewImage::tileReady, this, [this](const QRectF &region)
+    {
+        update(region);
+    });
+}
+
+CanvasImageItem::~CanvasImageItem()
+{
+    if (preview)
+    {
+        preview->releaseViewport(this);
+    }
 }
 
 QRectF CanvasImageItem::boundingRect() const
@@ -46,7 +59,7 @@ QRectF CanvasImageItem::boundingRect() const
     return QRectF(QPointF(), QSizeF(preview ? preview->size() : pixels.size()));
 }
 
-void CanvasImageItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWidget *)
+void CanvasImageItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWidget *widget)
 {
     if (!preview && pixels.isNull()) return;
     const auto transform = painter->worldTransform();
@@ -58,7 +71,9 @@ void CanvasImageItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *o
     if (preview)
     {
         painter->setRenderHint(QPainter::SmoothPixmapTransform, smooth || qMax(scaleX, scaleY) * density < 1);
-        preview->paint(painter, visible, qMax(scaleX, scaleY) * density);
+        const auto *view = widget ? qobject_cast<QGraphicsView *>(widget->parentWidget()) : nullptr;
+        const auto requested = view ? mapFromScene(view->mapToScene(view->viewport()->rect())).boundingRect() : visible;
+        preview->paint(painter, visible, qMax(scaleX, scaleY) * density, this, requested);
     }
     else if (smooth)
     {

@@ -59,12 +59,34 @@ QImage renderCanvasSample(const QImage &image, QSize size, bool smooth = false)
     return result;
 }
 
-QImage nativePreviewTile(const PreviewImage &preview, QSize size)
+QImage nativePreviewTile(PreviewImage &preview, QSize size)
 {
     QImage image(size, QImage::Format_RGB32);
-    image.fill(Qt::black);
-    QPainter painter(&image);
-    preview.paint(&painter, QRectF(QPointF(), QSizeF(size)), 1);
+    const auto draw = [&]
+    {
+        image.fill(Qt::black);
+        QPainter painter(&image);
+        preview.paint(&painter, QRectF(QPointF(), QSizeF(size)), 1);
+    };
+    draw();
+    if (preview.detailPending())
+    {
+        QEventLoop loop;
+        QObject::connect(&preview, &PreviewImage::tileReady, &loop, [&]
+        {
+            if (!preview.detailPending())
+            {
+                loop.quit();
+            }
+        });
+        QTimer::singleShot(2000, &loop, &QEventLoop::quit);
+        loop.exec();
+        draw();
+        if (preview.detailPending())
+        {
+            return {};
+        }
+    }
     return image;
 }
 
@@ -1015,7 +1037,7 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         const auto currentLimit = current.setCacheLimitKiB(1024);
         nativePreviewTile(old, {260, 32});
         const auto pixels = nativePreviewTile(current, {24, 32});
-        const bool warmed = old.cachedKiB() > 3 && current.cachedKiB() > 0 && currentLimit <= 6;
+        const bool warmed = !pixels.isNull() && old.cachedKiB() > 3 && current.cachedKiB() > 0 && currentLimit <= 6;
         distributePreviewMemory(12);
         const bool activeRetained = old.cachedKiB() == 0 && current.cachedKiB() > 0 && current.cachedKiB() <= 12;
         distributePreviewMemory(0);
