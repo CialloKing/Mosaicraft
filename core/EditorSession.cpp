@@ -212,6 +212,20 @@ cv::Mat decodeSnapshot(const std::vector<uint8_t> &bytes, cv::Size size)
     return resized;
 }
 
+std::vector<uint8_t> readCompressed(std::istream &input, size_t bytes)
+{
+    if (!input)
+    {
+        return {};
+    }
+    std::vector<uint8_t> data(bytes);
+    if (!input.read(reinterpret_cast<char *>(data.data()), static_cast<std::streamsize>(bytes)))
+    {
+        return {};
+    }
+    return data;
+}
+
 cv::Mat readSnapshot(std::istream &input, const EditorTileSpan &span, cv::Size size)
 {
     if (span.compressed)
@@ -225,12 +239,8 @@ cv::Mat readSnapshot(std::istream &input, const EditorTileSpan &span, cv::Size s
     }
     input.clear();
     input.seekg(static_cast<std::streamoff>(span.offset));
-    std::vector<uchar> bytes(static_cast<size_t>(span.bytes));
-    if (!input.read(reinterpret_cast<char *>(bytes.data()), static_cast<std::streamsize>(span.bytes)))
-    {
-        return {};
-    }
-    return decodeSnapshot(bytes, size);
+    const auto bytes = readCompressed(input, static_cast<size_t>(span.bytes));
+    return bytes.empty() ? cv::Mat{} : decodeSnapshot(bytes, size);
 }
 
 struct EditorFrame
@@ -293,12 +303,18 @@ struct EditorFrame
         {
             throw std::runtime_error("a material changed while the preview was being captured");
         }
-        auto bytes = source.available ? readBytesUnicode(source.path) : std::vector<uint8_t>{};
+        std::vector<uint8_t> bytes;
+        if (source.available && source.bytes && source.bytes <= uintmax_t(INT_MAX))
+        {
+            // 选图时已记录压缩文件大小，可直接填充最终缓冲区，前后仍校验源素材版本。
+            std::ifstream input(u8path(source.path), std::ios::binary);
+            bytes = readCompressed(input, static_cast<size_t>(source.bytes));
+        }
         if (!source.current())
         {
             throw std::runtime_error("a material changed while the preview was being captured");
         }
-        if (bytes.empty() || bytes.size() > size_t(INT_MAX))
+        if (bytes.empty())
         {
             sharedTiles.emplace(id, 0);
             return 0;
