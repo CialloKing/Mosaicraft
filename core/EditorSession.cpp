@@ -15,11 +15,13 @@
 #include <array>
 #include <chrono>
 #include <climits>
+#include <cstdlib>
 #include <fstream>
 #include <list>
 #include <limits>
 #include <random>
 #include <stdexcept>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 
@@ -560,6 +562,7 @@ EditorPixels EditorTileRaster::load(EditorTileSpan span, uint32_t key, size_t po
 struct EditorSession::State
 {
     std::shared_ptr<SnapshotStore> snapshots;
+    LibraryIndexSession libraryIndex;
     MosaicRequest request;
     MosaicSelection selection;
     PreviewWorkspace workspace;
@@ -680,7 +683,9 @@ EditorPreviewResult EditorSession::preview(EditorPreviewRequest input, RuntimeCo
     // The workspace is scratch storage; the previously published frame and selection survive failures.
     state.workspaceCurrent = false;
     const std::atomic_bool canceled{false};
-    result.status = MosaicService().preview(nextRequest, seed, workspace, canceled, nextSelection, runtime);
+    const auto hotLibrary = std::getenv("MOSAICRAFT_BENCH_EDITOR_HOT_LIBRARY");
+    auto *index = hotLibrary && std::string_view(hotLibrary) == "0" ? nullptr : &state.libraryIndex;
+    result.status = MosaicService(index).preview(nextRequest, seed, workspace, canceled, nextSelection, runtime);
     if (!result.status.ok)
     {
         return result;
