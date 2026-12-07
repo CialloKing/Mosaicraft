@@ -262,14 +262,18 @@ struct EditorFrame
                 nextSample = now + std::chrono::seconds(1);
             }
         };
-        runtime.stage("composing_preview");
         const double scale = std::min(1.0, double(previewEdge) / std::max(width, height));
         const cv::Size size(std::max(1, cvRound(width * scale)), std::max(1, cvRound(height * scale)));
+        // 总览缩小时有些格子不占像素，进度只统计实际绘制的格子。
+        const auto total = size_t(std::min(selection.rows, size.height)) * std::min(selection.columns, size.width);
+        runtime.stage("composing_preview");
+        runtime.advance("tiles", 0, total, "tiles", true);
         image.create(size, CV_8UC3);
         if (raster->reference)
         {
             cv::resize(*raster->reference, reference, size, 0, 0, cv::INTER_AREA);
         }
+        size_t completed = 0;
         for (int top = 0; top < size.height;)
         {
             runtime.checkCanceled();
@@ -281,10 +285,16 @@ struct EditorFrame
                 const auto position = size_t(row) * selection.columns + column;
                 const auto key = cells[position];
                 paintOverview(position, key, tiles[key], input, cache);
+                if (++completed % 32 == 0 && completed < total)
+                {
+                    runtime.advance("tiles", completed, total, "tiles");
+                }
                 left = boundary(column + 1, selection.columns, size.width);
             }
             top = boundary(row + 1, selection.rows, size.height);
         }
+        runtime.checkCanceled();
+        runtime.advance("tiles", total, total, "tiles", true);
     }
 };
 
