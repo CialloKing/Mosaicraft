@@ -4,6 +4,7 @@
 #include "LibraryPage/LibraryDialog.h"
 #include "MainWindow.h"
 #include "PreviewImage.h"
+#include "core/MosaicSelection.h"
 #include "ui_LibraryWindow.h"
 #include "ui_MainWindow.h"
 
@@ -1102,6 +1103,55 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         ui->tileWidth->setValue(24);
         if (!require(waitForWork([&] { generatePreview(); }) && previewCurrent() &&
                      document.preview->snapshotDirectory() == snapshot, "restoring tile size keeps the same snapshot"))
+        {
+            return 1;
+        }
+
+        mosaicraft::EditorSession session;
+        QTemporaryDir initial(root.filePath("initial-preview-XXXXXX"));
+        QTemporaryDir retry(root.filePath("retry-preview-XXXXXX"));
+        mosaicraft::EditorPreviewRequest input;
+        input.mosaic = *document.previewRequest;
+        input.document = document.id;
+        input.snapshot = initial.path().toStdU16String();
+        mosaicraft::RuntimeContext first(false);
+        const auto accepted = session.preview(input, first);
+        const auto savedIds = session.selection().imageIds;
+        if (!require(accepted.status.ok && !savedIds.empty() && retry.isValid(), "committed preview fixture"))
+        {
+            return 1;
+        }
+
+        // Cancel after matching has repurposed the workspace and before the new snapshot can publish.
+        std::atomic_bool canceled{false};
+        mosaicraft::RuntimeContext rematch(false, [&](const std::string &stage)
+        {
+            if (stage == "writing_preview")
+            {
+                canceled = true;
+            }
+        }, {}, &canceled);
+        auto changed = input;
+        changed.snapshot = retry.path().toStdU16String();
+        changed.mosaic.config.labWeight += 0.05;
+        try
+        {
+            session.preview(std::move(changed), rematch);
+        }
+        catch (const std::runtime_error &)
+        {
+            // The task worker normally turns cancellation into a failed result.
+        }
+        bool enteredMatching = false;
+        mosaicraft::RuntimeContext render(false, [&](const std::string &stage)
+        {
+            enteredMatching |= stage != "composing_preview";
+        });
+        input.mosaic.config.overlayStrength = 0.35;
+        const auto rendered = session.preview(input, render);
+        if (!require(canceled && rematch.snapshot().diagnostic.code == "task_canceled" && rendered.status.ok &&
+                     rendered.reusedSelection && !enteredMatching && rendered.snapshot == accepted.snapshot &&
+                     session.selection().imageIds == savedIds, "render-only retry uses the selection committed before cancellation"))
         {
             return 1;
         }
