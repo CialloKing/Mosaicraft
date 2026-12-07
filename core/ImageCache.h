@@ -179,9 +179,7 @@ class ImageCache
                             ++m_stats.evictions;
                         }
                     }
-                    m_lru.push_back(key);
-                    m_entries.emplace(key, Entry{image, std::prev(m_lru.end()), bytes});
-                    m_bytes += bytes;
+                    insert(key, image, bytes);
                     if (m_benchmark)
                     {
                         m_stats.peakBytes = std::max(m_stats.peakBytes, m_bytes);
@@ -217,6 +215,37 @@ class ImageCache
         {
             erase(m_entries.find(m_lru.front()));
         }
+    }
+
+    // 已解码的像素可填充剩余额度，不能挤掉正在使用的缓存。
+    void insertIfSpace(int id, const cv::Mat &pixels)
+    {
+        if (pixels.empty())
+        {
+            return;
+        }
+        const Key key{id, pixels.cols, pixels.rows};
+        const auto bytes = pixels.total() * pixels.elemSize();
+        const std::lock_guard lock(m_mutex);
+        if (bytes <= m_budget - m_bytes && !m_entries.count(key))
+        {
+            insert(key, std::make_shared<const cv::Mat>(pixels), bytes);
+        }
+    }
+
+    std::vector<std::pair<int, Image>> takeImages()
+    {
+        const std::lock_guard lock(m_mutex);
+        std::vector<std::pair<int, Image>> images;
+        images.reserve(m_entries.size());
+        for (const auto &key : m_lru)
+        {
+            images.emplace_back(key.id, std::move(m_entries.find(key)->second.image));
+        }
+        m_entries.clear();
+        m_lru.clear();
+        m_bytes = 0;
+        return images;
     }
 
     void clear()
@@ -255,6 +284,21 @@ class ImageCache
             m_stats.lockWait += Clock::now() - start;
         }
         return lock;
+    }
+
+    void insert(const Key &key, const Image &image, size_t bytes)
+    {
+        m_lru.push_back(key);
+        try
+        {
+            m_entries.emplace(key, Entry{image, std::prev(m_lru.end()), bytes});
+        }
+        catch (...)
+        {
+            m_lru.pop_back();
+            throw;
+        }
+        m_bytes += bytes;
     }
 
     void erase(std::unordered_map<Key, Entry, Hash>::iterator entry)

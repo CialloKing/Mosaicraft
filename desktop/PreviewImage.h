@@ -31,7 +31,8 @@ public:
                                                   QSize tileSize, QPixmap overview,
                                                   std::shared_ptr<const mosaicraft::EditorTileRaster> raster,
                                                   std::vector<uint32_t> cells,
-                                                  std::vector<mosaicraft::EditorTileSpan> spans);
+                                                  std::vector<mosaicraft::EditorTileSpan> spans,
+                                                  std::shared_ptr<mosaicraft::ImageCache> detail = {});
     static std::shared_ptr<PreviewImage> openPyramid(std::shared_ptr<QTemporaryDir> directory);
 
     QSize size() const { return dimensions; }

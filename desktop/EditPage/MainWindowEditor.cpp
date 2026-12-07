@@ -776,7 +776,8 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
             files = document.preview->snapshotDirectory();
         }
         auto image = PreviewImage::openMosaic(std::move(files), grid, tile, QPixmap::fromImage(displayPixels(preview->overview)),
-                                              std::move(preview->raster), std::move(preview->cells), std::move(preview->tiles));
+                                              std::move(preview->raster), std::move(preview->cells), std::move(preview->tiles),
+                                              std::move(preview->detailTiles));
         ok = bool(image);
         if (ok)
         {

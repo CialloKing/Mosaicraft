@@ -55,6 +55,7 @@ struct EditorPreviewResult
     EditorPixels overview, reference;
     std::filesystem::path snapshot;
     std::shared_ptr<const EditorTileRaster> raster;
+    std::shared_ptr<ImageCache> detailTiles;
     std::vector<uint32_t> cells;
     std::vector<EditorTileSpan> tiles;
     uint32_t seed = 0;

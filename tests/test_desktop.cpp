@@ -4,6 +4,7 @@
 #include "LibraryPage/LibraryDialog.h"
 #include "MainWindow.h"
 #include "PreviewImage.h"
+#include "core/ImageCache.h"
 #include "core/MosaicSelection.h"
 #include "ui_LibraryWindow.h"
 #include "ui_MainWindow.h"
@@ -1228,7 +1229,7 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         }
 
         mosaicraft::EditorSession session;
-        QTemporaryDir initial(root.filePath("initial-preview-XXXXXX"));
+        const auto initial = std::make_shared<QTemporaryDir>(root.filePath("initial-preview-XXXXXX"));
         QTemporaryDir retry(root.filePath("retry-preview-XXXXXX"));
         QTemporaryDir parallelFiles(root.filePath("parallel-preview-XXXXXX"));
         mosaicraft::EditorPreviewRequest input;
@@ -1236,11 +1237,31 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         input.mosaic.config.threads = 1;
         input.mosaic.config.seed = 1024;
         input.document = document.id;
-        input.snapshot = initial.path().toStdU16String();
+        input.snapshot = initial->path().toStdU16String();
         mosaicraft::RuntimeContext first(false);
         const auto accepted = session.preview(input, first);
         const auto savedIds = session.selection().imageIds;
         if (!require(accepted.status.ok && !savedIds.empty() && retry.isValid(), "committed preview fixture"))
+        {
+            return 1;
+        }
+        const QSize nativeSize(accepted.tileWidth, accepted.tileHeight);
+        const auto seeded = PreviewImage::openMosaic(initial, {accepted.columns, accepted.rows},
+            nativeSize, QPixmap::fromImage(displayPixels(accepted.overview)), accepted.raster, accepted.cells,
+            accepted.tiles, accepted.detailTiles);
+        if (!require(seeded && accepted.detailTiles && seeded->cachedKiB() > 0 && accepted.detailTiles->cachedBytes() == 0,
+                     "overview transfers native pixels into the canvas cache once"))
+        {
+            return 1;
+        }
+        seeded->setPrefetchPaused(true);
+        const auto warm = nativePreviewTile(*seeded, nativeSize);
+        const auto warmJobs = seeded->detailJobsStarted;
+        seeded->setCacheLimitKiB(0);
+        seeded->releaseViewport(nullptr);
+        if (!require(!warm.isNull() && warmJobs == 0 && seeded->cachedKiB() == 0 &&
+                     nativePreviewTile(*seeded, nativeSize) == warm && seeded->detailJobsStarted == 1,
+                     "overview detail needs no decode until evicted and reloads identical pixels at zero budget"))
         {
             return 1;
         }
@@ -1274,7 +1295,8 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         const auto rendered = session.preview(input, render);
         if (!require(canceled && rematch.snapshot().diagnostic.code == "task_canceled" && rendered.status.ok &&
                      rendered.reusedSelection && !enteredMatching && rendered.snapshot == accepted.snapshot &&
-                     session.selection().imageIds == savedIds, "render-only retry uses the selection committed before cancellation"))
+                     rendered.detailTiles && rendered.detailTiles->cachedBytes() > 0 && session.selection().imageIds == savedIds,
+                     "render-only retry seeds unmixed detail and uses the selection committed before cancellation"))
         {
             return 1;
         }

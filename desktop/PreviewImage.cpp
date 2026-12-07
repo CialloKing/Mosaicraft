@@ -226,7 +226,8 @@ std::shared_ptr<PreviewImage> PreviewImage::openMosaic(std::shared_ptr<QTemporar
                                                        QSize tileSize, QPixmap overview,
                                                        std::shared_ptr<const mosaicraft::EditorTileRaster> raster,
                                                        std::vector<uint32_t> keys,
-                                                       std::vector<mosaicraft::EditorTileSpan> spans)
+                                                       std::vector<mosaicraft::EditorTileSpan> spans,
+                                                       std::shared_ptr<mosaicraft::ImageCache> detail)
 {
     const qint64 width = qint64(grid.width()) * tileSize.width();
     const qint64 height = qint64(grid.height()) * tileSize.height();
@@ -248,7 +249,17 @@ std::shared_ptr<PreviewImage> PreviewImage::openMosaic(std::shared_ptr<QTemporar
     image->tileKeys = std::move(keys);
     image->spans = std::move(spans);
     image->raster = std::move(raster);
-    image->baseTiles = std::make_shared<mosaicraft::ImageCache>(0);
+    if (detail && !image->raster->reference)
+    {
+        // 无叠加时 QImage 直接持有素材像素，移交所有权后只计入显示缓存。
+        const auto decoded = detail->takeImages();
+        image->mosaicTiles.setMaxCost(image->detailTileKiB * qsizetype(decoded.size()));
+        for (const auto &[key, pixels] : decoded)
+        {
+            image->mosaicTiles.insert(quint32(key), new QImage(displayPixels(pixels)), image->detailTileKiB);
+        }
+    }
+    image->baseTiles = detail && image->raster->reference ? std::move(detail) : std::make_shared<mosaicraft::ImageCache>(0);
     image->directory = std::move(directory);
     return image;
 }
