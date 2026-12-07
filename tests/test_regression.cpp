@@ -2487,11 +2487,15 @@ TEST_CASE("desktop pixel budgets share headroom and shrink under pressure")
 {
     constexpr uint64_t GiB = 1024ULL * 1024 * 1024;
     const auto gui = PreviewPixels::Canvas, worker = PreviewPixels::Worker;
-    CHECK(desktopPixelBudget(gui, 32 * GiB, 14 * GiB, 0) == 6 * GiB);
-    CHECK(desktopPixelBudget(worker, 32 * GiB, 14 * GiB, 0) == 2 * GiB);
-    CHECK(desktopPixelBudget(gui, 32 * GiB, 6 * GiB, GiB) == GiB);
-    CHECK(desktopPixelBudget(gui, 32 * GiB, 5 * GiB, GiB) == 0);
-    CHECK(desktopPixelBudget(worker, 0, 0, 0) == 64 * 1024 * 1024);
+    CHECK(desktopPixelBudget(gui, 50, 32 * GiB, 24 * GiB, 0) == 12 * GiB);
+    CHECK(desktopPixelBudget(worker, 50, 32 * GiB, 24 * GiB, 0) == 4 * GiB);
+    CHECK(desktopPixelBudget(gui, 10, 40 * GiB, 24 * GiB, 0) == 3 * GiB);
+    CHECK(desktopPixelBudget(worker, 10, 40 * GiB, 24 * GiB, 0) == GiB);
+    CHECK(desktopPixelBudget(gui, 50, 32 * GiB, 14 * GiB, 0) == 6 * GiB);
+    CHECK(desktopPixelBudget(worker, 50, 32 * GiB, 14 * GiB, 0) == 2 * GiB);
+    CHECK(desktopPixelBudget(gui, 50, 32 * GiB, 6 * GiB, GiB) == GiB);
+    CHECK(desktopPixelBudget(gui, 50, 32 * GiB, 5 * GiB, GiB) == 0);
+    CHECK(desktopPixelBudget(worker, 50, 0, 0, 0) == 64 * 1024 * 1024);
 }
 
 TEST_CASE("library crop retries a secondary OOM and delivers stored pixels in order")

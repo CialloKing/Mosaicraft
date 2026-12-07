@@ -8,6 +8,8 @@
 
 namespace
 {
+constexpr auto previewMemoryPercentKey = "preferences/previewMemoryPercent";
+
 void connectButtons(QDialog &dialog, QDialogButtonBox *buttons)
 {
     buttons->button(QDialogButtonBox::Save)->setText(QCoreApplication::translate("DesktopDialogs", "保存"));
@@ -65,6 +67,7 @@ bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const
     if (preferredGpu == "auto" || preferredGpu == "cpu") preferredGpu.clear();
     chooseData(form.defaultBackend, {"auto", "cpu", "cuda", "vulkan", "metal"}, backend);
     form.defaultThreads->setValue(settings.value("preferences/threads", 0).toInt());
+    form.previewMemoryPercent->setValue(previewMemoryPercent(settings));
     form.confirmOverwrite->setChecked(settings.value("preferences/confirmOverwrite", true).toBool());
     chooseData(form.interfaceLanguage, {"system", "zh_CN", "en"}, settings.value("language/locale", "zh_CN").toString());
     form.openLogWindow->setChecked(settings.value(openLogWindowSetting).toBool());
@@ -126,10 +129,18 @@ bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const
     settings.setValue("preferences/backend", backend);
     settings.setValue("preferences/device", device);
     settings.setValue("preferences/threads", form.defaultThreads->value());
+    settings.setValue(previewMemoryPercentKey, form.previewMemoryPercent->value());
     settings.setValue("preferences/confirmOverwrite", form.confirmOverwrite->isChecked());
     settings.setValue("language/locale", form.interfaceLanguage->currentData().toString());
     settings.setValue(openLogWindowSetting, form.openLogWindow->isChecked());
     return true;
+}
+
+int previewMemoryPercent(const QSettings &settings)
+{
+    bool valid = false;
+    const int percent = settings.value(previewMemoryPercentKey).toInt(&valid);
+    return valid && percent >= 1 && percent <= 100 ? percent : mosaicraft::defaultEditorMemoryPercent;
 }
 
 LibraryBuildOptions libraryBuildOptions(const QSettings &settings)

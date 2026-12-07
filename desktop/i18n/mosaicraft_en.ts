@@ -1499,6 +1499,14 @@ A local Qt Widgets workspace.</translation>
         <translation>CPU Thread Limit</translation>
     </message>
     <message>
+        <source>预览内存上限</source>
+        <translation>Preview Memory Limit</translation>
+    </message>
+    <message>
+        <source>按物理内存容量计算。系统可用内存不足时，程序会自动缩减贴图缓存。</source>
+        <translation>Based on total physical memory. The tile cache shrinks automatically when available memory runs low.</translation>
+    </message>
+    <message>
         <source>替换已有输出前再次确认</source>
         <translation>Confirm before replacing output</translation>
     </message>

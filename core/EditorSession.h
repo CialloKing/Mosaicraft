@@ -10,6 +10,8 @@
 namespace mosaicraft
 {
 
+inline constexpr int defaultEditorMemoryPercent = 50;
+
 struct EditorEdit
 {
     size_t position = 0;
@@ -66,9 +68,11 @@ class EditorSession
 public:
     EditorSession();
     ~EditorSession();
-    EditorPreviewResult preview(EditorPreviewRequest request, RuntimeContext &runtime);
+    EditorPreviewResult preview(EditorPreviewRequest request, RuntimeContext &runtime,
+                                int memoryPercent = defaultEditorMemoryPercent);
     EditorCandidatesResult candidates(size_t position, RuntimeContext &runtime);
-    EditorReplaceResult replace(const EditorEdit &edit, RuntimeContext &runtime);
+    EditorReplaceResult replace(const EditorEdit &edit, RuntimeContext &runtime,
+                                int memoryPercent = defaultEditorMemoryPercent);
     ServiceResult exportSelection(MosaicRequest request, RuntimeContext &runtime);
     const MosaicSelection &selection() const;
     void reset();

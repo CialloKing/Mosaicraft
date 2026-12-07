@@ -142,7 +142,7 @@ struct EditorFrame
     }
 
     void compose(const MosaicSelection &selection, const MosaicRequest &request, std::filesystem::path files,
-                 RuntimeContext &runtime)
+                 RuntimeContext &runtime, int memoryPercent)
     {
         if (!std::filesystem::is_directory(files) || !std::filesystem::is_empty(files))
             throw std::invalid_argument("editor preview requires an empty temporary directory");
@@ -160,7 +160,7 @@ struct EditorFrame
         }
 
         // 合成结束后可从预览目录重读贴图，不让空闲 worker 或下一次导出背着旧像素。
-        ImageCache cache(desktopPixelBudget(PreviewPixels::Worker, 0));
+        ImageCache cache(desktopPixelBudget(PreviewPixels::Worker, memoryPercent, 0));
         using Clock = std::chrono::steady_clock;
         auto nextSample = Clock::now() + std::chrono::seconds(1);
         const auto updateBudget = [&]()
@@ -168,7 +168,7 @@ struct EditorFrame
             const auto now = Clock::now();
             if (now >= nextSample)
             {
-                cache.setBudget(desktopPixelBudget(PreviewPixels::Worker, cache.cachedBytes()));
+                cache.setBudget(desktopPixelBudget(PreviewPixels::Worker, memoryPercent, cache.cachedBytes()));
                 nextSample = now + std::chrono::seconds(1);
             }
         };
@@ -257,7 +257,7 @@ void EditorSession::reset()
     m_state = std::make_unique<State>();
 }
 
-EditorPreviewResult EditorSession::preview(EditorPreviewRequest input, RuntimeContext &runtime)
+EditorPreviewResult EditorSession::preview(EditorPreviewRequest input, RuntimeContext &runtime, int memoryPercent)
 {
     auto &nextRequest = input.mosaic;
     const auto seed = nextRequest.config.seed ? *nextRequest.config.seed : std::random_device{}();
@@ -305,7 +305,7 @@ EditorPreviewResult EditorSession::preview(EditorPreviewRequest input, RuntimeCo
     }
 
     EditorFrame nextFrame;
-    nextFrame.compose(nextSelection, nextRequest, input.snapshot, runtime);
+    nextFrame.compose(nextSelection, nextRequest, input.snapshot, runtime, memoryPercent);
     result.overview = std::make_shared<const cv::Mat>(nextFrame.image);
     result.reference = std::move(nextSelection.referencePixels);
     result.snapshot = nextFrame.directory;
@@ -334,7 +334,7 @@ ServiceResult EditorSession::exportSelection(MosaicRequest output, RuntimeContex
     return MosaicService().run(output, runtime, &state.selection);
 }
 
-EditorReplaceResult EditorSession::replace(const EditorEdit &edit, RuntimeContext &runtime)
+EditorReplaceResult EditorSession::replace(const EditorEdit &edit, RuntimeContext &runtime, int memoryPercent)
 {
     auto &state = *m_state;
     state.requirePreview();
@@ -354,7 +354,7 @@ EditorReplaceResult EditorSession::replace(const EditorEdit &edit, RuntimeContex
     replaceAsset(selection, edit);
     try
     {
-        ImageCache cache(desktopPixelBudget(PreviewPixels::Worker, 0));
+        ImageCache cache(desktopPixelBudget(PreviewPixels::Worker, memoryPercent, 0));
         const auto key = frame.writeTile(selection, edit.position, cache);
         if (!key)
         {

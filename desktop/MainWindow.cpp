@@ -157,6 +157,7 @@ void MainWindow::setupMenu()
         if (editSettings(this, settings, page, deviceProbe()))
         {
             updateRecentMenu();
+            refreshPreviewMemory();
             updateEditorControls();
             updateOutputControls();
             updateSummaries();

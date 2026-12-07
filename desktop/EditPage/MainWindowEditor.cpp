@@ -1,4 +1,5 @@
 #include "CanvasImageItem.h"
+#include "Dialogs.h"
 #include "DimensionEdit.h"
 #include "MainWindow.h"
 #include "PreviewImage.h"
@@ -552,9 +553,10 @@ void MainWindow::replaceTile(QListWidgetItem *item)
     const auto version = item->data(AssetVersion).toString();
     if (document.selectedTile < 0 || id == currentCandidate || version.isEmpty()) return;
     const mosaicraft::EditorEdit edit{size_t(document.selectedTile), id, version.toStdString()};
-    startEditorTask("replace", [edit](auto &session, auto &runtime)
+    const int memoryPercent = previewMemoryPercent(settings);
+    startEditorTask("replace", [edit, memoryPercent](auto &session, auto &runtime)
     {
-        return session.replace(edit, runtime);
+        return session.replace(edit, runtime, memoryPercent);
     }, {}, edit);
 }
 
@@ -601,9 +603,10 @@ void MainWindow::generatePreview()
                                edit["version"].toString().toStdString()});
     }
     const auto request = input.mosaic;
-    startEditorTask("preview", [input = std::move(input)](auto &session, auto &runtime) mutable
+    const int memoryPercent = previewMemoryPercent(settings);
+    startEditorTask("preview", [input = std::move(input), memoryPercent](auto &session, auto &runtime) mutable
     {
-        return session.preview(std::move(input), runtime);
+        return session.preview(std::move(input), runtime, memoryPercent);
     }, request);
 }
 
@@ -628,13 +631,14 @@ bool MainWindow::finishPortablePreview(const JobState &completed, bool ok, QStri
 
 void MainWindow::refreshPreviewMemory()
 {
-    uint64_t usedKiB = 0;
+    uint64_t cachedKiB = 0, referenceBytes = 0;
     bool hasPreview = false;
     for (const auto &document : std::as_const(documents))
     {
         if (document.preview)
         {
-            usedKiB += document.preview->cachedKiB();
+            cachedKiB += document.preview->cachedKiB();
+            referenceBytes += document.reference.sizeInBytes();
             hasPreview = true;
         }
     }
@@ -643,7 +647,10 @@ void MainWindow::refreshPreviewMemory()
         ui->canvasInfo->setToolTip({});
         return;
     }
-    qsizetype budget = mosaicraft::desktopPixelBudget(mosaicraft::PreviewPixels::Canvas, usedKiB * 1024) / 1024;
+    const uint64_t allowance = mosaicraft::desktopPixelBudget(mosaicraft::PreviewPixels::Canvas,
+        previewMemoryPercent(settings), cachedKiB * 1024 + referenceBytes);
+    // 已发布的原尺寸参考图要继续可用，先从预算里扣除，再给可重读的贴图分配空间。
+    qsizetype budget = (allowance - std::min(allowance, referenceBytes)) / 1024;
     if (job.type == Job::Export || editorOperation == QStringLiteral("export"))
     {
         // 输出工作区不包含在预览预算内，导出前先主动让出大部分贴图。
@@ -773,9 +780,9 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
         if (ok)
         {
             document.preview = std::move(image);
-            refreshPreviewMemory();
             editorOwner = document.id;
             document.reference = displayPixels(preview->reference);
+            refreshPreviewMemory();
             document.previewGrid = grid;
             document.layout = QString::fromStdString(preview->layout);
             document.selectedTile = -1;

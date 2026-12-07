@@ -28,4 +28,5 @@ struct DesktopCapabilities;
 using DeviceProbe = std::function<void(QDialog &, std::function<void(const DesktopCapabilities &)>)>;
 
 bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const DeviceProbe &probe);
+int previewMemoryPercent(const QSettings &settings);
 LibraryBuildOptions libraryBuildOptions(const QSettings &settings);

@@ -498,7 +498,9 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
                 {
                     const auto device = dialog->findChild<QComboBox *>("defaultDevice");
                     const auto backend = dialog->findChild<QComboBox *>("defaultBackend");
+                    const auto memory = dialog->findChild<QSpinBox *>("previewMemoryPercent");
                     correctPage = correctPage && device && backend && !device->isEditable() &&
+                                  memory && memory->value() == 50 && memory->minimum() == 1 && memory->maximum() == 100 &&
                                   !dialog->findChild<QComboBox *>("assetZoomWheel");
                     if (correctPage)
                     {
@@ -519,14 +521,20 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
                         }
                         correctPage = device->property("probeComplete").toBool() &&
                                       device->count() >= 1 && capture("04-preferences", dialog);
+                        const int originalBackend = backend->currentIndex();
                         backend->setCurrentIndex(backend->findData("cpu"));
                         correctPage = correctPage && device->count() == 1 && !device->isEnabled();
+                        backend->setCurrentIndex(originalBackend);
+                        memory->setValue(37);
+                        dialog->accept();
+                        return;
                     }
                 }
                 if (index == 3)
                 {
                     const auto option = dialog->findChild<QCheckBox *>("openLogWindow");
-                    correctPage = correctPage && option && !option->isChecked();
+                    const auto memory = dialog->findChild<QSpinBox *>("previewMemoryPercent");
+                    correctPage = correctPage && option && !option->isChecked() && memory && memory->value() == 37;
                     if (option) option->setChecked(true);
                     dialog->accept();
                     return;
@@ -540,7 +548,10 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
             return 1;
         }
     }
-    if (!require(logWindow->isWindow() && logWindow->isVisible() && !logWindow->isModal() && logOutput->isReadOnly() &&
+    settings.sync();
+    const QSettings savedSettings(settings.fileName(), settings.format());
+    if (!require(previewMemoryPercent(savedSettings) == 37, "preview memory preference survives reloading settings") ||
+        !require(logWindow->isWindow() && logWindow->isVisible() && !logWindow->isModal() && logOutput->isReadOnly() &&
                  settings.value(openLogWindowSetting).toBool(), "developer option opens a separate modeless log window"))
     {
         return 1;
