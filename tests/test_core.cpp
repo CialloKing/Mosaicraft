@@ -19,7 +19,6 @@
 #include "../core/ApiJson.h"
 #include "../core/ApiMetadata.h"
 #include "../core/ApiRequestParser.h"
-#include "../core/BrightnessAdjustment.h"
 #include "../core/ColorOrder.h"
 #include "../core/ExecutablePath.h"
 #include "../core/FeatureUtils.h"
@@ -625,81 +624,6 @@ TEST_CASE("dynamic CUDA budgets and faults never publish partial features")
     CHECK_THROWS_AS(workspace.extract(std::vector<cv::Mat>(257, image), features, workers), std::invalid_argument);
 }
 
-TEST_CASE("brightness factors are symmetric and seeded sampling preserves bounds")
-{
-    const double strengths[] =
-    {
-        0.0, 0.04, 0.5
-    };
-    for (double strength : strengths)
-    {
-        double sum = 0.0;
-        for (int sample = 0; sample <= 1000; ++sample)
-        {
-            const double factor = detail::brightnessFactor(sample, strength);
-            CHECK(factor >= 1.0 - strength);
-            CHECK(factor <= 1.0 + strength);
-            CHECK(factor + detail::brightnessFactor(1000 - sample, strength) == doctest::Approx(2.0));
-            sum += factor;
-        }
-        CHECK(detail::brightnessFactor(0, strength) == doctest::Approx(1.0 - strength));
-        CHECK(detail::brightnessFactor(500, strength) == 1.0);
-        CHECK(detail::brightnessFactor(1000, strength) == doctest::Approx(1.0 + strength));
-        CHECK(sum / 1001.0 == doctest::Approx(1.0));
-        std::mt19937 rng(123), repeat(123);
-        for (int i = 0; i < 1001; ++i)
-        {
-            const double factor = detail::sampleBrightnessFactor(rng, strength);
-            CHECK(factor == detail::sampleBrightnessFactor(repeat, strength));
-            CHECK(factor >= 1.0 - strength);
-            CHECK(factor <= 1.0 + strength);
-        }
-    }
-    cv::Mat image(2, 3, CV_8UC3);
-    for (size_t i = 0; i < image.total() * image.elemSize(); ++i)
-    {
-        image.data[i] = static_cast<unsigned char>(i * 37 + 3);
-    }
-    const cv::Mat original = image.clone();
-    std::mt19937 rng(123), before = rng;
-    detail::adjustBrightness(image, 0.0, rng);
-    CHECK(cv::norm(image, original, cv::NORM_INF) == 0);
-    CHECK(rng == before);
-}
-
-TEST_CASE("brightness API defaults and strength limits retain explicit opt in")
-{
-    const char *bodies[] =
-    {
-        "{\"inputPath\":\"target.png\"}", "{\"inputPath\":\"target.png\",\"colorStrength\":0.5}"
-    };
-    for (const std::string body : bodies)
-    {
-        MosaicRequest request;
-        std::string error;
-        REQUIRE(parseMosaicRequestJson(body, request, error));
-        CHECK_FALSE(request.config.colorAdjust);
-        CHECK(request.config.colorStrength == (body.find("colorStrength") == std::string::npos ? 0.04 : 0.5));
-    }
-    const double strengths[] =
-    {
-        0.0, 0.04, 0.5, -0.01, 0.51
-    };
-    for (double strength : strengths)
-    {
-        MosaicRequest request;
-        std::string error;
-        const bool valid = strength >= 0.0 && strength <= 0.5;
-        REQUIRE(parseMosaicRequestJson("{\"inputPath\":\"target.png\",\"colorAdjust\":true,\"colorStrength\":" + std::to_string(strength) + "}",
-                                     request, error) == valid);
-        if (valid)
-        {
-            CHECK(request.config.colorAdjust);
-            CHECK(request.config.colorStrength == strength);
-        }
-    }
-}
-
 TEST_CASE("preview remains opt in and rejects tiled output before generation")
 {
     MosaicRequest request;
@@ -731,7 +655,6 @@ TEST_CASE("overlay API defaults bounds and nonfinite service options")
         if (valid)
         {
             CHECK(request.config.overlayStrength == strength);
-            CHECK_FALSE(request.config.colorAdjust);
         }
     }
     for (const std::string body : {R"({"overlayStrength":"NaN","inputPath":"target.png"})", R"({"overlayStrength":"Infinity","inputPath":"target.png"})",
@@ -1525,6 +1448,8 @@ TEST_CASE("API request parser rejects aliases unknown fields duplicates and inco
     for (const auto &body : {
         R"({"input":"x"})", R"({"inputPath":"x","db":"old.db"})",
         R"({"inputPath":"x","cpu":true})", R"({"inputPath":"x","topNrandom":3})",
+        R"({"inputPath":"x","colorAdjust":false})", R"({"inputPath":"x","colorStrength":0})",
+        R"({"inputPath":"x","brightnessJitter":0})",
         R"({"inputPath":"x","tileW":9.0})", R"({"inputPath":"x","useGpu":1})",
         R"({"inputPath":null})", R"({"inputPath":"x","inputPath":"y"})"})
     {
@@ -1617,10 +1542,6 @@ TEST_CASE("API request parser reports invalid fields")
     error.clear();
     CHECK_FALSE(parseMosaicRequestJson(R"({"pngLevel":0,"inputPath":"target.png"})", request, error));
     CHECK(error == "pngLevel must be between 1 and 9");
-
-    error.clear();
-    CHECK_FALSE(parseMosaicRequestJson(R"({"colorStrength":0.75,"inputPath":"target.png"})", request, error));
-    CHECK(error == "colorStrength must be between 0.000000 and 0.500000");
 
     error.clear();
     CHECK_FALSE(parseBuildRequestJson(R"({"threads":-1,"inputDir":"photos"})", build, error));
@@ -2663,15 +2584,15 @@ TEST_CASE("portable render request preserves appearance overrides and rejects ma
     ProjectRequest request;
     RequestError error;
     REQUIRE(parseProjectRequestJson(R"({"projectPath":"artwork/index.html","outputPath":"result.PNG",
-        "brightnessJitter":0.04,"overlayStrength":0.2,"seed":42,"threads":1,"benchmark":true})",
+        "overlayStrength":0.2,"seed":42,"threads":1,"benchmark":true})",
                                     ApiOperation::SubmitRenderJob, request, error));
     CHECK(request.config.outputMode == OutputMode::Image);
-    CHECK(request.config.colorAdjust);
-    CHECK(request.jitterExplicit);
     CHECK(request.blendExplicit);
     CHECK_FALSE(request.outputTileExplicit);
     const auto serialized = projectRequestToJson(request);
     CHECK(serialized.at("benchmark") == true);
+    CHECK(serialized.at("overlayStrength") == 0.2);
+    CHECK(serialized.at("seed") == 42);
     CHECK(serialized.at("pngLevel") == 6);
     for (auto mode : {OutputMode::Image, OutputMode::Html, OutputMode::DeepZoom, OutputMode::Tiles})
     {
@@ -2694,7 +2615,7 @@ TEST_CASE("portable render request preserves appearance overrides and rejects ma
           R"({"projectPath":"artwork","outputPath":"result.png","backend":"cuda"})",
           R"({"projectPath":"artwork","outputPath":"result.png","nativeTileW":180})",
           R"({"projectPath":"artwork","outputPath":"folder"})",
-          R"({"projectPath":"artwork","outputPath":"folder","outputMode":"html","brightnessJitter":0.1})",
+          R"({"projectPath":"artwork","outputPath":"result.png","brightnessJitter":0})",
           R"({"projectPath":"artwork","outputPath":"folder","outputMode":"html","quality":90})"})
     {
         ProjectRequest invalid;

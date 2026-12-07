@@ -3,7 +3,6 @@
 #include "ApiJson.h"
 #include "ApiRequestParser.h"
 #include "Base64.h"
-#include "BrightnessAdjustment.h"
 #include "BuildService.h"
 #include "Database.h"
 #include "DatabaseService.h"
@@ -159,10 +158,6 @@ struct EditorFrame
             if (auto pixels = cache.getShared(id, asset->second.path, region.width, region.height))
             {
                 pixels->copyTo(tile);
-                if (renderConfig.colorAdjust)
-                {
-                    detail::adjustBrightnessAt(tile, renderConfig.colorStrength, renderConfig.seed.value_or(0), position);
-                }
                 if (!reference.empty())
                 {
                     cv::addWeighted(tile, 1 - renderConfig.overlayStrength, reference(region), renderConfig.overlayStrength, 0, tile);
@@ -178,7 +173,7 @@ struct EditorFrame
         const int id = selection.imageIds[position];
         const auto asset = selection.assets.find(id);
         if (asset == selection.assets.end()) return 0;
-        const bool shared = !renderConfig.colorAdjust && nativeReference.empty();
+        const bool shared = nativeReference.empty();
         if (shared)
         {
             const auto previous = sharedTiles.find(id);
@@ -187,9 +182,7 @@ struct EditorFrame
         const auto native = cache.getShared(id, asset->second.path, tileSize.width, tileSize.height);
         if (!native) return 0;
         auto pixels = shared ? *native : native->clone();
-        if (renderConfig.colorAdjust)
-            detail::adjustBrightnessAt(pixels, renderConfig.colorStrength, renderConfig.seed.value_or(0), position);
-        if (!nativeReference.empty())
+        if (!shared)
         {
             cv::Mat targetTile;
             TileCompositor(nativeReference, selection.columns, selection.rows, tileSize).sample(position, targetTile);

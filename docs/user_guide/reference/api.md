@@ -15,9 +15,9 @@ Both entries call the same core services for mosaic generation, library building
 `/api/info` 在 `entryPoints` 中暴露相同的入口边界，调用方可据此区分当前入口和支持的可执行入口集合。
 `/api/info` exposes the same entry point boundary in `entryPoints`, so callers can distinguish the current entry from the supported executable entry set.
 
-当前源码 API 为 **1.12**，主版本保持 **1**。1.12 为图库统计新增中性色阈值和颜色联合分桶。1.11 引入 `cudaSessions` 和 `cudaRetune`，当前支持真人与动漫的归一化和新建图库。1.10 向新建图库请求开放 `cropMode` 和 `cropDevice`。1.9 为归一化新增 `cropDevice`，1.8 新增 `cropMode`。1.7 从清理预览移除了 `tinyPath`、`lbpPath`，并从版本信息移除了 `featurePack`。依赖这些字段的客户端需要更新。图库版本仍为 1，缺少 `image_features` 的旧图库必须在新目录重建。
+当前源码 API 为 **1.13**，主版本保持 **1**。1.13 移除了亮度扰动。从生成请求中删除 `colorAdjust` 和 `colorStrength`，从回导请求中删除 `brightnessJitter`，即使原值为 `false` 或 `0`。1.12 为图库统计新增中性色阈值和颜色联合分桶。1.11 引入 `cudaSessions` 和 `cudaRetune`，当前支持真人与动漫的归一化和新建图库。1.10 向新建图库请求开放 `cropMode` 和 `cropDevice`。1.9 为归一化新增 `cropDevice`，1.8 新增 `cropMode`。1.7 从清理预览移除了 `tinyPath`、`lbpPath`，并从版本信息移除了 `featurePack`。依赖这些字段的客户端需要更新。图库版本仍为 1，缺少 `image_features` 的旧图库必须在新目录重建。
 
-API **1.12** adds the neutral chroma threshold and joint color histograms to library statistics. API **1.11** introduces `cudaSessions` and `cudaRetune`, now available for real and anime modes in normalization and new library builds. API **1.10** accepts `cropMode` and `cropDevice` for new library builds. API **1.9** adds `cropDevice` to smart normalization. API **1.8** adds `cropMode` to normalization requests. API **1.7** removes `tinyPath` and `lbpPath` from purge preview entries and `featurePack` from version discovery. Rebuild file-backed libraries in a new directory.
+API **1.13** removes brightness jitter. Delete `colorAdjust` and `colorStrength` from mosaic requests and `brightnessJitter` from render requests, including when the old value is `false` or `0`. API **1.12** adds the neutral chroma threshold and joint color histograms to library statistics. API **1.11** introduces `cudaSessions` and `cudaRetune`, now available for real and anime modes in normalization and new library builds. API **1.10** accepts `cropMode` and `cropDevice` for new library builds. API **1.9** adds `cropDevice` to smart normalization. API **1.8** adds `cropMode` to normalization requests. API **1.7** removes `tinyPath` and `lbpPath` from purge preview entries and `featurePack` from version discovery. Rebuild file-backed libraries in a new directory.
 
 从 **1.6** 起，生成、规划、覆盖分析和预览请求用统一的 `targetSize`（例如 `"50%"` 或 `"1200xauto"`）；旧 `upscale` 字段即使是 `1` 也会被拒绝。`outW` / `outH` 仍可单独使用，不能与 `targetSize` 同传。单独使用旧 `upscale: 2` 的请求可改为 `targetSize: "200%"` 以得到相同工作尺寸，但不保证缩放后的像素或选图一致。
 
@@ -49,7 +49,7 @@ Returns service version, entry name, structured API status, API contract version
 | 字段 | 说明 |
 |------|------|
 | `contractVersion` | HTTP/服务合约的语义版本 / semantic version of the HTTP/service contract |
-| `contractMajorVersion` | 主兼容版本。通常在破坏性变更时递增；1.6 的请求字段移除和 1.7 的旧特征字段移除是例外 / the field removals in 1.6 and 1.7 are exceptions |
+| `contractMajorVersion` | 主兼容版本。通常在破坏性变更时递增；1.6、1.7 和 1.13 的字段移除是例外 / the field removals in 1.6, 1.7 and 1.13 are exceptions |
 | `compatibility` | 稳定性标签，供生成客户端和 UI 适配器使用 / stability label for generated clients and UI adapters |
 | `stable` | 当前合约是否面向常规调用方 / whether the current contract is intended for regular callers |
 
@@ -153,7 +153,6 @@ The API requires a local Host with the current port. Browser Origin must match t
 | `lRange` | `0..255`, candidate L difference limit |
 | weights | finite, nonnegative, positive finite sum |
 | `usePenalty`, `neighborPenalty` | finite, `>= 0` |
-| `colorStrength` | `0..0.5`, default `0.04` |
 | `overlayStrength` | finite, `0..1`, default `0` (off) |
 | `threads` | `0..256` |
 | `normalizeWidth`, `normalizeHeight` | `1..8192` |
@@ -163,12 +162,10 @@ The API requires a local Host with the current port. Browser Origin must match t
 | `device` | 缺省 auto；使用设备发现返回的标识；两个 GPU 阶段不跨显卡 |
 | `scoreMode` | 生成和预览 fast（新请求默认）或 compatible |
 
-亮度调整默认关闭（`colorAdjust: false`），`colorStrength` 默认 `0.04`；单独设置强度不会启用。选图后，每个输出小块在 `1±colorStrength` 范围的 1001 档乘数中等概率抽取一档，统一缩放 LAB L 通道，A、B 通道保持不变。默认乘数范围为 `0.96～1.04`，平均值为 1；强度为 0 时跳过颜色转换，保持原像素。像素取整、高亮截断和颜色转换仍可能影响最终图像的平均亮度。
-Brightness adjustment defaults to off (`colorAdjust: false`), with `colorStrength` defaulting to `0.04`; setting strength alone does not enable it. After matching, each output tile uniformly samples one of 1001 multipliers in `1±colorStrength` and scales its LAB L channel, leaving A and B unchanged. The default multiplier range is `0.96..1.04`, with a mean of 1; zero strength skips color conversion and preserves the pixels. Quantization, highlight clipping, and color conversion can still affect the final image's mean brightness.
 
-基础图透明叠加通过 `overlayStrength` 开启，例如 `0.2` 表示 80% 素材与 20% 基础图混合，无需额外开关。同步 `/api/mosaic` 和异步 `/api/jobs/mosaic` 均支持。使用经过单次缩放和镜像补边后的目标工作图，按全图坐标逐块双线性采样；强度 `0` 跳过叠加，`1` 在成功加载的小块中完全显示该参考图。不会改变选图和图库；缺失素材仍计为失败并沿用原背景。若同时开启亮度扰动，先调整亮度再叠加。分析分数仍衡量选图质量，不代表最终合成画面的相似度。
+基础图透明叠加通过 `overlayStrength` 开启，例如 `0.2` 表示 80% 素材与 20% 基础图混合，无需额外开关。同步 `/api/mosaic` 和异步 `/api/jobs/mosaic` 均支持。使用经过单次缩放和镜像补边后的目标工作图，按全图坐标逐块双线性采样；强度 `0` 跳过叠加，`1` 在成功加载的小块中完全显示该参考图。不会改变选图和图库；缺失素材仍计为失败并沿用原背景。分析分数仍衡量选图质量，不代表最终合成画面的相似度。
 
-Base-image overlay is enabled by `overlayStrength`; `0.2` blends 80% tile pixels with 20% target pixels, with no separate switch. Both synchronous `/api/mosaic` and asynchronous `/api/jobs/mosaic` support it. The reference is the resized and reflect-padded working target, sampled per tile using global coordinates and bilinear interpolation. Zero skips overlay; one fully shows the reference in successfully loaded tiles. Matching and the library remain unchanged. Missing tiles retain their failure counts and background. Optional brightness jitter runs before overlay. Analysis scores continue to describe tile matching, not final composite similarity.
+Base-image overlay is enabled by `overlayStrength`; `0.2` blends 80% tile pixels with 20% target pixels, with no separate switch. Both synchronous `/api/mosaic` and asynchronous `/api/jobs/mosaic` support it. The reference is the resized and reflect-padded working target, sampled per tile using global coordinates and bilinear interpolation. Zero skips overlay; one fully shows the reference in successfully loaded tiles. Matching and the library remain unchanged. Missing tiles retain their failure counts and background. Analysis scores continue to describe tile matching, not final composite similarity.
 
 示例 / Example:
 
@@ -220,7 +217,7 @@ The plan is optional and is not proof of a saved file. Existing runtime dimensio
 
 马赛克请求接受 `outputMode: "image|html|deepzoom|tiles"`、`backend: "auto|cpu|cuda|vulkan|metal"`、`device`、`scoreMode`、`threads: 0..256`、`seed` 和 `overwrite`。新字段指定目录模式时 `outputPath` 为完整导出目录；未提供时旧 `tiled/deepZoom` 的文件/前缀解释保持不变。新旧模式冲突返回 400；旧字段只在入口转换，核心使用单一模式。
 
-HTML 与显式 `format/quality/pngLevel/writeMode/generatePreview` 互斥，拒绝启用的非零亮度扰动。所有成功 create 自动记录最终排列使用情况，不依赖 analyze。固定种子在相同输入、版本和后端内复现，不承诺跨后端一致。
+HTML 与显式 `format/quality/pngLevel/writeMode/generatePreview` 互斥。所有成功 create 自动记录最终排列使用情况，不依赖 analyze。固定种子在相同输入、版本和后端内复现，不承诺跨后端一致。
 
 ### 工程信息与任务 / Portable projects
 
@@ -242,13 +239,12 @@ render 示例：
   "nativeTileW": 360,
   "nativeTileH": 640,
   "overlayStrength": 0.2,
-  "brightnessJitter": 0.04,
   "seed": 42,
   "threads": 4
 }
 ```
 
-render 接受 outputMode、format、nativeTileW/H、quality、pngLevel、writeMode、generatePreview、overlayStrength、brightnessJitter、seed、threads、benchmark、overwrite、resourceMonitor；拒绝匹配尺寸、候选、权重、惩罚和 backend。nativeTileW/H 成对提供。已知图片后缀可推导 image，其他路径必须指定模式。默认沿用工程尺寸、外观和种子；seed 只影响外观，放大只重采样包内素材。HTML 要求 brightnessJitter 为零。
+render 接受 outputMode、format、nativeTileW/H、quality、pngLevel、writeMode、generatePreview、overlayStrength、seed、threads、benchmark、overwrite、resourceMonitor；拒绝匹配尺寸、候选、权重、惩罚和 backend。nativeTileW/H 成对提供。已知图片后缀可推导 image，其他路径必须指定模式。默认沿用工程图块尺寸、目标叠加强度和种子。回导到 HTML 时，指定 `seed` 可更新清单中的种子记录。放大时重采样包内素材。
 
 回导不访问原图库、不匹配、不 CUDA 预检、不修改源工程、不增加使用统计。派生缩略图缺失不阻止原生图片渲染，但完整性检查和打包仍报告缺失。查看器不依赖服务、CDN、模块请求或运行时 JSON 读取。
 

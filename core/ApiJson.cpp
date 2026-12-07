@@ -277,8 +277,6 @@ nlohmann::json mosaicRequestToJson(const MosaicRequest &request)
     }
     value["deepZoom"] = cfg.outputMode == OutputMode::DeepZoom;
     value["generatePreview"] = cfg.generatePreview;
-    value["colorAdjust"] = cfg.colorAdjust;
-    value["colorStrength"] = cfg.colorStrength;
     value["overlayStrength"] = cfg.overlayStrength;
     value["benchmark"] = cfg.benchmark;
     value["resourceMonitor"] = request.resourceMonitor;
@@ -332,10 +330,6 @@ nlohmann::json projectRequestToJson(const ProjectRequest &request)
     if (request.blendExplicit)
     {
         value["overlayStrength"] = cfg.overlayStrength;
-    }
-    if (request.jitterExplicit)
-    {
-        value["brightnessJitter"] = cfg.colorAdjust ? cfg.colorStrength : 0;
     }
     if (cfg.outputMode != OutputMode::Html)
     {

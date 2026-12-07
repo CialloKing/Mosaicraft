@@ -202,8 +202,7 @@ inline bool validateMosaicRequest(MosaicRequest &request, std::string &error, st
     }
     if (!std::isfinite(sum) || sum <= 0 || !std::isfinite(cfg.usePenalty) || cfg.usePenalty < 0 ||
         !std::isfinite(cfg.neighborPenalty) || cfg.neighborPenalty < 0 || !std::isfinite(cfg.lRange) ||
-        cfg.lRange < 0 || cfg.lRange > 255 || !std::isfinite(cfg.colorStrength) || cfg.colorStrength < 0 ||
-        cfg.colorStrength > 0.5)
+        cfg.lRange < 0 || cfg.lRange > 255)
     {
         if (field)
         {
@@ -223,10 +222,9 @@ inline bool validateMosaicRequest(MosaicRequest &request, std::string &error, st
     }
     if (cfg.outputMode == OutputMode::Html)
     {
-        if (cfg.formatExplicit || (cfg.colorAdjust && cfg.colorStrength != 0) || cfg.generatePreview ||
-            cfg.writeMode != "auto")
+        if (cfg.formatExplicit || cfg.generatePreview || cfg.writeMode != "auto")
         {
-            error = "HTML is incompatible with image encoding options, thumbnail output and nonzero brightness jitter";
+            error = "HTML is incompatible with image encoding options and thumbnail output";
             if (field)
             {
                 *field = "outputMode";

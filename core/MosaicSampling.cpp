@@ -1,5 +1,4 @@
 #include "MosaicPlanning.h"
-#include "BrightnessAdjustment.h"
 #include "DeepZoomLayout.h"
 #include "ImageCache.h"
 #include "MosaicSelection.h"
@@ -78,7 +77,6 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
         codec = {out.format == "webp" ? cv::IMWRITE_WEBP_QUALITY : cv::IMWRITE_JPEG_QUALITY, cfg.jpegQuality};
     }
     ImageCache cache(32 * 1024 * 1024);
-    std::mt19937 rng(0);
     uint64_t encodedBytes = 0;
     uint64_t primaryPixels = 0;
     uint64_t placedTiles = 0;
@@ -121,10 +119,6 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
                     ++placedTiles;
                     cv::Mat tile = pixels(cv::Rect(x * out.tileWidth, y * out.tileHeight, out.tileWidth, out.tileHeight));
                     image->copyTo(tile);
-                    if (cfg.colorAdjust)
-                    {
-                        detail::adjustBrightness(tile, cfg.colorStrength, rng);
-                    }
                     if (compositor)
                     {
                         cv::Mat reference;
@@ -185,7 +179,7 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
     }
     estimate = std::min<long double>(estimate, std::numeric_limits<uint64_t>::max() / 4);
     const uint64_t previewBudget = cfg.generatePreview ? 8ULL * 1024 * 1024 : 0;
-    const bool exactSample = full && !cfg.colorAdjust && out.format != "tiff" && plan.writeMode == "batch";
+    const bool exactSample = full && out.format != "tiff" && plan.writeMode == "batch";
     sample.bytes = {static_cast<uint64_t>(estimate * (exactSample ? 0.97 : 0.65)),
                     static_cast<uint64_t>(estimate * (exactSample ? 1.03 : 1.50)) + previewBudget};
     return ServiceResult::success();

@@ -1,7 +1,6 @@
 #include "MosaicOutput.h"
 #include "HostMemory.h"
 #include "BigTiffWriter.h"
-#include "BrightnessAdjustment.h"
 #include "DeepZoomWriter.h"
 #include "ImageCache.h"
 #include "JpgStreamWriter.h"
@@ -15,6 +14,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <limits>
 #include <string_view>
@@ -163,8 +163,8 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
 
 static bool writeOutput(const MosaicEngine::Config &config, const std::string &requestedPath, int tilesX, int tilesY,
                         int requestedTileW, int requestedTileH, const std::function<const ImageRecord &(size_t)> &recordAt,
-                        const std::vector<int> &selected, const std::function<void(cv::Mat &, double)> &adjustColor,
-                        OutputStats &stats, const cv::Mat &target, RuntimeContext *runtime,
+                        const std::vector<int> &selected, OutputStats &stats, const cv::Mat &target,
+                        RuntimeContext *runtime,
                         const detail::OutputPlan *prepared = nullptr)
 {
     try
@@ -298,34 +298,18 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                 ++failures;
                 return {};
             }
-            if (config.colorAdjust || compositor)
+            if (compositor)
             {
-                // 同一素材在不同位置有不同参考色，所有调整共享这一份独立副本。
-                cv::Mat adjusted = image->clone();
-                if (config.colorAdjust)
+                cv::Mat reference, adjusted;
+                const auto sampleStart = now();
+                compositor->sample(i, reference);
+                const auto blendStart = now();
+                // 每个位置的参考图块不同，合成结果使用独立内存，缓存素材可继续共享。
+                cv::addWeighted(*image, 1.0 - config.overlayStrength, reference, config.overlayStrength, 0.0, adjusted);
+                if (config.benchmark)
                 {
-                    if (config.seed)
-                    {
-                        detail::adjustBrightnessAt(adjusted, config.colorStrength, *config.seed, i);
-                    }
-                    else
-                    {
-                        adjustColor(adjusted, config.colorStrength);
-                    }
-                }
-                if (compositor)
-                {
-                    cv::Mat reference;
-                    const auto sampleStart = now();
-                    compositor->sample(i, reference);
-                    const auto blendStart = now();
-                    cv::addWeighted(adjusted, 1.0 - config.overlayStrength, reference, config.overlayStrength,
-                                    0.0, adjusted);
-                    if (config.benchmark)
-                    {
-                        samplingNs += std::chrono::duration_cast<std::chrono::nanoseconds>(blendStart - sampleStart).count();
-                        blendingNs += std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - blendStart).count();
-                    }
+                    samplingNs += std::chrono::duration_cast<std::chrono::nanoseconds>(blendStart - sampleStart).count();
+                    blendingNs += std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - blendStart).count();
                 }
                 return std::make_shared<const cv::Mat>(std::move(adjusted));
             }
@@ -803,7 +787,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
 
 bool writeMosaicOutput(const MosaicEngine::Config &config, const std::string &path, int tilesX, int tilesY, int tileW,
                        int tileH, const std::vector<ImageRecord> &records, const std::vector<int> &selected,
-                       const std::function<void(cv::Mat &, double)> &adjustColor, OutputStats &stats,
+                       OutputStats &stats,
                        const cv::Mat &target, RuntimeContext *runtime)
 {
     return writeOutput(
@@ -812,13 +796,13 @@ bool writeMosaicOutput(const MosaicEngine::Config &config, const std::string &pa
         {
             return records.at(i);
         },
-        selected, adjustColor, stats, target, runtime);
+        selected, stats, target, runtime);
 }
 
 bool writeIndexedMosaicOutput(const MosaicEngine::Config &config, const std::string &path, int tilesX, int tilesY,
                               int tileW, int tileH, const std::vector<ImageRecord> &library,
                               const std::vector<int> &selected,
-                              const std::function<void(cv::Mat &, double)> &adjustColor, OutputStats &stats,
+                              OutputStats &stats,
                               const cv::Mat &target, RuntimeContext *runtime)
 {
     const ImageRecord missing;
@@ -828,12 +812,12 @@ bool writeIndexedMosaicOutput(const MosaicEngine::Config &config, const std::str
         {
             return selected.at(i) < 0 ? missing : library.at(selected[i]);
         },
-        selected, adjustColor, stats, target, runtime);
+        selected, stats, target, runtime);
 }
 
 bool writeIndexedMosaicOutput(const MosaicEngine::Config &config, const detail::OutputPlan &plan,
                               const std::vector<ImageRecord> &library, const std::vector<int> &selected,
-                              const std::function<void(cv::Mat &, double)> &adjustColor, OutputStats &stats,
+                              OutputStats &stats,
                               const cv::Mat &target, RuntimeContext *runtime)
 {
     const ImageRecord missing;
@@ -843,7 +827,7 @@ bool writeIndexedMosaicOutput(const MosaicEngine::Config &config, const detail::
         {
             return selected.at(i) < 0 ? missing : library.at(selected[i]);
         },
-        selected, adjustColor, stats, target, runtime, &plan);
+        selected, stats, target, runtime, &plan);
 }
 
 } // namespace mosaicraft

@@ -10,7 +10,7 @@ struct ProjectRequest
     std::string projectPath, outputPath;
     MosaicEngine::Config config;
     bool deep = false, overwrite = false, resourceMonitor = false;
-    bool outputTileExplicit = false, blendExplicit = false, jitterExplicit = false;
+    bool outputTileExplicit = false, blendExplicit = false;
 };
 
 class ProjectService

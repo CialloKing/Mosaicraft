@@ -4,7 +4,6 @@
 #include "../core/MatchingScore.h"
 #include "../core/NeighborhoodState.h"
 #include "../core/AnalysisTiles.h"
-#include "../core/BrightnessAdjustment.h"
 #include "../core/FeatureExtractor.h"
 #include "../core/FeatureUtils.h"
 #include "../core/FeatureIO.h"
@@ -2397,12 +2396,7 @@ TEST_CASE("optional preview uses final pixels and agrees across formats and outp
     MosaicEngine::Config config;
     config.formatExplicit = true;
     config.benchmark = true;
-    config.colorAdjust = true;
     config.overlayStrength = 0.25;
-    auto adjust = [](cv::Mat &image, double)
-    {
-        cv::add(image, cv::Scalar(5, 7, 9), image);
-    };
     cv::Mat referencePreview;
     for (const std::string format : {"png", "jpg", "tiff", "webp"})
     {
@@ -2415,14 +2409,14 @@ TEST_CASE("optional preview uses final pixels and agrees across formats and outp
             const auto stem = std::string(u8"中文预览-") + format + "-" + mode;
             const auto path = utf8(workspace.outputDir() / u8path(stem + ".jpg"));
             const auto previewPath = workspace.outputDir() / u8path(stem + "_preview.jpg");
-            REQUIRE(writeIndexedMosaicOutput(config, path, 2, 3, 851, 53, {record}, selected, adjust, stats, target));
+            REQUIRE(writeIndexedMosaicOutput(config, path, 2, 3, 851, 53, {record}, selected, stats, target));
             const cv::Mat baseline = imreadUnicode(stats.path);
             REQUIRE_FALSE(baseline.empty());
             CHECK(stats.previewPath.empty());
             CHECK(stats.previewMs == 0);
             CHECK_FALSE(fs::exists(previewPath));
             config.generatePreview = true;
-            REQUIRE(writeIndexedMosaicOutput(config, path, 2, 3, 851, 53, {record}, selected, adjust, stats, target));
+            REQUIRE(writeIndexedMosaicOutput(config, path, 2, 3, 851, 53, {record}, selected, stats, target));
             CHECK(stats.previewPath == utf8(previewPath));
             CHECK(stats.previewMs > 0);
             CHECK(stats.previewMs <= stats.encodingMs);
@@ -2443,7 +2437,7 @@ TEST_CASE("optional preview uses final pixels and agrees across formats and outp
             CHECK(cv::norm(preview, referencePreview, cv::NORM_INF) == 0);
             config.generatePreview = false;
             const auto previewTime = fs::last_write_time(previewPath);
-            REQUIRE(writeIndexedMosaicOutput(config, path, 2, 3, 851, 53, {record}, selected, adjust, stats, target));
+            REQUIRE(writeIndexedMosaicOutput(config, path, 2, 3, 851, 53, {record}, selected, stats, target));
             CHECK(fs::last_write_time(previewPath) == previewTime);
         }
     }
@@ -2469,7 +2463,7 @@ TEST_CASE("preview write failures preserve the closed main image")
     OutputStats stats;
     std::ostringstream errors;
     auto *previous = std::cerr.rdbuf(errors.rdbuf());
-    const bool ok = writeIndexedMosaicOutput(config, path, 1, 1, 6, 4, {record}, {0}, {}, stats);
+    const bool ok = writeIndexedMosaicOutput(config, path, 1, 1, 6, 4, {record}, {0}, stats);
     std::cerr.rdbuf(previous);
     CHECK_FALSE(ok);
     CHECK(errors.str().find("preview write failed") != std::string::npos);
@@ -2477,14 +2471,14 @@ TEST_CASE("preview write failures preserve the closed main image")
     CHECK(stats.previewPath.empty());
     CHECK(cv::norm(imreadUnicode(path), source, cv::NORM_INF) == 0);
     config.generatePreview = false;
-    REQUIRE(writeIndexedMosaicOutput(config, path, 1, 1, 6, 4, {record}, {0}, {}, stats));
+    REQUIRE(writeIndexedMosaicOutput(config, path, 1, 1, 6, 4, {record}, {0}, stats));
     CHECK(fs::is_directory(previewPath));
     for (bool deepZoom : {false, true})
     {
         config.generatePreview = true;
         config.outputMode = deepZoom ? OutputMode::DeepZoom : OutputMode::Tiles;
         config.outputMode = deepZoom ? OutputMode::DeepZoom : OutputMode::Tiles;
-        CHECK_FALSE(writeIndexedMosaicOutput(config, path, 1, 1, 6, 4, {record}, {0}, {}, stats));
+        CHECK_FALSE(writeIndexedMosaicOutput(config, path, 1, 1, 6, 4, {record}, {0}, stats));
     }
 }
 
@@ -2723,11 +2717,11 @@ TEST_CASE("bounded cache shares immutable pixels and output modes agree")
         config.outputFormat = format;
         config.writeMode = "batch";
         const auto batch = utf8(workspace.outputDir() / ("batch." + format));
-        REQUIRE(writeMosaicOutput(config, batch, 2, 3, 18, 32, records, selected, {}, stats));
+        REQUIRE(writeMosaicOutput(config, batch, 2, 3, 18, 32, records, selected, stats));
         CHECK(stats.failed == 1);
         config.writeMode = "stream";
         const auto stream = utf8(workspace.outputDir() / ("stream." + format));
-        REQUIRE(writeMosaicOutput(config, stream, 2, 3, 18, 32, records, selected, {}, stats));
+        REQUIRE(writeMosaicOutput(config, stream, 2, 3, 18, 32, records, selected, stats));
         CHECK(stats.failed == 1);
         const auto streamed = imreadUnicode(stream);
         CHECK(cv::norm(imreadUnicode(batch), streamed, cv::NORM_INF) == 0);
@@ -2736,55 +2730,12 @@ TEST_CASE("bounded cache shares immutable pixels and output modes agree")
             CHECK(streamed.at<cv::Vec3b>(48, 9) == cv::Vec3b(64, 64, 64));
         }
         const auto indexed = utf8(workspace.outputDir() / ("indexed." + format));
-        REQUIRE(writeIndexedMosaicOutput(config, indexed, 2, 3, 18, 32, {records[0]}, selected, {}, stats));
+        REQUIRE(writeIndexedMosaicOutput(config, indexed, 2, 3, 18, 32, {records[0]}, selected, stats));
         CHECK(stats.failed == 1);
         CHECK(cv::norm(streamed, imreadUnicode(indexed), cv::NORM_INF) == 0);
     }
     CHECK_FALSE(writeMosaicOutput(config, utf8(workspace.root / "missing" / "out.png"),
-        2, 3, 18, 32, records, selected, {}, stats));
-
-    config.colorAdjust = true;
-    config.outputFormat = "png";
-    auto adjust = [](cv::Mat &image, double strength)
-    {
-        // 每次使用同一测试种子，使输出模式比较不依赖线程调度。
-        std::mt19937 rng(123);
-        detail::adjustBrightness(image, strength, rng);
-    };
-    const cv::Mat sourcePixels = imreadUnicode(source);
-    cv::Mat expected = first->clone();
-    adjust(expected, config.colorStrength);
-    cv::Mat reference;
-    const std::vector<ImageRecord> library(1, records[0]);
-    const char *modes[] =
-    {
-        "batch", "stream"
-    };
-    for (const std::string mode : modes)
-    {
-        config.writeMode = mode;
-        const auto path = utf8(workspace.outputDir() / ("adjusted-" + mode + ".png"));
-        REQUIRE(writeIndexedMosaicOutput(config, path, 2, 3, 18, 32, library, selected, adjust, stats));
-        const cv::Mat pixels = imreadUnicode(path);
-        REQUIRE_FALSE(pixels.empty());
-        for (size_t i = 0; i < selected.size(); ++i)
-        {
-            if (selected[i] >= 0)
-            {
-                const int x = static_cast<int>(i % 2) * 18, y = static_cast<int>(i / 2) * 32;
-                CHECK(cv::norm(pixels(cv::Rect(x, y, 18, 32)), expected, cv::NORM_INF) == 0);
-            }
-        }
-        if (reference.empty())
-        {
-            reference = pixels;
-        }
-        else
-        {
-            CHECK(cv::norm(pixels, reference, cv::NORM_INF) == 0);
-        }
-    }
-    CHECK(cv::norm(imreadUnicode(source), sourcePixels, cv::NORM_INF) == 0);
+        2, 3, 18, 32, records, selected, stats));
 }
 
 TEST_CASE("overlay samples global pixel centers across tile boundaries and clamps edges")
@@ -2815,7 +2766,7 @@ TEST_CASE("overlay samples global pixel centers across tile boundaries and clamp
     CHECK_THROWS_AS(TileCompositor(cv::Mat(), 2, 1, cv::Size(4, 2)), std::invalid_argument);
 }
 
-TEST_CASE("overlay preserves cache pixels adjustment order and all output paths")
+TEST_CASE("overlay preserves cache pixels across all output paths")
 {
     TempWorkspace workspace;
     const cv::Mat source(4, 6, CV_8UC3, cv::Scalar(128, 96, 64));
@@ -2840,49 +2791,40 @@ TEST_CASE("overlay preserves cache pixels adjustment order and all output paths"
     config.formatExplicit = true;
     config.benchmark = true;
     OutputStats stats;
-    auto adjust = [](cv::Mat &image, double)
+    for (double strength : {0.0, 0.25, 1.0})
     {
-        image.setTo(cv::Scalar(64, 128, 192));
-    };
-    for (bool brightness : {false, true})
-    {
-        config.colorAdjust = brightness;
-        for (double strength : {0.0, 0.25, 1.0})
+        config.overlayStrength = strength;
+        cv::Mat material(8, 12, CV_8UC3, cv::Scalar(128, 96, 64));
+        cv::Mat expected;
+        cv::addWeighted(material, 1 - strength, enlarged, strength, 0, expected);
+        expected(cv::Rect(6, 4, 6, 4)).setTo(cv::Scalar(64, 64, 64));
+        cv::Mat reference;
+        for (const std::string mode : {"batch", "stream"})
         {
-            config.overlayStrength = strength;
-            cv::Mat material(8, 12, CV_8UC3, brightness ? cv::Scalar(64, 128, 192) : cv::Scalar(128, 96, 64));
-            cv::Mat expected;
-            cv::addWeighted(material, 1 - strength, enlarged, strength, 0, expected);
-            expected(cv::Rect(6, 4, 6, 4)).setTo(cv::Scalar(64, 64, 64));
-            cv::Mat reference;
-            for (const std::string mode : {"batch", "stream"})
+            config.writeMode = mode;
+            const auto path = utf8(workspace.outputDir() / (mode + ".png"));
+            REQUIRE(writeIndexedMosaicOutput(config, path, 2, 2, 6, 4, {record}, selected, stats,
+                                            strength == 0 ? cv::Mat() : target));
+            const auto pixels = imreadUnicode(path);
+            CHECK(cv::norm(pixels, expected, cv::NORM_INF) <= 1);
+            CHECK(stats.failed == 1);
+            CHECK(stats.overlayReferenceBytes == (strength == 0 ? 0 : 48));
+            CHECK(stats.overlayWorkingBytes <= 8 * TileCompositor::workingBytes(cv::Size(6, 4)));
+            if (reference.empty())
             {
-                config.writeMode = mode;
-                const auto path = utf8(workspace.outputDir() / (mode + ".png"));
-                REQUIRE(writeIndexedMosaicOutput(config, path, 2, 2, 6, 4, {record}, selected, adjust, stats,
-                                                strength == 0 ? cv::Mat() : target));
-                const auto pixels = imreadUnicode(path);
-                CHECK(cv::norm(pixels, expected, cv::NORM_INF) <= 1);
-                CHECK(stats.failed == 1);
-                CHECK(stats.overlayReferenceBytes == (strength == 0 ? 0 : 48));
-                CHECK(stats.overlayWorkingBytes <= 8 * TileCompositor::workingBytes(cv::Size(6, 4)));
-                if (reference.empty())
-                {
-                    reference = pixels;
-                }
-                else
-                {
-                    CHECK(cv::norm(pixels, reference, cv::NORM_INF) == 0);
-                }
+                reference = pixels;
+            }
+            else
+            {
+                CHECK(cv::norm(pixels, reference, cv::NORM_INF) == 0);
             }
         }
     }
     CHECK(cv::norm(imreadUnicode(record.filePath), source, cv::NORM_INF) == 0);
     config.overlayStrength = 1;
     CHECK_FALSE(writeIndexedMosaicOutput(config, utf8(workspace.mosaicPath()), 2, 2, 6, 4,
-                                        {record}, selected, adjust, stats));
+                                        {record}, selected, stats));
     selected.assign(4, 0);
-    config.colorAdjust = false;
     config.outputMode = OutputMode::Tiles;
     auto jpeg = [&](const cv::Mat &image)
     {
@@ -2900,7 +2842,7 @@ TEST_CASE("overlay preserves cache pixels adjustment order and all output paths"
     {
         config.outputMode = deepZoom ? OutputMode::DeepZoom : OutputMode::Tiles;
         const auto path = utf8(workspace.outputDir() / (deepZoom ? "zoom" : "tiles"));
-        REQUIRE(writeIndexedMosaicOutput(config, path, 2, 2, 6, 4, {record}, selected, {}, stats, target));
+        REQUIRE(writeIndexedMosaicOutput(config, path, 2, 2, 6, 4, {record}, selected, stats, target));
         CHECK(stats.failed == 0);
         const auto imagePath = deepZoom ? path + "_files/4/0_0.jpg" : path + "_files/0/1_0.jpg";
         const auto pixels = imreadUnicode(imagePath);
@@ -3169,7 +3111,7 @@ TEST_CASE("output reports incomplete PNG and DeepZoom while empty tiles remain l
     MosaicEngine::Config config;
     config.outputMode = OutputMode::DeepZoom;
     OutputStats stats;
-    CHECK_FALSE(writeMosaicOutput(config, prefix, 1, 1, 18, 32, {record}, {0}, {}, stats));
+    CHECK_FALSE(writeMosaicOutput(config, prefix, 1, 1, 18, 32, {record}, {0}, stats));
     CHECK(fs::exists(u8path(prefix + "_files/_source_tiles/0_0.jpg")));
 }
 
@@ -3429,7 +3371,7 @@ TEST_CASE("PNG output uses the same pixels in serial, stream and batch modes")
         std::string error;
         REQUIRE(detail::makeOutputPlan({"png", "explicit"}, path, 4, 3, tile.cols, tile.rows, true, plan, error));
         const auto expectedWorkers = std::max<size_t>(1, outputBudget(config, plan, 0, 0).png.workers);
-        REQUIRE(writeIndexedMosaicOutput(config, plan, {record}, selected, {}, stats));
+        REQUIRE(writeIndexedMosaicOutput(config, plan, {record}, selected, stats));
         CHECK(stats.pngWorkerSlots == expectedWorkers);
         CHECK(stats.pngWorkerSlots <= stats.workerSlots);
         CHECK((stats.pngBufferBytes != 0) == (stats.pngWorkerSlots > 1));

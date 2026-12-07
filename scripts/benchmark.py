@@ -80,7 +80,7 @@ def main():
             return hashlib.file_digest(stream, "sha256").hexdigest()
     manifest = dict(snapshot_sha256=digest(args.snapshot), target_sha256=digest(args.target),
                     executables={name: {"path": str(exe.resolve()), "sha256": digest(exe)} for name, exe in variants},
-                    color_adjust=False, overlay_strength=args.overlay_strength, topn_random=1,
+                    overlay_strength=args.overlay_strength, topn_random=1,
                     memory_metric="Windows peak working set; sampled total device VRAM")
     (folder / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     records = []

@@ -3,7 +3,6 @@
 #include "AnalysisReport.h"
 #include "BenchmarkTimer.h"
 #include "CpuTrial.h"
-#include "BrightnessAdjustment.h"
 #include "Database.h"
 #include "FeatureExtractor.h"
 #include "FeatureIndex.h"
@@ -61,16 +60,6 @@
 
 namespace mosaicraft
 {
-
-// ============================================================
-// 在选图后的输出阶段微调 LAB L 通道，减少重复图片的视觉重复感。
-// ============================================================
-static void adjustColor(cv::Mat& img, double strength)
-{
-    // 输出线程各自持有生成器，避免共享随机数状态产生数据竞争。
-    thread_local std::mt19937 rng(std::random_device{}());
-    detail::adjustBrightness(img, strength, rng);
-}
 
 namespace
 {
@@ -3138,7 +3127,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
     const bool outputOk = cfg.outputMode == OutputMode::Html
                               ? writeHtmlProject(cfg, outputPath, targetPath, tilesX, tilesY, allRecords, bestLibIdx,
                                                  metrics.outputStats, runtime)
-                              : writeIndexedMosaicOutput(outputConfig, outputPlan, allRecords, bestLibIdx, adjustColor,
+                              : writeIndexedMosaicOutput(outputConfig, outputPlan, allRecords, bestLibIdx,
                                                          metrics.outputStats, target, &runtime);
     if (!outputOk)
     {

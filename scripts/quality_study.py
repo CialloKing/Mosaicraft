@@ -27,7 +27,7 @@ from public_paths import public_report
 SEEDS = (42, 20261110, 20261111)
 VARIANTS = {"baseline": (150, 10), "best": (150, 1),
             "top3": (150, 3), "recall600": (600, 1)}
-STUDY_FLAGS = dict(colorAdjust=False, overlayStrength=0, adaptiveWeights=False,
+STUDY_FLAGS = dict(overlayStrength=0, adaptiveWeights=False,
                   nativeTileW=45, nativeTileH=80, tileW=9, tileH=16, lRange=20)
 
 

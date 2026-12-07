@@ -61,7 +61,7 @@ artwork/
   ...
 ```
 
-`project.json` 是唯一原生渲染数据源。包含 type、grid、outputTile、seed、appearance、entry、target、targetPreparation、assets、layout 和 resources，不含 version 字段。`targetPreparation.resize` 记录切块前的宽高（百分比也会转换成像素），不再记录放大倍数。补边由 grid 和 matchTile 推导；资源表记录实际保存图片的尺寸。旧工程缺少 `targetPreparation` 时，目标图按已完成预处理和补边读取；旧清单的 `upscale: 1` 仍可读取。`upscale > 1` 的工程无法用新版检查或回导，须从目标图与图库重新生成。已导出的离线 HTML 仍可用原来的方式浏览。`project info` 及 HTML 浏览快照也不输出工程格式版本。`layout` 使用包内素材表的零基索引；-1 表示匹配时无候选，保留背景。导出采用最终排列，包含手动替换。
+`project.json` 是唯一原生渲染数据源。包含 type、grid、outputTile、seed、appearance、entry、target、targetPreparation、assets、layout 和 resources，不含 version 字段。清单与浏览快照的 `appearance.brightnessJitter` 固定为 `0`，用于兼容旧版读取器。`targetPreparation.resize` 记录切块前的宽高（百分比也会转换成像素），不再记录放大倍数。补边由 grid 和 matchTile 推导；资源表记录实际保存图片的尺寸。旧工程缺少 `targetPreparation` 时，目标图按已完成预处理和补边读取；旧清单的 `upscale: 1` 仍可读取。`upscale > 1` 的工程无法用新版检查或回导，须从目标图与图库重新生成。已导出的离线 HTML 仍可用原来的方式浏览。`project info` 及 HTML 浏览快照也不输出工程格式版本。`layout` 使用包内素材表的零基索引；-1 表示匹配时无候选，保留背景。导出采用最终排列，包含手动替换。
 
 原素材按文件字节 SHA-256 去重并完整复制，每份唯一内容只保留一个文件，保留其图库文件名（含大小写和扩展名）。不同内容可以同名，各自位于素材索引子目录，避免跨平台同名覆盖；相同字节有多个来源名称时采用最终排列首次出现的文件名。每个 resource 记录相对路径、文件字节数、SHA-256、图片尺寸；清单不包含自身摘要。
 

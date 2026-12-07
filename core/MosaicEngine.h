@@ -69,10 +69,6 @@ public:
         std::string outputFormat = "jpg";  // 输出格式：jpg / png / webp / tiff
         bool   formatExplicit = false;    // 用户是否显式选格式；推导格式不能改变此标志。
 
-        // 选图后对每个输出小块的 LAB L 通道施加对称随机扰动，减少视觉重复感。
-        bool   colorAdjust = false;        // 默认关闭（远看有摩尔纹，待进一步优化）
-        double colorStrength = 0.04;       // L 通道最大相对扰动（0.04 = ±4%，乘数均值为 1）
-
         double overlayStrength = 0.0;      // 处理后的基础图透明叠加强度，0 关闭，1 完全显示基础图。
 
         // Benchmark：输出各阶段耗时与统计（用于性能分析）
@@ -110,7 +106,6 @@ public:
                       << " Edge=" << edgeWeight
                       << " LBP=" << lbpWeight
                       << "  penalty=" << usePenalty
-                      << (colorAdjust ? "  colorAdj=on" : "")
                       << "  overlay=" << overlayStrength
                       << std::endl;
         }

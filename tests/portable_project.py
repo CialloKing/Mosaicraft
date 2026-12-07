@@ -57,7 +57,8 @@ def main():
             '--backend', 'cpu', '--seed', 42, '--l-range', 255, '--target-blend', .2)
         manifest = json.loads((root / 'artwork/project.json').read_text())
         assert 'version' not in manifest
-        assert manifest['appearance']['targetBlend'] == .2
+        assert manifest['appearance'] == dict(targetBlend=.2, brightnessJitter=0)
+        assert run('project', 'info', 'artwork')['data']['appearance'] == dict(targetBlend=.2)
         assert not any(Path(item['path']).is_absolute() for item in manifest['resources'])
         assert len(manifest['assets']) <= 10
         assert (root / 'artwork/target.png').is_file()
@@ -78,10 +79,11 @@ def main():
             run('create', original, '-l', 'library', '-o', first, '--mode', 'html',
                 '--backend', 'cpu', '--seed', 42, '--l-range', 255,
                 '--target-size', '200%', '--target-blend', 1)
-            run('render', first, '-o', again, '--mode', 'html')
+            run('render', first, '-o', again, '--mode', 'html', '--seed', 43)
             for directory in (first, again):
                 named = json.loads((root / directory / 'project.json').read_text(encoding='utf-8'))
                 assert named['target'] == target_name
+                assert named['seed'] == (42 if directory == first else 43)
                 assert (root / directory / target_name).read_bytes().startswith(signature)
                 resource = next(r for r in named['resources'] if r['path'] == target_name)
                 assert (resource['width'], resource['height']) == (52, 38)
@@ -218,6 +220,7 @@ def main():
             lambda m: m['targetPreparation'].update(upscale=0),
             lambda m: m['targetPreparation'].update(resize=[31, 48]),
             lambda m: m.update(outputTile=[18.5, 32]),
+            lambda m: m['appearance'].update(brightnessJitter=.04),
         ):
             changed = json.loads(pristine)
             mutate(changed)

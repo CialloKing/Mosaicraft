@@ -23,6 +23,8 @@ using json = nlohmann::json;
 namespace
 {
 constexpr uint64_t manifestLimit = 128ULL * 1024 * 1024;
+// 旧版读取器要求工程清单及浏览快照中的此字段为零。
+constexpr char legacyBrightnessJitter[] = "brightnessJitter";
 
 fs::path resourcePath(const fs::path &root, const std::string &name)
 {
@@ -195,7 +197,7 @@ Project loadProject(const std::string &input, RuntimeContext *runtime = nullptr)
     const auto tile = m.at("outputTile").get<std::vector<int>>();
     const auto match = m.at("grid").at("matchTile").get<std::vector<int>>();
     const double blend = m.at("appearance").at("targetBlend");
-    const double jitter = m.at("appearance").at("brightnessJitter");
+    const double jitter = m.at("appearance").at(legacyBrightnessJitter);
     const double seed = m.at("seed").get<double>();
     if (tile.size() != 2 || match.size() != 2 || !validImageSize(tile[0], tile[1]) ||
         !validImageSize(match[0], match[1]) || !std::isfinite(blend) || blend < 0 || blend > 1 || jitter != 0 ||
@@ -313,10 +315,6 @@ bool writeHtmlProject(const MosaicEngine::Config &config, const std::string &dir
 {
     try
     {
-        if (config.colorAdjust && config.colorStrength != 0)
-        {
-            throw std::invalid_argument("HTML does not support brightness jitter");
-        }
         runtime.stage("exporting_project");
         const auto root = u8path(directory);
         const auto source = u8path(targetPath);
@@ -349,7 +347,7 @@ bool writeHtmlProject(const MosaicEngine::Config &config, const std::string &dir
             {"targetPreparation", {{"resize", {geometry.width, geometry.height}}}},
             {"outputTile", {config.nativeTileW, config.nativeTileH}},
             {"seed", config.seed.value_or(0)},
-            {"appearance", {{"targetBlend", config.overlayStrength}, {"brightnessJitter", 0}}},
+            {"appearance", {{"targetBlend", config.overlayStrength}, {legacyBrightnessJitter, 0}}},
             {"entry", "index.html"},
             {"target", targetName},
             {"assets", json::array()},
@@ -572,11 +570,13 @@ json ProjectService::info(const std::string &input) const
     {
         bytes += resource["bytes"].get<uint64_t>();
     }
+    auto appearance = manifest.at("appearance");
+    appearance.erase(legacyBrightnessJitter);
     return {{"path", pathToUtf8(project.root)},
             {"grid", manifest["grid"]},
             {"outputTile", manifest["outputTile"]},
             {"assetCount", manifest["assets"].size()},
-            {"appearance", manifest["appearance"]},
+            {"appearance", std::move(appearance)},
             {"seed", manifest["seed"]},
             {"estimatedBytes", bytes}};
 }
@@ -717,11 +717,6 @@ ServiceResult ProjectService::render(const ProjectRequest &request, RuntimeConte
         {
             config.overlayStrength = manifest["appearance"]["targetBlend"];
         }
-        if (!request.jitterExplicit)
-        {
-            config.colorStrength = manifest["appearance"]["brightnessJitter"];
-            config.colorAdjust = config.colorStrength > 0;
-        }
         config.seed = config.seed.value_or(manifest["seed"].get<uint32_t>());
         MosaicRequest validation;
         validation.inputPath = "target.png";
@@ -790,11 +785,7 @@ ServiceResult ProjectService::render(const ProjectRequest &request, RuntimeConte
                             ? writeHtmlProject(config, path, targetPath, columns, rows, assets, selection, stats, runtime)
                             : writeIndexedMosaicOutput(
                                   config, path, columns,
-                                  rows, config.nativeTileW, config.nativeTileH, assets, selection,
-                                  [](cv::Mat &, double)
-                                  {
-                                  },
-                                  stats, target, &runtime);
+                                  rows, config.nativeTileW, config.nativeTileH, assets, selection, stats, target, &runtime);
         if (!ok)
         {
             runtime.discardArtifacts();

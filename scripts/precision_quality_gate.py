@@ -162,7 +162,7 @@ def main():
                             nativeTileW=tile[0],nativeTileH=tile[1],
                             topNRandom=top, candidates=150,lRange=21 if case['id']=='scarce' else 255,
                             seed=seed, backend=backend,device=device,scoreMode=mode,threads=8,
-                            resourceMonitor=False,analyze=False,generatePreview=False,colorAdjust=False,format='png')
+                            resourceMonitor=False,analyze=False,generatePreview=False,format='png')
                         req, summary = folder/(tag+'.request.json'), folder/(tag+'.summary.json')
                         save(req, request)
                         flags = ['--allow-unmatched'] if case['id'] == 'scarce' else []

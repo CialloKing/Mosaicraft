@@ -424,16 +424,6 @@ bool parseProjectRequestJson(const std::string &body, ApiOperation operation, Pr
             }
             config["outputMode"] = "image";
         }
-        if (config.contains("brightnessJitter"))
-        {
-            config["colorStrength"] = config["brightnessJitter"];
-            if (!config["brightnessJitter"].is_number())
-            {
-                throw std::invalid_argument("brightnessJitter must be a number");
-            }
-            config["colorAdjust"] = config["brightnessJitter"].get<double>() != 0;
-            config.erase("brightnessJitter");
-        }
         MosaicRequest parsed;
         if (!parseMosaicRequestJson(config.dump(), parsed, error))
         {
@@ -446,7 +436,6 @@ bool parseProjectRequestJson(const std::string &body, ApiOperation operation, Pr
             throw std::invalid_argument("nativeTileW and nativeTileH must be provided together");
         }
         request.blendExplicit = fields.contains("overlayStrength");
-        request.jitterExplicit = fields.contains("brightnessJitter");
         if (request.config.outputMode == OutputMode::Html)
         {
             for (const auto &key : {"quality", "pngLevel", "format", "writeMode", "generatePreview"})
@@ -644,15 +633,6 @@ bool parseMosaicRequestJson(const std::string &body, MosaicRequest &request, Req
         }
         cfg.neighborPenalty = doubleValue;
     }
-    if (getDoubleField(values, keysFor("colorStrength"), doubleValue, error))
-    {
-        if (!requireDoubleBetween("colorStrength", doubleValue, 0.0, 0.5, error))
-        {
-            return false;
-        }
-        cfg.colorStrength = doubleValue;
-    }
-
     if (getDoubleField(values, keysFor("overlayStrength"), doubleValue, error))
     {
         if (!requireDoubleBetween("overlayStrength", doubleValue, 0.0, 1.0, error))
@@ -757,10 +737,6 @@ bool parseMosaicRequestJson(const std::string &body, MosaicRequest &request, Req
     {
         error = exception.what();
         return false;
-    }
-    if (getBoolField(values, keysFor("colorAdjust"), boolValue, error))
-    {
-        cfg.colorAdjust = boolValue;
     }
     if (getBoolField(values, keysFor("adaptiveWeights"), boolValue, error))
     {
