@@ -1,6 +1,5 @@
 #include "EditorSession.h"
 
-#include "Database.h"
 #include "ImageCache.h"
 #include "DesktopPreviewMemory.h"
 #include "LibraryAccess.h"
@@ -314,9 +313,10 @@ struct EditorSession::State
     MosaicSelection selection;
     PreviewWorkspace workspace;
     std::array<FileStamp, 3> sources{};
-    std::string layout, libraryFeatures;
+    std::string layout;
     std::vector<EditorEdit> edits;
     int document = -1;
+    bool workspaceCurrent = false;
     EditorFrame frame;
 
     void requirePreview() const
@@ -351,7 +351,7 @@ struct EditorSession::State
             a.outputTileExplicit == b.outputTileExplicit && (input.edits.empty() || input.layout == layout);
         const bool changed = a.nativeTileW != b.nativeTileW || a.nativeTileH != b.nativeTileH ||
             a.overlayStrength != b.overlayStrength;
-        if (!same || !changed || libraryFeatures.empty() || input.edits.size() != edits.size() ||
+        if (!same || !changed || input.edits.size() != edits.size() ||
             !std::equal(input.edits.begin(), input.edits.end(), edits.begin(), [](const EditorEdit &left, const EditorEdit &right)
             {
                 return left.position == right.position && left.imageId == right.imageId && left.version == right.version;
@@ -359,9 +359,8 @@ struct EditorSession::State
         {
             return false;
         }
-        Database db(selection.dbPath, Database::OpenMode::ReadOnly);
-        return db.isOpen() && db.featureKey() == libraryFeatures &&
-            MosaicEngine::selectionCurrent(input.mosaic.inputPath, selection.dbPath, a, selection);
+        // The selection's asset key already incorporates the library UUID and feature revision.
+        return MosaicEngine::selectionCurrent(input.mosaic.inputPath, selection.dbPath, a, selection);
     }
 };
 
@@ -423,6 +422,7 @@ EditorPreviewResult EditorSession::preview(EditorPreviewRequest input, RuntimeCo
         return result;
     }
     // The workspace is scratch storage; the previously published frame and selection survive failures.
+    state.workspaceCurrent = false;
     const std::atomic_bool canceled{false};
     result.status = MosaicService().preview(nextRequest, seed, workspace, canceled, nextSelection, runtime);
     if (!result.status.ok)
@@ -459,8 +459,6 @@ EditorPreviewResult EditorSession::preview(EditorPreviewRequest input, RuntimeCo
     }
 
     EditorFrame nextFrame;
-    Database db(nextSelection.dbPath, Database::OpenMode::ReadOnly);
-    auto featureKey = db.isOpen() ? db.featureKey() : std::string{};
     nextFrame.compose(nextSelection, nextRequest, input.snapshot, runtime, memoryPercent);
     runtime.metric("editorPreviewSelectionReused", 0);
     publish(nextSelection, nextFrame, layout);
@@ -469,11 +467,11 @@ EditorPreviewResult EditorSession::preview(EditorPreviewRequest input, RuntimeCo
     state.selection = std::move(nextSelection);
     state.request = std::move(nextRequest);
     state.sources = sources;
-    state.libraryFeatures = std::move(featureKey);
     state.layout = std::move(layout);
     state.edits = std::move(input.edits);
     state.document = input.document;
     state.frame = std::move(nextFrame);
+    state.workspaceCurrent = true;
     return result;
 }
 
@@ -594,7 +592,10 @@ EditorCandidatesResult EditorSession::candidates(size_t position, RuntimeContext
         return result;
     }
     PreviewCandidateRow row;
-    result.status = previewCandidates(state.request, selection, state.workspace, position,
+    // A canceled rematch may have repurposed its workspace. Recompute one candidate row from the published selection.
+    const PreviewWorkspace emptyWorkspace;
+    const auto &workspace = state.workspaceCurrent ? state.workspace : emptyWorkspace;
+    result.status = previewCandidates(state.request, selection, workspace, position,
                                       state.request.config.candidates, row, &runtime);
     if (!result.status.ok)
     {

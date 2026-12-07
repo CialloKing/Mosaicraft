@@ -1051,8 +1051,16 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
             return 1;
         }
         ui->targetBlend->setValue(0);
+        ui->tileWidth->setValue(30);
         if (!require(waitForWork([&] { generatePreview(); }) && previewCurrent() &&
-                     document.preview->snapshotDirectory() == snapshot, "restoring blend keeps the same snapshot"))
+                     document.preview->size() == QSize(240, 160) &&
+                     document.preview->snapshotDirectory() == snapshot, "output resize reuses selection and updates the canvas"))
+        {
+            return 1;
+        }
+        ui->tileWidth->setValue(24);
+        if (!require(waitForWork([&] { generatePreview(); }) && previewCurrent() &&
+                     document.preview->snapshotDirectory() == snapshot, "restoring tile size keeps the same snapshot"))
         {
             return 1;
         }
