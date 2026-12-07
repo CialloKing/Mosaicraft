@@ -5,6 +5,7 @@
 #include "core/ProjectService.h"
 
 #include <QHash>
+#include <QImage>
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QMainWindow>
@@ -79,7 +80,7 @@ private:
         QSize projectTile;
         QSize previewGrid;
         std::shared_ptr<PreviewImage> preview;
-        QPixmap reference;
+        QImage reference;
         std::optional<mosaicraft::MosaicRequest> previewRequest;
         QJsonArray edits;
         QString layout;

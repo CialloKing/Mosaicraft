@@ -20,10 +20,18 @@ int filterSize(int pixels, qreal scale)
 }
 
 CanvasImageItem::CanvasImageItem(const QPixmap &source, bool smooth)
-    : pixels(source.toImage().convertToFormat(source.hasAlphaChannel() ? QImage::Format_ARGB32_Premultiplied
-                                                                      : QImage::Format_RGB32)), smooth(smooth)
+    : CanvasImageItem(source.toImage().convertToFormat(source.hasAlphaChannel() ? QImage::Format_ARGB32_Premultiplied
+                                                                               : QImage::Format_RGB32), smooth)
 {
-    pixels.setDevicePixelRatio(1);
+}
+
+CanvasImageItem::CanvasImageItem(QImage source, bool smooth)
+    : pixels(std::move(source)), smooth(smooth)
+{
+    if (pixels.devicePixelRatio() != 1)
+    {
+        pixels.setDevicePixelRatio(1);
+    }
     setFlag(ItemUsesExtendedStyleOption);
 }
 

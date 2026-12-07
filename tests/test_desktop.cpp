@@ -851,7 +851,11 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     {
         return 1;
     }
-    ui->targetWidth->setValue(96);
+    ui->targetWidth->setValue(1598);
+    const bool matchLocked = ui->matchLock->isChecked();
+    ui->matchLock->setChecked(false);
+    ui->matchWidth->setValue(200);
+    ui->matchHeight->setValue(240);
     ui->lightnessRange->setValue(255);
     ui->reusePenalty->setValue(0.01);
     ui->outputMode->setCurrentIndex(ui->outputMode->findData("image"));
@@ -864,6 +868,17 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         qWarning().noquote() << logOutput->toPlainText();
         return 1;
     }
+    ui->compareModeButton->click();
+    const auto &reference = documents[activeDocument].reference;
+    const auto leftItems = canvasScene->items();
+    if (!require(reference.size() == QSize(1600, 1200) && reference.pixel(1599, 300) == reference.pixel(1596, 300) &&
+                 reference.pixel(1598, 300) == reference.pixel(1597, 300) &&
+                 leftItems.size() == 1 && leftItems.front()->boundingRect().size() == QSizeF(reference.size()),
+                 "compare canvas uses full-resolution pixels including the reflected edge"))
+    {
+        return 1;
+    }
+    ui->resultModeButton->click();
     auto previousPreview = documents[activeDocument].preview;
     refreshLibraryPage(managed.id);
     if (!require(previewCurrent() && makeFixture(3, {320, 240}).save(bitmap) &&
@@ -877,6 +892,10 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         return 1;
     }
     switchWorkspace(Workspace::Edit);
+    ui->targetWidth->setValue(96);
+    ui->matchWidth->setValue(12);
+    ui->matchHeight->setValue(16);
+    ui->matchLock->setChecked(matchLocked);
     ui->tileWidth->setValue(24);
     if (!require(waitForWork([&] { generatePreview(); }) && previewCurrent() &&
                  documents[activeDocument].previewGrid == QSize(8, 5) && documents[activeDocument].preview,

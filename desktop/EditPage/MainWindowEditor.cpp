@@ -65,13 +65,13 @@ private:
     mutable QCache<QString, QIcon> thumbnails{160};
 };
 
-QPixmap displayPixels(const mosaicraft::EditorPixels &pixels)
+QImage displayPixels(const mosaicraft::EditorPixels &pixels)
 {
     if (!pixels || pixels->empty())
     {
         return {};
     }
-    // A display backend can retain the QImage storage after fromImage returns.
+    // Give Qt shared ownership so the canvas can keep the original BGR buffer.
     auto owner = std::make_unique<mosaicraft::EditorPixels>(pixels);
     const QImage image(pixels->ptr(), pixels->cols, pixels->rows, qsizetype(pixels->step), QImage::Format_BGR888,
         [](void *item) { delete static_cast<mosaicraft::EditorPixels *>(item); }, owner.get());
@@ -80,7 +80,7 @@ QPixmap displayPixels(const mosaicraft::EditorPixels &pixels)
         return {};
     }
     owner.release();
-    return QPixmap::fromImage(image);
+    return image;
 }
 
 void addImage(QGraphicsScene *scene, CanvasImageItem *item, const QRectF &area)
@@ -312,7 +312,8 @@ void MainWindow::refreshCanvas(bool preserveView)
     const bool comparing = mode == ViewMode::Compare;
     const bool changing = ui->compareImageView->isHidden() == comparing;
 
-    QPixmap left, output;
+    std::unique_ptr<CanvasImageItem> left;
+    QPixmap output;
     std::shared_ptr<PreviewImage> preview;
     if (document)
     {
@@ -323,13 +324,23 @@ void MainWindow::refreshCanvas(bool preserveView)
         }
         if (mode == ViewMode::Target || comparing)
         {
-            left = comparing && !document->reference.isNull() ? document->reference
-                                                               : loadPreviewImage(document->target, {4096, 4096});
+            if (comparing && !document->reference.isNull())
+            {
+                left = std::make_unique<CanvasImageItem>(document->reference);
+            }
+            else
+            {
+                const auto target = loadPreviewImage(document->target, {4096, 4096});
+                if (!target.isNull())
+                {
+                    left = std::make_unique<CanvasImageItem>(target);
+                }
+            }
         }
     }
     const auto resultSize = preview ? preview->size() : output.size();
     const bool ready = mode == ViewMode::Result ? !resultSize.isEmpty()
-                       : !left.isNull() && (!comparing || !resultSize.isEmpty());
+                        : left && (!comparing || !resultSize.isEmpty());
     ui->canvasViews->setCurrentIndex(ready ? 1 : 0);
     ui->compareImageView->setVisible(comparing && ready);
     ui->zoomPicker->setEnabled(ready);
@@ -343,9 +354,9 @@ void MainWindow::refreshCanvas(bool preserveView)
         return;
     }
 
-    const QRectF area(QPointF{}, mode == ViewMode::Target ? left.size() : resultSize);
+    const QRectF area(QPointF{}, mode == ViewMode::Target ? left->boundingRect().size() : QSizeF(resultSize));
     const auto resultItem = [&] { return preview ? new CanvasImageItem(preview) : new CanvasImageItem(output); };
-    addImage(canvasScene, mode == ViewMode::Result ? resultItem() : new CanvasImageItem(left), area);
+    addImage(canvasScene, mode == ViewMode::Result ? resultItem() : left.release(), area);
     auto resultScene = canvasScene;
     if (comparing)
     {
@@ -756,7 +767,7 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
     {
         const QSize grid(preview->columns, preview->rows);
         const QSize tile(preview->tileWidth, preview->tileHeight);
-        auto image = PreviewImage::openMosaic(std::move(files), grid, tile, displayPixels(preview->overview),
+        auto image = PreviewImage::openMosaic(std::move(files), grid, tile, QPixmap::fromImage(displayPixels(preview->overview)),
                                               preview->distinctTiles);
         ok = bool(image);
         if (ok)
@@ -791,7 +802,7 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
     else if (ok && replacement)
     {
         ok = document.preview && document.preview->replaceTile(int(edit->position), replacement->tileKey,
-                                                               displayPixels(replacement->overview));
+                                                               QPixmap::fromImage(displayPixels(replacement->overview)));
         if (ok)
         {
             for (qsizetype index = document.edits.size(); index-- > 0;)

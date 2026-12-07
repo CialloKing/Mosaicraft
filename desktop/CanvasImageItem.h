@@ -11,6 +11,7 @@ class CanvasImageItem final : public QGraphicsItem
 {
 public:
     explicit CanvasImageItem(const QPixmap &source, bool smooth = false);
+    explicit CanvasImageItem(QImage source, bool smooth = false);
     explicit CanvasImageItem(std::shared_ptr<PreviewImage> source, bool smooth = false);
 
     QRectF boundingRect() const override;

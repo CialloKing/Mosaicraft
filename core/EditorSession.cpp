@@ -141,8 +141,8 @@ struct EditorFrame
         return key;
     }
 
-    void compose(const MosaicSelection &selection, const MosaicRequest &request, const PreviewWorkspace &workspace,
-                 std::filesystem::path files, RuntimeContext &runtime)
+    void compose(const MosaicSelection &selection, const MosaicRequest &request, std::filesystem::path files,
+                 RuntimeContext &runtime)
     {
         if (!std::filesystem::is_directory(files) || !std::filesystem::is_empty(files))
             throw std::invalid_argument("editor preview requires an empty temporary directory");
@@ -156,18 +156,7 @@ struct EditorFrame
             throw std::invalid_argument("editor preview dimensions exceed INT_MAX");
         if (renderConfig.overlayStrength > 0)
         {
-            nativeReference = workspace.target.clone();
-            if (nativeReference.empty())
-            {
-                nativeReference = imreadUnicode(request.inputPath, cv::IMREAD_COLOR);
-                TargetGeometry geometry;
-                std::string error;
-                if (nativeReference.empty() || !resolveTargetGeometry(nativeReference.cols, nativeReference.rows,
-                                                                      renderConfig, geometry, error))
-                    throw std::runtime_error("cannot prepare the editor overlay reference");
-                resizeTarget(nativeReference, geometry);
-            }
-            padTarget(nativeReference, renderConfig, selection.columns, selection.rows);
+            nativeReference = *selection.referencePixels;
         }
 
         // 合成结束后可从预览目录重读贴图，不让空闲 worker 或下一次导出背着旧像素。
@@ -316,7 +305,7 @@ EditorPreviewResult EditorSession::preview(EditorPreviewRequest input, RuntimeCo
     }
 
     EditorFrame nextFrame;
-    nextFrame.compose(nextSelection, nextRequest, workspace, input.snapshot, runtime);
+    nextFrame.compose(nextSelection, nextRequest, input.snapshot, runtime);
     result.overview = std::make_shared<const cv::Mat>(nextFrame.image);
     result.reference = std::move(nextSelection.referencePixels);
     result.snapshot = nextFrame.directory;
