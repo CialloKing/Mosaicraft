@@ -233,7 +233,7 @@ json browseSnapshot(const json &manifest)
     return snapshot;
 }
 
-void verifyResource(const Project &project, const json &resource, bool deep)
+cv::Mat verifyResource(const Project &project, const json &resource, bool deep)
 {
     const auto name = resource.at("path").get<std::string>();
     const auto path = resourcePath(project.root, name);
@@ -244,11 +244,87 @@ void verifyResource(const Project &project, const json &resource, bool deep)
     }
     if (deep && resource.value("width", 0) > 0)
     {
-        const auto image = imreadUnicode(pathToUtf8(path));
+        auto image = imreadUnicode(pathToUtf8(path));
         if (image.empty() || image.cols != resource.at("width") || image.rows != resource.at("height"))
         {
             throw std::runtime_error("project resource decode or dimension mismatch: " + name);
         }
+        return image;
+    }
+    return {};
+}
+
+struct ResourceCheck
+{
+    const json *resource;
+    cv::Mat *pixels = nullptr;
+};
+
+void verifyResources(const Project &project, const std::vector<ResourceCheck> &resources, bool deep,
+                     int requestedThreads, RuntimeContext &runtime)
+{
+    const auto total = resources.size();
+    const auto verify = [&](size_t i)
+    {
+        const auto &entry = resources[i];
+        auto image = verifyResource(project, *entry.resource, deep);
+        if (entry.pixels)
+        {
+            *entry.pixels = std::move(image);
+        }
+    };
+    const auto report = [&](size_t completed)
+    {
+        runtime.advance("resources", completed, total, "files", completed == total);
+    };
+    report(0);
+    const auto cpus = std::max(1u, std::thread::hardware_concurrency());
+    const auto workers = std::min({4u, cpus, requestedThreads > 0 ? unsigned(requestedThreads) : cpus});
+    if (workers == 1 || total < 32)
+    {
+        for (size_t i = 0; i < total; ++i)
+        {
+            runtime.checkCanceled();
+            verify(i);
+            report(i + 1);
+        }
+        return;
+    }
+
+    constexpr size_t batchSize = 128;
+    std::array<std::exception_ptr, batchSize> errors;
+    WorkerPool pool(workers);
+    for (size_t first = 0; first < total;)
+    {
+        runtime.checkCanceled();
+        const auto count = std::min(batchSize, total - first);
+        std::fill_n(errors.begin(), count, nullptr);
+        // 同批的资源独立校验，调用线程仍按清单顺序报告进度和第一处错误。
+        pool.run(count, [&](size_t i)
+        {
+            if (runtime.cancellationRequested())
+            {
+                return;
+            }
+            try
+            {
+                verify(first + i);
+            }
+            catch (...)
+            {
+                errors[i] = std::current_exception();
+            }
+        });
+        runtime.checkCanceled();
+        for (size_t i = 0; i < count; ++i)
+        {
+            if (errors[i])
+            {
+                std::rethrow_exception(errors[i]);
+            }
+            report(first + i + 1);
+        }
+        first += count;
     }
 }
 
@@ -265,6 +341,20 @@ void verifySnapshot(const Project &project)
     {
         throw std::runtime_error("HTML browse snapshot differs from project.json");
     }
+}
+
+void verifyProject(const Project &project, const ProjectRequest &request, RuntimeContext &runtime)
+{
+    runtime.stage("checking_project");
+    std::vector<ResourceCheck> resources;
+    resources.reserve(project.manifest["resources"].size());
+    for (const auto &resource : project.manifest["resources"])
+    {
+        resources.push_back({&resource});
+    }
+    verifyResources(project, resources, request.deep, request.config.threads, runtime);
+    runtime.checkCanceled();
+    verifySnapshot(project);
 }
 
 void saveText(const fs::path &path, const std::string &text)
@@ -585,15 +675,8 @@ ServiceResult ProjectService::check(const ProjectRequest &request, RuntimeContex
 {
     try
     {
-        const auto project = loadProject(request.projectPath);
-        runtime.stage("checking_project");
-        size_t count = 0;
-        for (const auto &resource : project.manifest["resources"])
-        {
-            verifyResource(project, resource, request.deep);
-            runtime.advance("resources", ++count, project.manifest["resources"].size(), "files");
-        }
-        verifySnapshot(project);
+        const auto project = loadProject(request.projectPath, &runtime);
+        verifyProject(project, request, runtime);
         return runtimeResult(ServiceResult::success("project integrity verified"), runtime);
     }
     catch (const std::exception &error)
@@ -606,11 +689,14 @@ ServiceResult ProjectService::pack(const ProjectRequest &request, RuntimeContext
 {
     try
     {
-        const auto project = loadProject(request.projectPath);
-        auto status = check(request, runtime);
-        if (!status.ok)
+        const auto project = loadProject(request.projectPath, &runtime);
+        try
         {
-            return status;
+            verifyProject(project, request, runtime);
+        }
+        catch (const std::exception &error)
+        {
+            return runtimeResult(runtimeFailure(runtime, 1, error.what(), "project_integrity_failed"), runtime);
         }
         protectOutput(request.outputPath, {pathToUtf8(project.root)});
         OutputPublication publication(request.outputPath, false, request.overwrite, {pathToUtf8(project.root)});
@@ -728,7 +814,8 @@ ServiceResult ProjectService::render(const ProjectRequest &request, RuntimeConte
             throw std::invalid_argument(error);
         }
         config = validation.config;
-        std::set<std::string> required{manifest["target"]};
+        const auto targetName = manifest["target"].get<std::string>();
+        std::set<std::string> required{targetName};
         std::vector<ImageRecord> assets;
         for (const auto &asset : manifest["assets"])
         {
@@ -740,21 +827,19 @@ ServiceResult ProjectService::render(const ProjectRequest &request, RuntimeConte
             assets.push_back(std::move(record));
         }
         runtime.stage("validating_project");
-        const auto total = required.size();
-        size_t checked = 0;
-        runtime.advance("resources", 0, total, "files");
+        cv::Mat target;
+        std::vector<ResourceCheck> checks;
+        checks.reserve(required.size());
         for (const auto &resource : manifest["resources"])
         {
-            runtime.checkCanceled();
-            if (required.count(resource["path"]))
+            const auto &name = resource["path"].get_ref<const std::string &>();
+            if (required.count(name))
             {
-                verifyResource(project, resource, true);
-                ++checked;
-                runtime.advance("resources", checked, total, "files", checked == total);
+                checks.push_back({&resource, name == targetName ? &target : nullptr});
             }
         }
-        const auto targetPath = pathToUtf8(resourcePath(project.root, manifest["target"]));
-        auto target = imreadUnicode(targetPath);
+        verifyResources(project, checks, true, config.threads, runtime);
+        const auto targetPath = pathToUtf8(resourcePath(project.root, targetName));
         const int columns = manifest["grid"]["columns"], rows = manifest["grid"]["rows"];
         const auto preparation = targetConfig(manifest);
         config.tileW = preparation.tileW;
