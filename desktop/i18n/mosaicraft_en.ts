@@ -1129,6 +1129,10 @@ A local Qt Widgets workspace.</translation>
         <translation>Manage Libraries</translation>
     </message>
     <message>
+        <source>图库管理…</source>
+        <translation>Manage Libraries…</translation>
+    </message>
+    <message>
         <source>图库维护</source>
         <translation>Maintenance</translation>
     </message>

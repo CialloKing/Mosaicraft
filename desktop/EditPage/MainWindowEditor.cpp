@@ -246,7 +246,6 @@ void MainWindow::updateEditorControls()
     ui->actionExport->setEnabled(open && available);
     ui->newTabButton->setEnabled(available);
     ui->projectTabs->setEnabled(available);
-    ui->modeRail->setEnabled(open);
     ui->canvasViews->setEnabled(open);
     ui->canvasFooter->setEnabled(open);
     ui->targetModeButton->setEnabled(open);

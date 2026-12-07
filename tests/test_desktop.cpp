@@ -22,6 +22,7 @@
 #include <QIcon>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QKeyEvent>
 #include <QLineF>
 #include <QLinearGradient>
 #include <QLabel>
@@ -119,7 +120,7 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     {
         return 1;
     }
-    for (const auto *button : {ui->targetModeButton, ui->resultModeButton, ui->compareModeButton})
+    for (const auto *button : {ui->targetModeButton, ui->resultModeButton, ui->compareModeButton, ui->libraryManagementButton})
     {
         if (!require(!button->icon().pixmap(button->iconSize()).isNull(), "embedded editor view icon") ||
             !require(!button->toolTip().isEmpty(), "editor view icon tooltip"))
@@ -136,7 +137,8 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
             return 1;
         }
     }
-    if (!require(statusBar()->isHidden() && logWindow->isHidden(), "background progress and log window are hidden by default"))
+    if (!require(statusBar()->isHidden() && logWindow->isHidden() && libraryWindow->isHidden(),
+                 "background progress and auxiliary windows are hidden by default"))
     {
         return 1;
     }
@@ -177,7 +179,8 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     if (!require(english.load(":/i18n/mosaicraft_en.qm") && english.translate("MainWindow", "文件") == "File" &&
                  english.translate("SettingsDialog", "通用设置") == "General" &&
                  english.translate("SettingsDialog", "性能") == "Performance" &&
-                 english.translate("MainWindow", "图库") == "Libraries",
+                 english.translate("MainWindow", "图库管理") == "Manage Libraries" &&
+                 english.translate("MainWindow", "图库管理…") == "Manage Libraries…",
                  "English translations"))
     {
         return 1;
@@ -238,8 +241,13 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
                  ui->rootLayout->itemAt(0)->widget() == ui->workspaceBar &&
                  ui->workspaceBarLayout->itemAt(3)->widget() == ui->editWorkspaceButton &&
                  ui->workspaceBarLayout->itemAt(4)->widget() == ui->exportWorkspaceButton &&
-                 ui->workspaces->count() == 3 && ui->workspaceBarLayout->itemAt(5)->widget() == ui->libraryWorkspaceButton,
-                 "menu and three workspace positions") ||
+                 ui->workspaces->count() == 2 && ui->workspaceBarLayout->count() == 6,
+                 "menu and two workspace positions") ||
+        !require(ui->railLayout->indexOf(ui->libraryRailSeparator) == ui->railLayout->indexOf(ui->compareModeButton) + 1 &&
+                 ui->railLayout->indexOf(ui->libraryManagementButton) == ui->railLayout->indexOf(ui->libraryRailSeparator) + 1 &&
+                 ui->libraryRailSeparator->isVisible() && ui->libraryManagementButton->isEnabled() &&
+                 !ui->compareModeButton->isEnabled(),
+                 "the empty editor places the library icon and divider below compare") ||
         !require(capture("00-empty", this), "empty editor capture") ||
         !require(scratch.isValid() && makeFixture(0, {960, 720}).save(target) && QDir().mkpath(library), "image fixture") ||
         !require(containedFile(library, "../" + QFileInfo(target).fileName()).isEmpty(), "portable project directory boundary") ||
@@ -579,13 +587,56 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     {
         return 1;
     }
-    ui->actionLibrarySettings->trigger();
-    if (!require(ui->workspaces->currentWidget() == ui->libraryPage &&
-                 ui->libraryWorkspaceButton->isChecked() && capture("05-library-workspace", this),
-                 "图库 menu opens the third workspace"))
+    const auto settingsMenuActions = ui->settingsMenu->actions();
+    if (!require(settingsMenuActions.size() == settingActions.size() + 2 &&
+                 settingsMenuActions.at(settingActions.size())->isSeparator() &&
+                 settingsMenuActions.back() == ui->actionLibrarySettings &&
+                 ui->actionLibrarySettings->text() == QStringLiteral("图库管理…") &&
+                 ui->actionLibrarySettings->icon().isNull(),
+                 "the settings menu ends with the text-only library management entry below a separator"))
     {
         return 1;
     }
+    if (!captureDirectory.isEmpty())
+    {
+        const auto menuAnchor = ui->menuBar->actionGeometry(ui->settingsMenu->menuAction()).bottomLeft();
+        ui->settingsMenu->popup(ui->menuBar->mapToGlobal(menuAnchor));
+        const bool captured = capture("03-settings-menu", ui->settingsMenu);
+        ui->settingsMenu->hide();
+        if (!require(captured, "settings menu capture"))
+        {
+            return 1;
+        }
+    }
+    ui->actionLibrarySettings->trigger();
+    const auto *openedLibraryWindow = libraryWindow;
+    if (!require(libraryWindow->isVisible() && libraryWindow->isWindow() && !libraryWindow->isModal() &&
+                 libraryWindow->parentWidget() == this && ui->workspaces->currentWidget() == ui->exportPage,
+                 "settings opens a modeless library window alongside the export workspace"))
+    {
+        return 1;
+    }
+    const bool closedFromSettings = libraryWindow->close() && libraryWindow->isHidden();
+    switchWorkspace(Workspace::Edit);
+    ui->libraryManagementButton->click();
+    if (!require(closedFromSettings && libraryWindow == openedLibraryWindow && libraryWindow->isVisible() &&
+                 ui->workspaces->currentWidget() == ui->editPage && ui->editWorkspaceButton->isChecked(),
+                 "left toolbar reopens the same library window"))
+    {
+        return 1;
+    }
+    const bool closedFromToolbar = libraryWindow->close() && libraryWindow->isHidden();
+    switchWorkspace(Workspace::Export);
+    QApplication::setActiveWindow(this);
+    QKeyEvent libraryShortcut(QEvent::KeyPress, Qt::Key_L, Qt::ControlModifier);
+    QApplication::sendEvent(ui->exportPage, &libraryShortcut);
+    if (!require(closedFromToolbar && libraryWindow == openedLibraryWindow && libraryWindow->isVisible() &&
+                 ui->workspaces->currentWidget() == ui->exportPage && capture("05-library-window", libraryWindow),
+                 "Ctrl+L opens the same library window from the export workspace"))
+    {
+        return 1;
+    }
+    libraryWindow->close();
     switchWorkspace(Workspace::Edit);
     const auto firstLibrary = activeLibrary();
     {
@@ -721,30 +772,36 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     {
         return 1;
     }
-    switchWorkspace(Workspace::Library);
+    showLibraryWindow();
     bool checkProgress = false;
     const auto progressConnection = connect(taskProgress, &QProgressBar::valueChanged, this, [&](int value)
     {
-        checkProgress |= !taskDialog->isHidden() && taskProgress->maximum() == 100 && value > 0 &&
+        checkProgress |= taskDialog->parentWidget() == libraryWindow && taskDialog->isVisible() &&
+                         taskProgress->maximum() == 100 && value > 0 &&
                          taskCounts->text().contains("3 / 3") && taskCounts->text().contains("张/秒");
     });
     const bool checked = waitForWork([&] { checkSelectedLibrary(); });
     disconnect(progressConnection);
     if (!require(checked && checkProgress && libraries.find(independent.id)->check["ok"].toBool(),
-                 "library check shows completed image counts and speed in the task overlay"))
+                 "library check shows completed image counts and speed in its own window"))
     {
         return 1;
     }
     auto canceled = independentBuild;
     canceled.root = root.filePath("canceled-build");
+    bool progressReturnedToMain = false;
     if (!require(waitForWork([&] {
                      runLibraryTask("build-library", libraryBuildRequest(canceled), tr("正在建库…"), canceled);
-                     cancelLibraryTask();
+                     libraryWindow->close();
+                     progressReturnedToMain = taskDialog->parentWidget() == this && taskCancel->isVisible();
+                     taskCancel->click();
                  }) && !QFileInfo::exists(canceled.root) && libraries.find(independent.id) &&
-                 libraryFeedback->text() == tr("任务已取消。"), "cancellation leaves no published library and releases the task"))
+                 progressReturnedToMain && libraryFeedback->text() == tr("任务已取消。"),
+                 "closing the library window keeps the active task cancelable from the main window"))
     {
         return 1;
     }
+    showLibraryWindow();
     const auto asset = QFileInfo(independentDb).dir().filePath("000000.png");
     if (!require(QFile::remove(asset) && waitForWork([&] { checkSelectedLibrary(); }) &&
                  !libraries.find(independent.id)->check["ok"].toBool() &&
@@ -762,7 +819,7 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
             covered += reportCoverage->item(row, column)->data(Qt::UserRole).toLongLong();
         }
     }
-    if (!require(covered == 3 && capture("12-library-report", this), "coverage matrix counts every library record"))
+    if (!require(covered == 3 && capture("12-library-report", libraryWindow), "coverage matrix counts every library record"))
     {
         return 1;
     }
@@ -880,7 +937,7 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
             return 1;
         }
     }
-    switchWorkspace(Workspace::Edit);
+    libraryWindow->close();
     if (!require(documentLibrary(documents[activeDocument]) == activeLibrary(), "project resolves its bound library"))
     {
         return 1;
@@ -916,7 +973,7 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     auto previousPreview = documents[activeDocument].preview;
     refreshLibraryPage(managed.id);
     if (!require(previewCurrent() && makeFixture(3, {320, 240}).save(bitmap) &&
-                 waitForWork([&] { switchWorkspace(Workspace::Library); }) &&
+                 waitForWork([&] { showLibraryWindow(); }) &&
                  waitForWork([&] { syncLibrary(); }) && activeLibrary() != firstLibrary &&
                  documentLibrary(documents[activeDocument]) == activeLibrary() &&
                  documents[activeDocument].preview == previousPreview && !previewCurrent(),
@@ -925,7 +982,7 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         qWarning().noquote() << logOutput->toPlainText();
         return 1;
     }
-    switchWorkspace(Workspace::Edit);
+    libraryWindow->close();
     ui->targetWidth->setValue(96);
     ui->matchWidth->setValue(12);
     ui->matchHeight->setValue(16);
@@ -1146,6 +1203,11 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         return 1;
     }
     for (auto &document : documents) document.dirty = false;
+    if (!require(waitForWork([&] { showLibraryWindow(); }) && libraryWindow->isVisible(),
+                 "library window is open when the main window starts closing"))
+    {
+        return 1;
+    }
     const auto libraryBeforeClose = activeLibrary();
     QElapsedTimer closeTime;
     QString canceledPreviewPath;
@@ -1155,7 +1217,8 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
                      closeTime.start();
                      if (auto captionClose = findChild<QToolButton *>("captionClose")) captionClose->click();
                      else close();
-                 }) && !canceledPreviewPath.isEmpty() && !isVisible() && closeTime.elapsed() < 5000 &&
+                 }) && !canceledPreviewPath.isEmpty() && !isVisible() && !libraryWindow->isVisible() &&
+                 closeTime.elapsed() < 5000 &&
                  !jobTask && !editorTask && !startupTask &&
                  !QFileInfo::exists(canceledPreviewPath) && activeLibrary() == libraryBeforeClose,
                  "window closes promptly during preview and cleans up in-process work"))

@@ -18,6 +18,7 @@
 #include <QImageReader>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QKeySequence>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QNetworkAccessManager>
@@ -125,7 +126,7 @@ MainWindow::MainWindow(QSettings &settings, QWidget *parent)
     setupMenu();
     setupEditor();
     setupExport();
-    setupLibraryPage();
+    setupLibraryWindow();
     setupLogWindow();
     setupDocumentOptions();
     setupPreviewSession();
@@ -171,30 +172,30 @@ void MainWindow::setupMenu()
         openSettings(SettingsPage::Performance);
     });
     connect(ui->actionLanguage, &QAction::triggered, this, [openSettings] { openSettings(SettingsPage::Language); });
-    connect(ui->actionLibrarySettings, &QAction::triggered, this, [this] { switchWorkspace(Workspace::Library); });
+    ui->libraryManagementButton->setToolTip(QStringLiteral("%1 (%2)").arg(
+        ui->libraryManagementButton->accessibleName(),
+        ui->actionLibrarySettings->shortcut().toString(QKeySequence::NativeText)));
+    addAction(ui->actionLibrarySettings);
+    connect(ui->libraryManagementButton, &QToolButton::clicked, ui->actionLibrarySettings, &QAction::trigger);
+    connect(ui->actionLibrarySettings, &QAction::enabledChanged, ui->libraryManagementButton, &QToolButton::setEnabled);
+    connect(ui->actionLibrarySettings, &QAction::triggered, this, &MainWindow::showLibraryWindow);
     connect(ui->actionDeveloperOptions, &QAction::triggered, this, [openSettings] { openSettings(SettingsPage::Developer); });
     connect(ui->actionAbout, &QAction::triggered, this, &MainWindow::showAbout);
     connect(ui->actionCheckUpdates, &QAction::triggered, this, &MainWindow::checkUpdates);
     connect(ui->editWorkspaceButton, &QToolButton::clicked, this, [this] { switchWorkspace(Workspace::Edit); });
     connect(ui->exportWorkspaceButton, &QToolButton::clicked, this, [this] { switchWorkspace(Workspace::Export); });
-    connect(ui->libraryWorkspaceButton, &QToolButton::clicked, this, [this] { switchWorkspace(Workspace::Library); });
     updateRecentMenu();
 }
 
 void MainWindow::switchWorkspace(Workspace workspace)
 {
     ui->workspaces->setCurrentIndex(static_cast<int>(workspace));
-    const QList<QToolButton *> buttons{ui->editWorkspaceButton, ui->exportWorkspaceButton, ui->libraryWorkspaceButton};
+    const QList<QToolButton *> buttons{ui->editWorkspaceButton, ui->exportWorkspaceButton};
     buttons[static_cast<int>(workspace)]->setChecked(true);
     if (workspace == Workspace::Export)
     {
         updateSummaries();
         refreshExportPreview();
-    }
-    else if (workspace == Workspace::Library)
-    {
-        refreshLibraryPage();
-        loadLibrarySummaries();
     }
 }
 
@@ -536,6 +537,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
     startupLibraryChecks.clear();
     const auto startupId = startupLibraryId;
     cancelStartupLibraryCheck(startupId);
+    libraryWindow->hide();
     logWindow->hide();
     event->accept();
 }
@@ -583,9 +585,26 @@ void MainWindow::updateRecentMenu()
 
 bool MainWindow::eventFilter(QObject *object, QEvent *event)
 {
-    if (object == ui->workspaceRoot && (event->type() == QEvent::Resize || event->type() == QEvent::Move))
+    if (event->type() == QEvent::Resize || event->type() == QEvent::Move)
     {
-        taskDialog->setGeometry(ui->workspaceRoot->geometry());
+        if (object == ui->workspaceRoot && taskDialog->parentWidget() == this)
+        {
+            taskDialog->setGeometry(ui->workspaceRoot->geometry());
+        }
+        else if (object == libraryWindow && taskDialog->parentWidget() == libraryWindow)
+        {
+            taskDialog->setGeometry(libraryWindow->rect());
+        }
+    }
+    if (object == libraryWindow && event->type() == QEvent::WindowStateChange &&
+        libraryWindow->isVisible() && !closing && job.type == Job::Library && !taskDialog->isHidden())
+    {
+        const bool wasMinimized = static_cast<QWindowStateChangeEvent *>(event)->oldState().testFlag(Qt::WindowMinimized);
+        const bool minimized = libraryWindow->isMinimized();
+        if (minimized != wasMinimized)
+        {
+            showTaskDialog(minimized ? this : static_cast<QWidget *>(libraryWindow));
+        }
     }
     return handleCanvasEvent(object, event) || QMainWindow::eventFilter(object, event);
 }

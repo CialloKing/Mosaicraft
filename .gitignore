@@ -24,6 +24,7 @@ compile_commands.json
 *.jpg
 *.jpeg
 *.png
+!/desktop/resources/library.png
 !/desktop/resources/mosaicraft-icon.png
 !/desktop/resources/mosaicraft-project-icon.png
 !/desktop/resources/view-modes/*.png

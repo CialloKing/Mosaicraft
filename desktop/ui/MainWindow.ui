@@ -6,7 +6,7 @@
   <property name="minimumSize"><size><width>1080</width><height>690</height></size></property>
   <property name="windowTitle"><string notr="true">Mosaicraft</string></property>
   <property name="styleSheet"><string notr="true"><![CDATA[
-QMainWindow, QWidget#workspaceRoot, QStackedWidget#workspaces { background: #242424; }
+QMainWindow, QWidget#workspaceRoot, QStackedWidget#workspaces, QDialog#libraryWindow { background: #242424; }
 QWidget { color: #e3e3e3; font-size: 13px; }
 QMenuBar, QMenu { background: #282828; color: #e3e3e3; }
 QMenuBar { padding: 3px 9px; border-bottom: 1px solid #424242; }
@@ -16,11 +16,14 @@ QMenu::item { padding: 6px 30px 6px 16px; }
 QMenuBar::item:disabled, QMenu::item:disabled { color: #818181; }
 QMenuBar::item:selected, QMenu::item:selected { background: #464646; }
 QMenu::separator { height: 1px; background: #444444; margin: 3px 7px; }
+QMenu#settingsMenu::item { padding: 5px 12px; }
+QMenu#settingsMenu::separator { margin: 3px 12px; }
 QFrame#workspaceBar, QFrame#libraryToolbar, QFrame#canvasFooter { background: #2c2c2c; border: 1px solid #424242; }
 QFrame#editorCanvasPanel, QFrame#exportPreviewPanel, QFrame#exportDetailsPanel {
  background: #2c2c2c; border: 1px solid #444444; border-radius: 3px;
 }
 QFrame#modeRail { background: #303030; border: 0; border-right: 1px solid #464646; }
+QFrame#libraryRailSeparator { background: #626262; border: 0; }
 QWidget#canvasEmpty, QGraphicsView { background: #171717; border: none; }
 QLabel#brandName { font-size: 18px; font-weight: bold; letter-spacing: 0.5px; }
 QLabel[sectionTitle="true"] { color: #eeeeee; font-size: 15px; font-weight: bold; }
@@ -112,7 +115,6 @@ QProgressBar::chunk { background: #a0a0a0; }
        <item><spacer name="brandSpacing"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeType"><enum>QSizePolicy::Policy::Fixed</enum></property><property name="sizeHint" stdset="0"><size><width>24</width><height>0</height></size></property></spacer></item>
        <item><widget class="QToolButton" name="editWorkspaceButton"><property name="text"><string>编辑</string></property><property name="checkable"><bool>true</bool></property><property name="checked"><bool>true</bool></property><property name="autoExclusive"><bool>true</bool></property><property name="workspaceButton" stdset="0"><bool>true</bool></property></widget></item>
        <item><widget class="QToolButton" name="exportWorkspaceButton"><property name="text"><string>导出</string></property><property name="checkable"><bool>true</bool></property><property name="autoExclusive"><bool>true</bool></property><property name="workspaceButton" stdset="0"><bool>true</bool></property></widget></item>
-       <item><widget class="QToolButton" name="libraryWorkspaceButton"><property name="text"><string>图库</string></property><property name="checkable"><bool>true</bool></property><property name="autoExclusive"><bool>true</bool></property><property name="workspaceButton" stdset="0"><bool>true</bool></property></widget></item>
        <item><spacer name="workspaceSpacer"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>40</width><height>0</height></size></property></spacer></item>
       </layout>
      </widget>
@@ -181,6 +183,19 @@ QProgressBar::chunk { background: #a0a0a0; }
                    <property name="checkable"><bool>true</bool></property>
                    <property name="autoExclusive"><bool>true</bool></property>
                    <property name="enabled"><bool>false</bool></property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QFrame" name="libraryRailSeparator">
+                   <property name="minimumHeight"><number>1</number></property>
+                   <property name="maximumHeight"><number>1</number></property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QToolButton" name="libraryManagementButton">
+                   <property name="icon"><iconset><normaloff>:/icons/library.png</normaloff></iconset></property>
+                   <property name="iconSize"><size><width>24</width><height>24</height></size></property>
+                   <property name="accessibleName"><string>图库管理</string></property>
                   </widget>
                  </item>
                  <item><spacer name="modeSpacer"><property name="orientation"><enum>Qt::Orientation::Vertical</enum></property><property name="sizeHint" stdset="0"><size><width>1</width><height>32</height></size></property></spacer></item>
@@ -480,7 +495,6 @@ QProgressBar::chunk { background: #a0a0a0; }
         </item>
        </layout>
       </widget>
-      <widget class="QWidget" name="libraryPage"/>
      </widget>
     </item>
    </layout>
@@ -494,7 +508,8 @@ QProgressBar::chunk { background: #a0a0a0; }
    </widget>
    <widget class="QMenu" name="settingsMenu">
     <property name="title"><string>设置</string></property>
-    <addaction name="actionGeneralSettings"/><addaction name="actionPerformance"/><addaction name="actionLibrarySettings"/><addaction name="actionLanguage"/><addaction name="actionDeveloperOptions"/>
+    <addaction name="actionGeneralSettings"/><addaction name="actionPerformance"/><addaction name="actionLanguage"/><addaction name="actionDeveloperOptions"/>
+    <addaction name="separator"/><addaction name="actionLibrarySettings"/>
    </widget>
    <widget class="QMenu" name="helpMenu">
     <property name="title"><string>帮助</string></property>
@@ -511,7 +526,11 @@ QProgressBar::chunk { background: #a0a0a0; }
   <action name="actionGeneralSettings"><property name="text"><string>通用设置…</string></property></action>
   <action name="actionDeveloperOptions"><property name="text"><string>开发者选项…</string></property></action>
   <action name="actionPerformance"><property name="text"><string>性能…</string></property></action>
-  <action name="actionLibrarySettings"><property name="text"><string>图库管理</string></property></action>
+  <action name="actionLibrarySettings">
+   <property name="text"><string>图库管理…</string></property>
+   <property name="shortcut"><string notr="true">Ctrl+L</string></property>
+   <property name="autoRepeat"><bool>false</bool></property>
+  </action>
   <action name="actionLanguage"><property name="text"><string>语言…</string></property></action>
   <action name="actionAbout"><property name="text"><string>关于 Mosaicraft</string></property></action>
   <action name="actionCheckUpdates"><property name="text"><string>检查更新…</string></property></action>

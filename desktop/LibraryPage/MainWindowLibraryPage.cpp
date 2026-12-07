@@ -5,10 +5,10 @@
 #include "LibraryLocation.h"
 #include "LibraryDialog.h"
 #include "core/ManagedLibrary.h"
-#include "ui_MainWindow.h"
 
 #include <QDateTime>
 #include <QDesktopServices>
+#include <QDialog>
 #include <QHeaderView>
 #include <QLocale>
 #include <QDir>
@@ -16,6 +16,7 @@
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QItemSelectionModel>
+#include <QLabel>
 #include <QListView>
 #include <QMessageBox>
 #include <QPushButton>
@@ -49,9 +50,18 @@ QString displayPath(const QString &path)
 }
 }
 
-void MainWindow::setupLibraryPage()
+void MainWindow::setupLibraryWindow()
 {
-    auto *page = new QVBoxLayout(ui->libraryPage);
+    libraryWindow = new QDialog(this, Qt::Window);
+    libraryWindow->setObjectName("libraryWindow");
+    libraryWindow->setWindowTitle(tr("图库管理"));
+    libraryWindow->setAttribute(Qt::WA_QuitOnClose, false);
+    libraryWindow->resize(960, 620);
+    libraryContent = new QWidget(libraryWindow);
+    auto *windowLayout = new QVBoxLayout(libraryWindow);
+    windowLayout->setContentsMargins(0, 0, 0, 0);
+    windowLayout->addWidget(libraryContent);
+    auto *page = new QVBoxLayout(libraryContent);
     page->setContentsMargins(16, 14, 16, 14);
     auto *columns = new QHBoxLayout;
     columns->setSpacing(16);
@@ -60,17 +70,18 @@ void MainWindow::setupLibraryPage()
     auto *actions = new QVBoxLayout;
     columns->addLayout(actions);
     const auto section = [&](const QString &text) {
-        auto *title = new QLabel(text, ui->libraryPage);
+        auto *title = new QLabel(text, libraryContent);
         title->setProperty("sectionTitle", true);
         actions->addWidget(title);
     };
     const auto button = [&](const QString &text, const char *name) {
-        auto *control = new QPushButton(text, ui->libraryPage);
+        auto *control = new QPushButton(text, libraryContent);
         control->setObjectName(QString::fromLatin1(name));
+        control->setAutoDefault(false);
         actions->addWidget(control);
         return control;
     };
-    section(tr("图库管理"));
+    section(tr("图库"));
     libraryNew = button(tr("新建图库…"), "libraryNewButton");
     libraryImport = button(tr("导入图库…"), "libraryImportButton");
     libraryDefault = button(tr("设为默认"), "libraryDefaultButton");
@@ -87,13 +98,13 @@ void MainWindow::setupLibraryPage()
     librarySettings = button(tr("图库设置…"), "librarySettingsButton");
     actions->addStretch();
 
-    libraryViews = new QStackedWidget(ui->libraryPage);
+    libraryViews = new QStackedWidget(libraryContent);
     columns->addWidget(libraryViews, 1);
     libraryOverview = new QWidget(libraryViews);
     libraryViews->addWidget(libraryOverview);
     auto *items = new QVBoxLayout(libraryOverview);
     items->setContentsMargins(0, 0, 0, 0);
-    libraryHeading = new QLabel(ui->libraryPage);
+    libraryHeading = new QLabel(libraryOverview);
     libraryHeading->setProperty("sectionTitle", true);
     items->addWidget(libraryHeading);
     libraryList = new QListView(libraryOverview);
@@ -106,7 +117,7 @@ void MainWindow::setupLibraryPage()
     libraryList->setSpacing(5);
     libraryList->setStyleSheet("QListView::item { padding: 9px 14px; border-radius: 5px; }");
     items->addWidget(libraryList, 1);
-    libraryFeedback = new QLabel(ui->libraryPage);
+    libraryFeedback = new QLabel(libraryContent);
     libraryFeedback->setTextFormat(Qt::PlainText);
     libraryFeedback->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
     libraryFeedback->setWordWrap(true);
@@ -118,6 +129,7 @@ void MainWindow::setupLibraryPage()
     report->setContentsMargins(0, 0, 0, 0);
     auto *header = new QHBoxLayout;
     auto *back = new QPushButton(tr("返回图库"), libraryReportPage);
+    back->setAutoDefault(false);
     reportHeading = new QLabel(libraryReportPage);
     reportHeading->setTextFormat(Qt::PlainText);
     reportHeading->setProperty("sectionTitle", true);
@@ -192,7 +204,7 @@ void MainWindow::setupLibraryPage()
         const auto id = selection(libraryList);
         const auto *entry = libraries.find(id);
         const auto name = entry ? entry->name : QString{};
-        if (entry && QMessageBox::question(this, tr("移除图库"),
+        if (entry && QMessageBox::question(libraryWindow, tr("移除图库"),
                  tr("从列表移除“%1”？图库文件会保留。").arg(name),
                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes)
         {
@@ -212,6 +224,26 @@ void MainWindow::setupLibraryPage()
     });
     libraryFeedback->setText(libraries.error());
     updateLibraryActions();
+}
+
+void MainWindow::showLibraryWindow()
+{
+    const bool opening = !libraryWindow->isVisible();
+    if (opening)
+    {
+        refreshLibraryPage();
+    }
+    if (libraryWindow->isMinimized())
+    {
+        libraryWindow->setWindowState(libraryWindow->windowState() & ~Qt::WindowMinimized);
+    }
+    libraryWindow->show();
+    libraryWindow->raise();
+    libraryWindow->activateWindow();
+    if (opening)
+    {
+        loadLibrarySummaries();
+    }
 }
 
 void MainWindow::refreshLibraryPage(const QString &select)
@@ -323,7 +355,7 @@ void MainWindow::loadLibrarySummaries()
 
 void MainWindow::importLibrary()
 {
-    const auto directory = QFileDialog::getExistingDirectory(this, tr("选择要导入的图库目录"));
+    const auto directory = QFileDialog::getExistingDirectory(libraryWindow, tr("选择要导入的图库目录"));
     if (directory.isEmpty())
     {
         return;
@@ -486,14 +518,14 @@ QString MainWindow::saveLibraryCheck(const QString &id, const QString &database,
     {
         startupLibraryChecks.removeAll(id);
     }
-    if (ui->workspaces->currentWidget() == ui->libraryPage)
+    if (libraryWindow->isVisible())
     {
         refreshLibraryPage();
-        if (saved && selection(libraryList) == id && libraryViews->currentWidget() == libraryReportPage &&
-            libraryReports.contains(id))
-        {
-            renderLibraryReport(checked, libraryReports.value(id)["stats"].toObject());
-        }
+    }
+    if (saved && selection(libraryList) == id && libraryViews->currentWidget() == libraryReportPage &&
+        libraryReports.contains(id))
+    {
+        renderLibraryReport(checked, libraryReports.value(id)["stats"].toObject());
     }
     if (!saved)
     {
@@ -512,7 +544,7 @@ void MainWindow::createLibrary()
 {
     LibraryEntry entry;
     bool makeDefault = false;
-    if (!editLibraryEntry(this, entry, true, makeDefault, deviceProbe()))
+    if (!editLibraryEntry(libraryWindow, entry, true, makeDefault, deviceProbe()))
     {
         return;
     }
@@ -539,7 +571,7 @@ void MainWindow::editLibrary()
         edited.options.size = {summary["width"].toInt(), summary["height"].toInt()};
     }
     bool makeDefault = false;
-    if (editLibraryEntry(this, edited, false, makeDefault, deviceProbe()))
+    if (editLibraryEntry(libraryWindow, edited, false, makeDefault, deviceProbe()))
     {
         const auto *current = libraries.find(edited.id);
         if (!current)
@@ -568,9 +600,9 @@ void MainWindow::appendLibrary()
         return;
     }
     auto append = *entry;
-    const auto source = QFileDialog::getExistingDirectory(this, tr("选择要追加的素材目录"), append.source);
+    const auto source = QFileDialog::getExistingDirectory(libraryWindow, tr("选择要追加的素材目录"), append.source);
     if (source.isEmpty() ||
-        QMessageBox::question(this, tr("追加素材"),
+        QMessageBox::question(libraryWindow, tr("追加素材"),
             tr("将素材追加到“%1”？已有编号文件名可能重排，素材 ID 和使用统计会保留。").arg(append.name),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
     {

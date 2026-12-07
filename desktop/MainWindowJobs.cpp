@@ -301,6 +301,13 @@ void MainWindow::setupTaskDialog()
     layout->addWidget(panel, 0, 0, Qt::AlignCenter);
     taskDialog->hide();
     ui->workspaceRoot->installEventFilter(this);
+    libraryWindow->installEventFilter(this);
+    connect(libraryWindow, &QDialog::finished, this, [this] {
+        if (taskDialog->parentWidget() == libraryWindow && !taskDialog->isHidden())
+        {
+            showTaskDialog(this);
+        }
+    });
 
     backgroundProgressLabel = new QLabel(this);
     backgroundProgressLabel->setTextFormat(Qt::PlainText);
@@ -324,11 +331,22 @@ void MainWindow::setTaskMessage(const QString &message)
     taskProgress->setRange(0, 0);
     taskCounts->clear();
     taskCounts->hide();
-    if (!taskDialog->isHidden()) return;
-
     for (auto action : ui->menuBar->actions()) action->setEnabled(false);
+    ui->actionLibrarySettings->setEnabled(false);
     ui->workspaceRoot->setEnabled(false);
-    taskDialog->setGeometry(ui->workspaceRoot->geometry());
+    libraryContent->setEnabled(false);
+    const bool showInLibrary = !closing && job.type == Job::Library &&
+                               libraryWindow->isVisible() && !libraryWindow->isMinimized();
+    showTaskDialog(showInLibrary ? static_cast<QWidget *>(libraryWindow) : this);
+}
+
+void MainWindow::showTaskDialog(QWidget *window)
+{
+    if (taskDialog->parentWidget() != window)
+    {
+        taskDialog->setParent(window);
+    }
+    taskDialog->setGeometry(window == this ? ui->workspaceRoot->geometry() : window->rect());
     taskDialog->show();
     taskDialog->raise();
     taskDialog->setFocus();
@@ -338,6 +356,8 @@ void MainWindow::dismissTaskDialog()
 {
     taskDialog->hide();
     ui->workspaceRoot->setEnabled(true);
+    libraryContent->setEnabled(true);
+    ui->actionLibrarySettings->setEnabled(true);
     taskCancel->hide();
     for (auto action : ui->menuBar->actions()) action->setEnabled(true);
 

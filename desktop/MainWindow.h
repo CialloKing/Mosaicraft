@@ -59,7 +59,7 @@ protected:
 #endif
 
 private:
-    enum class Workspace { Edit, Export, Library };
+    enum class Workspace { Edit, Export };
     enum class Job { None, Export, PortablePreview, Library };
     enum class ViewMode { Target, Result, Compare };
 
@@ -110,7 +110,8 @@ private:
     void setupEditor();
     void setupExport();
     void setupDocumentOptions();
-    void setupLibraryPage();
+    void setupLibraryWindow();
+    void showLibraryWindow();
     void startLibraryChecks();
     void checkNextStartupLibrary();
     void finishStartupLibraryCheck(quint64 id, DesktopTaskResult result);
@@ -125,6 +126,7 @@ private:
     void probeCapabilities(QDialog &dialog, std::function<void(const DesktopCapabilities &)> done);
     QString progressStageLabel(const QString &stage) const;
     void setupTaskDialog();
+    void showTaskDialog(QWidget *window);
     void setTaskMessage(const QString &message);
     void dismissTaskDialog();
     void stopTasks();
@@ -242,6 +244,8 @@ private:
     QList<QWidget *> fields;
     QVector<Document> documents;
     QJsonObject defaultOptions;
+    QDialog *libraryWindow = nullptr;
+    QWidget *libraryContent = nullptr;
     QListView *libraryList = nullptr;
     QStandardItemModel *libraryModel = nullptr;
     QLabel *libraryHeading = nullptr;

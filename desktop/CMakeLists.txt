@@ -44,12 +44,13 @@ qt_add_executable(MosaicraftDesktop WIN32 MACOSX_BUNDLE
 target_link_libraries(MosaicraftDesktop PRIVATE Qt6::Widgets Qt6::Network Mosaicraft::Core)
 
 set(mosaicraft_icon_dir "${CMAKE_CURRENT_SOURCE_DIR}/resources")
-# The view-mode PNGs are 4x exports of the SVG sources and load with Qt's built-in PNG support.
+# The toolbar PNGs are 4x exports of the SVG sources and load with Qt's built-in PNG support.
 qt_add_resources(MosaicraftDesktop mosaicraft_icons
     PREFIX "/icons"
     BASE "${mosaicraft_icon_dir}"
     FILES
         "${mosaicraft_icon_dir}/mosaicraft-icon.png"
+        "${mosaicraft_icon_dir}/library.png"
         "${mosaicraft_icon_dir}/view-modes/target.png"
         "${mosaicraft_icon_dir}/view-modes/result.png"
         "${mosaicraft_icon_dir}/view-modes/compare.png"

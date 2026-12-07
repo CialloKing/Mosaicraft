@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <title>图库管理</title>
+  <rect x="3" y="5" width="21" height="16" rx="2.5" fill="#7E7E7E"/>
+  <rect x="8" y="11" width="21" height="16" rx="2.5" fill="#E6E6E6"/>
+  <path d="M10.75 13H26.25A.75.75 0 0 1 27 13.75V22L23.14 18.14A.9.9 0 0 0 21.86 18.14L17.75 22.25 15.64 20.14A.9.9 0 0 0 14.36 20.14L10 24.5V13.75A.75.75 0 0 1 10.75 13Z" fill="#7E7E7E"/>
+  <circle cx="14.5" cy="16.75" r="1.45" fill="#E6E6E6"/>
+</svg>
