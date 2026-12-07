@@ -1,6 +1,6 @@
 # GPU 后端与精度模式
 
-v1.15.27 的 Windows/Linux 双后端包可选 CPU、CUDA、Vulkan，macOS ARM64 包使用 CPU。Metal 可从源码启用。实际设备及驱动状态可用 `mosaicraft devices --json` 检查。[下载与运行](quick-start.md#下载与运行)
+v1.15.28 的 Windows/Linux 双后端包可选 CPU、CUDA、Vulkan，macOS ARM64 包使用 CPU。Metal 可从源码启用。实际设备及驱动状态可用 `mosaicraft devices --json` 检查。[下载与运行](quick-start.md#下载与运行)
 
 ## 选择后端与设备
 
