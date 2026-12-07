@@ -2939,6 +2939,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
         m_preview->targetVersion = targetVersion;
         m_preview->libraryVersion = libraryVersion;
         m_preview->dbPath = db.path();
+        m_preview->libraryUuid = db.getMeta("library_uuid");
         m_preview->catalog = m_previewWorkspace->catalog;
         const auto editIdentity = preparedKey + ":" + std::to_string(cfg.tileW) + ":" +
                                   std::to_string(cfg.tileH) + ":" + std::to_string(libraryVersion) + ":" + db.path();

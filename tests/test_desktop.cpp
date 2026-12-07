@@ -1165,6 +1165,20 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         {
             return 1;
         }
+        changed = input;
+        changed.snapshot = retry.path().toStdU16String();
+        mosaicraft::RuntimeContext repeated(false);
+        const auto reused = session.preview(std::move(changed), repeated);
+        const auto &metrics = reused.status.runtime.metrics;
+        if (!require(reused.status.ok && metrics.count("editorPreviewSnapshotBytes") &&
+                     metrics.at("editorPreviewSnapshotBytes") == 0 &&
+                     metrics.at("editorPreviewSnapshotReusedBytes") > 0 &&
+                     metrics.at("editorPreviewSnapshotPinnedBytes") > 0 &&
+                     cv::norm(*rendered.overview, *reused.overview, cv::NORM_INF) == 0,
+                     "repeat matching reuses compressed versions and preserves the overview"))
+        {
+            return 1;
+        }
     }
     // 严格的小预算可复现多标签页的回收，不依赖测试机器的空闲内存。
     {

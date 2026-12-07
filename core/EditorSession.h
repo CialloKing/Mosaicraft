@@ -26,6 +26,7 @@ struct EditorPreviewRequest
     std::vector<EditorEdit> edits;
     std::string layout;
     int document = -1;
+    std::shared_ptr<const void> snapshotOwner;
 };
 
 // BGR pixels share storage with the published frame. Replacements create a new overview.
@@ -37,9 +38,13 @@ struct EditorOverview
     EditorPixels blend(double strength) const;
 };
 
+struct EditorSnapshotSegment;
+
 struct EditorTileSpan
 {
     uint64_t offset = 0, bytes = 0;
+    std::shared_ptr<const EditorSnapshotSegment> segment;
+    int identity = 0;
 };
 
 class ImageCache;
@@ -51,6 +56,7 @@ struct EditorTileRaster
     double overlay = 0;
     int columns = 0, rows = 0, width = 0, height = 0;
 
+    int cacheKey(const EditorTileSpan &span, uint32_t key) const;
     EditorPixels loadBase(EditorTileSpan span, uint32_t key, ImageCache &base) const;
     EditorPixels load(EditorTileSpan span, uint32_t key, size_t position, ImageCache &base) const;
 };

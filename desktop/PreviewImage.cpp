@@ -479,7 +479,8 @@ void PreviewImage::paint(QPainter *painter, QRectF visible, qreal density, const
                     const auto asset = tileKeys[size_t(row) * grid.width() + column];
                     if (raster->reference || !tile)
                     {
-                        native = displayPixels(baseTiles->findShared(int(asset), tileSize.width(), tileSize.height()));
+                        native = displayPixels(baseTiles->findShared(raster->cacheKey(spans[asset], asset),
+                                                                    tileSize.width(), tileSize.height()));
                         tile = native.isNull() ? nullptr : &native;
                     }
                 }

@@ -99,6 +99,7 @@ struct MosaicSelection
     };
     static constexpr int recommendationLimit = 60;
     std::string matchingKey, dbPath, featureBackend, scoreBackend;
+    std::string libraryUuid;
     uint64_t targetVersion = 0, libraryVersion = 0;
     std::string editKey;
     size_t manualEdits = 0;

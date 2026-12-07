@@ -597,6 +597,7 @@ void MainWindow::generatePreview()
     mosaicraft::EditorPreviewRequest input;
     input.mosaic = buildMosaicRequest(document, previewName, true);
     input.snapshot = mosaicraft::u8path(pendingPreview->path().toStdString());
+    input.snapshotOwner = pendingPreview;
     input.layout = document.layout.toStdString();
     input.document = document.id;
     for (const auto value : document.edits)
