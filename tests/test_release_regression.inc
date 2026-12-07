@@ -870,6 +870,31 @@ TEST_CASE("portable HTML stays renderable after relocation and rejects corrupt m
     const auto archive = readBytesUnicode(request.outputPath);
     CHECK_FALSE(run(&ProjectService::pack));
     CHECK(readBytesUnicode(request.outputPath) == archive);
+    const auto manifestPath = utf8(relocated / "project.json");
+    const auto bytes = readBytesUnicode(manifestPath);
+    const auto manifest = nlohmann::json::parse(bytes);
+    const auto sourcePath = utf8(relocated / u8path(manifest.at("assets").at(0).at("path").get<std::string>()));
+    const auto source = readBytesUnicode(sourcePath);
+    REQUIRE_FALSE(source.empty());
+    auto changed = source;
+    changed.front() ^= 1;
+    bool mutated = false;
+    // 在预检结束后修改同等长度的资源，打包仍需核对归档里的摘要。
+    RuntimeContext interrupted(false, [&](const std::string &stage)
+    {
+        if (stage == "packing_project")
+        {
+            mutated = writeBytesUnicode(sourcePath, changed);
+        }
+    });
+    request.overwrite = true;
+    const auto rejected = project.pack(request, interrupted);
+    request.overwrite = false;
+    REQUIRE(mutated);
+    REQUIRE(writeBytesUnicode(sourcePath, source));
+    CHECK_FALSE(rejected.ok);
+    CHECK(rejected.runtime.diagnostic.code == "project_pack_failed");
+    CHECK(readBytesUnicode(request.outputPath) == archive);
     mz_zip_archive zip{};
     REQUIRE(mz_zip_reader_init_mem(&zip, archive.data(), archive.size(), 0));
     const std::unique_ptr<mz_zip_archive, decltype(&mz_zip_reader_end)> reader(&zip, mz_zip_reader_end);
@@ -885,6 +910,7 @@ TEST_CASE("portable HTML stays renderable after relocation and rejects corrupt m
         REQUIRE_FALSE(file.m_is_directory);
         std::vector<uint8_t> contents(static_cast<size_t>(file.m_uncomp_size));
         REQUIRE(mz_zip_reader_extract_to_mem(&zip, index, contents.data(), contents.size(), 0));
+        CHECK(contents == readBytesUnicode(utf8(relocated / u8path(name.substr(top.size())))));
         const auto path = extracted / u8path(name);
         fs::create_directories(path.parent_path());
         REQUIRE(writeBytesUnicode(utf8(path), contents));
@@ -900,9 +926,6 @@ TEST_CASE("portable HTML stays renderable after relocation and rejects corrupt m
     CHECK(readBytesUnicode(request.outputPath) == rendered);
     request.projectPath = utf8(relocated);
     request.outputPath = utf8(workspace.mosaicPath());
-    const auto manifestPath = utf8(relocated / "project.json");
-    const auto bytes = readBytesUnicode(manifestPath);
-    const auto manifest = nlohmann::json::parse(bytes);
     for (int mutation = 0; mutation < 4; ++mutation)
     {
         auto changed = manifest;

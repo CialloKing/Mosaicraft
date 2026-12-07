@@ -375,6 +375,103 @@ void savePng(const fs::path &path, const cv::Mat &image)
         throw std::runtime_error("cannot encode project resource: " + pathToUtf8(path));
     }
 }
+
+void archiveManifest(mz_zip_archive &zip, const Project &project, const std::string &archiveName)
+{
+    const auto path = resourcePath(project.root, "project.json");
+    const auto size = fs::file_size(path);
+    if (size > manifestLimit)
+    {
+        throw std::invalid_argument("project manifest exceeds 128 MiB");
+    }
+    // 校验和写入同一份清单字节，避免打包期间重读到另一份清单。
+    std::string bytes(static_cast<size_t>(size), '\0');
+    std::ifstream input(path, std::ios::binary);
+    if (!input.read(bytes.data(), static_cast<std::streamsize>(size)) ||
+        input.peek() != std::char_traits<char>::eof() || input.bad() || json::parse(bytes) != project.manifest)
+    {
+        throw std::runtime_error("project manifest changed during packing");
+    }
+    const auto read = [](void *opaque, mz_uint64 offset, void *buffer, size_t count) -> size_t
+    {
+        const auto &source = *static_cast<const std::string *>(opaque);
+        if (offset >= source.size())
+        {
+            return 0;
+        }
+        return source.copy(static_cast<char *>(buffer), count, static_cast<size_t>(offset));
+    };
+    if (!mz_zip_writer_add_read_buf_callback(&zip, archiveName.c_str(), read, &bytes, size, nullptr, nullptr, 0,
+                                             MZ_NO_COMPRESSION, nullptr, 0, nullptr, 0))
+    {
+        throw std::runtime_error("cannot archive project resource: project.json");
+    }
+}
+
+void archiveResource(mz_zip_archive &zip, const Project &project, const json &resource, const std::string &prefix)
+{
+    const auto &name = resource.at("path").get_ref<const std::string &>();
+    const auto path = resourcePath(project.root, name);
+    if (!fs::is_regular_file(path))
+    {
+        throw std::runtime_error("cannot archive project resource: " + name);
+    }
+    struct Input
+    {
+        std::ifstream stream;
+        picosha2::hash256_one_by_one hash;
+        uint64_t bytesRead = 0;
+        bool failed = false;
+    };
+    Input input;
+    input.stream.open(path, std::ios::binary);
+    if (!input.stream)
+    {
+        throw std::runtime_error("cannot archive project resource: " + name);
+    }
+    const auto size = resource.at("bytes").get<uint64_t>();
+    if (size == 0)
+    {
+        // miniz 不会调用空条目的读取回调，仍需确认文件确实为空。
+        input.stream.peek();
+    }
+    const auto read = [](void *opaque, mz_uint64 offset, void *buffer, size_t count) -> size_t
+    {
+        auto &source = *static_cast<Input *>(opaque);
+        if (offset != source.bytesRead)
+        {
+            source.failed = true;
+            return 0;
+        }
+        try
+        {
+            auto *bytes = static_cast<char *>(buffer);
+            source.stream.read(bytes, static_cast<std::streamsize>(count));
+            const auto length = static_cast<size_t>(source.stream.gcount());
+            source.hash.process(bytes, bytes + length);
+            source.bytesRead += length;
+            return length;
+        }
+        catch (...)
+        {
+            // 让 miniz 先释放它的缓冲区，再由调用方放弃临时归档。
+            source.failed = true;
+            return 0;
+        }
+    };
+    if (!mz_zip_writer_add_read_buf_callback(&zip, (prefix + name).c_str(), read, &input, size, nullptr, nullptr, 0,
+                                             MZ_NO_COMPRESSION, nullptr, 0, nullptr, 0))
+    {
+        throw std::runtime_error("cannot archive project resource: " + name);
+    }
+    // 以 ZIP 实际接收的字节为准，重读源文件可能漏掉打包过程中发生的修改。
+    input.hash.finish();
+    if (input.failed || !input.stream.eof() || input.stream.bad() || input.bytesRead != size ||
+        picosha2::get_hash_hex_string(input.hash) != resource.at("sha256").get_ref<const std::string &>())
+    {
+        throw std::runtime_error("project resource missing, truncated or checksum mismatch: " + name);
+    }
+}
 } // namespace
 
 std::string sha256File(const fs::path &path)
@@ -722,47 +819,20 @@ ServiceResult ProjectService::pack(const ProjectRequest &request, RuntimeContext
                 mz_zip_writer_end(&zip);
             }
         } guard{zip};
-        std::vector<std::string> names{"project.json"};
-        std::unordered_map<std::string, const json *> resourceTable;
-        for (const auto &resource : project.manifest["resources"])
-        {
-            names.push_back(resource["path"]);
-            resourceTable[resource["path"].get<std::string>()] = &resource;
-        }
-        const auto top = pathToUtf8(project.root.filename());
+        const auto prefix = pathToUtf8(project.root.filename()) + "/";
+        const auto &resources = project.manifest.at("resources");
+        const auto total = resources.size() + 1;
         runtime.stage("packing_project");
-        size_t completed = 0;
-        for (const auto &name : names)
+        runtime.checkCanceled();
+        archiveManifest(zip, project, prefix + "project.json");
+        size_t completed = 1;
+        runtime.advance("resources", completed, total, "files");
+        for (const auto &resource : resources)
         {
-            const auto path = resourcePath(project.root, name);
-            std::ifstream input(path, std::ios::binary);
-            const auto read = [](void *opaque, mz_uint64 offset, void *buffer, size_t size) -> size_t
-            {
-                auto &stream = *static_cast<std::ifstream *>(opaque);
-                stream.clear();
-                stream.seekg(static_cast<std::streamoff>(offset));
-                stream.read(static_cast<char *>(buffer), static_cast<std::streamsize>(size));
-                return static_cast<size_t>(stream.gcount());
-            };
-            if (!mz_zip_writer_add_read_buf_callback(&zip, (top + "/" + name).c_str(), read, &input,
-                                                     fs::file_size(path), nullptr, nullptr, 0, MZ_NO_COMPRESSION,
-                                                     nullptr, 0, nullptr, 0))
-            {
-                throw std::runtime_error("cannot archive project resource: " + name);
-            }
-            if (name == "project.json")
-            {
-                std::ifstream current(path, std::ios::binary);
-                if (json::parse(current) != project.manifest)
-                {
-                    throw std::runtime_error("project manifest changed during packing");
-                }
-            }
-            else
-            {
-                verifyResource(project, *resourceTable.at(name), false);
-            }
-            runtime.advance("resources", ++completed, names.size(), "files");
+            runtime.checkCanceled();
+            archiveResource(zip, project, resource, prefix);
+            ++completed;
+            runtime.advance("resources", completed, total, "files", completed == total);
         }
         if (!mz_zip_writer_finalize_archive(&zip))
         {
