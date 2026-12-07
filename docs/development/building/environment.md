@@ -40,6 +40,10 @@ Linux 示例中的 SDK 路径通常为 `"$HOME/Qt/6.12.0/gcc_64"` 和 `/usr/loca
 
 `-DVCPKG_ROOT` 可以指定 Visual Studio 的 `VC/vcpkg` 目录或已锁定提交的 Git 检出。重新使用同一 Windows 构建目录时，切换 vcpkg 会刷新该目录的 CMake 缓存。传 `-DVCPKG_INSTALLED_DIR=<已安装依赖的根目录>` 可直接复用其中与目标 triplet 和功能匹配的依赖。用 `-DTARGET_ARCH=arm64` 在 Windows 选择 ARM64 目标，Qt 路径应指向 ARM64 套件，vcpkg 主机工具仍按实际主机架构选择。
 
+本地安装依赖时，vcpkg 按机器可用的逻辑处理器数自动选择编译并发。终端中已设置的 `VCPKG_MAX_CONCURRENCY` 会指定并发上限。GitHub Actions 的依赖构建在 Windows 和 Linux 使用 4 路并发，在 macOS 使用 2 路。
+
+Windows 本地终端会显示依赖包的 CMake 探测和 Ninja 构建进度。详细输出可在 `build/vcpkg-buildtrees/` 对应包的日志中查看。
+
 ## 从零搭建
 
 ### Windows
