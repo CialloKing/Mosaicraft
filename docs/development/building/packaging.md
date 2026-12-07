@@ -10,7 +10,7 @@ cmake --build build/dev-cpu --config Release --target mosaicraft_test_targets --
 ctest --test-dir build/dev-cpu -C Release --no-tests=error --output-on-failure
 ```
 
-普通配置默认构建 `mosaicraft` 和 `MosaicraftWebUI`。Qt 配置默认构建 `MosaicraftDesktop` 和带 `desktop-worker` 的 CLI，需同时构建 Web UI 时加 `-DDESKTOP_WEBUI=ON` 运行环境脚本，或直接配置项目选项 `MOSAICRAFT_DESKTOP_WEBUI`。产物位于 `<构建目录>/Release/bin`。macOS 桌面产物为 `MosaicraftDesktop.app`。
+普通配置默认构建 `mosaicraft` 和 `MosaicraftWebUI`。Qt 配置默认构建 `MosaicraftDesktop` 和可独立运行的 `mosaicraft` CLI。桌面端在进程内调用核心库。需同时构建 Web UI 时加 `-DDESKTOP_WEBUI=ON` 运行环境脚本，或直接配置项目选项 `MOSAICRAFT_DESKTOP_WEBUI`。产物位于 `<构建目录>/Release/bin`。macOS 桌面产物为 `MosaicraftDesktop.app`。
 
 `mosaicraft_test_targets` 编译当前配置的测试及产品目标。也可配置 `-DTESTS=ON`，让普通构建同时编译测试。Windows 切换配置用 `--config RelWithDebInfo`，Linux/macOS 的 Ninja 在配置时设 `-DCMAKE_BUILD_TYPE=RelWithDebInfo`。运行 CTest 时传对应的 `-C`。Windows 可用桌面构建目录执行 `ctest --test-dir build/dev-desktop -C Release -R '^desktop_smoke$' --no-tests=error --output-on-failure`，覆盖真实建库、预览、换图、保存、重开和导出。当前 Windows 和 Linux 桌面归档会先单独检查 CLI，再从可执行路径隐藏它并运行 Qt 冒烟。历史归档沿用该版本的 worker 验证流程。
 
