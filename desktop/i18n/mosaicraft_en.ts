@@ -13,6 +13,93 @@
     </message>
 </context>
 <context>
+    <name>LibraryWindow</name>
+    <message>
+        <source>亮度 L* 与色系覆盖</source>
+        <translation>L* Lightness and Hue Coverage</translation>
+    </message>
+    <message>
+        <source>占比</source>
+        <translation>Share</translation>
+    </message>
+    <message>
+        <source>同步来源</source>
+        <translation>Sync Source</translation>
+    </message>
+    <message>
+        <source>图库</source>
+        <translation>Libraries</translation>
+    </message>
+    <message>
+        <source>图库报告</source>
+        <translation>Library Report</translation>
+    </message>
+    <message>
+        <source>图库管理</source>
+        <translation>Manage Libraries</translation>
+    </message>
+    <message>
+        <source>图库维护</source>
+        <translation>Maintenance</translation>
+    </message>
+    <message>
+        <source>图库设置…</source>
+        <translation>Library Settings…</translation>
+    </message>
+    <message>
+        <source>完整性检查</source>
+        <translation>Integrity Check</translation>
+    </message>
+    <message>
+        <source>导入图库…</source>
+        <translation>Import Library…</translation>
+    </message>
+    <message>
+        <source>平均 LAB 色相分布</source>
+        <translation>Mean LAB Hue Distribution</translation>
+    </message>
+    <message>
+        <source>我的图库</source>
+        <translation>My Libraries</translation>
+    </message>
+    <message>
+        <source>打开目录</source>
+        <translation>Open Folder</translation>
+    </message>
+    <message>
+        <source>数量</source>
+        <translation>Count</translation>
+    </message>
+    <message>
+        <source>新建图库…</source>
+        <translation>New Library…</translation>
+    </message>
+    <message>
+        <source>移除图库…</source>
+        <translation>Remove Library…</translation>
+    </message>
+    <message>
+        <source>素材操作</source>
+        <translation>Assets</translation>
+    </message>
+    <message>
+        <source>色系</source>
+        <translation>Hue</translation>
+    </message>
+    <message>
+        <source>设为默认</source>
+        <translation>Set as Default</translation>
+    </message>
+    <message>
+        <source>返回图库</source>
+        <translation>Back to Libraries</translation>
+    </message>
+    <message>
+        <source>追加素材…</source>
+        <translation>Add Assets…</translation>
+    </message>
+</context>
+<context>
     <name>MainWindow</name>
     <message>
         <source>正在验证参数…</source>
@@ -1073,20 +1160,12 @@ A local Qt Widgets workspace.</translation>
         <translation>Neutral</translation>
     </message>
     <message>
-        <source>亮度 L* 与色系覆盖</source>
-        <translation>L* Lightness and Hue Coverage</translation>
-    </message>
-    <message>
         <source>从列表移除“%1”？图库文件会保留。</source>
         <translation>Remove “%1” from the list? Its files will remain on disk.</translation>
     </message>
     <message>
         <source>任务已取消。</source>
         <translation>Task canceled.</translation>
-    </message>
-    <message>
-        <source>占比</source>
-        <translation>Share</translation>
     </message>
     <message>
         <source>取消任务</source>
@@ -1101,10 +1180,6 @@ A local Qt Widgets workspace.</translation>
         <translation>Magenta</translation>
     </message>
     <message>
-        <source>图库</source>
-        <translation>Libraries</translation>
-    </message>
-    <message>
         <source>图库完整性检查通过。</source>
         <translation>The library passed its integrity check.</translation>
     </message>
@@ -1115,10 +1190,6 @@ A local Qt Widgets workspace.</translation>
     <message>
         <source>图库已建成。</source>
         <translation>Library built.</translation>
-    </message>
-    <message>
-        <source>图库报告</source>
-        <translation>Library Report</translation>
     </message>
     <message>
         <source>图库没有可统计的素材。</source>
@@ -1133,24 +1204,12 @@ A local Qt Widgets workspace.</translation>
         <translation>Manage Libraries…</translation>
     </message>
     <message>
-        <source>图库维护</source>
-        <translation>Maintenance</translation>
-    </message>
-    <message>
-        <source>图库设置…</source>
-        <translation>Library Settings…</translation>
-    </message>
-    <message>
         <source>图库设置已保存。</source>
         <translation>Library settings saved.</translation>
     </message>
     <message>
         <source>完整性检查</source>
         <translation>Integrity Check</translation>
-    </message>
-    <message>
-        <source>导入图库…</source>
-        <translation>Import Library…</translation>
     </message>
     <message>
         <source>将素材追加到“%1”？已有编号文件名可能重排，素材 ID 和使用统计会保留。</source>
@@ -1177,10 +1236,6 @@ A local Qt Widgets workspace.</translation>
         <translation>Default library updated.</translation>
     </message>
     <message>
-        <source>平均 LAB 色相分布</source>
-        <translation>Mean LAB Hue Distribution</translation>
-    </message>
-    <message>
         <source>待更新</source>
         <translation>Pending Sync</translation>
     </message>
@@ -1189,28 +1244,12 @@ A local Qt Widgets workspace.</translation>
         <translation>Waiting for Summary</translation>
     </message>
     <message>
-        <source>我的图库</source>
-        <translation>My Libraries</translation>
-    </message>
-    <message>
         <source>我的图库 · %L1 个</source>
         <translation>My Libraries · %L1</translation>
     </message>
     <message>
-        <source>打开目录</source>
-        <translation>Open Folder</translation>
-    </message>
-    <message>
         <source>托管图库</source>
         <translation>Managed Library</translation>
-    </message>
-    <message>
-        <source>数量</source>
-        <translation>Count</translation>
-    </message>
-    <message>
-        <source>新建图库…</source>
-        <translation>New Library…</translation>
     </message>
     <message>
         <source>新建或导入图库即可开始。</source>
@@ -1321,16 +1360,8 @@ A local Qt Widgets workspace.</translation>
         <translation>Remove Library</translation>
     </message>
     <message>
-        <source>移除图库…</source>
-        <translation>Remove Library…</translation>
-    </message>
-    <message>
         <source>素材已追加。</source>
         <translation>Assets added.</translation>
-    </message>
-    <message>
-        <source>素材操作</source>
-        <translation>Assets</translation>
     </message>
     <message>
         <source>紫色</source>
@@ -1345,10 +1376,6 @@ A local Qt Widgets workspace.</translation>
         <translation>Green</translation>
     </message>
     <message>
-        <source>色系</source>
-        <translation>Hue</translation>
-    </message>
-    <message>
         <source>蓝紫色</source>
         <translation>Blue-violet</translation>
     </message>
@@ -1361,24 +1388,12 @@ A local Qt Widgets workspace.</translation>
         <translation>Less than 0.1% coverage</translation>
     </message>
     <message>
-        <source>设为默认</source>
-        <translation>Set as Default</translation>
-    </message>
-    <message>
         <source>运行完整性检查可查看文件和特征状态。</source>
         <translation>Run an integrity check to see file and feature status.</translation>
     </message>
     <message>
-        <source>返回图库</source>
-        <translation>Back to Libraries</translation>
-    </message>
-    <message>
         <source>追加素材</source>
         <translation>Add Assets</translation>
-    </message>
-    <message>
-        <source>追加素材…</source>
-        <translation>Add Assets…</translation>
     </message>
     <message>
         <source>选择图库目录</source>

@@ -5,6 +5,7 @@
 #include "LibraryLocation.h"
 #include "LibraryDialog.h"
 #include "core/ManagedLibrary.h"
+#include "ui_LibraryWindow.h"
 
 #include <QDateTime>
 #include <QDesktopServices>
@@ -14,7 +15,6 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QHBoxLayout>
 #include <QItemSelectionModel>
 #include <QLabel>
 #include <QListView>
@@ -26,7 +26,6 @@
 #include <QTableWidget>
 #include <QTextDocument>
 #include <QUrl>
-#include <QVBoxLayout>
 
 #include <numeric>
 
@@ -53,155 +52,57 @@ QString displayPath(const QString &path)
 void MainWindow::setupLibraryWindow()
 {
     libraryWindow = new QDialog(this, Qt::Window);
-    libraryWindow->setObjectName("libraryWindow");
-    libraryWindow->setWindowTitle(tr("图库管理"));
     libraryWindow->setAttribute(Qt::WA_QuitOnClose, false);
-    libraryWindow->resize(960, 620);
-    libraryContent = new QWidget(libraryWindow);
-    auto *windowLayout = new QVBoxLayout(libraryWindow);
-    windowLayout->setContentsMargins(0, 0, 0, 0);
-    windowLayout->addWidget(libraryContent);
-    auto *page = new QVBoxLayout(libraryContent);
-    page->setContentsMargins(16, 14, 16, 14);
-    auto *columns = new QHBoxLayout;
-    columns->setSpacing(16);
-    page->addLayout(columns, 1);
+    libraryUi = std::make_unique<Ui::LibraryWindow>();
+    libraryUi->setupUi(libraryWindow);
 
-    auto *actions = new QVBoxLayout;
-    columns->addLayout(actions);
-    const auto section = [&](const QString &text) {
-        auto *title = new QLabel(text, libraryContent);
-        title->setProperty("sectionTitle", true);
-        actions->addWidget(title);
-    };
-    const auto button = [&](const QString &text, const char *name) {
-        auto *control = new QPushButton(text, libraryContent);
-        control->setObjectName(QString::fromLatin1(name));
-        control->setAutoDefault(false);
-        actions->addWidget(control);
-        return control;
-    };
-    section(tr("图库"));
-    libraryNew = button(tr("新建图库…"), "libraryNewButton");
-    libraryImport = button(tr("导入图库…"), "libraryImportButton");
-    libraryDefault = button(tr("设为默认"), "libraryDefaultButton");
-    libraryRemove = button(tr("移除图库…"), "libraryRemoveButton");
-    actions->addSpacing(8);
-    section(tr("素材操作"));
-    libraryAppend = button(tr("追加素材…"), "libraryAppendButton");
-    libraryOpen = button(tr("打开目录"), "libraryOpenButton");
-    actions->addSpacing(8);
-    section(tr("图库维护"));
-    libraryReport = button(tr("图库报告"), "libraryReportButton");
-    libraryCheck = button(tr("完整性检查"), "libraryCheckButton");
-    librarySync = button(tr("同步来源"), "librarySyncButton");
-    librarySettings = button(tr("图库设置…"), "librarySettingsButton");
-    actions->addStretch();
+    libraryModel = new QStandardItemModel(libraryUi->libraryList);
+    libraryUi->libraryList->setModel(libraryModel);
+    libraryUi->reportColors->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    libraryUi->reportCoverage->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
 
-    libraryViews = new QStackedWidget(libraryContent);
-    columns->addWidget(libraryViews, 1);
-    libraryOverview = new QWidget(libraryViews);
-    libraryViews->addWidget(libraryOverview);
-    auto *items = new QVBoxLayout(libraryOverview);
-    items->setContentsMargins(0, 0, 0, 0);
-    libraryHeading = new QLabel(libraryOverview);
-    libraryHeading->setProperty("sectionTitle", true);
-    items->addWidget(libraryHeading);
-    libraryList = new QListView(libraryOverview);
-    libraryModel = new QStandardItemModel(libraryList);
-    libraryList->setModel(libraryModel);
-    libraryList->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    libraryList->setObjectName("libraryList");
-    libraryList->setAccessibleName(tr("我的图库"));
-    libraryList->setWordWrap(true);
-    libraryList->setSpacing(5);
-    libraryList->setStyleSheet("QListView::item { padding: 9px 14px; border-radius: 5px; }");
-    items->addWidget(libraryList, 1);
-    libraryFeedback = new QLabel(libraryContent);
-    libraryFeedback->setTextFormat(Qt::PlainText);
-    libraryFeedback->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
-    libraryFeedback->setWordWrap(true);
-    // Keep task feedback visible when the report replaces the list.
-    page->addWidget(libraryFeedback);
-
-    libraryReportPage = new QWidget(libraryViews);
-    auto *report = new QVBoxLayout(libraryReportPage);
-    report->setContentsMargins(0, 0, 0, 0);
-    auto *header = new QHBoxLayout;
-    auto *back = new QPushButton(tr("返回图库"), libraryReportPage);
-    back->setAutoDefault(false);
-    reportHeading = new QLabel(libraryReportPage);
-    reportHeading->setTextFormat(Qt::PlainText);
-    reportHeading->setProperty("sectionTitle", true);
-    header->addWidget(back);
-    header->addWidget(reportHeading, 1);
-    report->addLayout(header);
-    reportHealth = new QLabel(libraryReportPage);
-    reportHealth->setWordWrap(true);
-    report->addWidget(reportHealth);
-    auto *plots = new QHBoxLayout;
-    const auto table = [&](const QString &label, const QStringList &labels, bool showRows) {
-        auto *panel = new QVBoxLayout;
-        auto *title = new QLabel(label, libraryReportPage);
-        title->setProperty("sectionTitle", true);
-        panel->addWidget(title);
-        auto *table = new QTableWidget(0, labels.size(), libraryReportPage);
-        table->setAccessibleName(label);
-        table->setHorizontalHeaderLabels(labels);
-        table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-        table->verticalHeader()->setVisible(showRows);
-        table->setEditTriggers(QAbstractItemView::NoEditTriggers);
-        table->setSelectionMode(QAbstractItemView::NoSelection);
-        table->setAlternatingRowColors(true);
-        panel->addWidget(table);
-        plots->addLayout(panel, showRows ? 2 : 1);
-        return table;
-    };
-    reportColors = table(tr("平均 LAB 色相分布"), {tr("色系"), tr("数量"), tr("占比")}, false);
-    QStringList bands;
-    for (int band = 0; band < 8; ++band)
+    connect(libraryUi->reportBackButton, &QPushButton::clicked, this, [this]
     {
-        bands.append(tr("%1–%2").arg(band * 12.5).arg((band + 1) * 12.5));
-    }
-    reportCoverage = table(tr("亮度 L* 与色系覆盖"), bands, true);
-    report->addLayout(plots, 1);
-    libraryViews->addWidget(libraryReportPage);
-    connect(back, &QPushButton::clicked, this, [this] {
-        libraryViews->setCurrentWidget(libraryOverview);
+        libraryUi->libraryViews->setCurrentWidget(libraryUi->libraryOverview);
         updateLibraryActions();
     });
 
-    connect(libraryImport, &QPushButton::clicked, this, &MainWindow::importLibrary);
-    connect(libraryNew, &QPushButton::clicked, this, &MainWindow::createLibrary);
-    connect(librarySettings, &QPushButton::clicked, this, &MainWindow::editLibrary);
-    connect(libraryAppend, &QPushButton::clicked, this, &MainWindow::appendLibrary);
-    connect(librarySync, &QPushButton::clicked, this, &MainWindow::syncLibrary);
-    connect(libraryReport, &QPushButton::clicked, this, &MainWindow::showLibraryReport);
-    connect(libraryCheck, &QPushButton::clicked, this, &MainWindow::checkSelectedLibrary);
-    connect(libraryList->selectionModel(), &QItemSelectionModel::currentChanged, this, &MainWindow::updateLibraryActions);
-    connect(libraryOpen, &QPushButton::clicked, this, [this] {
-        if (const auto *entry = libraries.find(selection(libraryList)))
+    connect(libraryUi->libraryImportButton, &QPushButton::clicked, this, &MainWindow::importLibrary);
+    connect(libraryUi->libraryNewButton, &QPushButton::clicked, this, &MainWindow::createLibrary);
+    connect(libraryUi->librarySettingsButton, &QPushButton::clicked, this, &MainWindow::editLibrary);
+    connect(libraryUi->libraryAppendButton, &QPushButton::clicked, this, &MainWindow::appendLibrary);
+    connect(libraryUi->librarySyncButton, &QPushButton::clicked, this, &MainWindow::syncLibrary);
+    connect(libraryUi->libraryReportButton, &QPushButton::clicked, this, &MainWindow::showLibraryReport);
+    connect(libraryUi->libraryCheckButton, &QPushButton::clicked, this, &MainWindow::checkSelectedLibrary);
+    connect(libraryUi->libraryList->selectionModel(), &QItemSelectionModel::currentChanged,
+        this, &MainWindow::updateLibraryActions);
+    connect(libraryUi->libraryOpenButton, &QPushButton::clicked, this, [this]
+    {
+        if (const auto *entry = libraries.find(selection(libraryUi->libraryList)))
         {
             const auto database = libraryDatabaseAt(entry->root, entry->managed);
             const auto directory = database.isEmpty() ? entry->root : QFileInfo(database).absolutePath();
             if (!QDesktopServices::openUrl(QUrl::fromLocalFile(directory)))
             {
-                libraryFeedback->setText(tr("系统无法打开图库“%1”的目录“%2”。").arg(entry->name, displayPath(directory)));
+                libraryUi->libraryFeedback->setText(
+                    tr("系统无法打开图库“%1”的目录“%2”。").arg(entry->name, displayPath(directory)));
             }
         }
     });
-    connect(libraryDefault, &QPushButton::clicked, this, [this] {
-        const auto id = selection(libraryList);
+    connect(libraryUi->libraryDefaultButton, &QPushButton::clicked, this, [this]
+    {
+        const auto id = selection(libraryUi->libraryList);
         if (const auto *entry = libraries.find(id))
         {
             const auto copy = *entry;
-            libraryFeedback->setText(libraries.store(copy, true) ? tr("已设置默认图库。")
+            libraryUi->libraryFeedback->setText(libraries.store(copy, true) ? tr("已设置默认图库。")
                 : tr("无法将“%1”设为默认图库。\n%2").arg(copy.name, libraries.error()));
             refreshLibraryPage(id);
         }
     });
-    connect(libraryRemove, &QPushButton::clicked, this, [this] {
-        const auto id = selection(libraryList);
+    connect(libraryUi->libraryRemoveButton, &QPushButton::clicked, this, [this]
+    {
+        const auto id = selection(libraryUi->libraryList);
         const auto *entry = libraries.find(id);
         const auto name = entry ? entry->name : QString{};
         if (entry && QMessageBox::question(libraryWindow, tr("移除图库"),
@@ -213,16 +114,16 @@ void MainWindow::setupLibraryWindow()
                 cancelStartupLibraryCheck(id);
                 librarySummaries.remove(id);
                 libraryReports.remove(id);
-                libraryFeedback->setText(tr("已移除图库。"));
+                libraryUi->libraryFeedback->setText(tr("已移除图库。"));
             }
             else
             {
-                libraryFeedback->setText(tr("无法移除图库“%1”。\n%2").arg(name, libraries.error()));
+                libraryUi->libraryFeedback->setText(tr("无法移除图库“%1”。\n%2").arg(name, libraries.error()));
             }
             refreshLibraryPage();
         }
     });
-    libraryFeedback->setText(libraries.error());
+    libraryUi->libraryFeedback->setText(libraries.error());
     updateLibraryActions();
 }
 
@@ -248,12 +149,12 @@ void MainWindow::showLibraryWindow()
 
 void MainWindow::refreshLibraryPage(const QString &select)
 {
-    if (!select.isEmpty() && select != selection(libraryList))
+    if (!select.isEmpty() && select != selection(libraryUi->libraryList))
     {
-        libraryViews->setCurrentWidget(libraryOverview);
+        libraryUi->libraryViews->setCurrentWidget(libraryUi->libraryOverview);
     }
-    const auto selected = select.isEmpty() ? selection(libraryList) : select;
-    const QSignalBlocker blocker(libraryList->selectionModel());
+    const auto selected = select.isEmpty() ? selection(libraryUi->libraryList) : select;
+    const QSignalBlocker blocker(libraryUi->libraryList->selectionModel());
     libraryModel->clear();
     for (const auto &entry : libraries.entries())
     {
@@ -299,45 +200,45 @@ void MainWindow::refreshLibraryPage(const QString &select)
         libraryModel->appendRow(item);
         if (entry.id == selected)
         {
-            libraryList->setCurrentIndex(item->index());
+            libraryUi->libraryList->setCurrentIndex(item->index());
         }
     }
     const auto count = libraryModel->rowCount();
-    if (count && !libraryList->currentIndex().isValid())
+    if (count && !libraryUi->libraryList->currentIndex().isValid())
     {
-        libraryList->setCurrentIndex(libraryModel->index(0, 0));
+        libraryUi->libraryList->setCurrentIndex(libraryModel->index(0, 0));
     }
-    libraryHeading->setText(tr("我的图库 · %L1 个").arg(count));
+    libraryUi->libraryHeading->setText(tr("我的图库 · %L1 个").arg(count));
     const auto emptyHint = tr("新建或导入图库即可开始。");
-    if (count == 0 && libraryFeedback->text().isEmpty())
+    if (count == 0 && libraryUi->libraryFeedback->text().isEmpty())
     {
-        libraryFeedback->setText(emptyHint);
+        libraryUi->libraryFeedback->setText(emptyHint);
     }
-    else if (count != 0 && libraryFeedback->text() == emptyHint)
+    else if (count != 0 && libraryUi->libraryFeedback->text() == emptyHint)
     {
-        libraryFeedback->clear();
+        libraryUi->libraryFeedback->clear();
     }
     updateLibraryActions();
 }
 
 void MainWindow::updateLibraryActions()
 {
-    const auto *entry = libraries.find(selection(libraryList));
+    const auto *entry = libraries.find(selection(libraryUi->libraryList));
     const bool enabled = entry && !busy();
-    const bool management = libraryViews->currentWidget() == libraryOverview;
-    libraryOpen->setEnabled(enabled && QFileInfo(entry->root).isDir());
-    libraryDefault->setEnabled(enabled && management && entry->id != libraries.defaultId() &&
-                               !libraryDatabaseAt(entry->root, entry->managed).isEmpty() &&
-                               !librarySummaries.value(entry->id).contains("error"));
-    libraryRemove->setEnabled(enabled && management);
-    librarySettings->setEnabled(enabled && management);
-    libraryAppend->setEnabled(enabled && management && !entry->managed && !libraryDatabaseAt(entry->root, false).isEmpty());
-    librarySync->setEnabled(enabled && management && entry->managed && !entry->source.isEmpty());
-    libraryNew->setEnabled(!busy() && management);
-    libraryImport->setEnabled(!busy() && management);
+    const bool management = libraryUi->libraryViews->currentWidget() == libraryUi->libraryOverview;
+    libraryUi->libraryOpenButton->setEnabled(enabled && QFileInfo(entry->root).isDir());
+    libraryUi->libraryDefaultButton->setEnabled(enabled && management && entry->id != libraries.defaultId() &&
+        !libraryDatabaseAt(entry->root, entry->managed).isEmpty() && !librarySummaries.value(entry->id).contains("error"));
+    libraryUi->libraryRemoveButton->setEnabled(enabled && management);
+    libraryUi->librarySettingsButton->setEnabled(enabled && management);
+    libraryUi->libraryAppendButton->setEnabled(enabled && management && !entry->managed &&
+        !libraryDatabaseAt(entry->root, false).isEmpty());
+    libraryUi->librarySyncButton->setEnabled(enabled && management && entry->managed && !entry->source.isEmpty());
+    libraryUi->libraryNewButton->setEnabled(!busy() && management);
+    libraryUi->libraryImportButton->setEnabled(!busy() && management);
     const bool available = enabled && !libraryDatabaseAt(entry->root, entry->managed).isEmpty();
-    libraryReport->setEnabled(available && management);
-    libraryCheck->setEnabled(available);
+    libraryUi->libraryReportButton->setEnabled(available && management);
+    libraryUi->libraryCheckButton->setEnabled(available);
 }
 
 void MainWindow::loadLibrarySummaries()
@@ -362,7 +263,7 @@ void MainWindow::importLibrary()
     }
     if (const auto *entry = libraries.findRoot(directory))
     {
-        libraryFeedback->setText(tr("目录“%1”已登记为图库“%2”。").arg(displayPath(entry->root), entry->name));
+        libraryUi->libraryFeedback->setText(tr("目录“%1”已登记为图库“%2”。").arg(displayPath(entry->root), entry->name));
         refreshLibraryPage(entry->id);
         return;
     }
@@ -370,7 +271,7 @@ void MainWindow::importLibrary()
     const auto database = libraryDatabaseAt(entry.root, entry.managed);
     if (database.isEmpty())
     {
-        libraryFeedback->setText(libraryTaskFailure("library-import", entry, {}, libraryDatabaseUnavailable(entry)));
+        libraryUi->libraryFeedback->setText(libraryTaskFailure("library-import", entry, {}, libraryDatabaseUnavailable(entry)));
         return;
     }
     runLibraryTask("library-import", libraryReadRequest(database), tr("正在读取图库…"), entry);
@@ -410,7 +311,7 @@ void MainWindow::finishLibraryTask(const JobState &task, const mosaicraft::Deskt
                 librarySummaries.insert(entry.id, summary);
             }
             const auto notice = operation == "library-import" ? tr("已导入图库。") : tr("图库已建成。");
-            libraryFeedback->setText(notice);
+            libraryUi->libraryFeedback->setText(notice);
             appendLog(notice);
             refreshLibraryPage(entry.id);
             loadLibrarySummaries();
@@ -419,7 +320,7 @@ void MainWindow::finishLibraryTask(const JobState &task, const mosaicraft::Deskt
         {
             const auto reason = operation == "library-import" ? libraries.error()
                 : tr("图库文件已生成，可从该目录重新导入。\n%1").arg(libraries.error());
-            libraryFeedback->setText(ok ? libraryTaskFailure(operation, entry, task.destination, reason) : error());
+            libraryUi->libraryFeedback->setText(ok ? libraryTaskFailure(operation, entry, task.destination, reason) : error());
             refreshLibraryPage();
         }
     }
@@ -442,16 +343,16 @@ void MainWindow::finishLibraryTask(const JobState &task, const mosaicraft::Deskt
                     appendLog(tr("无法清除图库“%1”的旧检查记录。\n%2").arg(entry.name, libraries.error()));
                 }
             }
-            libraryViews->setCurrentWidget(libraryOverview);
+            libraryUi->libraryViews->setCurrentWidget(libraryUi->libraryOverview);
         }
         if (ok)
         {
-            libraryFeedback->setText(appended ? tr("素材已追加。") :
-                                     (changed ? tr("图库已同步。") : tr("来源未变更。")));
+            libraryUi->libraryFeedback->setText(appended ? tr("素材已追加。") :
+                (changed ? tr("图库已同步。") : tr("来源未变更。")));
         }
         else
         {
-            libraryFeedback->setText(error());
+            libraryUi->libraryFeedback->setText(error());
         }
         refreshLibraryPage(entry.id);
         if (changed && !task.cancelRequested)
@@ -467,16 +368,16 @@ void MainWindow::finishLibraryTask(const JobState &task, const mosaicraft::Deskt
                 mosaicraft::databaseStatsToJson(*result.stats).dump())).object();
             libraryReports.insert(entry.id, {{"stamp", libraryStamp(task.destination)}, {"stats", stats}});
             renderLibraryReport(entry, stats);
-            libraryFeedback->clear();
+            libraryUi->libraryFeedback->clear();
         }
         else
         {
-            libraryFeedback->setText(error());
+            libraryUi->libraryFeedback->setText(error());
         }
     }
     else if (operation == "check-library")
     {
-        libraryFeedback->setText(task.cancelRequested && !ok ? message
+        libraryUi->libraryFeedback->setText(task.cancelRequested && !ok ? message
             : saveLibraryCheck(entry.id, task.destination, ok, result, message));
     }
     updateEditorControls();
@@ -522,8 +423,8 @@ QString MainWindow::saveLibraryCheck(const QString &id, const QString &database,
     {
         refreshLibraryPage();
     }
-    if (saved && selection(libraryList) == id && libraryViews->currentWidget() == libraryReportPage &&
-        libraryReports.contains(id))
+    if (saved && selection(libraryUi->libraryList) == id && libraryReports.contains(id) &&
+        libraryUi->libraryViews->currentWidget() == libraryUi->libraryReportPage)
     {
         renderLibraryReport(checked, libraryReports.value(id)["stats"].toObject());
     }
@@ -550,7 +451,7 @@ void MainWindow::createLibrary()
     }
     if (const auto *existing = libraries.findRoot(entry.root))
     {
-        libraryFeedback->setText(tr("目录“%1”已登记为图库“%2”。").arg(displayPath(existing->root), existing->name));
+        libraryUi->libraryFeedback->setText(tr("目录“%1”已登记为图库“%2”。").arg(displayPath(existing->root), existing->name));
         return;
     }
     runLibraryTask(entry.managed ? "create-managed-library" : "build-library", libraryBuildRequest(entry),
@@ -559,7 +460,7 @@ void MainWindow::createLibrary()
 
 void MainWindow::editLibrary()
 {
-    const auto *entry = libraries.find(selection(libraryList));
+    const auto *entry = libraries.find(selection(libraryUi->libraryList));
     if (!entry)
     {
         return;
@@ -586,7 +487,7 @@ void MainWindow::editLibrary()
         {
             cancelStartupLibraryCheck(edited.id);
         }
-        libraryFeedback->setText(saved ? tr("图库设置已保存。")
+        libraryUi->libraryFeedback->setText(saved ? tr("图库设置已保存。")
             : tr("无法保存图库“%1”的设置。\n%2").arg(edited.name, libraries.error()));
         refreshLibraryPage(edited.id);
     }
@@ -594,7 +495,7 @@ void MainWindow::editLibrary()
 
 void MainWindow::appendLibrary()
 {
-    const auto *entry = libraries.find(selection(libraryList));
+    const auto *entry = libraries.find(selection(libraryUi->libraryList));
     if (!entry || entry->managed)
     {
         return;
@@ -614,7 +515,7 @@ void MainWindow::appendLibrary()
 
 void MainWindow::syncLibrary()
 {
-    const auto *entry = libraries.find(selection(libraryList));
+    const auto *entry = libraries.find(selection(libraryUi->libraryList));
     if (!entry || !entry->managed)
     {
         return;
@@ -623,7 +524,7 @@ void MainWindow::syncLibrary()
     {
         const auto reason = entry->source.isEmpty() ? tr("尚未设置原始素材目录。请在图库设置中选择来源。")
             : tr("原始素材目录“%1”不存在或无法访问。请在图库设置中重新选择来源。").arg(displayPath(entry->source));
-        libraryFeedback->setText(libraryTaskFailure("maintain-library", *entry, {}, reason));
+        libraryUi->libraryFeedback->setText(libraryTaskFailure("maintain-library", *entry, {}, reason));
         return;
     }
     runLibraryTask("maintain-library", libraryBuildRequest(*entry), tr("正在同步来源…"), *entry);
@@ -770,7 +671,7 @@ QString MainWindow::libraryDatabaseUnavailable(const LibraryEntry &entry) const
 
 void MainWindow::checkSelectedLibrary()
 {
-    if (const auto *entry = libraries.find(selection(libraryList)))
+    if (const auto *entry = libraries.find(selection(libraryUi->libraryList)))
     {
         const auto database = libraryDatabaseAt(entry->root, entry->managed);
         if (!database.isEmpty())
@@ -783,7 +684,7 @@ void MainWindow::checkSelectedLibrary()
 
 void MainWindow::showLibraryReport()
 {
-    if (const auto *entry = libraries.find(selection(libraryList)))
+    if (const auto *entry = libraries.find(selection(libraryUi->libraryList)))
     {
         const auto database = libraryDatabaseAt(entry->root, entry->managed);
         if (database.isEmpty())

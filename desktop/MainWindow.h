@@ -23,11 +23,8 @@ class QGraphicsScene;
 class QGraphicsView;
 class QLabel;
 class QListWidgetItem;
-class QListView;
 class QStandardItemModel;
 class QPushButton;
-class QStackedWidget;
-class QTableWidget;
 class QNetworkAccessManager;
 class QPlainTextEdit;
 class QProgressBar;
@@ -36,7 +33,11 @@ class QTemporaryDir;
 class QTimer;
 class PreviewImage;
 
-namespace Ui { class MainWindow; }
+namespace Ui
+{
+class LibraryWindow;
+class MainWindow;
+}
 
 class MainWindow : public QMainWindow
 {
@@ -245,28 +246,8 @@ private:
     QVector<Document> documents;
     QJsonObject defaultOptions;
     QDialog *libraryWindow = nullptr;
-    QWidget *libraryContent = nullptr;
-    QListView *libraryList = nullptr;
+    std::unique_ptr<Ui::LibraryWindow> libraryUi;
     QStandardItemModel *libraryModel = nullptr;
-    QLabel *libraryHeading = nullptr;
-    QLabel *libraryFeedback = nullptr;
-    QPushButton *libraryOpen = nullptr;
-    QPushButton *libraryDefault = nullptr;
-    QPushButton *libraryRemove = nullptr;
-    QPushButton *librarySettings = nullptr;
-    QPushButton *libraryAppend = nullptr;
-    QPushButton *librarySync = nullptr;
-    QPushButton *libraryNew = nullptr;
-    QPushButton *libraryImport = nullptr;
-    QPushButton *libraryReport = nullptr;
-    QPushButton *libraryCheck = nullptr;
-    QStackedWidget *libraryViews = nullptr;
-    QWidget *libraryOverview = nullptr;
-    QWidget *libraryReportPage = nullptr;
-    QLabel *reportHeading = nullptr;
-    QLabel *reportHealth = nullptr;
-    QTableWidget *reportColors = nullptr;
-    QTableWidget *reportCoverage = nullptr;
     QHash<QString, QJsonObject> libraryReports;
     QHash<QString, QJsonObject> librarySummaries;
     QStringList recentFiles;

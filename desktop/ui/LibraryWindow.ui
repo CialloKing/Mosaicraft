@@ -1,0 +1,250 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>LibraryWindow</class>
+ <widget class="QDialog" name="libraryWindow">
+  <property name="geometry"><rect><x>0</x><y>0</y><width>960</width><height>620</height></rect></property>
+  <property name="windowTitle"><string>图库管理</string></property>
+  <layout class="QVBoxLayout" name="windowLayout">
+   <property name="leftMargin"><number>0</number></property>
+   <property name="topMargin"><number>0</number></property>
+   <property name="rightMargin"><number>0</number></property>
+   <property name="bottomMargin"><number>0</number></property>
+   <item>
+    <widget class="QWidget" name="libraryContent">
+     <layout class="QVBoxLayout" name="contentLayout" stretch="1,0">
+      <property name="leftMargin"><number>16</number></property>
+      <property name="topMargin"><number>14</number></property>
+      <property name="rightMargin"><number>16</number></property>
+      <property name="bottomMargin"><number>14</number></property>
+      <item>
+       <layout class="QHBoxLayout" name="columnsLayout" stretch="0,1">
+        <property name="spacing"><number>16</number></property>
+        <item>
+         <layout class="QVBoxLayout" name="actionsLayout">
+          <item>
+           <widget class="QLabel" name="librarySectionTitle">
+            <property name="text"><string>图库</string></property>
+            <property name="sectionTitle" stdset="0"><bool>true</bool></property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="libraryNewButton">
+            <property name="text"><string>新建图库…</string></property>
+            <property name="autoDefault"><bool>false</bool></property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="libraryImportButton">
+            <property name="text"><string>导入图库…</string></property>
+            <property name="autoDefault"><bool>false</bool></property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="libraryDefaultButton">
+            <property name="text"><string>设为默认</string></property>
+            <property name="autoDefault"><bool>false</bool></property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="libraryRemoveButton">
+            <property name="text"><string>移除图库…</string></property>
+            <property name="autoDefault"><bool>false</bool></property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="assetsGap">
+            <property name="orientation"><enum>Qt::Orientation::Vertical</enum></property>
+            <property name="sizeType"><enum>QSizePolicy::Policy::Fixed</enum></property>
+            <property name="sizeHint" stdset="0"><size><width>0</width><height>8</height></size></property>
+           </spacer>
+          </item>
+          <item>
+           <widget class="QLabel" name="assetsSectionTitle">
+            <property name="text"><string>素材操作</string></property>
+            <property name="sectionTitle" stdset="0"><bool>true</bool></property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="libraryAppendButton">
+            <property name="text"><string>追加素材…</string></property>
+            <property name="autoDefault"><bool>false</bool></property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="libraryOpenButton">
+            <property name="text"><string>打开目录</string></property>
+            <property name="autoDefault"><bool>false</bool></property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="maintenanceGap">
+            <property name="orientation"><enum>Qt::Orientation::Vertical</enum></property>
+            <property name="sizeType"><enum>QSizePolicy::Policy::Fixed</enum></property>
+            <property name="sizeHint" stdset="0"><size><width>0</width><height>8</height></size></property>
+           </spacer>
+          </item>
+          <item>
+           <widget class="QLabel" name="maintenanceSectionTitle">
+            <property name="text"><string>图库维护</string></property>
+            <property name="sectionTitle" stdset="0"><bool>true</bool></property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="libraryReportButton">
+            <property name="text"><string>图库报告</string></property>
+            <property name="autoDefault"><bool>false</bool></property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="libraryCheckButton">
+            <property name="text"><string>完整性检查</string></property>
+            <property name="autoDefault"><bool>false</bool></property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="librarySyncButton">
+            <property name="text"><string>同步来源</string></property>
+            <property name="autoDefault"><bool>false</bool></property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="librarySettingsButton">
+            <property name="text"><string>图库设置…</string></property>
+            <property name="autoDefault"><bool>false</bool></property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="actionsSpacer">
+            <property name="orientation"><enum>Qt::Orientation::Vertical</enum></property>
+            <property name="sizeType"><enum>QSizePolicy::Policy::Expanding</enum></property>
+            <property name="sizeHint" stdset="0"><size><width>0</width><height>0</height></size></property>
+           </spacer>
+          </item>
+         </layout>
+        </item>
+        <item>
+         <widget class="QStackedWidget" name="libraryViews">
+          <property name="currentIndex"><number>0</number></property>
+          <widget class="QWidget" name="libraryOverview">
+           <layout class="QVBoxLayout" name="overviewLayout" stretch="0,1">
+            <property name="leftMargin"><number>0</number></property>
+            <property name="topMargin"><number>0</number></property>
+            <property name="rightMargin"><number>0</number></property>
+            <property name="bottomMargin"><number>0</number></property>
+            <item>
+             <widget class="QLabel" name="libraryHeading">
+              <property name="sectionTitle" stdset="0"><bool>true</bool></property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QListView" name="libraryList">
+              <property name="accessibleName"><string>我的图库</string></property>
+              <property name="editTriggers"><set>QAbstractItemView::EditTrigger::NoEditTriggers</set></property>
+              <property name="wordWrap"><bool>true</bool></property>
+              <property name="spacing"><number>5</number></property>
+              <property name="styleSheet"><string notr="true">QListView::item { padding: 9px 14px; border-radius: 5px; }</string></property>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+          <widget class="QWidget" name="libraryReportPage">
+           <layout class="QVBoxLayout" name="reportLayout" stretch="0,0,1">
+            <property name="leftMargin"><number>0</number></property>
+            <property name="topMargin"><number>0</number></property>
+            <property name="rightMargin"><number>0</number></property>
+            <property name="bottomMargin"><number>0</number></property>
+            <item>
+             <layout class="QHBoxLayout" name="reportHeaderLayout" stretch="0,1">
+              <item>
+               <widget class="QPushButton" name="reportBackButton">
+                <property name="text"><string>返回图库</string></property>
+                <property name="autoDefault"><bool>false</bool></property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QLabel" name="reportHeading">
+                <property name="textFormat"><enum>Qt::TextFormat::PlainText</enum></property>
+                <property name="sectionTitle" stdset="0"><bool>true</bool></property>
+               </widget>
+              </item>
+             </layout>
+            </item>
+            <item>
+             <widget class="QLabel" name="reportHealth">
+              <property name="wordWrap"><bool>true</bool></property>
+             </widget>
+            </item>
+            <item>
+             <layout class="QHBoxLayout" name="reportPlotsLayout" stretch="1,2">
+              <item>
+               <layout class="QVBoxLayout" name="reportColorsLayout">
+                <item>
+                 <widget class="QLabel" name="reportColorsTitle">
+                  <property name="text"><string>平均 LAB 色相分布</string></property>
+                  <property name="sectionTitle" stdset="0"><bool>true</bool></property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QTableWidget" name="reportColors">
+                  <property name="accessibleName"><string>平均 LAB 色相分布</string></property>
+                  <property name="editTriggers"><set>QAbstractItemView::EditTrigger::NoEditTriggers</set></property>
+                  <property name="selectionMode"><enum>QAbstractItemView::SelectionMode::NoSelection</enum></property>
+                  <property name="alternatingRowColors"><bool>true</bool></property>
+                  <attribute name="verticalHeaderVisible"><bool>false</bool></attribute>
+                  <column><property name="text"><string>色系</string></property></column>
+                  <column><property name="text"><string>数量</string></property></column>
+                  <column><property name="text"><string>占比</string></property></column>
+                 </widget>
+                </item>
+               </layout>
+              </item>
+              <item>
+               <layout class="QVBoxLayout" name="reportCoverageLayout">
+                <item>
+                 <widget class="QLabel" name="reportCoverageTitle">
+                  <property name="text"><string>亮度 L* 与色系覆盖</string></property>
+                  <property name="sectionTitle" stdset="0"><bool>true</bool></property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QTableWidget" name="reportCoverage">
+                  <property name="accessibleName"><string>亮度 L* 与色系覆盖</string></property>
+                  <property name="editTriggers"><set>QAbstractItemView::EditTrigger::NoEditTriggers</set></property>
+                  <property name="selectionMode"><enum>QAbstractItemView::SelectionMode::NoSelection</enum></property>
+                  <property name="alternatingRowColors"><bool>true</bool></property>
+                  <column><property name="text"><string notr="true">0–12.5</string></property></column>
+                  <column><property name="text"><string notr="true">12.5–25</string></property></column>
+                  <column><property name="text"><string notr="true">25–37.5</string></property></column>
+                  <column><property name="text"><string notr="true">37.5–50</string></property></column>
+                  <column><property name="text"><string notr="true">50–62.5</string></property></column>
+                  <column><property name="text"><string notr="true">62.5–75</string></property></column>
+                  <column><property name="text"><string notr="true">75–87.5</string></property></column>
+                  <column><property name="text"><string notr="true">87.5–100</string></property></column>
+                 </widget>
+                </item>
+               </layout>
+              </item>
+             </layout>
+            </item>
+           </layout>
+          </widget>
+         </widget>
+        </item>
+       </layout>
+      </item>
+      <!-- Keep task feedback visible when the report replaces the list. -->
+      <item>
+       <widget class="QLabel" name="libraryFeedback">
+        <property name="textFormat"><enum>Qt::TextFormat::PlainText</enum></property>
+        <property name="textInteractionFlags"><set>Qt::TextInteractionFlag::TextSelectableByMouse|Qt::TextInteractionFlag::TextSelectableByKeyboard</set></property>
+        <property name="wordWrap"><bool>true</bool></property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 
 #include "Dialogs.h"
+#include "ui_LibraryWindow.h"
 #include "ui_MainWindow.h"
 
 #include <QCoreApplication>
@@ -334,7 +335,7 @@ void MainWindow::setTaskMessage(const QString &message)
     for (auto action : ui->menuBar->actions()) action->setEnabled(false);
     ui->actionLibrarySettings->setEnabled(false);
     ui->workspaceRoot->setEnabled(false);
-    libraryContent->setEnabled(false);
+    libraryUi->libraryContent->setEnabled(false);
     const bool showInLibrary = !closing && job.type == Job::Library &&
                                libraryWindow->isVisible() && !libraryWindow->isMinimized();
     showTaskDialog(showInLibrary ? static_cast<QWidget *>(libraryWindow) : this);
@@ -356,7 +357,7 @@ void MainWindow::dismissTaskDialog()
 {
     taskDialog->hide();
     ui->workspaceRoot->setEnabled(true);
-    libraryContent->setEnabled(true);
+    libraryUi->libraryContent->setEnabled(true);
     ui->actionLibrarySettings->setEnabled(true);
     taskCancel->hide();
     for (auto action : ui->menuBar->actions()) action->setEnabled(true);

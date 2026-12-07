@@ -1,6 +1,6 @@
 #include "MainWindow.h"
+#include "ui_LibraryWindow.h"
 
-#include <QHeaderView>
 #include <QJsonArray>
 #include <QLabel>
 #include <QLocale>
@@ -47,6 +47,8 @@ QTableWidgetItem *valueCell(const QString &text)
 
 void MainWindow::renderLibraryReport(const LibraryEntry &entry, const QJsonObject &stats)
 {
+    auto *reportColors = libraryUi->reportColors;
+    auto *reportCoverage = libraryUi->reportCoverage;
     const QLocale locale;
     const auto colors = stats["colors"].toObject();
     const auto hue = colors["hue"].toArray();
@@ -54,7 +56,7 @@ void MainWindow::renderLibraryReport(const LibraryEntry &entry, const QJsonObjec
     const auto grayLightness = colors["grayLightness"].toArray();
     const auto total = colors["total"].toInteger();
     const auto valid = hue.size() == 24 && hueLightness.size() == 24 * 8 && grayLightness.size() == 8;
-    reportHeading->setText(tr("%1 · 图库报告 · %L2 张素材").arg(entry.name).arg(stats["total"].toInteger()));
+    libraryUi->reportHeading->setText(tr("%1 · 图库报告 · %L2 张素材").arg(entry.name).arg(stats["total"].toInteger()));
     reportCoverage->setRowCount(0);
     reportColors->setRowCount(0);
     if (valid && total > 0)
@@ -117,13 +119,13 @@ void MainWindow::renderLibraryReport(const LibraryEntry &entry, const QJsonObjec
     const auto health = check["health"].toObject();
     if (health.isEmpty())
     {
-        reportHealth->setText(total ? tr("运行完整性检查可查看文件和特征状态。") : tr("图库没有可统计的素材。"));
+        libraryUi->reportHealth->setText(total ? tr("运行完整性检查可查看文件和特征状态。") : tr("图库没有可统计的素材。"));
     }
     else
     {
-        reportHealth->setText(tr("最近一次检查 · 缺失 %L1 · 不可读 %L2 · 无效特征 %L3 · 未使用 %L4")
+        libraryUi->reportHealth->setText(tr("最近一次检查 · 缺失 %L1 · 不可读 %L2 · 无效特征 %L3 · 未使用 %L4")
             .arg(health["missingFiles"].toInteger()).arg(health["unreadableFiles"].toInteger())
             .arg(health["invalidFeatures"].toInteger()).arg(health["usage"].toObject()["unusedCount"].toInteger()));
     }
-    libraryViews->setCurrentWidget(libraryReportPage);
+    libraryUi->libraryViews->setCurrentWidget(libraryUi->libraryReportPage);
 }

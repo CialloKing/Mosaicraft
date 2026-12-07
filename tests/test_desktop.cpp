@@ -4,6 +4,7 @@
 #include "LibraryPage/LibraryDialog.h"
 #include "MainWindow.h"
 #include "PreviewImage.h"
+#include "ui_LibraryWindow.h"
 #include "ui_MainWindow.h"
 
 #ifdef Q_OS_WIN
@@ -180,7 +181,9 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
                  english.translate("SettingsDialog", "通用设置") == "General" &&
                  english.translate("SettingsDialog", "性能") == "Performance" &&
                  english.translate("MainWindow", "图库管理") == "Manage Libraries" &&
-                 english.translate("MainWindow", "图库管理…") == "Manage Libraries…",
+                 english.translate("MainWindow", "图库管理…") == "Manage Libraries…" &&
+                 english.translate("LibraryWindow", "图库管理") == "Manage Libraries" &&
+                 english.translate("LibraryWindow", "返回图库") == "Back to Libraries",
                  "English translations"))
     {
         return 1;
@@ -742,8 +745,8 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     if (!require(waitForWork([&] {
                      runLibraryTask("library-import", libraryReadRequest(invalidDb), tr("正在读取图库…"), invalid);
                  }) && !libraries.find(invalid.id) &&
-                 libraryFeedback->text().contains("library_incompatible") &&
-                 libraryFeedback->text().contains(QDir::toNativeSeparators(invalidDb)),
+                 libraryUi->libraryFeedback->text().contains("library_incompatible") &&
+                 libraryUi->libraryFeedback->text().contains(QDir::toNativeSeparators(invalidDb)),
                  "an incompatible database is rejected with its diagnostic code and path"))
     {
         return 1;
@@ -753,9 +756,9 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
                  waitForWork([&] {
                      runLibraryTask("library-import", libraryReadRequest(invalidDb), tr("正在读取图库…"), invalid);
                  }) && !libraries.find(invalid.id) &&
-                 libraryFeedback->text().contains(tr("图库锁文件的位置存在同名目录。请检查下方路径并处理命名冲突。")) &&
-                 libraryFeedback->text().contains("library_lock_path_conflict") &&
-                 libraryFeedback->text().contains(QDir::toNativeSeparators(blockedLock)),
+                 libraryUi->libraryFeedback->text().contains(tr("图库锁文件的位置存在同名目录。请检查下方路径并处理命名冲突。")) &&
+                 libraryUi->libraryFeedback->text().contains("library_lock_path_conflict") &&
+                 libraryUi->libraryFeedback->text().contains(QDir::toNativeSeparators(blockedLock)),
                  "import reports a lock path conflict separately from an incompatible database"))
     {
         return 1;
@@ -796,7 +799,7 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
                      progressReturnedToMain = taskDialog->parentWidget() == this && taskCancel->isVisible();
                      taskCancel->click();
                  }) && !QFileInfo::exists(canceled.root) && libraries.find(independent.id) &&
-                 progressReturnedToMain && libraryFeedback->text() == tr("任务已取消。"),
+                 progressReturnedToMain && libraryUi->libraryFeedback->text() == tr("任务已取消。"),
                  "closing the library window keeps the active task cancelable from the main window"))
     {
         return 1;
@@ -806,24 +809,29 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     if (!require(QFile::remove(asset) && waitForWork([&] { checkSelectedLibrary(); }) &&
                  !libraries.find(independent.id)->check["ok"].toBool() &&
                  libraries.find(independent.id)->check["health"].toObject()["missingFiles"].toInt() == 1 &&
-                 waitForWork([&] { showLibraryReport(); }) && libraryViews->currentWidget() == libraryReportPage,
+                 waitForWork([&] { showLibraryReport(); }) && libraryUi->libraryViews->currentWidget() == libraryUi->libraryReportPage,
                  "a failed integrity check retains counts and the report opens"))
     {
         return 1;
     }
     qint64 covered = 0;
-    for (int row = 0; row < reportCoverage->rowCount(); ++row)
+    for (int row = 0; row < libraryUi->reportCoverage->rowCount(); ++row)
     {
-        for (int column = 0; column < reportCoverage->columnCount(); ++column)
+        for (int column = 0; column < libraryUi->reportCoverage->columnCount(); ++column)
         {
-            covered += reportCoverage->item(row, column)->data(Qt::UserRole).toLongLong();
+            covered += libraryUi->reportCoverage->item(row, column)->data(Qt::UserRole).toLongLong();
         }
     }
     if (!require(covered == 3 && capture("12-library-report", libraryWindow), "coverage matrix counts every library record"))
     {
         return 1;
     }
-    libraryViews->setCurrentWidget(libraryOverview);
+    libraryUi->reportBackButton->click();
+    if (!require(libraryUi->libraryViews->currentWidget() == libraryUi->libraryOverview,
+                 "the report back button returns to the library list"))
+    {
+        return 1;
+    }
     refreshLibraryPage(managed.id);
     const auto badImage = QDir(source).filePath("bad.png");
     QFile damaged(badImage);
@@ -845,7 +853,7 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
                 message->button(QMessageBox::Yes)->click();
             }
         });
-        libraryRemove->click();
+        libraryUi->libraryRemoveButton->click();
     };
     {
         const auto lockPath = QFileInfo(settings.fileName()).dir().filePath("libraries.json.lock");
@@ -855,9 +863,9 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
             return 1;
         }
         removeSelected();
-        if (!require(libraries.find(independent.id) && libraryFeedback->text().contains(independent.name) &&
-                     libraryFeedback->text().contains("libraries.json.lock") &&
-                     libraryFeedback->text().contains(QString::number(QApplication::applicationPid())),
+        if (!require(libraries.find(independent.id) && libraryUi->libraryFeedback->text().contains(independent.name) &&
+                     libraryUi->libraryFeedback->text().contains("libraries.json.lock") &&
+                     libraryUi->libraryFeedback->text().contains(QString::number(QApplication::applicationPid())),
                      "removal blocked by a lock reports the affected library, lock path and holder PID"))
         {
             return 1;
