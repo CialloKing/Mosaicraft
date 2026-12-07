@@ -7,14 +7,23 @@
 #include <QFile>
 #include <QPainter>
 #include <QTemporaryDir>
+#include <QThread>
 #include <QThreadPool>
+#include <QTimer>
 #include <QXmlStreamReader>
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <limits>
 #include <utility>
+
+namespace
+{
+quint64 tileJob(quint32 key, quint32 asset)
+{
+    return (quint64(key) << 32) | asset;
+}
+}
 
 class PreviewTileLoader final : public QObject
 {
@@ -43,75 +52,96 @@ public:
 private:
     explicit PreviewTileLoader(QObject *parent) : QObject(parent)
     {
-        pool.setMaxThreadCount(2);
+        const int cores = QThread::idealThreadCount();
+        const int comparison = qEnvironmentVariableIntValue("MOSAICRAFT_PREVIEW_DECODE_THREADS");
+        const int workers = comparison > 0 ? comparison : (cores > 0 ? cores / 2 : 2);
+        pool.setMaxThreadCount(std::clamp(workers, 1, 4));
     }
-
-    struct Task
-    {
-        std::weak_ptr<PreviewImage> owner;
-        quint64 revision = 0;
-        quint32 key = 0;
-    };
 
     void schedule()
     {
-        auto image = current.lock();
-        if (!image)
+        const auto image = current.lock();
+        if (!image || image->requestedRect.isEmpty())
         {
             return;
         }
-        for (auto &task : active)
+
+        const int workers = pool.maxThreadCount();
+        image->fillQueue(workers * 4);
+        while (active < workers && !image->queued.isEmpty())
         {
-            if (task.key)
+            const auto key = image->queued.takeFirst();
+            start(image, key);
+        }
+        if (active < workers && image->walk.pending() && !scanPosted)
+        {
+            scanPosted = true;
+            QTimer::singleShot(0, this, [this]
             {
-                continue;
-            }
-            for (const auto key : image->order)
-            {
-                if (std::any_of(active.begin(), active.end(), [&](const Task &entry)
-                {
-                    return entry.key == key && entry.owner.lock() == image;
-                }))
-                {
-                    continue;
-                }
-                task = {image, image->revision, key};
-                const auto slot = &task;
-                const auto directory = image->directory;
-                const auto raster = image->raster;
-                const auto base = image->baseTiles;
-                const size_t position = raster->reference ? key - 1 : 0;
-                const auto asset = raster->reference ? image->tileKeys[position] : key;
-                const auto span = image->spans[asset];
-                pool.start([this, slot, directory, raster, base, span, asset, position]
-                {
-                    QImage pixels;
-                    try
-                    {
-                        // Hold the temporary directory until every in-flight read has finished.
-                        pixels = displayPixels(raster->load(span, asset, position, *base));
-                    }
-                    catch (const std::exception &)
-                    {
-                        // Failed reads leave the overview visible and release the worker slot.
-                    }
-                    QMetaObject::invokeMethod(this, [this, slot, pixels = std::move(pixels)]() mutable
-                    {
-                        const auto done = std::exchange(*slot, Task{});
-                        if (const auto owner = done.owner.lock(); owner && owner->revision == done.revision)
-                        {
-                            owner->finishTile(done.key, std::move(pixels));
-                        }
-                        schedule();
-                    }, Qt::QueuedConnection);
-                });
-                break;
-            }
+                scanPosted = false;
+                schedule();
+            });
+        }
+
+        const bool pending = image->detailPending();
+        if (std::exchange(image->waitingForDetail, pending) && !pending)
+        {
+            Q_EMIT image->detailSettled();
         }
     }
 
+    void start(const std::shared_ptr<PreviewImage> &image, quint32 key)
+    {
+        const auto asset = image->assetKey(key);
+        const auto job = tileJob(key, asset);
+        image->inFlight.insert(job);
+        ++image->detailJobsStarted;
+        ++active;
+
+        const auto directory = image->directory;
+        const auto raster = image->raster;
+        const auto base = image->baseTiles;
+        const size_t position = raster->reference ? key - 1 : 0;
+        const auto span = image->spans[asset];
+        pool.start([this, owner = std::weak_ptr<PreviewImage>(image), directory, raster, base, span, asset, position, key, job]
+        {
+            QImage pixels;
+            try
+            {
+                // An old task must keep its immutable snapshot readable until it finishes.
+                pixels = displayPixels(raster->load(span, asset, position, *base));
+            }
+            catch (const std::exception &)
+            {
+                // A failed read must still release the worker and settle the request.
+            }
+            QMetaObject::invokeMethod(this, [this, owner, asset, key, job, pixels = std::move(pixels)]() mutable
+            {
+                --active;
+                const auto image = owner.lock();
+                QRectF dirty;
+                if (image)
+                {
+                    image->inFlight.remove(job);
+                    // Geometry changes only affect priority. A replaced blended cell
+                    // or a retired canvas cannot publish pixels into the current view.
+                    if (image == current.lock() && image->viewportAttached && image->assetKey(key) == asset)
+                    {
+                        dirty = image->finishTile(key, std::move(pixels));
+                    }
+                }
+                schedule();
+                if (!dirty.isEmpty())
+                {
+                    Q_EMIT image->tileReady(dirty);
+                }
+            }, Qt::QueuedConnection);
+        });
+    }
+
     std::weak_ptr<PreviewImage> current;
-    std::array<Task, 2> active;
+    int active = 0;
+    bool scanPosted = false;
     QThreadPool pool;
 };
 
@@ -234,14 +264,19 @@ bool PreviewImage::replaceTile(int position, quint32 key, mosaicraft::EditorTile
     tileKeys[size_t(position)] = key;
     if (raster->reference)
     {
-        mosaicTiles.remove(quint32(position) + 1);
+        const auto cell = quint32(position) + 1;
+        mosaicTiles.remove(cell);
+        visibleTiles.remove(cell);
+        failed.remove(cell);
     }
     else
     {
         tileCount = qMin(tileKeys.size(), spans.size() - 1);
     }
     overview = std::move(newOverview);
-    releaseViewport(requestedViewport);
+    // Rebuild the demand index on the next paint without invalidating unrelated cached pixels.
+    walk = TileWalk();
+    queued.clear();
     return true;
 }
 
@@ -268,112 +303,211 @@ quint32 PreviewImage::tileKey(int column, int row) const
     return asset && raster->reference ? quint32(index) + 1 : asset;
 }
 
+quint32 PreviewImage::assetKey(quint32 key) const
+{
+    return raster->reference ? tileKeys[key - 1] : key;
+}
+
+QRect PreviewImage::tileBounds(QRectF area) const
+{
+    if (area.isEmpty())
+    {
+        return {};
+    }
+    const int left = int(std::floor(area.left() / tileSize.width()));
+    const int top = int(std::floor(area.top() / tileSize.height()));
+    const int right = int(std::ceil(area.right() / tileSize.width()));
+    const int bottom = int(std::ceil(area.bottom() / tileSize.height()));
+    return {left, top, right - left, bottom - top};
+}
+
+QRectF PreviewImage::tileRect(QPoint position) const
+{
+    return {QPointF(qreal(position.x()) * tileSize.width(), qreal(position.y()) * tileSize.height()), QSizeF(tileSize)};
+}
+
+PreviewImage::TileWalk::TileWalk(QRect area) : bounds(area)
+{
+    if (!area.isEmpty())
+    {
+        center = {area.x() + (area.width() - 1) / 2, area.y() + (area.height() - 1) / 2};
+        lastRadius = qMax(area.right() - center.x(), area.bottom() - center.y());
+    }
+}
+
+bool PreviewImage::TileWalk::next(QPoint &position)
+{
+    while (band.isEmpty() && pending())
+    {
+        // Build just one clipped edge of the ring. Wide or narrow viewports can skip empty edges.
+        const qint64 left = qint64(center.x()) - radius;
+        const qint64 right = qint64(center.x()) + radius;
+        const qint64 top = qint64(center.y()) - radius;
+        const qint64 bottom = qint64(center.y()) + radius;
+        const int x0 = int(qMax<qint64>(bounds.left(), left));
+        const int x1 = int(qMin<qint64>(bounds.right(), right));
+        const int y0 = int(qMax<qint64>(bounds.top(), top + 1));
+        const int y1 = int(qMin<qint64>(bounds.bottom(), bottom - 1));
+        switch (side++)
+        {
+        case 0:
+            if (top >= bounds.top())
+            {
+                band = QRect(QPoint(x0, int(top)), QPoint(x1, int(top)));
+            }
+            break;
+        case 1:
+            if (radius && bottom <= bounds.bottom())
+            {
+                band = QRect(QPoint(x0, int(bottom)), QPoint(x1, int(bottom)));
+            }
+            break;
+        case 2:
+            if (left >= bounds.left() && y0 <= y1)
+            {
+                band = QRect(QPoint(int(left), y0), QPoint(int(left), y1));
+            }
+            break;
+        case 3:
+            if (right <= bounds.right() && y0 <= y1)
+            {
+                band = QRect(QPoint(int(right), y0), QPoint(int(right), y1));
+            }
+            break;
+        }
+        if (side == 4)
+        {
+            side = 0;
+            ++radius;
+        }
+        cursor = band.topLeft();
+    }
+    if (band.isEmpty())
+    {
+        return false;
+    }
+    position = cursor;
+    if (cursor.x() < band.right())
+    {
+        cursor.rx()++;
+    }
+    else if (cursor.y() < band.bottom())
+    {
+        cursor.ry()++;
+    }
+    else
+    {
+        band = {};
+    }
+    return true;
+}
+
 void PreviewImage::releaseViewport(const void *viewport)
 {
-    if (requestedViewport == viewport)
+    if (viewportAttached && requestedViewport == viewport)
     {
-        ++revision;
         requestedViewport = nullptr;
         requestedRect = {};
-        allRequested = true;
-        wanted.clear();
-        order.clear();
-        attempted.clear();
+        walk = TileWalk();
+        queued.clear();
+        visibleRegions.clear();
         failed.clear();
         visibleTiles.clear();
+        waitingForDetail = false;
+        viewportAttached = false;
     }
 }
 
 bool PreviewImage::detailPending() const
 {
-    return !allRequested || !wanted.isEmpty();
+    if (requestedRect.isEmpty())
+    {
+        return false;
+    }
+    return walk.pending() || !queued.isEmpty() || std::any_of(inFlight.cbegin(), inFlight.cend(), [this](quint64 job)
+    {
+        const auto key = quint32(job >> 32);
+        return visibleRegions.contains(key) && assetKey(key) == quint32(job);
+    });
 }
 
 void PreviewImage::requestTiles(QRectF visible, const void *viewport)
 {
-    if (visible != requestedRect || viewport != requestedViewport)
+    const auto bounds = tileBounds(visible);
+    if (viewportAttached && viewport == requestedViewport && bounds == walk.bounds)
     {
-        ++revision;
         requestedRect = visible;
-        requestedViewport = viewport;
-        wanted.clear();
-        order.clear();
-        attempted.clear();
-        failed.clear();
-        allRequested = false;
-    }
-    if (allRequested || !wanted.isEmpty())
-    {
         return;
     }
-    constexpr qsizetype batchSize = 64;
-    const int firstColumn = int(std::floor(visible.left() / tileSize.width()));
-    const int lastColumn = int(std::ceil(visible.right() / tileSize.width()));
-    const int firstRow = int(std::floor(visible.top() / tileSize.height()));
-    const int lastRow = int(std::ceil(visible.bottom() / tileSize.height()));
-    allRequested = true;
-    for (int row = firstRow; row < lastRow; ++row)
+
+    requestedRect = visible;
+    requestedViewport = viewport;
+    viewportAttached = true;
+    walk = TileWalk(bounds);
+    queued.clear();
+    visibleRegions.clear();
+    failed.clear();
+    if (visible.isEmpty())
     {
-        for (int column = firstColumn; column < lastColumn; ++column)
-        {
-            const auto key = tileKey(column, row);
-            if (!key || attempted.contains(key) || mosaicTiles.contains(key) || visibleTiles.contains(key))
-            {
-                continue;
-            }
-            const QRectF cell(QPointF(qreal(column) * tileSize.width(), qreal(row) * tileSize.height()), QSizeF(tileSize));
-            auto entry = wanted.find(key);
-            if (entry != wanted.end())
-            {
-                *entry = entry->united(cell);
-            }
-            else if (order.size() < batchSize)
-            {
-                order.append(key);
-                wanted.insert(key, cell);
-            }
-            else
-            {
-                allRequested = false;
-            }
-        }
+        waitingForDetail = false;
     }
-    if (!order.isEmpty())
+    PreviewTileLoader::instance().request(shared_from_this());
+}
+
+void PreviewImage::fillQueue(qsizetype limit)
+{
+    // Bound the scan as well as the queue when a viewport contains many repeated or cached assets.
+    QPoint position;
+    for (int visited = 0; visited < 256 && queued.size() < limit && walk.next(position); ++visited)
     {
-        PreviewTileLoader::instance().request(shared_from_this());
+        const auto key = tileKey(position.x(), position.y());
+        if (!key)
+        {
+            continue;
+        }
+        const auto cell = tileRect(position);
+        auto region = visibleRegions.find(key);
+        if (region != visibleRegions.end())
+        {
+            *region = region->united(cell);
+            continue;
+        }
+        visibleRegions.insert(key, cell);
+        if (!mosaicTiles.contains(key) && !visibleTiles.contains(key) && !failed.contains(key) &&
+            !inFlight.contains(tileJob(key, assetKey(key))))
+        {
+            queued.append(key);
+        }
     }
 }
 
-void PreviewImage::finishTile(quint32 key, QImage image)
+QRectF PreviewImage::finishTile(quint32 key, QImage image)
 {
-    const auto region = wanted.take(key);
-    if (region.isEmpty())
+    // An unfinished index may not yet contain every visible use of this asset.
+    const auto dirty = (walk.pending() ? requestedRect : visibleRegions.value(key)).intersected(requestedRect);
+    if (image.isNull())
     {
-        return;
+        if (!dirty.isEmpty())
+        {
+            failed.insert(key);
+        }
+        return dirty;
     }
-    order.removeOne(key);
-    attempted.insert(key);
-    if (!image.isNull())
+
+    const auto cost = (image.sizeInBytes() + 1023) / 1024;
+    if (cost <= mosaicTiles.maxCost())
     {
-        const auto cost = (image.sizeInBytes() + 1023) / 1024;
-        if (cost <= mosaicTiles.maxCost())
-        {
-            mosaicTiles.insert(key, new QImage(std::move(image)), cost);
-        }
-        else if (cost <= visibleTiles.maxCost())
-        {
-            visibleTiles.insert(key, new QImage(std::move(image)), cost);
-        }
+        mosaicTiles.insert(key, new QImage(std::move(image)), cost);
+    }
+    else if (!dirty.isEmpty() && cost <= visibleTiles.maxCost())
+    {
+        visibleTiles.insert(key, new QImage(std::move(image)), cost);
     }
     else
     {
-        failed.insert(key);
+        return {};
     }
-    if (wanted.isEmpty() && !allRequested)
-    {
-        requestTiles(requestedRect, requestedViewport);
-    }
-    Q_EMIT tileReady(region);
+    return dirty;
 }
 
 void PreviewImage::paint(QPainter *painter, QRectF visible, qreal density, const void *viewport, QRectF demand)
@@ -385,7 +519,7 @@ void PreviewImage::paint(QPainter *painter, QRectF visible, qreal density, const
     if (mosaic && density < qMin(qreal(overview.width()) / dimensions.width(),
                                   qreal(overview.height()) / dimensions.height()))
     {
-        releaseViewport(viewport);
+        requestTiles({}, viewport);
         painter->drawPixmap(bounds, overview, QRectF(overview.rect()));
         return;
     }

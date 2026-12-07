@@ -16,6 +16,7 @@ class QPainter;
 class QTemporaryDir;
 
 class PreviewTileLoader;
+class MainWindow;
 
 QImage displayPixels(const mosaicraft::EditorPixels &pixels);
 
@@ -43,14 +44,32 @@ public:
 
 Q_SIGNALS:
     void tileReady(QRectF region);
+    void detailSettled();
 
 private:
     friend class PreviewTileLoader;
+    friend class MainWindow;
+    // Walk clipped, concentric tile rings without sorting or queuing the whole viewport.
+    struct TileWalk
+    {
+        explicit TileWalk(QRect bounds = {});
+        bool next(QPoint &position);
+        bool pending() const { return !band.isEmpty() || radius <= lastRadius; }
+
+        QRect bounds, band;
+        QPoint center, cursor;
+        int radius = 0, lastRadius = -1, side = 0;
+    };
+
     bool isMosaic() const { return bool(raster); }
     QImage loadTile(const QString &name) const;
     quint32 tileKey(int column, int row) const;
+    quint32 assetKey(quint32 key) const;
+    QRect tileBounds(QRectF area) const;
+    QRectF tileRect(QPoint position) const;
     void requestTiles(QRectF visible, const void *viewport);
-    void finishTile(quint32 key, QImage image);
+    void fillQueue(qsizetype limit);
+    QRectF finishTile(quint32 key, QImage image);
 
     std::shared_ptr<QTemporaryDir> directory;
     QSize dimensions, tileSize, grid;
@@ -65,12 +84,14 @@ private:
     QCache<quint32, QImage> mosaicTiles{0};
     // A small working set can paint the current viewport even with the reusable cache disabled.
     QCache<quint32, QImage> visibleTiles{8 * 1024};
-    QHash<quint32, QRectF> wanted;
-    QList<quint32> order;
-    QSet<quint32> attempted;
+    TileWalk walk;
+    QHash<quint32, QRectF> visibleRegions;
+    QList<quint32> queued;
+    QSet<quint64> inFlight;
     QSet<quint32> failed;
     QRectF requestedRect;
     const void *requestedViewport = nullptr;
-    quint64 revision = 0;
-    bool allRequested = true;
+    quint64 detailJobsStarted = 0;
+    bool waitingForDetail = false;
+    bool viewportAttached = false;
 };

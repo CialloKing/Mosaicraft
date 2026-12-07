@@ -60,26 +60,21 @@ QImage renderCanvasSample(const QImage &image, QSize size, bool smooth = false)
     return result;
 }
 
-QImage nativePreviewTile(PreviewImage &preview, QSize size)
+QImage nativePreviewTile(PreviewImage &preview, QSize size, QPoint origin = {})
 {
     QImage image(size, QImage::Format_RGB32);
     const auto draw = [&]
     {
         image.fill(Qt::black);
         QPainter painter(&image);
-        preview.paint(&painter, QRectF(QPointF(), QSizeF(size)), 1);
+        painter.translate(-origin);
+        preview.paint(&painter, QRectF(origin, size), 1);
     };
     draw();
     if (preview.detailPending())
     {
         QEventLoop loop;
-        QObject::connect(&preview, &PreviewImage::tileReady, &loop, [&]
-        {
-            if (!preview.detailPending())
-            {
-                loop.quit();
-            }
-        });
+        QObject::connect(&preview, &PreviewImage::detailSettled, &loop, &QEventLoop::quit);
         QTimer::singleShot(2000, &loop, &QEventLoop::quit);
         loop.exec();
         draw();
@@ -249,6 +244,54 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         const auto switched = nativePreviewTile(*current, {24, 32});
         if (!require(queuedBeforeSwitch && !old->detailPending() && !lateTile && !switched.isNull() &&
                      switched.pixelColor(0, 0) == Qt::green, "viewport switch discards old detail and repaints active pixels"))
+        {
+            return 1;
+        }
+
+        // Move before processing the worker's GUI callback. Both cells use the same snapshot bytes.
+        const auto repeated = PreviewImage::openMosaic(snapshot, {4, 1}, {24, 32}, old->overview, old->raster,
+                                                       {1, 1, 1, 1}, old->spans);
+        QImage frame(24, 32, QImage::Format_RGB32);
+        {
+            QPainter painter(&frame);
+            for (int x = 0; x < 96; x += 24)
+            {
+                repeated->paint(&painter, QRectF(x, 0, 24, 32), 1);
+            }
+        }
+        const auto moved = nativePreviewTile(*repeated, frame.size(), {72, 0});
+        if (!require(repeated->cachedKiB() == 0 && repeated->detailJobsStarted == 1 &&
+                     !moved.isNull() && moved.pixelColor(0, 0) == Qt::red,
+                     "fast panning reuses in-flight detail with zero reusable budget"))
+        {
+            return 1;
+        }
+
+        QFile green(snapshot->filePath("active.png"));
+        QFile bundle(snapshot->filePath("old.png"));
+        const auto offset = old->spans[1].bytes;
+        if (!green.open(QIODevice::ReadOnly) || !bundle.open(QIODevice::Append) ||
+            bundle.write(green.readAll()) != green.size() || !bundle.flush())
+        {
+            return 1;
+        }
+        const auto bytes = uint64_t(green.size());
+        bundle.close();
+        auto blend = std::make_shared<mosaicraft::EditorTileRaster>(*old->raster);
+        blend->columns = blend->rows = 1;
+        blend->overlay = 0.5;
+        blend->reference = std::make_shared<const cv::Mat>(32, 24, CV_8UC3, cv::Scalar());
+        const auto edited = PreviewImage::openMosaic(snapshot, {1, 1}, frame.size(), old->overview, blend,
+                                                     {1}, old->spans);
+        {
+            QPainter painter(&frame);
+            edited->paint(&painter, frame.rect(), 1);
+        }
+        const bool replaced = edited->replaceTile(0, 2, {offset, bytes}, old->overview);
+        const auto after = nativePreviewTile(*edited, frame.size());
+        if (!require(replaced && edited->detailJobsStarted == 2 && !after.isNull() &&
+                     after.pixelColor(0, 0) == QColor(0, 128, 0),
+                     "late mixed detail cannot overwrite a replacement"))
         {
             return 1;
         }
