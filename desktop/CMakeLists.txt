@@ -9,10 +9,8 @@ set(CMAKE_AUTOUIC_SEARCH_PATHS "${CMAKE_CURRENT_SOURCE_DIR}/ui")
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-set(contracts "${CMAKE_CURRENT_SOURCE_DIR}/../contracts.json")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${contracts}")
-file(READ "${contracts}" contract_json)
-string(JSON mosaicraft_version GET "${contract_json}" softwareVersion)
+# The root project reads and tracks contracts.json for the shared version.
+set(mosaicraft_version "${Mosaicraft_VERSION}")
 
 qt_add_executable(MosaicraftDesktop WIN32 MACOSX_BUNDLE
     DesktopTasks.cpp
