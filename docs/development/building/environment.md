@@ -2,9 +2,11 @@
 
 开工时任选一种方式。[自行安装编译器和 SDK](#自行安装编译器qt-和-cuda) 使用指定的 Qt 和 CUDA 路径。[从零搭建](#从零搭建) 先安装系统工具链，再让 CMake 下载锁定的 SDK 和项目依赖。两种方式都通过 `cmake/PrepareDevelopment.cmake` 生成构建目录，接着按[构建、打包和安装](packaging.md)操作。
 
+Windows x64 自定义预设如果启用了 Vulkan 智能裁剪，先准备对应的 SDK 和模型。[预设准备步骤](#windows-x64-预设与-vulkan-智能裁剪)
+
 ## 平台和工具链
 
-| 平台 | 编译器和生成器 | CMake | 锁定环境支持 |
+| 平台 | 构建工具套件 | CMake | 锁定环境支持 |
 | --- | --- | --- | --- |
 | Windows x64 / ARM64 | Visual Studio 2026 的 MSVC、Windows SDK | 4.2+ | 两种架构均支持 vcpkg。自动下载 Qt、CUDA 和离线安装器工具用 Windows x64 |
 | Linux x64 | GCC 或 Clang，Ninja | 3.21+ | vcpkg、Qt、CUDA、Vulkan |
@@ -112,3 +114,29 @@ cmake -DDESKTOP=ON -DBUILD_DIR=build/dev-desktop -P cmake/PrepareDevelopment.cma
 CUDA/Vulkan 计算后端和智能裁剪推理使用各自的选项。双后端智能裁剪需要 CUTLASS、ncnn 和已校验的转换模型。 [智能裁剪本地构建](smart-crop.md#本地构建) · [打包命令](packaging.md#cmake-发布入口)
 
 如需直接配置预设，运行 `cmake --list-presets` 查看本机可用项。可将 `CMakeUserPresets.example.json` 复制为本地 `CMakeUserPresets.json` 并修改路径。自备依赖时准备 OpenCV **5.1.0** 的 `core`、`imgproc`、`imgcodecs` 和 SQLite、TIFF、PNG、JPEG、Zlib 开发库，可用 `OpenCV_DIR` 指向包含 `OpenCVConfig.cmake` 的目录。使用 Windows 预设时，显式提供自用的 `CMAKE_TOOLCHAIN_FILE` 或使用该预设预期的 vcpkg 布局。Linux 交叉编译需要目标工具链和目标库。macOS 的库必须包含目标架构。
+
+### Windows x64 预设与 Vulkan 智能裁剪
+
+`-DVULKAN=ON` 准备 Vulkan 计算后端。自定义预设启用 `MOSAICRAFT_SMART_CROP_VULKAN` 时，另需锁定的 ncnn SDK 和 Vulkan 推理模型。运行预设前，在仓库根目录用 PowerShell 准备所需文件。
+
+```powershell
+foreach ($mode in 'Vulkan', 'Models', 'SmartCropVulkan', 'SmartCropVulkanModels') {
+    cmake "-DMODE=$mode" -P cmake/PrepareRelease.cmake
+    if ($LASTEXITCODE -ne 0) { throw "Preparation failed for $mode" }
+}
+```
+
+在 `CMakeUserPresets.json` 的 `cacheVariables` 中设置以下选项。`${sourceDir}` 指向仓库根目录。
+
+| 配置项 | 默认路径或取值 |
+| --- | --- |
+| `MOSAICRAFT_SMART_CROP`、`MOSAICRAFT_SMART_CROP_VULKAN` | 均设为 `true` |
+| `ncnn_DIR` | `SmartCropVulkan` 输出的 x64 配置目录，位于 `build/tools/smart-crop-vulkan/sdk-windows/` 下，内含 `ncnnConfig.cmake` |
+| `MOSAICRAFT_NCNN_LICENSE` | `${sourceDir}/build/tools/smart-crop-vulkan/ncnn-LICENSE.txt` |
+| `MOSAICRAFT_SMART_CROP_MODELS_DIR` | `${sourceDir}/build/smart-crop-models/prepared`，存放 ONNX 模型 |
+| `MOSAICRAFT_SMART_CROP_VULKAN_MODELS_DIR` | `${sourceDir}/build/smart-crop-models/prepared/vulkan`，存放三个模型的 `.param` 和 `.bin` 文件 |
+| `MOSAICRAFT_VULKAN_INCLUDE`、`MOSAICRAFT_GLSLANG` | 启用 `MOSAICRAFT_VULKAN` 时分别指向 `${sourceDir}/build/tools/vulkan/Vulkan-Headers/include` 和 `${sourceDir}/build/tools/vulkan/glslang/bin/glslang.exe` |
+
+预设还需要匹配的 OpenCV DNN 安装树。用 `-DSMART_CROP=ON` 运行 `PrepareDevelopment.cmake` 后，将 `VCPKG_INSTALLED_DIR` 指向 `${sourceDir}/third_party/vcpkg_installed/smart-crop`。同时启用 CUDA CUTLASS 智能裁剪时，按双后端流程准备依赖，并选择 `${sourceDir}/third_party/vcpkg_installed/smart-crop-cutlass`。[双后端依赖准备](packaging.md#cmake-发布入口)
+
+如果配置时找不到 ncnn，运行 `MODE=SmartCropVulkan` 后核对 `ncnn_DIR` 是否指向实际包含 `ncnnConfig.cmake` 的目录，再重新运行预设。
