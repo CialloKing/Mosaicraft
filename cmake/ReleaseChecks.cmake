@@ -3,6 +3,9 @@ get_filename_component(MOSAICRAFT_REPO "${CMAKE_CURRENT_LIST_DIR}" DIRECTORY)
 set(MOSAICRAFT_RELEASE_NOTES docs/archive/history/releases.md)
 set(MOSAICRAFT_NATIVE "sm_75;sm_80;sm_86;sm_89;sm_90;sm_100;sm_120")
 string(REPLACE "sm_" "compute_" MOSAICRAFT_PTX "${MOSAICRAFT_NATIVE}")
+if(CMAKE_HOST_WIN32)
+    include("${CMAKE_CURRENT_LIST_DIR}/WindowsVcpkg.cmake")
+endif()
 
 function(release_capture result)
     execute_process(COMMAND ${ARGN} RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE error
@@ -39,14 +42,71 @@ function(release_verify_documents root runtime)
     endforeach()
 endfunction()
 
-function(mosaicraft_vcpkg_configure_args out repo root installed target host)
-    set(${out}
-        "-DCMAKE_TOOLCHAIN_FILE=${root}/scripts/buildsystems/vcpkg.cmake"
+function(mosaicraft_vcpkg_baseline out repo manifest)
+    string(JSON baseline GET "${manifest}" builtin-baseline)
+    string(LENGTH "${baseline}" length)
+    if(NOT length EQUAL 40 OR NOT baseline MATCHES "^[0-9a-f]+$")
+        message(FATAL_ERROR "Invalid vcpkg baseline in ${repo}/vcpkg.json")
+    endif()
+    set(${out} "${baseline}" PARENT_SCOPE)
+endfunction()
+
+function(mosaicraft_resolve_vcpkg_root out repo)
+    set(root "$ENV{VCPKG_ROOT}")
+    if(DEFINED VCPKG_ROOT)
+        set(root "${VCPKG_ROOT}")
+    endif()
+    if(root STREQUAL "" AND CMAKE_HOST_WIN32 AND "$ENV{GITHUB_ACTIONS}" STREQUAL "")
+        mosaicraft_windows_find_bundled_vcpkg(root)
+    endif()
+    if(root STREQUAL "")
+        set(root "${repo}/build/tools/vcpkg")
+    endif()
+    cmake_path(ABSOLUTE_PATH root BASE_DIRECTORY "${repo}" NORMALIZE)
+    if(IS_DIRECTORY "${root}")
+        file(REAL_PATH "${root}" root)
+    endif()
+    set(${out} "${root}" PARENT_SCOPE)
+endfunction()
+
+function(mosaicraft_verify_vcpkg root git baseline)
+    release_file("${root}/scripts/buildsystems/vcpkg.cmake")
+    set(bundled OFF)
+    if(CMAKE_HOST_WIN32)
+        mosaicraft_windows_is_bundled_vcpkg(bundled "${root}")
+    endif()
+    if(bundled)
+        # The VS bundle resolves the manifest's baseline through the official Git registry.
+        message(STATUS "Using Visual Studio vcpkg: ${root}")
+    else()
+        release_capture(head "${git}" -C "${root}" rev-parse HEAD)
+        if(NOT head STREQUAL baseline)
+            message(FATAL_ERROR "Expected pinned vcpkg checkout ${baseline} at ${root}; found ${head}")
+        endif()
+    endif()
+    if(ARGC GREATER 3)
+        set(${ARGV3} "${bundled}" PARENT_SCOPE)
+    endif()
+endfunction()
+
+function(mosaicraft_vcpkg_configure_args out repo root installed target host build)
+    set(toolchain "${root}/scripts/buildsystems/vcpkg.cmake")
+    set(args)
+    if(CMAKE_HOST_WIN32 AND EXISTS "${build}/CMakeCache.txt")
+        load_cache("${build}" READ_WITH_PREFIX previous_ CMAKE_TOOLCHAIN_FILE)
+        if(NOT "${previous_CMAKE_TOOLCHAIN_FILE}" STREQUAL toolchain)
+            # CMake otherwise keeps loading the toolchain recorded in CMakeSystem.cmake.
+            list(APPEND args --fresh)
+            message(STATUS "Refreshing the CMake cache for the vcpkg toolchain at ${root}")
+        endif()
+    endif()
+    list(APPEND args
+        "-DCMAKE_TOOLCHAIN_FILE=${toolchain}"
         "-DVCPKG_INSTALLED_DIR=${installed}"
         "-DVCPKG_OVERLAY_TRIPLETS=${repo}/cmake/triplets"
         "-DVCPKG_TARGET_TRIPLET=${target}" "-DVCPKG_HOST_TRIPLET=${host}"
-        -DVCPKG_MANIFEST_INSTALL=OFF
-        PARENT_SCOPE)
+        -DVCPKG_MANIFEST_INSTALL=OFF)
+    set(${out} "${args}" PARENT_SCOPE)
 endfunction()
 
 # Read one field without treating semicolon-separated CUDA architectures as a CMake list.

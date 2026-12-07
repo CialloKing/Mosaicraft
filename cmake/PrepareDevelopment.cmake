@@ -6,7 +6,6 @@ if(CMAKE_HOST_WIN32)
     if(CMAKE_VERSION VERSION_LESS 4.2)
         message(FATAL_ERROR "The Visual Studio 2026 preset requires CMake 4.2 or newer")
     endif()
-    include("${CMAKE_CURRENT_LIST_DIR}/WindowsVcpkg.cmake")
     mosaicraft_windows_host_architecture(host_arch)
     set(platform windows)
     set(arch "${host_arch}")
@@ -130,10 +129,10 @@ else()
     prepare_component(Install)
     set(VCPKG_INSTALLED_DIR "$ENV{MOSAICRAFT_VCPKG_INSTALLED_DIR}")
 endif()
-mosaicraft_vcpkg_configure_args(dependency_args "${repo}" "$ENV{VCPKG_ROOT}" "${VCPKG_INSTALLED_DIR}"
-    "$ENV{VCPKG_DEFAULT_TRIPLET}" "$ENV{VCPKG_DEFAULT_HOST_TRIPLET}")
 file(MAKE_DIRECTORY "${BUILD_DIR}")
 file(LOCK "${BUILD_DIR}/.configure.lock" GUARD PROCESS TIMEOUT 120)
+mosaicraft_vcpkg_configure_args(dependency_args "${repo}" "$ENV{VCPKG_ROOT}" "${VCPKG_INSTALLED_DIR}"
+    "$ENV{VCPKG_DEFAULT_TRIPLET}" "$ENV{VCPKG_DEFAULT_HOST_TRIPLET}" "${BUILD_DIR}")
 execute_process(COMMAND "${CMAKE_COMMAND}" --preset "${preset}" -S "${repo}" -B "${BUILD_DIR}"
     ${dependency_args} "-DMOSAICRAFT_BUILD_DESKTOP:BOOL=${DESKTOP}"
     "-DMOSAICRAFT_DESKTOP_WEBUI:BOOL=${DESKTOP_WEBUI}" "-DMOSAICRAFT_CUDA:BOOL=${CUDA}"

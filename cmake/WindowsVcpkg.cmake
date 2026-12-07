@@ -9,3 +9,47 @@ function(mosaicraft_windows_host_architecture out)
         message(FATAL_ERROR "Windows dependencies require an x64 or ARM64 host; detected ${processor}")
     endif()
 endfunction()
+
+function(mosaicraft_windows_is_bundled_vcpkg out root)
+    set(${out} OFF PARENT_SCOPE)
+    if(NOT EXISTS "${root}/vcpkg-bundle.json" OR NOT EXISTS "${root}/vcpkg.exe"
+       OR NOT EXISTS "${root}/scripts/buildsystems/vcpkg.cmake")
+        return()
+    endif()
+    file(READ "${root}/vcpkg-bundle.json" bundle)
+    string(JSON deployment ERROR_VARIABLE ignored GET "${bundle}" deployment)
+    string(JSON git_registry ERROR_VARIABLE ignored GET "${bundle}" usegitregistry)
+    if(deployment STREQUAL "VisualStudio" AND git_registry)
+        set(${out} ON PARENT_SCOPE)
+    endif()
+endfunction()
+
+function(mosaicraft_windows_find_bundled_vcpkg out)
+    set(${out} "" PARENT_SCOPE)
+    if(NOT "$ENV{VSINSTALLDIR}" STREQUAL "")
+        set(root "$ENV{VSINSTALLDIR}/VC/vcpkg")
+        mosaicraft_windows_is_bundled_vcpkg(bundled "${root}")
+        if(bundled)
+            set(${out} "${root}" PARENT_SCOPE)
+            return()
+        endif()
+    endif()
+
+    find_program(vswhere vswhere HINTS
+        "$ENV{ProgramFiles\(x86\)}/Microsoft Visual Studio/Installer"
+        "$ENV{ProgramFiles}/Microsoft Visual Studio/Installer" NO_CACHE)
+    if(NOT vswhere)
+        return()
+    endif()
+    execute_process(COMMAND "${vswhere}" -products "*" -version "[18.0,19.0)"
+        -requires Microsoft.VisualStudio.Component.Vcpkg -latest -prerelease -utf8 -property installationPath
+        RESULT_VARIABLE status OUTPUT_VARIABLE instance OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET ENCODING UTF-8)
+    if(status STREQUAL "0" AND NOT instance STREQUAL "")
+        set(root "${instance}/VC/vcpkg")
+        mosaicraft_windows_is_bundled_vcpkg(bundled "${root}")
+        if(bundled)
+            set(${out} "${root}" PARENT_SCOPE)
+        endif()
+    endif()
+endfunction()

@@ -27,7 +27,7 @@ cd Mosaicraft
 2. 构建桌面端时，安装与目标架构和编译器匹配的 Qt 6.5+，包含 Qt Base 和 Qt Tools（Linguist Tools）。Windows x64 在 Qt 安装器里选 MSVC 64-bit 套件。需要部署 Qt 或生成安装器时用 Qt 6.10+，Windows 还需 Qt Image Formats（WebP、TIFF）。Windows 离线安装器额外需要 Qt SVG 和 Qt Installer Framework。 [Qt 安装说明](https://doc.qt.io/qt-6/get-and-install-qt.html) · [Qt Installer Framework](https://doc.qt.io/qtinstallerframework/)
 3. 构建 CUDA 时，安装 CUDA Toolkit 13.5.0。项目校验 `nvcc` 13.5.37，目录应包含 `bin/nvcc`（Windows 是 `nvcc.exe`）。发布打包还需要 SDK 中的 `cuobjdump`。 [NVIDIA Toolkit 下载](https://developer.nvidia.com/cuda-13-5-0-download-archive) · [CUDA 编译目标](cuda.md)
 
-下面以自装 Qt/CUDA 的 Windows x64 为例。把 SDK 路径替换为本机路径。CMake 从 `vcpkg.json` 读取基线，在 `build/tools/vcpkg` 准备锁定的工具并安装项目依赖。
+下面以自装 Qt/CUDA 的 Windows x64 为例。把 SDK 路径替换为本机路径。依赖准备脚本优先采用显式传入的 `-DVCPKG_ROOT` 或终端的 `VCPKG_ROOT`。Visual Studio 开发者终端在安装了 vcpkg 组件时会提供这个路径。普通终端也可通过 `VSINSTALLDIR` 或 `vswhere` 找到 Visual Studio 2026 自带的 vcpkg。集成版通过微软的 Git 注册表按 `vcpkg.json` 的基线解析依赖。自动发现失败时，脚本在 `build/tools/vcpkg` 准备锁定版本。
 
 ```powershell
 cmake -DDESKTOP=ON -DCUDA=ON `
@@ -38,7 +38,7 @@ cmake -DDESKTOP=ON -DCUDA=ON `
 
 Linux 示例中的 SDK 路径通常为 `"$HOME/Qt/6.12.0/gcc_64"` 和 `/usr/local/cuda-13.5`。macOS 桌面构建传 `-DDESKTOP=ON` 和 `-DQT_ROOT=…`，CPU CLI / Web UI 构建直接运行 `cmake -P cmake/PrepareDevelopment.cmake`。
 
-如果复用已准备的 vcpkg，传 `-DVCPKG_ROOT=<锁定的检出目录>`。该路径也可通过同名环境变量提供。再传 `-DVCPKG_INSTALLED_DIR=<已安装依赖的根目录>` 可直接复用其中与目标 triplet 和功能匹配的依赖。用 `-DTARGET_ARCH=arm64` 在 Windows 选择 ARM64 目标，Qt 路径应指向 ARM64 套件，vcpkg 主机工具仍按实际主机架构选择。
+`-DVCPKG_ROOT` 可以指定 Visual Studio 的 `VC/vcpkg` 目录或已锁定提交的 Git 检出。重新使用同一 Windows 构建目录时，切换 vcpkg 会刷新该目录的 CMake 缓存。传 `-DVCPKG_INSTALLED_DIR=<已安装依赖的根目录>` 可直接复用其中与目标 triplet 和功能匹配的依赖。用 `-DTARGET_ARCH=arm64` 在 Windows 选择 ARM64 目标，Qt 路径应指向 ARM64 套件，vcpkg 主机工具仍按实际主机架构选择。
 
 ## 从零搭建
 

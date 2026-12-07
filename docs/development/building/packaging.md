@@ -52,7 +52,7 @@ cmake --build build/dev-desktop --config Release --target mosaicraft_desktop_ins
 
 ### CLI / Web UI 归档
 
-基础 CPU 归档可用于复查构建与验包入口。三条命令使用默认的 `build/tools/vcpkg`。运行 `Prepare` 会在缺少检出时自动取得锁定版本。
+基础 CPU 归档可用于复查构建与验包入口。三条命令采用[开发环境的 vcpkg 选择规则](environment.md#自行安装编译器qt-和-cuda)。使用默认检出目录时，`Prepare` 会在缺少检出时自动取得锁定版本。
 
 ```sh
 cmake -DMODE=Prepare -P cmake/PrepareRelease.cmake
