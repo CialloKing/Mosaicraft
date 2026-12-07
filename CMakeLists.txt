@@ -53,7 +53,7 @@ if(APPLE AND VCPKG_TARGET_TRIPLET)
     set(CMAKE_NO_SYSTEM_FROM_IMPORTED ON)
 endif()
 
-# 输出目录：Release/bin/ (exe+dll)  Release/lib/ (.lib)
+# 输出目录：Release/bin/（程序和 DLL），Release/lib/（导入库和 Unix 共享库）
 # $<CONFIG> 让 Debug/Release 各自独立，CMake 不会重复追加
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/$<CONFIG>/bin)
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/$<CONFIG>/lib)
@@ -152,7 +152,7 @@ if(MOSAICRAFT_CUDA)
     message(STATUS "CUDA native: ${CUDA_NATIVE_TARGETS}; PTX: ${CUDA_PTX_TARGET}")
     # configure_file semantics preserve the timestamp until targets/compiler change.
     file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/cuda-architectures.txt"
-        CONTENT "CudaArchitectures: ${CUDA_NATIVE_TARGETS}\nCudaPtx: ${CUDA_PTX_TARGET}\nNvcc: ${CUDAToolkit_NVCC_EXECUTABLE}\nCudaToolkit: ${CUDAToolkit_VERSION}\nCudaRuntimeMode: ${CUDA_RUNTIME_MODE}\n")
+        CONTENT "CudaArchitectures: ${CUDA_NATIVE_TARGETS}\nCudaPtx: ${CUDA_PTX_TARGET}\nNvcc: ${CUDAToolkit_NVCC_EXECUTABLE}\nCudaToolkit: ${CUDAToolkit_VERSION}\nCudaRuntimeMode: ${CUDA_RUNTIME_MODE}\nCudaImageContainer: shared-core\n")
 endif()
 
 # nvcc 平台适配：MSVC 需要额外的编译选项，对象文件扩展名也不同
@@ -160,7 +160,8 @@ if(MSVC)
     set(NVCC_EXTRA_FLAGS -Xcompiler;/utf-8;--compiler-options;/MD)
     set(CUDA_OBJ_EXT ".obj")
 else()
-    set(NVCC_EXTRA_FLAGS "")
+    # 手动编译的 CUDA 对象也需要支持共享库重定位。
+    set(NVCC_EXTRA_FLAGS -Xcompiler=-fPIC)
     set(CUDA_OBJ_EXT ".o")
 endif()
 
@@ -261,14 +262,14 @@ if(MOSAICRAFT_SMART_CROP_CUTLASS)
 endif()
 endif()  # MOSAICRAFT_CUDA
 # ============================================================
-# 核心静态库（CPU）
+# 共享核心及归档库
 # ============================================================
-add_library(mosaicraft_archive STATIC third_party/miniz/miniz.c third_party/miniz/miniz_zip.c
+add_library(mosaicraft_archive SHARED third_party/miniz/miniz.c third_party/miniz/miniz_zip.c
     third_party/miniz/miniz_tdef.c third_party/miniz/miniz_tinfl.c)
 target_include_directories(mosaicraft_archive PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/miniz)
 target_compile_definitions(mosaicraft_archive PRIVATE MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
 
-add_library(mosaicraft_core STATIC
+add_library(mosaicraft_core SHARED
     core/OutputPublication.cpp
     core/ProjectService.cpp
     core/RuntimeContext.cpp
@@ -319,6 +320,8 @@ add_library(mosaicraft_core STATIC
     core/PreviewCache.cpp
     core/MosaicService.cpp
 )
+# 导入库由当前构建生成，CLI、Web UI 和 Qt 使用同一套核心接口。
+set_target_properties(mosaicraft_core mosaicraft_archive PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 if (NOT MOSAICRAFT_CUDA)
     target_sources(mosaicraft_core PRIVATE core/CudaStubs.cpp)
 endif()
@@ -564,7 +567,7 @@ if(MOSAICRAFT_CUDA)
     set_source_files_properties(${CUDA_FLAT_BENCHMARK_OBJ} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
     add_executable(mosaicraft_flat_ann_benchmark EXCLUDE_FROM_ALL ${CUDA_FLAT_BENCHMARK_OBJ})
     set_target_properties(mosaicraft_flat_ann_benchmark PROPERTIES LINKER_LANGUAGE CXX)
-    target_link_libraries(mosaicraft_flat_ann_benchmark PRIVATE Mosaicraft::Core)
+    target_link_libraries(mosaicraft_flat_ann_benchmark PRIVATE Mosaicraft::Core CUDA::cudart)
 endif()
 
 add_executable(mosaicraft_match_benchmark EXCLUDE_FROM_ALL scripts/benchmark_match.cpp)

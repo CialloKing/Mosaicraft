@@ -13,8 +13,15 @@ using ReduceDistances = DistanceSums (*)(const float *, const float *, const flo
                                          const uint8_t *, const uint8_t *, const float *);
 using AnnDistance = float (*)(const void *, const void *, const void *);
 AnnDistance acceleratedAnnDistance();
-float avx2AnnDistance(const void *left, const void *right, const void *dimension);
-float avx512AnnDistance(const void *left, const void *right, const void *dimension);
+#if defined(_WIN32) && !defined(mosaicraft_core_EXPORTS)
+// 取地址时直接使用 DLL 中的函数，使其与调度器返回的地址一致。
+#define MOSAICRAFT_ANN_IMPORT __declspec(dllimport)
+#else
+#define MOSAICRAFT_ANN_IMPORT
+#endif
+MOSAICRAFT_ANN_IMPORT float avx2AnnDistance(const void *left, const void *right, const void *dimension);
+MOSAICRAFT_ANN_IMPORT float avx512AnnDistance(const void *left, const void *right, const void *dimension);
+#undef MOSAICRAFT_ANN_IMPORT
 template<bool Planar>
 DistanceSums vectorDistanceSums(const float *grid, const float *otherGrid, const float *lbp,
                                 const float *otherLbp, const uint8_t *tiny, const uint8_t *otherTiny,

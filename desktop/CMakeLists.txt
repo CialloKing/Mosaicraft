@@ -169,10 +169,11 @@ if(MOSAICRAFT_DEPLOY_QT)
     elseif(APPLE)
         qt_generate_deploy_app_script(TARGET MosaicraftDesktop OUTPUT_SCRIPT deploy_script ${deploy_options})
     else()
-        # The root install already deployed the native binaries and their dependencies.
+        # Preserve the installed project libraries and their adjusted search paths.
         qt6_generate_deploy_script(TARGET MosaicraftDesktop OUTPUT_SCRIPT deploy_script CONTENT "
             qt6_deploy_runtime_dependencies(EXECUTABLE \"$<TARGET_FILE:MosaicraftDesktop>\" GENERATE_QT_CONF
-                ${deploy_options} POST_EXCLUDE_FILES \${_resolved})")
+                ${deploy_options} POST_EXCLUDE_FILES \"$<TARGET_FILE:mosaicraft_core>\"
+                    \"$<TARGET_FILE:mosaicraft_archive>\" \${_resolved})")
     endif()
     set(MOSAICRAFT_QT_DEPLOY_SCRIPT "${deploy_script}" PARENT_SCOPE)
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../BRAND-NOTICE.txt" DESTINATION .)

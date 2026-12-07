@@ -4,7 +4,7 @@
 
 ## 应用入口与核心服务
 
-CLI、Web UI 服务端和 Qt 桌面端都链接 C++17 静态库 `Mosaicraft::Core`。建库、生成、预览、检查、工程和设备服务保留在核心库。CLI 解析命令行参数，Web UI 服务端负责 HTTP、JSON 和任务历史，浏览器通过 HTTP 请求计算。CLI 选项定义集中在 `cli-options.json`。HTTP 端点及请求字段见[接口参考](../../user_guide/reference/api.md)。
+CLI、Web UI 服务端和 Qt 桌面端动态链接同一个 C++17 核心库 `Mosaicraft::Core`。核心库动态链接工程归档库 `mosaicraft_archive`，安装时两份共享库随程序部署。建库、生成、预览、检查、工程和设备服务保留在核心库。CLI 解析命令行参数，Web UI 服务端负责 HTTP、JSON 和任务历史，浏览器通过 HTTP 请求计算。CLI 选项定义集中在 `cli-options.json`。HTTP 端点及请求字段见[接口参考](../../user_guide/reference/api.md)。
 
 Qt 在一个后台线程串行调用核心。前台任务优先，并请求正在进行的启动图库检查尽快释放锁。任务通过 `RuntimeContext` 传递取消、进度和诊断，Qt 按任务 ID 将结果交回界面线程。桌面进程持有一个活动 `EditorSession`，复用匹配结果和候选缓存。总览和参考图共享只读像素，原尺寸贴图保存在临时快照中，由画布按需加载并与其他标签页分配缓存预算。关窗时等待计算和清理，无法中断的驱动调用可能延迟退出。
 
