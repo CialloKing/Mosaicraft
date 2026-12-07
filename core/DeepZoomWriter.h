@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "DeepZoomLayout.h"
+#include "ImageCache.h"
 #include "OutputPublication.h"
 #include "UnicodeIO.h"
 #include "RuntimeContext.h"
@@ -15,6 +16,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <string>
 
 namespace mosaicraft
@@ -92,13 +94,31 @@ public:
             }
         }
 
-        auto readSourceTile = [&](int c, int r) {
-            fs::path p = sourceTilesDir /
-                         (std::to_string(c) + "_" + std::to_string(r) + ".jpg");
-            cv::Mat tile = imreadUnicode(pathToUtf8(p), cv::IMREAD_COLOR);
-            if (!tile.empty() && (tile.cols != tileW || tile.rows != tileH))
-                cv::resize(tile, tile, cv::Size(tileW, tileH), 0, 0, cv::INTER_AREA);
-            return tile;
+        constexpr size_t sourceCacheBudget = 32ULL * 1024 * 1024;
+        const bool reuseSource = ((totalW > dziTileSize && dziTileSize % tileW != 0) ||
+                                  (totalH > dziTileSize && dziTileSize % tileH != 0)) &&
+                                 uint64_t(cols) * rows <= std::numeric_limits<int>::max() &&
+                                 uint64_t(tileW) * tileH <= sourceCacheBudget / 3;
+        ImageCache sourceCache(sourceCacheBudget, benchmark);
+        const auto readSourceTile = [&](int c, int r) -> cv::Mat
+        {
+            const auto load = [&]()
+            {
+                const auto path = sourceTilesDir / (std::to_string(c) + "_" + std::to_string(r) + ".jpg");
+                auto tile = imreadUnicode(pathToUtf8(path));
+                if (!tile.empty() && (tile.cols != tileW || tile.rows != tileH))
+                {
+                    cv::resize(tile, tile, cv::Size(tileW, tileH), 0, 0, cv::INTER_AREA);
+                }
+                return tile;
+            };
+            // 网格边界交错时，相邻切片会用到同一张源图，共享解码结果即可。
+            if (reuseSource)
+            {
+                const auto tile = sourceCache.getSharedWithLoader(r * cols + c, tileW, tileH, load);
+                return tile ? *tile : cv::Mat{};
+            }
+            return load();
         };
 
         auto renderFullRegion = [&](int x0, int y0, int w, int h) {
@@ -249,6 +269,18 @@ public:
             {
                 runtime->metric("deepZoomLevel" + std::to_string(level) + "Ms",
                     std::chrono::duration<double, std::milli>(Clock::now() - started).count());
+            }
+            if (level == maxLevel && reuseSource)
+            {
+                if (benchmark && runtime)
+                {
+                    const auto stats = sourceCache.stats();
+                    runtime->metric("deepZoomSourceDecodes", stats.decodes);
+                    runtime->metric("deepZoomSourceCacheHits", stats.hits + stats.sharedLoads);
+                    runtime->metric("deepZoomSourceCachePeakBytes", stats.peakBytes);
+                }
+                // 其余层直接读取上一层的切片，可立即释放最高层使用的源图。
+                sourceCache.clear();
             }
             std::cout << " (" << count << " tiles)" << std::endl;
         }
