@@ -6,6 +6,7 @@
 #include <set>
 #ifdef _WIN32
 #include <windows.h>
+#include <thread>
 #endif
 
 namespace mosaicraft
@@ -17,6 +18,32 @@ static std::string portablePath(const fs::path &path)
     auto value = pathToUtf8(path);
     std::replace(value.begin(), value.end(), '\\', '/');
     return value;
+}
+
+void renameOutput(const fs::path &from, const fs::path &to, std::error_code &error)
+{
+    fs::rename(from, to, error);
+#ifdef _WIN32
+    // A scanner can briefly open a freshly encoded file without delete sharing.
+    // Keep publication atomic and return persistent permission errors to the caller.
+    for (int delay = 10; delay <= 160 && error.category() == std::system_category() &&
+            (error.value() == ERROR_ACCESS_DENIED || error.value() == ERROR_SHARING_VIOLATION ||
+             error.value() == ERROR_LOCK_VIOLATION); delay *= 2)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(delay));
+        fs::rename(from, to, error);
+    }
+#endif
+}
+
+static void renameOutput(const fs::path &from, const fs::path &to)
+{
+    std::error_code error;
+    renameOutput(from, to, error);
+    if (error)
+    {
+        throw fs::filesystem_error("rename", from, to, error);
+    }
 }
 
 bool pathWithin(const fs::path &path, const fs::path &root)
@@ -228,11 +255,11 @@ void OutputPublication::commit(RuntimeContext &runtime, const std::function<void
                 runtime.checkCanceled();
                 auto backup = staging.parent_path() /
                               (pathToUtf8(staging.filename()) + "-backup-" + std::to_string(backups.size()));
-                fs::rename(to, backup);
+                renameOutput(to, backup);
                 backups.emplace_back(backup, to);
             }
             runtime.checkCanceled();
-            fs::rename(from, to);
+            renameOutput(from, to);
             ++published;
         }
         runtime.checkCanceled();
@@ -245,11 +272,11 @@ void OutputPublication::commit(RuntimeContext &runtime, const std::function<void
     {
         for (size_t i = published; i > 0; --i)
         {
-            fs::rename(moves[i - 1].second, moves[i - 1].first);
+            renameOutput(moves[i - 1].second, moves[i - 1].first);
         }
         for (auto it = backups.rbegin(); it != backups.rend(); ++it)
         {
-            fs::rename(it->first, it->second);
+            renameOutput(it->first, it->second);
         }
         throw;
     }

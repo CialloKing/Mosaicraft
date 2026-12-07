@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "DeepZoomLayout.h"
+#include "OutputPublication.h"
 #include "UnicodeIO.h"
 #include "RuntimeContext.h"
 #include "WorkerPool.h"
@@ -74,7 +75,7 @@ public:
         fs::path sourceTilesDir = pyramidDir / "_source_tiles";
         fs::remove_all(sourceTilesDir, ec);
         ec.clear();
-        fs::rename(sourceLevelPath, sourceTilesDir, ec);
+        renameOutput(sourceLevelPath, sourceTilesDir, ec);
         if (ec)
         {
             return fail("DeepZoom cannot prepare source tiles: " + ec.message(), level0Dir);

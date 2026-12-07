@@ -6,6 +6,7 @@
 
 namespace mosaicraft
 {
+void renameOutput(const std::filesystem::path &from, const std::filesystem::path &to, std::error_code &error);
 bool pathWithin(const std::filesystem::path &path, const std::filesystem::path &root);
 void protectOutput(const std::string &output, const std::vector<std::string> &inputs);
 
