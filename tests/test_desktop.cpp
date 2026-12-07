@@ -1213,8 +1213,11 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         mosaicraft::EditorSession session;
         QTemporaryDir initial(root.filePath("initial-preview-XXXXXX"));
         QTemporaryDir retry(root.filePath("retry-preview-XXXXXX"));
+        QTemporaryDir parallelFiles(root.filePath("parallel-preview-XXXXXX"));
         mosaicraft::EditorPreviewRequest input;
         input.mosaic = *document.previewRequest;
+        input.mosaic.config.threads = 1;
+        input.mosaic.config.seed = 1024;
         input.document = document.id;
         input.snapshot = initial.path().toStdU16String();
         mosaicraft::RuntimeContext first(false);
@@ -1257,6 +1260,23 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
                      session.selection().imageIds == savedIds, "render-only retry uses the selection committed before cancellation"))
         {
             return 1;
+        }
+
+        mosaicraft::EditorSession parallelSession;
+        input.mosaic.config.threads = 4;
+        input.snapshot = parallelFiles.path().toStdU16String();
+        for (const auto *serial : {&accepted, &rendered})
+        {
+            input.mosaic.config.overlayStrength = serial->raster->overlay;
+            mosaicraft::RuntimeContext parallelRuntime(false);
+            const auto parallel = parallelSession.preview(input, parallelRuntime);
+            if (!require(parallel.status.ok && parallelSession.selection().imageIds == savedIds &&
+                         parallel.overview->size() == serial->overview->size() &&
+                         cv::norm(*parallel.overview, *serial->overview, cv::NORM_INF) == 0,
+                         "parallel overview pixels match single-threaded composition with and without overlay"))
+            {
+                return 1;
+            }
         }
     }
     // 严格的小预算可复现多标签页的回收，不依赖测试机器的空闲内存。

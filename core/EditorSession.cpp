@@ -8,17 +8,21 @@
 #include "PreviewCandidates.h"
 #include "TileCompositor.h"
 #include "UnicodeIO.h"
+#include "WorkerPool.h"
 
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <climits>
 #include <fstream>
 #include <limits>
+#include <mutex>
 #include <random>
 #include <stdexcept>
+#include <thread>
 #include <unordered_map>
 #include <utility>
 
@@ -245,53 +249,94 @@ struct EditorFrame
             output.close();
         }
         runtime.metric("editorPreviewSnapshotBytes", previous ? 0 : double(snapshotBytes));
-        std::ifstream input(raster->file, std::ios::binary);
-        if (!input)
-        {
-            throw std::runtime_error("cannot read editor preview snapshot");
-        }
-        ImageCache cache(desktopPixelBudget(PreviewPixels::Worker, memoryPercent, 0));
-        using Clock = std::chrono::steady_clock;
-        auto nextSample = Clock::now() + std::chrono::seconds(1);
-        const auto updateBudget = [&]()
-        {
-            const auto now = Clock::now();
-            if (now >= nextSample)
-            {
-                cache.setBudget(desktopPixelBudget(PreviewPixels::Worker, memoryPercent, cache.cachedBytes()));
-                nextSample = now + std::chrono::seconds(1);
-            }
-        };
-        const double scale = std::min(1.0, double(previewEdge) / std::max(width, height));
-        const cv::Size size(std::max(1, cvRound(width * scale)), std::max(1, cvRound(height * scale)));
+        composeOverview({static_cast<int>(width), static_cast<int>(height)}, renderConfig.threads, runtime,
+                        memoryPercent);
+    }
+
+    void composeOverview(cv::Size fullSize, int requestedThreads, RuntimeContext &runtime, int memoryPercent)
+    {
+        const double scale = std::min(1.0, double(previewEdge) / std::max(fullSize.width, fullSize.height));
+        const cv::Size size(std::max(1, cvRound(fullSize.width * scale)),
+                            std::max(1, cvRound(fullSize.height * scale)));
         // 总览缩小时有些格子不占像素，进度只统计实际绘制的格子。
-        const auto total = size_t(std::min(selection.rows, size.height)) * std::min(selection.columns, size.width);
+        const int rows = std::min(raster->rows, size.height);
+        const int columns = std::min(raster->columns, size.width);
+        const auto total = size_t(rows) * columns;
         runtime.stage("composing_preview");
         runtime.advance("tiles", 0, total, "tiles", true);
+        runtime.checkCanceled();
         image.create(size, CV_8UC3);
         if (raster->reference)
         {
             cv::resize(*raster->reference, reference, size, 0, 0, cv::INTER_AREA);
         }
+
+        constexpr size_t chunkSize = 32;
+        const auto cpuCount = std::max(1u, std::thread::hardware_concurrency());
+        const auto threadLimit = std::min(cpuCount, requestedThreads > 0 ? static_cast<unsigned>(requestedThreads) : 8u);
+        const auto workers = std::min<size_t>(threadLimit, (total + chunkSize - 1) / chunkSize);
+        ImageCache cache(desktopPixelBudget(PreviewPixels::Worker, memoryPercent, 0));
+        using Clock = std::chrono::steady_clock;
+        auto nextSample = Clock::now() + std::chrono::seconds(1);
+        std::atomic<size_t> next{0};
+        std::mutex progressMutex;
         size_t completed = 0;
-        for (int top = 0; top < size.height;)
+        const auto paint = [&](size_t)
         {
-            runtime.checkCanceled();
-            const int row = static_cast<int>(int64_t(top) * selection.rows / size.height);
-            for (int left = 0; left < size.width;)
+            try
             {
-                const int column = static_cast<int>(int64_t(left) * selection.columns / size.width);
-                updateBudget();
-                const auto position = size_t(row) * selection.columns + column;
-                const auto key = cells[position];
-                paintOverview(position, key, tiles[key], input, cache);
-                if (++completed % 32 == 0 && completed < total)
+                // 每个线程独立寻址同一份只读快照，缩放素材仍共享一份缓存。
+                std::ifstream input(raster->file, std::ios::binary);
+                if (!input)
                 {
-                    runtime.advance("tiles", completed, total, "tiles");
+                    throw std::runtime_error("cannot read editor preview snapshot");
                 }
-                left = boundary(column + 1, selection.columns, size.width);
+                for (auto first = next.fetch_add(chunkSize); first < total; first = next.fetch_add(chunkSize))
+                {
+                    const auto end = std::min(first + chunkSize, total);
+                    for (auto tile = first; tile < end; ++tile)
+                    {
+                        if (runtime.cancellationRequested())
+                        {
+                            return;
+                        }
+                        // 当网格密于总览像素时，取包含该像素的原网格坐标。
+                        const auto row = int64_t(tile / columns) * raster->rows / rows;
+                        const auto column = int64_t(tile % columns) * raster->columns / columns;
+                        const auto position = size_t(row) * raster->columns + column;
+                        const auto key = cells[position];
+                        paintOverview(position, key, tiles[key], input, cache);
+                    }
+                    // 整块完成后报告，保证并行完成的计数有序。
+                    const std::lock_guard lock(progressMutex);
+                    completed += end - first;
+                    const auto now = Clock::now();
+                    if (now >= nextSample)
+                    {
+                        cache.setBudget(desktopPixelBudget(PreviewPixels::Worker, memoryPercent, cache.cachedBytes()));
+                        nextSample = now + std::chrono::seconds(1);
+                    }
+                    if (completed < total)
+                    {
+                        runtime.advance("tiles", completed, total, "tiles");
+                    }
+                }
             }
-            top = boundary(row + 1, selection.rows, size.height);
+            catch (...)
+            {
+                // 让其他线程完成当前块后退出，由线程池把原异常带回任务线程。
+                next.store(total);
+                throw;
+            }
+        };
+        if (workers == 1)
+        {
+            paint(0);
+        }
+        else
+        {
+            WorkerPool pool(static_cast<unsigned>(workers));
+            pool.run(workers, paint);
         }
         runtime.checkCanceled();
         runtime.advance("tiles", total, total, "tiles", true);
