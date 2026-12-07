@@ -166,7 +166,10 @@ void MainWindow::setupMenu()
         }
     };
     connect(ui->actionGeneralSettings, &QAction::triggered, this, [openSettings] { openSettings(SettingsPage::General); });
-    connect(ui->actionPreferences, &QAction::triggered, this, [openSettings] { openSettings(SettingsPage::Preferences); });
+    connect(ui->actionPerformance, &QAction::triggered, this, [openSettings]
+    {
+        openSettings(SettingsPage::Performance);
+    });
     connect(ui->actionLanguage, &QAction::triggered, this, [openSettings] { openSettings(SettingsPage::Language); });
     connect(ui->actionLibrarySettings, &QAction::triggered, this, [this] { switchWorkspace(Workspace::Library); });
     connect(ui->actionDeveloperOptions, &QAction::triggered, this, [openSettings] { openSettings(SettingsPage::Developer); });

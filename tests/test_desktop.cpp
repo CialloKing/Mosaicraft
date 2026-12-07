@@ -33,6 +33,7 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QSettings>
+#include <QSlider>
 #include <QSpinBox>
 #include <QStatusBar>
 #include <QTemporaryDir>
@@ -167,6 +168,7 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     QTranslator english;
     if (!require(english.load(":/i18n/mosaicraft_en.qm") && english.translate("MainWindow", "文件") == "File" &&
                  english.translate("SettingsDialog", "通用设置") == "General" &&
+                 english.translate("SettingsDialog", "性能") == "Performance" &&
                  english.translate("MainWindow", "图库") == "Libraries",
                  "English translations"))
     {
@@ -483,7 +485,7 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     }
     // A stale external CLI setting must have no effect on any desktop operation.
     settings.setValue("general/cli", root.filePath("missing-cli.exe"));
-    const QList<QAction *> settingActions{ui->actionGeneralSettings, ui->actionPreferences, ui->actionLanguage,
+    const QList<QAction *> settingActions{ui->actionGeneralSettings, ui->actionPerformance, ui->actionLanguage,
                                           ui->actionDeveloperOptions};
     for (int index = 0; index < settingActions.size(); ++index)
     {
@@ -498,10 +500,17 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
                 {
                     const auto device = dialog->findChild<QComboBox *>("defaultDevice");
                     const auto backend = dialog->findChild<QComboBox *>("defaultBackend");
+                    const auto useGpu = dialog->findChild<QCheckBox *>("useGpu");
+                    const auto detectedGpu = dialog->findChild<QLabel *>("detectedGpuValue");
                     const auto memory = dialog->findChild<QSpinBox *>("previewMemoryPercent");
-                    correctPage = correctPage && device && backend && !device->isEditable() &&
-                                  memory && memory->value() == 50 && memory->minimum() == 1 && memory->maximum() == 100 &&
-                                  !dialog->findChild<QComboBox *>("assetZoomWheel");
+                    const auto slider = dialog->findChild<QSlider *>("previewMemorySlider");
+                    const auto budget = dialog->findChild<QLabel *>("memoryBudgetValue");
+                    correctPage = correctPage && device && backend && useGpu && detectedGpu && !device->isEditable() &&
+                                  !useGpu->isChecked() && !backend->isEnabled() &&
+                                  memory && slider && budget && !budget->text().isEmpty() &&
+                                  memory->value() == 50 && slider->value() == 50 &&
+                                  memory->minimum() == 1 && slider->minimum() == 1 &&
+                                  memory->maximum() == 100 && slider->maximum() == 100;
                     if (correctPage)
                     {
                         QEventLoop wait;
@@ -519,13 +528,17 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
                         {
                             wait.exec();
                         }
+                        useGpu->setChecked(true);
                         correctPage = device->property("probeComplete").toBool() &&
-                                      device->count() >= 1 && capture("04-preferences", dialog);
-                        const int originalBackend = backend->currentIndex();
-                        backend->setCurrentIndex(backend->findData("cpu"));
-                        correctPage = correctPage && device->count() == 1 && !device->isEnabled();
-                        backend->setCurrentIndex(originalBackend);
+                                      device->count() >= 1 && backend->isEnabled() &&
+                                      !detectedGpu->text().isEmpty() && capture("04-performance", dialog);
+                        const auto initialBudget = budget->text();
+                        slider->setValue(31);
+                        correctPage = correctPage && memory->value() == 31 &&
+                                      (initialBudget == QStringLiteral("—") || budget->text() != initialBudget);
                         memory->setValue(37);
+                        useGpu->setChecked(false);
+                        correctPage = correctPage && slider->value() == 37 && !device->isEnabled() && !backend->isEnabled();
                         dialog->accept();
                         return;
                     }
@@ -543,14 +556,16 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
             }
         });
         settingActions[index]->trigger();
-        if (!require(correctPage, "settings menu page routing"))
+        if (!require(correctPage, "settings menu routing and performance controls"))
         {
             return 1;
         }
     }
     settings.sync();
     const QSettings savedSettings(settings.fileName(), settings.format());
-    if (!require(previewMemoryPercent(savedSettings) == 37, "preview memory preference survives reloading settings") ||
+    if (!require(previewMemoryPercent(savedSettings) == 37 && savedSettings.value("preferences/backend").toString() == "cpu" &&
+                 savedSettings.value("preferences/device").toString().isEmpty(),
+                 "performance preferences survive reloading settings") ||
         !require(logWindow->isWindow() && logWindow->isVisible() && !logWindow->isModal() && logOutput->isReadOnly() &&
                  settings.value(openLogWindowSetting).toBool(), "developer option opens a separate modeless log window"))
     {

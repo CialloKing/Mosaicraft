@@ -452,7 +452,7 @@ QProgressBar::chunk { background: #a0a0a0; }
    </widget>
    <widget class="QMenu" name="settingsMenu">
     <property name="title"><string>设置</string></property>
-    <addaction name="actionGeneralSettings"/><addaction name="actionPreferences"/><addaction name="actionLibrarySettings"/><addaction name="actionLanguage"/><addaction name="actionDeveloperOptions"/>
+    <addaction name="actionGeneralSettings"/><addaction name="actionPerformance"/><addaction name="actionLibrarySettings"/><addaction name="actionLanguage"/><addaction name="actionDeveloperOptions"/>
    </widget>
    <widget class="QMenu" name="helpMenu">
     <property name="title"><string>帮助</string></property>
@@ -468,7 +468,7 @@ QProgressBar::chunk { background: #a0a0a0; }
   <action name="actionNoRecent"><property name="text"><string>没有最近记录</string></property><property name="enabled"><bool>false</bool></property></action>
   <action name="actionGeneralSettings"><property name="text"><string>通用设置…</string></property></action>
   <action name="actionDeveloperOptions"><property name="text"><string>开发者选项…</string></property></action>
-  <action name="actionPreferences"><property name="text"><string>首选项…</string></property></action>
+  <action name="actionPerformance"><property name="text"><string>性能…</string></property></action>
   <action name="actionLibrarySettings"><property name="text"><string>图库管理</string></property></action>
   <action name="actionLanguage"><property name="text"><string>语言…</string></property></action>
   <action name="actionAbout"><property name="text"><string>关于 Mosaicraft</string></property></action>

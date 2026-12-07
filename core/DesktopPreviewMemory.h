@@ -14,6 +14,12 @@ enum class PreviewPixels
     Worker
 };
 
+inline uint64_t desktopPreviewMemoryLimit(uint64_t total, int percent)
+{
+    const auto ratio = static_cast<uint64_t>(std::clamp(percent, 1, 100));
+    return total / 100 * ratio + total % 100 * ratio / 100;
+}
+
 // 在桌面预览的像素预算内优先保留已经驻留的像素。
 inline size_t desktopPixelBudget(PreviewPixels owner, int percent, uint64_t total, uint64_t available, uint64_t resident)
 {
@@ -27,8 +33,7 @@ inline size_t desktopPixelBudget(PreviewPixels owner, int percent, uint64_t tota
         // 画布和后台线程独立采样，按份额使用同一份可用内存。
         return owner == PreviewPixels::Worker ? bytes / 4 : bytes - bytes / 4;
     };
-    const auto ratio = static_cast<uint64_t>(std::clamp(percent, 1, 100));
-    const auto configured = total / 100 * ratio + total % 100 * ratio / 100;
+    const auto configured = desktopPreviewMemoryLimit(total, percent);
     const uint64_t cap = share(std::min(configured, uint64_t(std::numeric_limits<size_t>::max())));
     const uint64_t reserve = std::clamp(total / 5, 512 * MiB, 6 * GiB);
     resident = std::min(resident, cap);

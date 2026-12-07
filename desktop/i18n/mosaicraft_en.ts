@@ -719,8 +719,8 @@
         <translation>General…</translation>
     </message>
     <message>
-        <source>首选项…</source>
-        <translation>Preferences…</translation>
+        <source>性能…</source>
+        <translation>Performance…</translation>
     </message>
     <message>
         <source>素材库设置…</source>
@@ -1431,8 +1431,8 @@ A local Qt Widgets workspace.</translation>
         <translation>General</translation>
     </message>
     <message>
-        <source>首选项</source>
-        <translation>Preferences</translation>
+        <source>性能</source>
+        <translation>Performance</translation>
     </message>
     <message>
         <source>语言</source>
@@ -1479,8 +1479,40 @@ A local Qt Widgets workspace.</translation>
         <translation>Do not keep</translation>
     </message>
     <message>
-        <source>这些设置应用于后续任务。程序会自动检测可用的 GPU。</source>
-        <translation>Applies to future jobs. Available GPUs are detected automatically.</translation>
+        <source>内存使用情况</source>
+        <translation>Memory Usage</translation>
+    </message>
+    <message>
+        <source>物理内存总量</source>
+        <translation>Total Physical Memory</translation>
+    </message>
+    <message>
+        <source>当前可用内存</source>
+        <translation>Available Memory</translation>
+    </message>
+    <message>
+        <source>图形处理器设置</source>
+        <translation>Graphics Processor Settings</translation>
+    </message>
+    <message>
+        <source>检测到的图形处理器</source>
+        <translation>Detected Graphics Processors</translation>
+    </message>
+    <message>
+        <source>正在检测…</source>
+        <translation>Detecting…</translation>
+    </message>
+    <message>
+        <source>未检测到可用的 GPU</source>
+        <translation>No available GPU detected</translation>
+    </message>
+    <message>
+        <source>%1 等 %2 个设备</source>
+        <translation>%1 and others (%2 total)</translation>
+    </message>
+    <message>
+        <source>使用图形处理器</source>
+        <translation>Use Graphics Processor</translation>
     </message>
     <message>
         <source>默认后端</source>
@@ -1495,16 +1527,24 @@ A local Qt Widgets workspace.</translation>
         <translation>GPU Device</translation>
     </message>
     <message>
+        <source>CPU 线程设置</source>
+        <translation>CPU Thread Settings</translation>
+    </message>
+    <message>
         <source>CPU 线程上限</source>
         <translation>CPU Thread Limit</translation>
+    </message>
+    <message>
+        <source>应用于后续预览、导出和图库构建任务。</source>
+        <translation>Applies to future previews, exports, and library builds.</translation>
     </message>
     <message>
         <source>预览内存上限</source>
         <translation>Preview Memory Limit</translation>
     </message>
     <message>
-        <source>按物理内存容量计算。系统可用内存不足时，程序会自动缩减贴图缓存。</source>
-        <translation>Based on total physical memory. The tile cache shrinks automatically when available memory runs low.</translation>
+        <source>上限按物理内存总量计算。内存不足时会自动缩减贴图缓存。</source>
+        <translation>Based on total physical memory. The tile cache shrinks when available memory runs low.</translation>
     </message>
     <message>
         <source>替换已有输出前再次确认</source>

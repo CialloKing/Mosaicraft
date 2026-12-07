@@ -9,7 +9,13 @@ class QDialog;
 class QSettings;
 class QWidget;
 
-enum class SettingsPage { General, Preferences, Language, Developer };
+enum class SettingsPage
+{
+    General,
+    Performance,
+    Language,
+    Developer
+};
 
 inline constexpr auto openLogWindowSetting = "developer/openLogWindow";
 

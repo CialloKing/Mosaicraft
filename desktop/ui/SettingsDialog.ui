@@ -2,14 +2,15 @@
 <ui version="4.0">
  <class>SettingsDialog</class>
  <widget class="QDialog" name="SettingsDialog">
-  <property name="geometry"><rect><x>0</x><y>0</y><width>720</width><height>450</height></rect></property>
-  <property name="minimumSize"><size><width>620</width><height>390</height></size></property>
+  <property name="geometry"><rect><x>0</x><y>0</y><width>860</width><height>440</height></rect></property>
+  <property name="minimumSize"><size><width>760</width><height>410</height></size></property>
   <property name="windowTitle"><string>Mosaicraft 设置</string></property>
   <property name="styleSheet"><string notr="true"><![CDATA[
 QDialog { background: #2c2c2c; }
 QWidget { color: #e3e3e3; font-size: 13px; }
 QLabel[muted="true"] { color: #b0b0b0; }
 QLabel[sectionTitle="true"] { color: #eeeeee; font-size: 20px; font-weight: bold; }
+QLabel[metricValue="true"] { color: #f4f4f4; font-weight: bold; }
 QListWidget, QLineEdit, QComboBox, QSpinBox { background: #242424; border: 1px solid #515151; border-radius: 4px; }
 QListWidget { outline: 0; }
 QListWidget::item { padding: 10px; }
@@ -20,6 +21,11 @@ QWidget#librarySettingsContent QComboBox, QWidget#librarySettingsContent QSpinBo
 QComboBox QAbstractItemView { background: #303030; selection-background-color: #606060; }
 QGroupBox { background: #363636; border: 1px solid #4a4a4a; border-radius: 5px; margin-top: 13px; padding: 9px; }
 QGroupBox::title { subcontrol-origin: margin; left: 9px; padding: 0 5px; color: #d6d6d6; font-weight: bold; }
+QSlider#previewMemorySlider::groove:horizontal { height: 8px; border-radius: 4px; background: #242424; }
+QSlider#previewMemorySlider::sub-page:horizontal { border-radius: 4px; background: #6198e2; }
+QSlider#previewMemorySlider::handle:horizontal { width: 14px; margin: -5px 0; border-radius: 4px; border: 1px solid #777; background: #dedede; }
+QSlider#previewMemorySlider::handle:horizontal:focus, QSlider#previewMemorySlider::handle:horizontal:hover { border-color: #6198e2; background: #fff; }
+QWidget#performancePage QComboBox:disabled { color: #929292; border-color: #484848; }
 QPushButton { background: #383838; border: 1px solid #535353; border-radius: 4px; padding: 6px 12px; }
 QPushButton:hover { background: #484848; }
 QPushButton:default { background: #575757; border-color: #727272; }
@@ -29,7 +35,7 @@ QPushButton:default { background: #575757; border-color: #727272; }
    <item>
     <layout class="QHBoxLayout" name="settingsBody" stretch="0,1">
      <property name="spacing"><number>16</number></property>
-     <item><widget class="QListWidget" name="settingsNavigation"><property name="minimumSize"><size><width>144</width><height>0</height></size></property><property name="maximumSize"><size><width>170</width><height>16777215</height></size></property><item><property name="text"><string>通用设置</string></property></item><item><property name="text"><string>首选项</string></property></item><item><property name="text"><string>语言</string></property></item><item><property name="text"><string>开发者选项</string></property></item></widget></item>
+     <item><widget class="QListWidget" name="settingsNavigation"><property name="minimumSize"><size><width>144</width><height>0</height></size></property><property name="maximumSize"><size><width>170</width><height>16777215</height></size></property><item><property name="text"><string>通用设置</string></property></item><item><property name="text"><string>性能</string></property></item><item><property name="text"><string>语言</string></property></item><item><property name="text"><string>开发者选项</string></property></item></widget></item>
      <item>
       <widget class="QStackedWidget" name="settingsPages">
        <property name="currentIndex"><number>0</number></property>
@@ -44,42 +50,101 @@ QPushButton:default { background: #575757; border-color: #727272; }
            <item row="1" column="1"><layout class="QHBoxLayout" name="defaultOutputRow"><item><widget class="QLineEdit" name="defaultOutputFolder"><property name="placeholderText"><string>留空使用目标图所在目录</string></property></widget></item><item><widget class="QPushButton" name="browseDefaultOutput"><property name="text"><string>浏览…</string></property></widget></item></layout></item>
            <item row="2" column="0"><widget class="QLabel" name="recentLimitLabel"><property name="text"><string>最近文件数量</string></property><property name="buddy"><cstring>recentLimit</cstring></property></widget></item>
            <item row="2" column="1"><widget class="QSpinBox" name="recentLimit"><property name="maximum"><number>30</number></property><property name="value"><number>10</number></property><property name="specialValueText"><string>不保留</string></property></widget></item>
+           <item row="3" column="0" colspan="2"><widget class="QCheckBox" name="confirmOverwrite"><property name="text"><string>替换已有输出前再次确认</string></property><property name="checked"><bool>true</bool></property></widget></item>
           </layout>
          </item>
          <item><spacer name="generalSpacer"><property name="orientation"><enum>Qt::Orientation::Vertical</enum></property><property name="sizeHint" stdset="0"><size><width>0</width><height>16</height></size></property></spacer></item>
         </layout>
        </widget>
-       <widget class="QWidget" name="preferencesPage">
-        <layout class="QVBoxLayout" name="preferencesLayout">
-         <item><widget class="QLabel" name="preferencesTitle"><property name="text"><string>首选项</string></property><property name="sectionTitle" stdset="0"><bool>true</bool></property></widget></item>
-         <item><widget class="QLabel" name="preferencesHint"><property name="text"><string>这些设置应用于后续任务。程序会自动检测可用的 GPU。</string></property><property name="wordWrap"><bool>true</bool></property><property name="muted" stdset="0"><bool>true</bool></property></widget></item>
+       <widget class="QWidget" name="performancePage">
+        <layout class="QVBoxLayout" name="performanceLayout">
+         <property name="spacing"><number>12</number></property>
+         <item><widget class="QLabel" name="performanceTitle"><property name="text"><string>性能</string></property><property name="sectionTitle" stdset="0"><bool>true</bool></property></widget></item>
          <item>
-          <layout class="QFormLayout" name="preferencesForm">
-           <property name="fieldGrowthPolicy"><enum>QFormLayout::FieldGrowthPolicy::AllNonFixedFieldsGrow</enum></property>
-           <item row="0" column="0"><widget class="QLabel" name="backendLabel"><property name="text"><string>默认后端</string></property><property name="buddy"><cstring>defaultBackend</cstring></property></widget></item>
-           <item row="0" column="1"><widget class="QComboBox" name="defaultBackend"><item><property name="text"><string>自动</string></property></item><item><property name="text"><string notr="true">CPU</string></property></item><item><property name="text"><string notr="true">CUDA</string></property></item><item><property name="text"><string notr="true">Vulkan</string></property></item><item><property name="text"><string notr="true">Metal</string></property></item></widget></item>
-           <item row="1" column="0"><widget class="QLabel" name="defaultDeviceLabel"><property name="text"><string>GPU 设备</string></property><property name="buddy"><cstring>defaultDevice</cstring></property></widget></item>
-           <item row="1" column="1">
-            <widget class="QComboBox" name="defaultDevice">
-             <property name="sizeAdjustPolicy"><enum>QComboBox::SizeAdjustPolicy::AdjustToMinimumContentsLengthWithIcon</enum></property>
-             <property name="minimumContentsLength"><number>16</number></property>
+          <layout class="QHBoxLayout" name="performanceGroups" stretch="1,1">
+           <property name="spacing"><number>12</number></property>
+           <item>
+            <widget class="QGroupBox" name="memoryUsageGroup">
+             <property name="title"><string>内存使用情况</string></property>
+             <layout class="QVBoxLayout" name="memoryUsageLayout">
+              <property name="spacing"><number>8</number></property>
+              <item>
+               <layout class="QGridLayout" name="memoryMetrics" columnstretch="1,0">
+                <item row="0" column="0"><widget class="QLabel" name="totalMemoryLabel"><property name="text"><string>物理内存总量</string></property></widget></item>
+                <item row="0" column="1"><widget class="QLabel" name="totalMemoryValue"><property name="alignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property><property name="metricValue" stdset="0"><bool>true</bool></property></widget></item>
+                <item row="1" column="0"><widget class="QLabel" name="availableMemoryLabel"><property name="text"><string>当前可用内存</string></property></widget></item>
+                <item row="1" column="1"><widget class="QLabel" name="availableMemoryValue"><property name="alignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property><property name="metricValue" stdset="0"><bool>true</bool></property></widget></item>
+               </layout>
+              </item>
+              <item>
+               <layout class="QHBoxLayout" name="memoryBudgetRow">
+                <item><widget class="QLabel" name="previewMemoryLabel"><property name="text"><string>预览内存上限</string></property><property name="buddy"><cstring>previewMemoryPercent</cstring></property></widget></item>
+                <item>
+                 <widget class="QSpinBox" name="previewMemoryPercent">
+                  <property name="minimum"><number>1</number></property>
+                  <property name="maximum"><number>100</number></property>
+                  <property name="suffix"><string notr="true">%</string></property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QLabel" name="memoryBudgetValue">
+                  <property name="sizePolicy"><sizepolicy hsizetype="Expanding" vsizetype="Preferred"><horstretch>0</horstretch><verstretch>0</verstretch></sizepolicy></property>
+                  <property name="alignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property>
+                  <property name="metricValue" stdset="0"><bool>true</bool></property>
+                 </widget>
+                </item>
+               </layout>
+              </item>
+              <item>
+               <widget class="QSlider" name="previewMemorySlider">
+                <property name="minimumSize"><size><width>0</width><height>22</height></size></property>
+                <property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property>
+                <property name="accessibleName"><string>预览内存上限</string></property>
+               </widget>
+              </item>
+              <item><widget class="QLabel" name="previewMemoryHint"><property name="text"><string>上限按物理内存总量计算。内存不足时会自动缩减贴图缓存。</string></property><property name="wordWrap"><bool>true</bool></property><property name="muted" stdset="0"><bool>true</bool></property></widget></item>
+             </layout>
             </widget>
            </item>
-           <item row="2" column="0"><widget class="QLabel" name="defaultThreadsLabel"><property name="text"><string>CPU 线程上限</string></property><property name="buddy"><cstring>defaultThreads</cstring></property></widget></item>
-           <item row="2" column="1"><widget class="QSpinBox" name="defaultThreads"><property name="maximum"><number>256</number></property><property name="specialValueText"><string>自动</string></property></widget></item>
-           <item row="3" column="0"><widget class="QLabel" name="previewMemoryLabel"><property name="text"><string>预览内存上限</string></property><property name="buddy"><cstring>previewMemoryPercent</cstring></property></widget></item>
-           <item row="3" column="1">
-            <widget class="QSpinBox" name="previewMemoryPercent">
-             <property name="minimum"><number>1</number></property>
-             <property name="maximum"><number>100</number></property>
-             <property name="suffix"><string notr="true">%</string></property>
+           <item>
+            <widget class="QGroupBox" name="gpuSettingsGroup">
+             <property name="title"><string>图形处理器设置</string></property>
+             <layout class="QVBoxLayout" name="gpuSettingsLayout">
+              <property name="spacing"><number>8</number></property>
+              <item><widget class="QLabel" name="detectedGpuLabel"><property name="text"><string>检测到的图形处理器</string></property><property name="muted" stdset="0"><bool>true</bool></property></widget></item>
+              <item><widget class="QLabel" name="detectedGpuValue"><property name="text"><string>正在检测…</string></property><property name="wordWrap"><bool>true</bool></property><property name="textFormat"><enum>Qt::TextFormat::PlainText</enum></property></widget></item>
+              <item><widget class="QCheckBox" name="useGpu"><property name="text"><string>使用图形处理器</string></property></widget></item>
+              <item>
+               <layout class="QFormLayout" name="gpuOptions">
+                <property name="fieldGrowthPolicy"><enum>QFormLayout::FieldGrowthPolicy::AllNonFixedFieldsGrow</enum></property>
+                <item row="0" column="0"><widget class="QLabel" name="backendLabel"><property name="text"><string>默认后端</string></property><property name="buddy"><cstring>defaultBackend</cstring></property></widget></item>
+                <item row="0" column="1"><widget class="QComboBox" name="defaultBackend"><item><property name="text"><string>自动</string></property></item><item><property name="text"><string notr="true">CUDA</string></property></item><item><property name="text"><string notr="true">Vulkan</string></property></item><item><property name="text"><string notr="true">Metal</string></property></item></widget></item>
+                <item row="1" column="0"><widget class="QLabel" name="defaultDeviceLabel"><property name="text"><string>GPU 设备</string></property><property name="buddy"><cstring>defaultDevice</cstring></property></widget></item>
+                <item row="1" column="1">
+                 <widget class="QComboBox" name="defaultDevice">
+                  <property name="sizeAdjustPolicy"><enum>QComboBox::SizeAdjustPolicy::AdjustToMinimumContentsLengthWithIcon</enum></property>
+                  <property name="minimumContentsLength"><number>10</number></property>
+                 </widget>
+                </item>
+               </layout>
+              </item>
+             </layout>
             </widget>
            </item>
-           <item row="4" column="1"><widget class="QLabel" name="previewMemoryHint"><property name="text"><string>按物理内存容量计算。系统可用内存不足时，程序会自动缩减贴图缓存。</string></property><property name="wordWrap"><bool>true</bool></property><property name="muted" stdset="0"><bool>true</bool></property></widget></item>
-           <item row="5" column="0" colspan="2"><widget class="QCheckBox" name="confirmOverwrite"><property name="text"><string>替换已有输出前再次确认</string></property><property name="checked"><bool>true</bool></property></widget></item>
           </layout>
          </item>
-         <item><spacer name="preferencesSpacer"><property name="orientation"><enum>Qt::Orientation::Vertical</enum></property><property name="sizeHint" stdset="0"><size><width>0</width><height>16</height></size></property></spacer></item>
+         <item>
+          <widget class="QGroupBox" name="cpuSettingsGroup">
+           <property name="title"><string>CPU 线程设置</string></property>
+           <layout class="QHBoxLayout" name="cpuSettingsLayout" stretch="0,0,1">
+            <property name="spacing"><number>12</number></property>
+            <item><widget class="QLabel" name="defaultThreadsLabel"><property name="text"><string>CPU 线程上限</string></property><property name="buddy"><cstring>defaultThreads</cstring></property></widget></item>
+            <item><widget class="QSpinBox" name="defaultThreads"><property name="maximum"><number>256</number></property><property name="specialValueText"><string>自动</string></property></widget></item>
+            <item><widget class="QLabel" name="cpuThreadsHint"><property name="text"><string>应用于后续预览、导出和图库构建任务。</string></property><property name="wordWrap"><bool>true</bool></property><property name="muted" stdset="0"><bool>true</bool></property></widget></item>
+           </layout>
+          </widget>
+         </item>
+         <item><spacer name="performanceSpacer"><property name="orientation"><enum>Qt::Orientation::Vertical</enum></property><property name="sizeHint" stdset="0"><size><width>0</width><height>16</height></size></property></spacer></item>
         </layout>
        </widget>
        <widget class="QWidget" name="languagePage">

@@ -1,10 +1,13 @@
 #include "Dialogs.h"
 #include "DesktopTasks.h"
+#include "core/DesktopPreviewMemory.h"
 #include "ui_SettingsDialog.h"
 
 #include <QCoreApplication>
 #include <QFileDialog>
+#include <QLocale>
 #include <QSettings>
+#include <QTimer>
 
 namespace
 {
@@ -32,6 +35,11 @@ void selectData(QComboBox *control, const QString &value)
     control->setCurrentIndex(qMax(0, control->findData(value)));
 }
 
+bool availableGpu(const mosaicraft::compute::Device &device)
+{
+    return device.available && device.backend != mosaicraft::BackendPolicy::Cpu && !device.id.empty();
+}
+
 void populateGpuDevices(QComboBox *control, const std::vector<mosaicraft::compute::Device> &devices, const QString &backend, const QString &selection)
 {
     control->clear();
@@ -40,7 +48,7 @@ void populateGpuDevices(QComboBox *control, const std::vector<mosaicraft::comput
     {
         const auto kind = QString::fromStdString(mosaicraft::backendName(device.backend));
         const auto id = QString::fromStdString(device.id);
-        if (!device.available || kind == "cpu" || id.isEmpty() || (backend != "auto" && kind != backend))
+        if (!availableGpu(device) || (backend != "auto" && kind != backend))
         {
             continue;
         }
@@ -48,9 +56,38 @@ void populateGpuDevices(QComboBox *control, const std::vector<mosaicraft::comput
         control->addItem(name.isEmpty() ? id : QStringLiteral("%1 (%2)").arg(name, id), id);
     }
     selectData(control, selection);
-    control->setEnabled(control->count() > 1);
 }
 
+void showDetectedGpus(QLabel *label, const std::vector<mosaicraft::compute::Device> &devices)
+{
+    QStringList names;
+    for (const auto &device : devices)
+    {
+        if (availableGpu(device))
+        {
+            names.append(QString::fromStdString(device.name.empty() ? device.id : device.name));
+        }
+    }
+    names.removeDuplicates();
+    label->setToolTip(names.join(QLatin1Char('\n')));
+    if (names.isEmpty())
+    {
+        label->setText(QCoreApplication::translate("SettingsDialog", "未检测到可用的 GPU"));
+    }
+    else if (names.size() == 1)
+    {
+        label->setText(names.front());
+    }
+    else
+    {
+        label->setText(QCoreApplication::translate("SettingsDialog", "%1 等 %2 个设备").arg(names.front()).arg(names.size()));
+    }
+}
+
+QString memoryAmount(uint64_t bytes)
+{
+    return QStringLiteral("%1 MiB").arg(QLocale().toString(qulonglong(bytes / (1024 * 1024))));
+}
 
 }
 
@@ -63,9 +100,16 @@ bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const
     form.recentLimit->setValue(settings.value("general/recentLimit", 10).toInt());
     auto backend = settings.value("preferences/backend", "auto").toString();
     auto preferredGpu = settings.value("preferences/device").toString();
-    if (preferredGpu == "cpu" && backend == "auto") backend = "cpu";
-    if (preferredGpu == "auto" || preferredGpu == "cpu") preferredGpu.clear();
-    chooseData(form.defaultBackend, {"auto", "cpu", "cuda", "vulkan", "metal"}, backend);
+    if (preferredGpu == "cpu" && backend == "auto")
+    {
+        backend = "cpu";
+    }
+    if (preferredGpu == "auto" || preferredGpu == "cpu")
+    {
+        preferredGpu.clear();
+    }
+    form.useGpu->setChecked(backend != "cpu");
+    chooseData(form.defaultBackend, {"auto", "cuda", "vulkan", "metal"}, backend);
     form.defaultThreads->setValue(settings.value("preferences/threads", 0).toInt());
     form.previewMemoryPercent->setValue(previewMemoryPercent(settings));
     form.confirmOverwrite->setChecked(settings.value("preferences/confirmOverwrite", true).toBool());
@@ -84,20 +128,54 @@ bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const
         }
     });
 
+    uint64_t totalMemory = 0;
+    const auto updateBudget = [&]
+    {
+        form.memoryBudgetValue->setText(totalMemory
+            ? memoryAmount(mosaicraft::desktopPreviewMemoryLimit(totalMemory, form.previewMemoryPercent->value()))
+            : QStringLiteral("—"));
+    };
+    const auto refreshMemory = [&]
+    {
+        const auto available = mosaicraft::availableMemory(&totalMemory);
+        form.totalMemoryValue->setText(totalMemory ? memoryAmount(totalMemory) : QStringLiteral("—"));
+        form.availableMemoryValue->setText(totalMemory ? memoryAmount(available) : QStringLiteral("—"));
+        updateBudget();
+    };
+    form.previewMemorySlider->setRange(form.previewMemoryPercent->minimum(), form.previewMemoryPercent->maximum());
+    form.previewMemorySlider->setValue(form.previewMemoryPercent->value());
+    QObject::connect(form.previewMemorySlider, &QSlider::valueChanged, form.previewMemoryPercent, &QSpinBox::setValue);
+    QObject::connect(form.previewMemoryPercent, &QSpinBox::valueChanged, form.previewMemorySlider, &QSlider::setValue);
+    QObject::connect(form.previewMemoryPercent, &QSpinBox::valueChanged, &dialog, updateBudget);
+    QTimer memoryTimer;
+    memoryTimer.setInterval(1000);
+    QObject::connect(&memoryTimer, &QTimer::timeout, &dialog, refreshMemory);
+
     DesktopCapabilities capabilities;
     bool probed = false;
     const auto refreshGpu = [&]
     {
+        const bool enabled = form.useGpu->isChecked();
+        form.defaultBackend->setEnabled(enabled);
         populateGpuDevices(form.defaultDevice, capabilities.devices, form.defaultBackend->currentData().toString(), preferredGpu);
+        form.defaultDevice->setEnabled(enabled && form.defaultDevice->count() > 1);
     };
+    QObject::connect(form.useGpu, &QCheckBox::toggled, &dialog, refreshGpu);
     QObject::connect(form.defaultBackend, &QComboBox::currentIndexChanged, &dialog, refreshGpu);
     QObject::connect(form.defaultDevice, &QComboBox::activated, &dialog,
                      [&] { preferredGpu = form.defaultDevice->currentData().toString(); });
     refreshGpu();
     bool probing = false;
-    const auto startProbe = [&](int pageIndex)
+    const auto updatePerformancePage = [&](int pageIndex)
     {
-        if (probing || pageIndex != static_cast<int>(SettingsPage::Preferences))
+        if (pageIndex != static_cast<int>(SettingsPage::Performance))
+        {
+            memoryTimer.stop();
+            return;
+        }
+        refreshMemory();
+        memoryTimer.start();
+        if (probing)
         {
             return;
         }
@@ -107,19 +185,21 @@ bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const
             capabilities = result;
             probed = true;
             form.defaultDevice->setProperty("probeComplete", true);
+            showDetectedGpus(form.detectedGpuValue, capabilities.devices);
             refreshGpu();
         });
     };
-    QObject::connect(form.settingsNavigation, &QListWidget::currentRowChanged, &dialog, startProbe);
-    startProbe(static_cast<int>(page));
+    QObject::connect(form.settingsNavigation, &QListWidget::currentRowChanged, &dialog, updatePerformancePage);
+    updatePerformancePage(static_cast<int>(page));
     if (dialog.exec() != QDialog::Accepted)
     {
         return false;
     }
 
-    backend = form.defaultBackend->currentData().toString();
-    auto device = form.defaultDevice->currentData().toString();
-    if (!probed && (backend == "auto" || preferredGpu.startsWith(backend + ':')))
+    // The checkbox uses the same saved CPU backend as previous versions.
+    backend = form.useGpu->isChecked() ? form.defaultBackend->currentData().toString() : QStringLiteral("cpu");
+    auto device = form.useGpu->isChecked() ? form.defaultDevice->currentData().toString() : QString{};
+    if (!probed && form.useGpu->isChecked() && (backend == "auto" || preferredGpu.startsWith(backend + ':')))
     {
         device = preferredGpu;
     }
