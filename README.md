@@ -18,7 +18,7 @@ Mosaicraft 用图库里的照片拼出一张目标图，提供 Qt 桌面应用�
 | Linux x64 | `_linux-x64_cuda-vulkan-smart-crop.tar.gz` | `_linux-x64_qt_cuda-vulkan.tar.gz` |
 | macOS ARM64 | `_macos-arm64_cpu-only-smart-crop.tar.gz` | `_macos-arm64_qt.tar.gz` |
 
-Windows 和 Linux 的智能裁剪包内置真人与动漫模型，支持 CPU、CUDA 和 Vulkan 推理。Vulkan 推理用于「仅归一化」。macOS 智能裁剪使用 CPU。桌面版解压后启动 `MosaicraftDesktop`（macOS 打开 `.app`）。[智能裁剪用法](docs/user_guide/smart-crop.md) · [桌面包说明](docs/development/building/packaging.md#qt-桌面发布包)
+Windows 和 Linux 的智能裁剪包内置真人与动漫模型，支持 CPU、CUDA 和 Vulkan 推理。Vulkan 推理可用于命令行的新建图库和仅归一化，也可用于 Qt 桌面端新建图库。macOS 智能裁剪使用 CPU。桌面版解压后启动 `MosaicraftDesktop`（macOS 打开 `.app`）。[智能裁剪用法](docs/user_guide/smart-crop.md) · [桌面包说明](docs/development/building/packaging.md#qt-桌面发布包)
 
 ## 快速开始
 

@@ -18,7 +18,7 @@ Under **Assets** on GitHub Releases, choose the package for your platform. Smart
 | Linux x64 | `_linux-x64_cuda-vulkan-smart-crop.tar.gz` | `_linux-x64_qt_cuda-vulkan.tar.gz` |
 | macOS ARM64 | `_macos-arm64_cpu-only-smart-crop.tar.gz` | `_macos-arm64_qt.tar.gz` |
 
-The Windows and Linux smart crop packages include models for photos of people and anime artwork, with CPU, CUDA, and Vulkan inference. Vulkan inference is available in the normalize-only mode (「仅归一化」). Smart crop on macOS uses the CPU. To use the desktop app, extract the package and launch `MosaicraftDesktop` (open `MosaicraftDesktop.app` on macOS). [Smart crop guide](docs/user_guide/smart-crop.md) · [Qt desktop packages](docs/development/building/packaging.md#qt-桌面发布包)
+The Windows and Linux smart crop packages include models for photos of people and anime artwork, with CPU, CUDA, and Vulkan inference. Vulkan inference is available when building a library or normalizing images from the command line, and when creating a library in the Qt desktop app. Smart crop on macOS uses the CPU. To use the desktop app, extract the package and launch `MosaicraftDesktop` (open `MosaicraftDesktop.app` on macOS). [Smart crop guide](docs/user_guide/smart-crop.md) · [Qt desktop packages](docs/development/building/packaging.md#qt-桌面发布包)
 
 ## Quick start
 
