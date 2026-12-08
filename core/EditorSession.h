@@ -10,7 +10,7 @@
 namespace mosaicraft
 {
 
-inline constexpr int defaultEditorMemoryPercent = 50;
+inline constexpr int defaultEditorMemoryPercent = 65;
 
 struct EditorEdit
 {

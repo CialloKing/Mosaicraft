@@ -659,7 +659,7 @@ bool PreviewImage::hasPrefetch() const
     return prefetchEnabled && !prefetchPaused && detailTileKiB > 0 && (!outskirts.isEmpty() ||
         (warmAllowed && !raster->reference && nextWarmCell < tileKeys.size() &&
          tileCount <= quint64(mosaicTiles.maxCost() / detailTileKiB) &&
-         tileCount <= quint64((128 * 1024 - 1) / detailTileKiB)));
+         tileCount <= quint64((512 * 1024 - 1) / detailTileKiB)));
 }
 
 qsizetype PreviewImage::keepVisibleRecent()

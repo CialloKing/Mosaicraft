@@ -698,7 +698,8 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
                     correctPage = correctPage && device && backend && useGpu && detectedGpu && !device->isEditable() &&
                                   !useGpu->isChecked() && !backend->isEnabled() &&
                                   memory && slider && budget && !budget->text().isEmpty() &&
-                                  memory->value() == 50 && slider->value() == 50 &&
+                                  memory->value() == mosaicraft::defaultEditorMemoryPercent &&
+                                  slider->value() == mosaicraft::defaultEditorMemoryPercent &&
                                   memory->minimum() == 1 && slider->minimum() == 1 &&
                                   memory->maximum() == 100 && slider->maximum() == 100;
                     if (correctPage)

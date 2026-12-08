@@ -33,8 +33,7 @@ namespace mosaicraft
 namespace
 {
 constexpr int previewEdge = 1800;
-constexpr size_t maxResidentMaterials = 128 * 1024 * 1024;
-constexpr size_t maxPreviewSeed = 32 * 1024 * 1024;
+constexpr size_t maxPreviewSeed = 128 * hostMiB;
 using Clock = std::chrono::steady_clock;
 
 std::atomic<size_t> residentMaterials{0};
@@ -58,9 +57,8 @@ struct ResidentMaterial
 class PreviewMaterialWriter
 {
 public:
-    PreviewMaterialWriter(const std::filesystem::path &file, uint64_t offset, int memoryPercent,
-                          size_t memoryCap = maxResidentMaterials)
-        : m_file(file), m_offset(offset), m_memoryPercent(memoryPercent), m_memoryCap(memoryCap)
+    PreviewMaterialWriter(const std::filesystem::path &file, uint64_t offset, int memoryPercent)
+        : m_file(file), m_offset(offset), m_memoryPercent(memoryPercent)
     {
     }
 
@@ -105,16 +103,12 @@ public:
 private:
     std::shared_ptr<const std::vector<uint8_t>> retain(std::vector<uint8_t> &bytes)
     {
-        if (!m_memoryCap || bytes.capacity() > m_memoryCap)
-        {
-            return {};
-        }
         const std::lock_guard lock(materialAdmission);
         const auto resident = residentMaterials.load(std::memory_order_relaxed);
         const auto now = Clock::now();
         if (now >= m_nextSample)
         {
-            m_limit = std::min(m_memoryCap, desktopPixelBudget(PreviewPixels::Snapshot, m_memoryPercent, resident));
+            m_limit = desktopPixelBudget(PreviewPixels::Snapshot, m_memoryPercent, resident);
             m_nextSample = now + std::chrono::seconds(1);
         }
         if (resident > m_limit || bytes.capacity() > m_limit - resident)
@@ -136,7 +130,7 @@ private:
     const std::filesystem::path &m_file;
     uint64_t m_offset;
     int m_memoryPercent;
-    size_t m_memoryCap, m_limit = 0;
+    size_t m_limit = 0;
     Clock::time_point m_nextSample = Clock::time_point::min();
     std::ofstream m_output;
 };
@@ -409,7 +403,8 @@ struct EditorFrame
             uint32_t *key;
             std::vector<uint8_t> bytes;
         };
-        constexpr size_t batchSize = 64, maxCells = 1024, maxBytes = 16 * 1024 * 1024;
+        constexpr size_t batchSize = 64, maxCells = 1024;
+        const auto maxBytes = hostBufferBudget(16 * hostMiB, 128 * hostMiB, 32);
         std::vector<Read> reads;
         std::vector<const uint32_t *> pending;
         reads.reserve(batchSize);
@@ -550,7 +545,7 @@ struct EditorFrame
         const auto detailBudget = std::min(maxPreviewSeed, budget / 4);
         const auto tileBytes = uint64_t(raster->width) * raster->height * 3;
         // 同时限制交接项数，避免小贴图生成大量 QImage 对象。
-        const auto seedCount = std::min<uint64_t>(512, detailBudget / tileBytes);
+        const auto seedCount = std::min<uint64_t>(2048, detailBudget / tileBytes);
         const auto seedColumns = std::min<size_t>(columns, static_cast<size_t>(
             std::clamp(std::sqrt(seedCount * 2.0 * raster->height / raster->width), 1.0, double(seedCount + 1))));
         const auto seedRows = std::min<size_t>(rows, seedCount / seedColumns);
