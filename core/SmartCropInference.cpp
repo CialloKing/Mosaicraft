@@ -51,6 +51,25 @@ const nlohmann::json &smartCropManifest()
     static const auto manifest = nlohmann::json::parse(kSmartCropModelManifest);
     return manifest;
 }
+
+std::filesystem::path smartCropModelDirectory()
+{
+    const auto executable = executableDirectory();
+#ifdef __APPLE__
+    const auto contents = executable.parent_path();
+    if (executable.filename() == "MacOS" && contents.filename() == "Contents" &&
+        contents.parent_path().extension() == ".app")
+    {
+        // 模型属于签名包的资源。开发构建仍可使用可执行文件旁的模型。
+        const auto bundled = contents / "Resources" / "models";
+        if (std::filesystem::is_directory(bundled))
+        {
+            return bundled;
+        }
+    }
+#endif
+    return executable / "models";
+}
 }
 #endif
 
@@ -92,7 +111,7 @@ bool smartCropModelsInstalled() noexcept
 #if MOSAICRAFT_SMART_CROP
     try
     {
-        const auto directory = executableDirectory() / "models";
+        const auto directory = smartCropModelDirectory();
         for (const auto &model : smartCropManifest().at("models"))
         {
             std::error_code error;
@@ -239,7 +258,7 @@ std::vector<unsigned char> readModel(const nlohmann::json &manifest, const char 
         }
         const auto name = model.at("file").get<std::string>();
         const auto size = model.at("size").get<size_t>();
-        std::ifstream input(executableDirectory() / "models" / name, std::ios::binary | std::ios::ate);
+        std::ifstream input(smartCropModelDirectory() / name, std::ios::binary | std::ios::ate);
         if (!input || input.tellg() != static_cast<std::streamoff>(size))
         {
             throw SmartCropError("smart_crop_model", "missing or wrong-sized smart crop model: " + name);
