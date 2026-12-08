@@ -2523,6 +2523,12 @@ TEST_CASE("desktop pixel budgets share headroom and shrink under pressure")
     CHECK(desktopPixelBudget(PreviewPixels::Snapshot, 50, 32 * GiB, 24 * GiB, 0) == 2 * GiB);
     CHECK(desktopPixelBudget(PreviewPixels::Snapshot, 50, 32 * GiB, 5 * GiB, 0) == 0);
     CHECK(desktopPixelBudget(PreviewPixels::Snapshot, 50, 0, 0, 0) == 0);
+    for (const auto total : {8 * GiB, 16 * GiB, 32 * GiB, 64 * GiB})
+    {
+        const auto reserve = hostMemoryReserve(total, 6 * GiB);
+        CHECK(desktopPixelBudget(PreviewPixels::Snapshot, 50, total, reserve + GiB, GiB / 4) > GiB / 4);
+        CHECK(desktopPixelBudget(PreviewPixels::Snapshot, 50, total, reserve - GiB / 4, GiB / 4) == 0);
+    }
 }
 
 TEST_CASE("library crop retries a secondary OOM and delivers stored pixels in order")

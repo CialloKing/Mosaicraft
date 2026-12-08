@@ -1,7 +1,7 @@
 ﻿#pragma once
 
 #include "DeepZoomLayout.h"
-#include "HostMemory.h"
+#include "DesktopPreviewMemory.h"
 #include "ImageCache.h"
 #include "OutputCachePressure.h"
 #include "OutputPublication.h"
@@ -97,7 +97,7 @@ public:
         }
 
         const auto tileBytes = uint64_t(tileW) * tileH * 3;
-        const auto sample = sampleHostMemory();
+        const auto sample = outputHostMemory();
         const bool adaptive = adaptiveOutputCache();
         const auto *comparison = benchmark ? std::getenv("MOSAICRAFT_BENCH_DEEP_ZOOM_CACHE") : nullptr;
         const bool fixedSource = !adaptive || (comparison && std::string_view(comparison) == "32");
@@ -116,6 +116,7 @@ public:
                                   (totalH > dziTileSize && dziTileSize % tileH != 0)) &&
                                  uint64_t(cols) * rows <= std::numeric_limits<int>::max() &&
                                  sourceCacheBudget > 0;
+        const DesktopOutputReservation reservation(sample, inFlight + (reuseSource ? sourceCacheBudget : 0));
         ImageCache sourceCache(sourceCacheBudget, benchmark);
         OutputCachePressure pressure(sourceCache, sourceCacheBudget, reuseSource && !fixedSource);
         const auto readSourceTile = [&](int c, int r) -> cv::Mat

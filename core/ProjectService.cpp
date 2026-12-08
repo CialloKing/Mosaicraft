@@ -1014,20 +1014,23 @@ ServiceResult ProjectService::render(const ProjectRequest &request, RuntimeConte
         }
         cv::Size tileSize;
         std::vector<VerifiedOutputTile> verifiedTiles;
+        HostMemorySample verificationMemory;
+        uint64_t verificationBytes = 0;
         detail::OutputPlan plan;
         const detail::OutputFormat format{config.outputFormat, config.formatExplicit ? "explicit" : "fallback"};
         if (config.outputMode != OutputMode::Html && !ranked.empty() &&
             detail::makeOutputPlan(format, request.outputPath, columns, rows, config.nativeTileW, config.nativeTileH,
                                    config.outputMode == OutputMode::Image, plan, error))
         {
-            const auto sample = outputHostMemory();
-            const uint64_t headroom = sample.total ? hostMemoryHeadroom(sample.total, sample.available) : 0;
+            verificationMemory = outputHostMemory();
+            const uint64_t headroom = verificationMemory.total
+                ? hostMemoryHeadroom(verificationMemory.total, verificationMemory.available) : 0;
             tileSize = {plan.tileWidth, plan.tileHeight};
             const uint64_t tileBytes = uint64_t(plan.tileWidth) * plan.tileHeight * 3;
             const uint64_t preparedBytes = uint64_t(columns) * rows * config.tileW * config.tileH * 3;
             const auto workers = std::min<uint64_t>(selection.size(), outputThreadLimit(config, plan));
             const auto overlayBytes = config.overlayStrength > 0 ? workers * TileCompositor::workingBytes(tileSize) : 0;
-            const auto writer = outputBudget(config, plan, preparedBytes, overlayBytes, ranked.size(), sample);
+            const auto writer = outputBudget(config, plan, preparedBytes, overlayBytes, ranked.size(), verificationMemory);
             // 校验和写出先后执行，各自预留本阶段的在途内存。目标在缩放或补边时可能同时保留两份。
             const auto decodeWorkers = checks.size() < 32 ? 1u : verificationWorkers(config.threads);
             const auto targetPeak = std::max(targetBytes, preparedBytes) * 2;
@@ -1039,6 +1042,7 @@ ServiceResult ProjectService::render(const ProjectRequest &request, RuntimeConte
             // 校验预算另计索引开销，写出的缓存额度只计贴图像素。
             const auto tileLimit = std::min({uint64_t(ranked.size()), verifyCacheBytes / (tileBytes + 128),
                                              writer.cacheBytes / tileBytes});
+            verificationBytes = headroom - verifyFree + tileLimit * (tileBytes + 128);
             if (tileLimit)
             {
                 std::partial_sort(ranked.begin(), ranked.begin() + tileLimit, ranked.end(),
@@ -1051,7 +1055,11 @@ ServiceResult ProjectService::render(const ProjectRequest &request, RuntimeConte
                 }
             }
         }
-        verifyResources(project, checks, true, config.threads, runtime, tileSize);
+        {
+            // 校验完成后，写出预算会把已预热的贴图作为驻留像素计入。
+            const DesktopOutputReservation verification(verificationMemory, verificationBytes);
+            verifyResources(project, checks, true, config.threads, runtime, tileSize);
+        }
         const auto targetPath = pathToUtf8(resourcePath(project.root, targetName));
         TargetGeometry geometry;
         if (!resolveTargetGeometry(target.cols, target.rows, config, geometry, error) ||

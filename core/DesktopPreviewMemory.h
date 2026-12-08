@@ -41,7 +41,7 @@ inline size_t desktopPixelBudget(PreviewPixels owner, int percent, uint64_t tota
     };
     const auto configured = desktopPreviewMemoryLimit(total, percent);
     const uint64_t cap = share(std::min(configured, uint64_t(std::numeric_limits<size_t>::max())));
-    const uint64_t reserve = std::clamp(total / 5, 512 * MiB, 6 * GiB);
+    const uint64_t reserve = hostMemoryReserve(total, 6 * GiB);
     resident = std::min(resident, cap);
     if (available < reserve)
     {

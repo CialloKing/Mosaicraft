@@ -19,6 +19,7 @@
 #include <functional>
 #include <iostream>
 #include <limits>
+#include <optional>
 #include <unordered_map>
 #ifdef __linux__
 #include <sched.h>
@@ -250,7 +251,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         const auto additionalBytes = workingBytes - std::min(workingBytes, stats.overlayReferenceBytes);
         const auto reserve = additionalBytes + std::min<uint64_t>(budget.png.bufferBytes,
             std::numeric_limits<uint64_t>::max() - additionalBytes);
-        const DesktopOutputReservation reservation(memory, reserve + std::min<uint64_t>(
+        std::optional<DesktopOutputReservation> reservation(std::in_place, memory, reserve + std::min<uint64_t>(
             budget.cacheBytes - std::min<uint64_t>(budget.cacheBytes, verifiedBytes),
             std::numeric_limits<uint64_t>::max() - reserve));
         const uint64_t tileBytes = uint64_t(tileW) * tileH * 3;
@@ -390,6 +391,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                 // 金字塔读取已写出的 JPEG，前一阶段的解码贴图可以全部释放。
                 cache.clear();
                 compositor.reset();
+                reservation.reset();
                 if (runtime)
                 {
                     runtime->stage("building_pyramid");

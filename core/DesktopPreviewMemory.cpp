@@ -14,13 +14,12 @@ Clock::time_point nextSample = Clock::time_point::min();
 uint64_t outputBase = 0;
 uint64_t outputReserved = 0;
 thread_local unsigned desktopOutputs = 0;
-}
 
-HostMemorySample desktopMemorySample()
+HostMemorySample readDesktopMemory(bool phaseChanged)
 {
     const std::lock_guard lock(memoryMutex);
     const auto now = Clock::now();
-    if (now >= nextSample)
+    if (phaseChanged || now >= nextSample)
     {
         latest = sampleHostMemory();
         nextSample = now + std::chrono::seconds(1);
@@ -32,6 +31,12 @@ HostMemorySample desktopMemorySample()
         sample.available = std::min(sample.available, outputBase - std::min(outputBase, outputReserved));
     }
     return sample;
+}
+}
+
+HostMemorySample desktopMemorySample()
+{
+    return readDesktopMemory(false);
 }
 
 DesktopOutputScope::DesktopOutputScope()
@@ -46,7 +51,8 @@ DesktopOutputScope::~DesktopOutputScope()
 
 HostMemorySample outputHostMemory()
 {
-    return desktopOutputs ? desktopMemorySample() : sampleHostMemory();
+    // 阶段交接要重新读取余量，校验期间已经驻留的贴图由写出预算单独计入。
+    return desktopOutputs ? readDesktopMemory(true) : sampleHostMemory();
 }
 
 DesktopOutputReservation::DesktopOutputReservation(HostMemorySample sample, uint64_t bytes)
