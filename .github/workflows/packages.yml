@@ -102,6 +102,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     env:
       PACKAGE_SOURCE: ${{ inputs.desktop_release_tag && 'build/package-source' || '.' }}
+      QT_CUDA_CROP: ${{ matrix.runtime == 'cuda-vulkan' && 'ON' || 'OFF' }}
     defaults:
       run:
         shell: bash
@@ -125,6 +126,12 @@ jobs:
           ref: ${{ format('refs/tags/{0}', inputs.desktop_release_tag) }}
           path: build/package-source
           persist-credentials: false
+      - name: Detect CUDA crop support in supplemental source
+        if: inputs.desktop_release_tag && env.QT_CUDA_CROP == 'ON'
+        run: |
+          if ! git -C "$PACKAGE_SOURCE" grep -q REQUIRE_SMART_CROP_CUDA -- cmake/ReleaseDesktop.cmake; then
+            echo 'QT_CUDA_CROP=OFF' >> "$GITHUB_ENV"
+          fi
       - name: Install Linux linker and display libraries (no system Qt)
         if: runner.os == 'Linux'
         shell: bash
@@ -138,18 +145,14 @@ jobs:
           if [[ '${{ matrix.runtime }}' == 'cuda-vulkan' ]]; then
             sudo apt-get install -y --no-install-recommends glslang-tools xvfb xauth
           fi
-      - uses: ./.github/actions/native-dependencies
-        with:
-          source-directory: ${{ inputs.desktop_release_tag && 'build/package-source' || '.' }}
-          smart-crop: ${{ runner.os == 'Windows' && matrix.runtime == 'cuda-vulkan' && !inputs.desktop_release_tag && 'ON' || 'OFF' }}
       - name: Prepare locked Qt SDK
         run: cmake "-DSOURCE_DIR=$PACKAGE_SOURCE" -DMODE=Qt -P cmake/PrepareRelease.cmake
       - name: Prepare locked Qt Installer Framework
         if: runner.os == 'Windows' && !inputs.desktop_release_tag
         run: cmake -DMODE=QtIfw -P cmake/PrepareRelease.cmake
-      - name: Prepare models for the Windows installer
-        if: runner.os == 'Windows' && matrix.runtime == 'cuda-vulkan' && !inputs.desktop_release_tag
-        run: cmake -DMODE=Models -P cmake/PrepareRelease.cmake
+      - name: Prepare locked smart crop models
+        if: env.QT_CUDA_CROP == 'ON'
+        run: cmake "-DSOURCE_DIR=$PACKAGE_SOURCE" -DMODE=Models -P cmake/PrepareRelease.cmake
       - name: Check Qt XCB host libraries before compiling
         if: runner.os == 'Linux' && matrix.runtime == 'cuda-vulkan'
         shell: bash
@@ -161,6 +164,11 @@ jobs:
         run: |
           cmake "-DSOURCE_DIR=$PACKAGE_SOURCE" -DMODE=CUDA -P cmake/PrepareRelease.cmake
           cmake "-DSOURCE_DIR=$PACKAGE_SOURCE" -DMODE=Vulkan -P cmake/PrepareRelease.cmake
+      - uses: ./.github/actions/native-dependencies
+        with:
+          source-directory: ${{ inputs.desktop_release_tag && 'build/package-source' || '.' }}
+          smart-crop: ${{ env.QT_CUDA_CROP }}
+          smart-crop-cutlass: ${{ env.QT_CUDA_CROP }}
       - name: Build and verify Qt Desktop archive
         shell: bash
         env:
@@ -175,7 +183,7 @@ jobs:
             commit=$(git -C "$PACKAGE_SOURCE" rev-parse "refs/tags/$RELEASE_TAG^{commit}")
             options+=("-DEXPECTED_COMMIT=$commit" "-DSOURCE_TAG=$RELEASE_TAG")
           fi
-          cmake "-DSOURCE_DIR=$PACKAGE_SOURCE" "-DOUTPUT_DIR=$PWD/build/archives-qt" \
+          cmake "-DSOURCE_DIR=$PACKAGE_SOURCE" "-DOUTPUT_DIR=$PWD/build/archives-qt" "-DSMART_CROP_CUDA=$QT_CUDA_CROP" \
             "${options[@]}" -P cmake/ReleaseDesktop.cmake
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

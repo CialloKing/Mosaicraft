@@ -644,6 +644,50 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         {
             return 1;
         }
+        if (backend == "cuda" && qEnvironmentVariableIntValue("MOSAICRAFT_DESKTOP_SMOKE_CUDA_CROP") == 1)
+        {
+            const auto gpuLibrary = root.filePath("cuda-crop-library");
+            QTimer configureDialog;
+            connect(&configureDialog, &QTimer::timeout, this, [&]
+            {
+                auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                auto *crop = dialog ? dialog->findChild<QComboBox *>("libraryCropMode") : nullptr;
+                auto *device = dialog ? dialog->findChild<QComboBox *>("libraryCropDevice") : nullptr;
+                if (!crop || !device || crop->findData("smart-real") < 0 || device->findData("cuda") < 0)
+                {
+                    return;
+                }
+                configureDialog.stop();
+                dialog->findChild<QLineEdit *>("libraryName")->setText("CUDA crop smoke");
+                dialog->findChild<QLineEdit *>("librarySource")->setText(source);
+                dialog->findChild<QLineEdit *>("libraryDirectory")->setText(gpuLibrary);
+                crop->setCurrentIndex(crop->findData("smart-real"));
+                device->setCurrentIndex(device->findData("cuda"));
+                dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Save)->click();
+            });
+            QTimer dialogTimeout;
+            dialogTimeout.setSingleShot(true);
+            connect(&dialogTimeout, &QTimer::timeout, this, []
+            {
+                if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                    dialog && dialog->findChild<QComboBox *>("libraryCropDevice"))
+                {
+                    dialog->reject();
+                }
+            });
+            configureDialog.start(25);
+            dialogTimeout.start(10000);
+            // Explicit CUDA fails the build if inference cannot run. Keep extraction on CPU to test the two settings independently.
+            const bool builtWithCuda = waitForWork([&] { createLibrary(); });
+            const auto *entry = libraries.findRoot(gpuLibrary);
+            if (!require(builtWithCuda && entry && entry->options.cropDevice == "cuda" &&
+                         QFileInfo(QDir(gpuLibrary).filePath("mosaicraft.db")).isFile(), "new Qt library with CUDA smart crop"))
+            {
+                qWarning().noquote() << logOutput->toPlainText();
+                return 1;
+            }
+            qInfo("Packaged Qt new library with CUDA smart crop passed");
+        }
         settings.setValue("preferences/backend", backend);
         QTemporaryDir snapshot(root.filePath("backend-preview-XXXXXX"));
         auto request = buildMosaicRequest(documents[activeDocument], root.filePath("backend.png"), true);

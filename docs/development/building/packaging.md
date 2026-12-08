@@ -107,7 +107,7 @@ cmake -DRUNTIME=cuda-vulkan -DSMART_CROP=ON -DSMART_CROP_CUDA=ON `
 | Linux x64 | `_linux-x64_qt_cuda-vulkan.tar.gz` | `./bin/MosaicraftDesktop` |
 | macOS ARM64 | `_macos-arm64_qt.tar.gz` | `MosaicraftDesktop.app` |
 
-归档含锁定 Qt 运行库、插件、Qt Image Formats 和配套 CLI。Windows/Linux GPU 包的自动模式使用 CUDA → CPU，Vulkan 可在设置中显式选择。Windows 的运行基线是 Windows 10 22H2，Linux Qt 包在 Ubuntu 24.04 构建并使用系统图形服务和驱动，macOS `.app` 使用 ad-hoc 签名。安装时保留解压后的目录结构。
+归档含锁定 Qt 运行库、插件、Qt Image Formats 和配套 CLI。Windows/Linux GPU 包还内置真人和动漫智能裁剪模型，建库的推理设备可选自动、CPU 或 CUDA。特征提取和匹配的自动模式使用 CUDA → CPU，Vulkan 可在通用设置中显式选择。Windows 的运行基线是 Windows 10 22H2，Linux Qt 包在 Ubuntu 24.04 构建并使用系统图形服务和驱动，macOS `.app` 使用 ad-hoc 签名。安装时保留解压后的目录结构。
 
 Windows 便携 ZIP 中的 `bin/mosaicraft-portable.flag` 启用本地配置。首次启动时，程序将 Windows 用户目录中已有的设置和图库列表复制到 `bin/mosaicraft.ini` 和 `bin/libraries.json`。此后便携版只读写本地配置。升级时保留这两个文件，并确保 `bin/` 可写。图库列表继续引用原来的素材位置。安装版继续将配置保存在 Windows 用户目录。
 
@@ -118,8 +118,8 @@ cmake -DMODE=Qt -P cmake/PrepareRelease.cmake
 cmake -DRUNTIME=cpu-only -P cmake/ReleaseDesktop.cmake
 ```
 
-Windows/Linux GPU 归档先准备 `MODE=CUDA` 和 `MODE=Vulkan`，按上节设置 SDK 路径，再使用 `-DRUNTIME=cuda-vulkan -DGPU_VALIDATION=Required`。Linux 还需图形库、`xvfb` 与 `xauth`。无 GPU 环境用 `-DGPU_VALIDATION=BuildOnly`，Windows 产物带 `_candidate`，Linux 记录设备实测 `not-run`。
+Windows/Linux GPU 归档先准备 `MODE=CUDA`、`MODE=Vulkan` 和 `MODE=Models`。按上节设置 SDK 路径，为 `Prepare` 和 `Install` 传 `-DSMART_CROP=ON -DSMART_CROP_CUTLASS=ON`，再使用 `-DRUNTIME=cuda-vulkan -DGPU_VALIDATION=Required` 打包。Linux 还需图形库、`xvfb` 与 `xauth`。无 GPU 环境用 `-DGPU_VALIDATION=BuildOnly`，Windows 产物带 `_candidate`，Linux 记录设备实测 `not-run`。
 
-生成正式 Windows GPU 安装器时，另准备 `MODE=QtIfw`、`MODE=Models`，并以 `-DSMART_CROP=ON` 执行 `Prepare`、`Install`。向 `ReleaseDesktop.cmake` 传 `"-DQT_IFW_BIN_DIR=build/tools/qt-ifw/4.11.0/bin"` 和 `"-DVCPKG_INSTALLED_DIR=third_party/vcpkg_installed/smart-crop"`。IFW 路径以准备步骤输出为准。打包会将 Web UI 和 CPU 智能裁剪模型作为安装器的可选组件。归档和安装器默认输出到 `build/archives-qt/`，均生成 `.sha256`。
+生成正式 Windows GPU 安装器时，另准备 `MODE=QtIfw`，再按准备步骤的输出向 `ReleaseDesktop.cmake` 传入 `QT_IFW_BIN_DIR`。Web UI 和智能裁剪模型是安装器的可选组件。需要在 Qt 中使用智能裁剪时，请安装模型组件。归档和安装器默认输出到 `build/archives-qt/`，均生成 `.sha256`。
 
 复查桌面归档时可用 `VerifyDesktopPackage.cmake` 将归档、摘要、提交与实际文件结构对照。Windows/Linux 可加 `-DRUN_SMOKE=ON` 运行解包 GUI，双后端包可再加 `-DREQUIRE_GPU=ON` 验两个 GPU 后端。分发时保留包内 Qt 许可证和源码来源说明。 [发布附件与复核](releasing.md#发布附件)

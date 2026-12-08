@@ -21,6 +21,8 @@ Qt 桌面端在「设置 → 素材库设置」中配置裁剪方式。界面根
 
 ## 推理设备
 
+在 Windows/Linux 的 CUDA + Vulkan Qt 桌面版中，从「新建图库」选择智能裁剪后，可在「推理设备」里指定 CUDA。选择「自动」时优先尝试 CUDA。使用 Windows 安装器时需要安装 Smart Crop 模型组件。
+
 | `--crop-device` | 行为 |
 | --- | --- |
 | `auto` | 默认设置。具备 CUDA 推理能力时优先 CUDA，遇到可恢复的设备故障时用 CPU 处理当前图片并探测恢复 |
