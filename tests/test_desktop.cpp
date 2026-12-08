@@ -31,6 +31,7 @@
 #include <QLineF>
 #include <QLinearGradient>
 #include <QLabel>
+#include <QLocale>
 #include <QLockFile>
 #include <QMessageBox>
 #include <QMouseEvent>
@@ -447,14 +448,20 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     }
 
     documents[activeDocument].libraryRoot = library;
+    const auto showsGrid = [this](const QString &grid) {
+        const auto text = ui->gridSummary->text();
+        return text.contains(QStringLiteral("960 × 720 px")) && text.contains(grid) &&
+               text.contains(ui->summaryCanvas->text());
+    };
     if (!require(ui->targetWidth->value() == 960 && ui->targetHeight->value() == 720 &&
-                 ui->targetLock->isChecked() && ui->targetWidth->text() == "960",
-                 "source dimensions and aspect lock"))
+                 ui->targetLock->isChecked() && ui->targetWidth->text() == "960" && showsGrid(QStringLiteral("107 × 45")),
+                 "source dimensions, aspect lock and rounded-up grid"))
     {
         return 1;
     }
     ui->targetWidth->setText("480");
-    if (!require(ui->targetHeight->value() == 360, "width follows original aspect"))
+    if (!require(ui->targetHeight->value() == 360 && showsGrid(QStringLiteral("54 × 23")),
+                 "locked target dimensions update the grid without changing the source size"))
     {
         return 1;
     }
@@ -470,9 +477,18 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     }
     ui->adaptiveWeights->setChecked(false);
     ui->matchWidth->setValue(12);
-    ui->matchHeight->setValue(16);
+    if (!require(showsGrid(QStringLiteral("80 × 45")), "match tile size updates the grid"))
+    {
+        return 1;
+    }
     ui->tileWidth->setValue(24);
     ui->tileHeight->setValue(32);
+    const auto expectedCanvas = tr("%1 × %2 px").arg(QLocale().toString(1920), QLocale().toString(1440));
+    if (!require(showsGrid(QStringLiteral("80 × 45")) && ui->summaryCanvas->text() == expectedCanvas,
+                 "output tile size updates the canvas dimensions"))
+    {
+        return 1;
+    }
     ui->seedEdit->setText("1024");
     const auto project = root.filePath(QStringLiteral("蓝调作品.mscproj"));
     documents[activeDocument].file = project;
@@ -506,7 +522,8 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     closeDocument(activeDocument);
     if (!require(body["type"] == "mosaicraft-desktop-project", "project format") ||
         !require(ui->projectTabs->count() == 0 && !ui->parameterContent->isEnabled(), "closing the last tab") ||
-        !require(openPath(project) && ui->matchWidth->value() == 12 && ui->seedEdit->text() == "1024", "reopen project options") ||
+        !require(openPath(project) && ui->matchWidth->value() == 12 && ui->seedEdit->text() == "1024" &&
+                 showsGrid(QStringLiteral("80 × 45")), "reopen project options and restore the grid summary") ||
         !require(ui->projectTabs->count() == 1 && ui->summaryLibrary->text() == QDir::toNativeSeparators(library),
                  "legacy project restores its original library path"))
     {

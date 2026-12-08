@@ -566,6 +566,10 @@
         <translation>Target Blend</translation>
     </message>
     <message>
+        <source>原图 %1 · 网格 %2 · 成品 %3</source>
+        <translation>Original %1 · Grid %2 · Output %3</translation>
+    </message>
+    <message>
         <source>匹配策略</source>
         <translation>Matching</translation>
     </message>

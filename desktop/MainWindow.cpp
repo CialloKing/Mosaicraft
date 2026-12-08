@@ -217,17 +217,23 @@ void MainWindow::newDocument()
 void MainWindow::addDocument(Document document)
 {
     document.id = nextDocumentId++;
-    const auto size = imageDimensions(document.target);
+    document.sourceSize = imageDimensions(document.target);
     auto &options = document.options;
     if (document.projectTile.isValid() && !options.contains("tileWidth"))
     {
         options["tileWidth"] = document.projectTile.width();
         options["tileHeight"] = document.projectTile.height();
     }
-    if (size.isValid())
+    if (document.sourceSize.isValid())
     {
-        if (!options.contains("targetWidth")) options["targetWidth"] = size.width();
-        if (!options.contains("targetHeight")) options["targetHeight"] = size.height();
+        if (!options.contains("targetWidth"))
+        {
+            options["targetWidth"] = document.sourceSize.width();
+        }
+        if (!options.contains("targetHeight"))
+        {
+            options["targetHeight"] = document.sourceSize.height();
+        }
     }
     if (options["outputFormat"].toString().isEmpty())
     {

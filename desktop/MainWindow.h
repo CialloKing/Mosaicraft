@@ -76,6 +76,7 @@ private:
         QString resultImage;
         QString outputLocation;
         QString resultMessage;
+        QSize sourceSize;
         QSize resultSize;
         QSize projectGrid;
         QSize projectTile;

@@ -152,23 +152,39 @@ void MainWindow::updateOutputControls()
 
 void MainWindow::updateSummaries()
 {
-    ui->summaryCanvas->setText(QStringLiteral("—"));
-    ui->summaryLibrary->setText(QStringLiteral("—"));
-    if (activeDocument < 0) return;
-    const auto &document = documents[activeDocument];
-    const bool portable = !document.manifest.isEmpty();
-    const qint64 columns = portable ? document.projectGrid.width()
-        : (qint64(ui->targetWidth->value()) + ui->matchWidth->value() - 1) / ui->matchWidth->value();
-    const qint64 rows = portable ? document.projectGrid.height()
-        : (qint64(ui->targetHeight->value()) + ui->matchHeight->value() - 1) / ui->matchHeight->value();
-    if (columns > 0 && rows > 0)
+    const auto unavailable = QStringLiteral("—");
+    auto sourceSize = unavailable;
+    auto gridSize = unavailable;
+    auto canvasSize = unavailable;
+    auto libraryName = unavailable;
+    if (activeDocument >= 0)
     {
-        ui->summaryCanvas->setText(tr("%1 × %2 px").arg(QLocale().toString(columns * ui->tileWidth->value()),
-                                                        QLocale().toString(rows * ui->tileHeight->value())));
+        const auto &document = documents[activeDocument];
+        const QLocale locale;
+        if (!document.sourceSize.isEmpty())
+        {
+            sourceSize = tr("%1 × %2 px").arg(locale.toString(document.sourceSize.width()),
+                                             locale.toString(document.sourceSize.height()));
+        }
+        const bool portable = !document.manifest.isEmpty();
+        // Partial edge blocks occupy full cells, and portable projects already store the grid.
+        const qint64 columns = portable ? document.projectGrid.width()
+            : (qint64(ui->targetWidth->value()) + ui->matchWidth->value() - 1) / ui->matchWidth->value();
+        const qint64 rows = portable ? document.projectGrid.height()
+            : (qint64(ui->targetHeight->value()) + ui->matchHeight->value() - 1) / ui->matchHeight->value();
+        if (columns > 0 && rows > 0)
+        {
+            gridSize = QStringLiteral("%1 × %2").arg(locale.toString(columns), locale.toString(rows));
+            canvasSize = tr("%1 × %2 px").arg(locale.toString(columns * ui->tileWidth->value()),
+                                             locale.toString(rows * ui->tileHeight->value()));
+        }
+        const auto library = documentLibraryRoot(document);
+        libraryName = portable ? tr("包内素材")
+                               : (library.isEmpty() ? tr("未绑定图库") : QDir::toNativeSeparators(library));
     }
-    const auto library = documentLibraryRoot(document);
-    ui->summaryLibrary->setText(portable ? tr("包内素材")
-                                        : (library.isEmpty() ? tr("未绑定图库") : QDir::toNativeSeparators(library)));
+    ui->gridSummary->setText(tr("原图 %1 · 网格 %2 · 成品 %3").arg(sourceSize, gridSize, canvasSize));
+    ui->summaryCanvas->setText(canvasSize);
+    ui->summaryLibrary->setText(libraryName);
 }
 
 void MainWindow::refreshExportPreview()
