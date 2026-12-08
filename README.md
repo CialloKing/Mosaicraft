@@ -1,5 +1,7 @@
 # Mosaicraft
 
+**简体中文** · [English](README.en.md)
+
 Mosaicraft 用图库里的照片拼出一张目标图，提供 Qt 桌面应用、本地 Web UI 和命令行，支持交互预览、逐格换图、超大图流式输出与离线 HTML 工程。
 
 （本项目纯AI生成，绝无手写代码）
