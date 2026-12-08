@@ -1211,8 +1211,12 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         {
             return 1;
         }
+        // 直接离屏绘制用自己的视口，测试时避免窗口重绘抢占该视口。
+        ui->canvasViews->setUpdatesEnabled(false);
         const auto blended = nativePreviewTile(*document.preview, {24, 32});
-        if (!require(!blended.isNull() && blended != nativePreviewTile(*original, {24, 32}), "reused selection renders the new blend"))
+        const auto unblended = nativePreviewTile(*original, {24, 32});
+        ui->canvasViews->setUpdatesEnabled(true);
+        if (!require(!blended.isNull() && !unblended.isNull() && blended != unblended, "reused selection renders the new blend"))
         {
             return 1;
         }
