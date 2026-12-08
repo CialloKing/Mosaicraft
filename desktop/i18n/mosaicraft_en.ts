@@ -230,6 +230,34 @@
         <translation>Processed %1</translation>
     </message>
     <message>
+        <source>阶段 %L1 · %2</source>
+        <translation>Stage %L1 · %2</translation>
+    </message>
+    <message>
+        <source> · 约剩 %1 秒</source>
+        <translation> · About %1 s left</translation>
+    </message>
+    <message>
+        <source>已耗时 %1 秒</source>
+        <translation>Elapsed %1 s</translation>
+    </message>
+    <message>
+        <source>数据库写入</source>
+        <translation>Database writes</translation>
+    </message>
+    <message>
+        <source>整理特征向量</source>
+        <translation>Preparing feature vectors</translation>
+    </message>
+    <message>
+        <source>插入索引向量</source>
+        <translation>Inserting index vectors</translation>
+    </message>
+    <message>
+        <source>条记录</source>
+        <translation>records</translation>
+    </message>
+    <message>
         <source>%1 %2</source>
         <translation>%1 %2</translation>
     </message>
@@ -758,8 +786,8 @@
         <translation>Material Source</translation>
     </message>
     <message>
-        <source>导出进度</source>
-        <translation>Export Progress</translation>
+        <source>导出阶段进度</source>
+        <translation>Export Stage Progress</translation>
     </message>
     <message>
         <source>等待导出</source>

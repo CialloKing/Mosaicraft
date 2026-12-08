@@ -21,6 +21,44 @@ size_t eventBytes(const Diagnostic &event)
 }
 } // namespace
 
+std::optional<double> ProgressActivity::percent() const
+{
+    if (total <= 0)
+    {
+        return {};
+    }
+    return 100.0 * std::min(completed, static_cast<uint64_t>(total)) / total;
+}
+
+std::optional<double> ProgressActivity::remainingSeconds() const
+{
+    if (total <= 0 || completed >= static_cast<uint64_t>(total) || ratePerSecond.value_or(0) <= 0)
+    {
+        return {};
+    }
+    return (static_cast<uint64_t>(total) - completed) / *ratePerSecond;
+}
+
+std::optional<double> ProgressSnapshot::stagePercent() const
+{
+    if (activities.empty())
+    {
+        return {};
+    }
+    double completed = 0, total = 0;
+    for (const auto &item : activities)
+    {
+        // 并行步骤只有在总量已知且单位相同时才能合计。
+        if (item.total <= 0 || item.unit != activities.front().unit)
+        {
+            return {};
+        }
+        completed += std::min(item.completed, static_cast<uint64_t>(item.total));
+        total += item.total;
+    }
+    return 100.0 * completed / total;
+}
+
 bool RuntimeContext::cancellationRequested() const noexcept
 {
     return m_cancel && m_cancel->load(std::memory_order_relaxed);
@@ -59,8 +97,10 @@ void RuntimeContext::stage(const std::string &name) noexcept
             {
                 return;
             }
-            m_snapshot.progress = {name, {}, nowMs()};
-            m_snapshot.progress.startedAt = m_snapshot.progress.updatedAt;
+            auto &progress = m_snapshot.progress;
+            const auto timestamp = nowMs();
+            const auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - m_started).count();
+            progress = {name, {}, timestamp, timestamp, progress.stageIndex + 1, elapsed};
             m_lastProgress.clear();
             if (m_progressHandler)
             {
@@ -100,7 +140,7 @@ void RuntimeContext::advance(const std::string &id, uint64_t completed, int64_t 
         {
             items.push_back({id, unit, completed, total, {}});
         }
-        else
+        else if (completed >= found->completed)
         {
             if (completed > found->completed)
             {
@@ -108,14 +148,21 @@ void RuntimeContext::advance(const std::string &id, uint64_t completed, int64_t 
                 const auto seconds = std::chrono::duration<double>(now - last).count();
                 if (seconds > 0)
                 {
-                    found->ratePerSecond = (completed - found->completed) / seconds;
+                    const auto rate = (completed - found->completed) / seconds;
+                    found->ratePerSecond = found->ratePerSecond.value_or(rate) * 0.75 + rate * 0.25;
                 }
                 found->completed = completed;
             }
             found->total = total;
         }
+        else
+        {
+            // 并行生产者可能先递交较新的累计值。
+            return;
+        }
         last = now;
         m_snapshot.progress.updatedAt = nowMs();
+        m_snapshot.progress.elapsedSeconds = std::chrono::duration<double>(now - m_started).count();
         if (m_progressHandler)
         {
             m_progressHandler(m_snapshot.progress);

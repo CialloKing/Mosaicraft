@@ -32,6 +32,9 @@ struct ProgressActivity
     uint64_t completed = 0;
     int64_t total = -1;
     std::optional<double> ratePerSecond;
+
+    std::optional<double> percent() const;
+    std::optional<double> remainingSeconds() const;
 };
 
 struct ProgressSnapshot
@@ -40,6 +43,10 @@ struct ProgressSnapshot
     std::vector<ProgressActivity> activities;
     int64_t updatedAt = 0;
     int64_t startedAt = 0;
+    uint32_t stageIndex = 0;
+    double elapsedSeconds = 0;
+
+    std::optional<double> stagePercent() const;
 };
 
 struct Artifact
@@ -149,6 +156,7 @@ class RuntimeContext
     std::deque<Diagnostic> m_events;
     size_t m_eventBytes = 0;
     uint64_t m_sequence = 0, m_dropped = 0;
+    const std::chrono::steady_clock::time_point m_started = std::chrono::steady_clock::now();
     std::map<std::string, std::chrono::steady_clock::time_point> m_lastProgress;
 };
 

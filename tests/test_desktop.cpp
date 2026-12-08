@@ -1295,8 +1295,9 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     bool overviewProgress = false;
     const auto overviewConnection = connect(taskProgress, &QProgressBar::valueChanged, this, [&](int value)
     {
-        overviewProgress |= taskMessage->text() == progressStageLabel("composing_preview") &&
+        overviewProgress |= taskMessage->text().endsWith(progressStageLabel("composing_preview")) &&
                             taskProgress->maximum() == 100 && value == 100 &&
+                            taskProgressPercent->text() == "100%" &&
                             taskCounts->text().contains("40 / 40");
     });
     const bool previewGenerated = waitForWork([&] { generatePreview(); });
@@ -1624,7 +1625,8 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     if (!require(waitForWork([&] {
                      exportDocument();
                      exporting = ui->exportProgress->maximum() == 0 && ui->summaryState->text() == tr("正在导出作品…");
-                 }) && exporting && ui->exportProgress->value() == 1 && ui->summaryState->text().startsWith(tr("导出完成")) &&
+                 }) && exporting && ui->exportProgress->value() == 1 && ui->exportProgressPercent->text() == "100%" &&
+                 ui->summaryState->text().startsWith(tr("导出完成")) &&
                  matchesReplacement(output) && ui->exportPreview->hasImage(),
                  "export uses the manually selected tile") ||
         !require(saveDocument(activeDocument, false), "save project with tile replacement") ||

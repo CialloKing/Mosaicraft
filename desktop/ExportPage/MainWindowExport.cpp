@@ -137,14 +137,19 @@ void MainWindow::updateOutputControls()
     const bool exporting = job.type == Job::Export || editorOperation == "export";
     if (preparing || exporting)
     {
-        ui->exportProgress->setRange(0, 0);
-        ui->summaryState->setText(closing ? tr("正在结束任务…") :
-                                  preparing ? tr("正在生成预览图…") : tr("正在导出作品…"));
+        if (closing || (!jobTask && !editorTask))
+        {
+            ui->exportProgress->setRange(0, 0);
+            ui->exportProgressPercent->clear();
+            ui->summaryState->setText(closing ? tr("正在结束任务…") :
+                                      preparing ? tr("正在生成预览图…") : tr("正在导出作品…"));
+        }
     }
     else
     {
         ui->exportProgress->setRange(0, 1);
         ui->exportProgress->setValue(document && document->exportSucceeded ? 1 : 0);
+        ui->exportProgressPercent->setText(document && document->exportSucceeded ? QStringLiteral("100%") : QString{});
         ui->summaryState->setText(document && !document->resultMessage.isEmpty()
             ? document->resultMessage.simplified() : tr("等待导出"));
     }

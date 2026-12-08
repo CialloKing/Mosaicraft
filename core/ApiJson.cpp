@@ -62,12 +62,27 @@ nlohmann::json progressToJson(const ProgressSnapshot &value)
         {
             activity["ratePerSecond"] = *item.ratePerSecond;
         }
+        if (const auto percent = item.percent())
+        {
+            activity["percent"] = *percent;
+        }
+        if (const auto remaining = item.remainingSeconds())
+        {
+            activity["remainingSeconds"] = *remaining;
+        }
         activities.push_back(std::move(activity));
     }
-    return {{"stage", value.stage},
+    nlohmann::json progress{{"stage", value.stage},
             {"startedAt", value.startedAt},
             {"updatedAt", value.updatedAt},
+            {"stageIndex", value.stageIndex},
+            {"elapsedSeconds", value.elapsedSeconds},
             {"activities", activities}};
+    if (const auto percent = value.stagePercent())
+    {
+        progress["stagePercent"] = *percent;
+    }
+    return progress;
 }
 
 nlohmann::json runtimeSnapshotToJson(const RuntimeSnapshot &value)

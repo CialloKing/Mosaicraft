@@ -37,6 +37,23 @@
 namespace
 {
 constexpr int logCharacterLimit = 256 * 1024;
+
+QString percentText(double percent)
+{
+    // 小数取整不能让尚未完成的步骤提前显示 100%。
+    const double display = percent < 100 ? qMin(99.9, percent) : 100.0;
+    return QLocale().toString(display, 'f', display == static_cast<int>(display) ? 0 : 1) + '%';
+}
+
+void setProgressBar(QProgressBar *bar, QLabel *label, std::optional<double> percent)
+{
+    label->setText(percent ? percentText(*percent) : QString{});
+    bar->setRange(0, percent ? 100 : 0);
+    if (percent)
+    {
+        bar->setValue(static_cast<int>(*percent));
+    }
+}
 }
 
 void MainWindow::setupLogWindow()
@@ -121,21 +138,24 @@ void MainWindow::showTaskProgress(quint64 id, const mosaicraft::ProgressSnapshot
     {
         return;
     }
-    const auto stage = progressStageLabel(QString::fromStdString(progress.stage));
+    auto stage = progressStageLabel(QString::fromStdString(progress.stage));
+    if (progress.stageIndex > 0)
+    {
+        stage = tr("阶段 %L1 · %2").arg(progress.stageIndex).arg(stage);
+    }
     const auto &activities = progress.activities;
     const QHash<QString, QString> activityLabels
     {
         {"normalization", tr("归一化")}, {"features", tr("特征处理")},
-        {"matching", tr("匹配")}
+        {"matching", tr("匹配")}, {"database_write", tr("数据库写入")},
+        {"index_vectors", tr("整理特征向量")}, {"index_entries", tr("插入索引向量")}
     };
     const QHash<QString, QString> units
     {
         {"images", tr("张")}, {"tiles", tr("块")}, {"rows", tr("行")},
-        {"files", tr("个文件")}, {"assets", tr("项资源")}
+        {"files", tr("个文件")}, {"assets", tr("项资源")}, {"records", tr("条记录")}
     };
     QStringList counts;
-    int percent = -1;
-    bool unknownTotal = false;
     for (const auto &item : activities)
     {
         const auto completed = qulonglong(item.completed);
@@ -150,7 +170,6 @@ void MainWindow::showTaskProgress(quint64 id, const mosaicraft::ProgressSnapshot
         if (total <= 0)
         {
             count = tr("已处理 %1").arg(count);
-            unknownTotal = true;
         }
         const auto rate = item.ratePerSecond.value_or(0);
         if (rate > 0 && !unit.isEmpty())
@@ -159,26 +178,17 @@ void MainWindow::showTaskProgress(quint64 id, const mosaicraft::ProgressSnapshot
                                           : QLocale().toString(rate, 'f', rate < 100 ? 1 : 0);
             count = tr("%1（%2 %3/秒）").arg(count, speed, unit);
         }
+        if (const auto percent = item.percent(); percent && activities.size() > 1)
+        {
+            count = tr("%1 · %2").arg(percentText(*percent), count);
+        }
+        if (const auto remaining = item.remainingSeconds(); remaining && *remaining >= 1)
+        {
+            count += tr(" · 约剩 %1 秒").arg(QLocale().toString(*remaining, 'f', 0));
+        }
         counts.append(label.isEmpty() ? count : tr("%1 %2").arg(label, count));
-        if (total > 0)
-        {
-            const int activityPercent = int(100.0 * qMin(completed, qulonglong(total)) / total);
-            // 并行建库时，归一化处理完仍可能需要等待特征提取。
-            percent = percent < 0 ? activityPercent : qMin(percent, activityPercent);
-        }
     }
-    if (unknownTotal && percent == 100)
-    {
-        percent = -1;
-    }
-    const auto setBar = [percent](QProgressBar *bar)
-    {
-        bar->setRange(0, percent < 0 ? 0 : 100);
-        if (percent >= 0)
-        {
-            bar->setValue(percent);
-        }
-    };
+    const auto percent = progress.stagePercent();
     const auto detail = counts.join(QStringLiteral(" · "));
     if (startup || summary)
     {
@@ -193,7 +203,7 @@ void MainWindow::showTaskProgress(quint64 id, const mosaicraft::ProgressSnapshot
             const auto text = startup ? tr("启动检查“%1” · %2").arg(entry->name, stage)
                                       : tr("图库“%1” · %2").arg(entry->name, stage);
             backgroundProgressLabel->setText(detail.isEmpty() ? text : tr("%1 · %2").arg(text, detail));
-            setBar(backgroundProgressBar);
+            setProgressBar(backgroundProgressBar, backgroundProgressPercent, percent);
             statusBar()->show();
         }
         return;
@@ -202,13 +212,17 @@ void MainWindow::showTaskProgress(quint64 id, const mosaicraft::ProgressSnapshot
     {
         taskMessage->setText(stage);
     }
-    taskCounts->setText(detail);
-    taskCounts->setVisible(!detail.isEmpty());
-    setBar(taskProgress);
+    if (progress.stageIndex > 0)
+    {
+        counts.append(tr("已耗时 %1 秒").arg(QLocale().toString(progress.elapsedSeconds, 'f', 1)));
+    }
+    taskCounts->setText(counts.join('\n'));
+    taskCounts->setVisible(!counts.isEmpty());
+    setProgressBar(taskProgress, taskProgressPercent, percent);
     if (job.type == Job::Export || editorOperation == "export" ||
         (editorOperation == "preview" && !pendingExport.isEmpty()))
     {
-        setBar(ui->exportProgress);
+        setProgressBar(ui->exportProgress, ui->exportProgressPercent, percent);
         ui->summaryState->setText(detail.isEmpty() ? taskMessage->text() : tr("%1 · %2").arg(taskMessage->text(), detail));
     }
 }
@@ -289,12 +303,17 @@ void MainWindow::setupTaskDialog()
     taskProgress->setObjectName("taskProgress");
     taskProgress->setRange(0, 0);
     taskProgress->setTextVisible(false);
+    taskProgressPercent = new QLabel(panel);
+    taskProgressPercent->setObjectName("taskProgressPercent");
+    auto progressRow = new QHBoxLayout;
+    progressRow->addWidget(taskProgress, 1);
+    progressRow->addWidget(taskProgressPercent);
     taskCounts = new QLabel(panel);
     taskCounts->setTextFormat(Qt::PlainText);
     taskCounts->setWordWrap(true);
     taskCounts->hide();
     panelLayout->addWidget(taskMessage);
-    panelLayout->addWidget(taskProgress);
+    panelLayout->addLayout(progressRow);
     panelLayout->addWidget(taskCounts);
     taskCancel = new QPushButton(tr("取消任务"), panel);
     taskCancel->hide();
@@ -318,8 +337,11 @@ void MainWindow::setupTaskDialog()
     backgroundProgressBar->setAccessibleName(tr("后台任务进度"));
     backgroundProgressBar->setTextVisible(false);
     backgroundProgressBar->setFixedWidth(120);
+    backgroundProgressPercent = new QLabel(this);
+    backgroundProgressPercent->setObjectName("backgroundProgressPercent");
     statusBar()->addWidget(backgroundProgressLabel, 1);
     statusBar()->addPermanentWidget(backgroundProgressBar);
+    statusBar()->addPermanentWidget(backgroundProgressPercent);
     statusBar()->hide();
 
 
@@ -330,7 +352,7 @@ void MainWindow::setTaskMessage(const QString &message)
     refreshPreviewMemory();
     appendLog(message);
     taskMessage->setText(message);
-    taskProgress->setRange(0, 0);
+    setProgressBar(taskProgress, taskProgressPercent, {});
     taskCounts->clear();
     taskCounts->hide();
     for (auto action : ui->menuBar->actions()) action->setEnabled(false);

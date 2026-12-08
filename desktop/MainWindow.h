@@ -239,8 +239,10 @@ private:
     QLabel *taskMessage = nullptr;
     QLabel *taskCounts = nullptr;
     QProgressBar *taskProgress = nullptr;
+    QLabel *taskProgressPercent = nullptr;
     QLabel *backgroundProgressLabel = nullptr;
     QProgressBar *backgroundProgressBar = nullptr;
+    QLabel *backgroundProgressPercent = nullptr;
     QPushButton *taskCancel = nullptr;
     std::unique_ptr<QTemporaryDir> previewFiles;
     std::shared_ptr<QTemporaryDir> pendingPreview;
