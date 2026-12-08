@@ -314,7 +314,8 @@ void MainWindow::refreshCanvas(bool preserveView)
             }
             else
             {
-                const auto target = loadPreviewImage(document->target, {4096, 4096});
+                // Fit the image in the view while keeping the source pixels available for zooming.
+                const auto target = loadPreviewImage(document->target, {});
                 if (!target.isNull())
                 {
                     left = std::make_unique<CanvasImageItem>(target);

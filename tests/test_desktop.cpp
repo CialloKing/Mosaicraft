@@ -692,9 +692,16 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     }
 
     const auto jpeg = root.filePath("source.jpg");
-    if (!require(makeFixture(2, {64, 48}).save(jpeg) && openPath(jpeg) &&
+    const QSize jpegSize(5120, 256);
+    if (!require(makeFixture(2, jpegSize).save(jpeg) && openPath(jpeg) &&
                  ui->outputFormat->currentData() == "jpg" && !ui->outputQuality->isHidden() && ui->outputPng->isHidden(),
                  "source JPEG defaults with corresponding encoding controls"))
+    {
+        return 1;
+    }
+    const auto targetItems = canvasScene->items();
+    if (!require(targetItems.size() == 1 && targetItems.front()->boundingRect().size() == QSizeF(jpegSize),
+                 "target canvas keeps the original pixels past 4096"))
     {
         return 1;
     }
