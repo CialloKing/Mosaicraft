@@ -9,6 +9,7 @@ namespace mosaicraft
 {
 
 class Database;
+class RuntimeContext;
 struct ImageRecord;
 
 // 持有独占锁期间暂存素材；SQLite 提交标记决定恢复时保留还是撤回已发布文件。
@@ -43,6 +44,6 @@ struct ColorOrderResult
 // 调用者须以 Build 或 Recover 模式持有独占图库锁。
 bool recoverLibraryColorOrder(Database& database, std::string& error);
 bool reorderLibraryByColor(Database& database, const std::string& outputDir,
-                           ColorOrderResult& result, std::string& error);
+                           ColorOrderResult& result, std::string& error, RuntimeContext *runtime = nullptr);
 
 } // namespace mosaicraft

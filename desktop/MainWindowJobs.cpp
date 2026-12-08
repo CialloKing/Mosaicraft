@@ -114,7 +114,11 @@ QString MainWindow::progressStageLabel(const QString &stage) const
         {"composing_output", tr("正在拼贴成品…")}, {"encoding_output", tr("正在编码成品…")},
         {"writing_preview", tr("正在生成预览图…")}, {"composing_preview", tr("正在合成预览总览…")},
         {"building_pyramid", tr("正在构建缩放图层…")}, {"analyzing", tr("正在汇总结果…")},
-        {"reordering_library", tr("正在整理素材编号…")}, {"finalizing", tr("正在完成任务…")},
+        {"reordering_library", tr("正在读取素材编号…")}, {"finalizing", tr("正在完成任务…")},
+        {"checking_color_order", tr("正在核对素材路径和颜色…")},
+        {"sorting_library", tr("正在按颜色排序…")}, {"renaming_library", tr("正在重命名素材…")},
+        {"saving_index", tr("正在保存搜索索引…")}, {"publishing_output", tr("正在发布输出…")},
+        {"finishing_encoding", tr("正在完成编码写入…")},
         {"checking_library", tr("正在检查图库文件和特征…")}, {"checking_features", tr("正在检查图库特征…")},
         {"checking_database", tr("正在检查数据库完整性…")}, {"checking_files", tr("正在检查图库素材文件…")},
         {"checking_source", tr("正在扫描来源目录…")}, {"verifying_source", tr("正在核对来源素材…")},
@@ -153,7 +157,8 @@ void MainWindow::showTaskProgress(quint64 id, const mosaicraft::ProgressSnapshot
     const QHash<QString, QString> units
     {
         {"images", tr("张")}, {"tiles", tr("块")}, {"rows", tr("行")},
-        {"files", tr("个文件")}, {"assets", tr("项资源")}, {"records", tr("条记录")}
+        {"files", tr("个文件")}, {"assets", tr("项资源")}, {"records", tr("条记录")},
+        {"artifacts", tr("个产物")}
     };
     QStringList counts;
     for (const auto &item : activities)

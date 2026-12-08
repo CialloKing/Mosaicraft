@@ -258,6 +258,38 @@
         <translation>records</translation>
     </message>
     <message>
+        <source>个产物</source>
+        <translation>artifacts</translation>
+    </message>
+    <message>
+        <source>正在读取素材编号…</source>
+        <translation>Reading library records…</translation>
+    </message>
+    <message>
+        <source>正在核对素材路径和颜色…</source>
+        <translation>Checking material paths and colors…</translation>
+    </message>
+    <message>
+        <source>正在按颜色排序…</source>
+        <translation>Sorting materials by color…</translation>
+    </message>
+    <message>
+        <source>正在重命名素材…</source>
+        <translation>Renaming materials…</translation>
+    </message>
+    <message>
+        <source>正在保存搜索索引…</source>
+        <translation>Saving the search index…</translation>
+    </message>
+    <message>
+        <source>正在发布输出…</source>
+        <translation>Publishing output…</translation>
+    </message>
+    <message>
+        <source>正在完成编码写入…</source>
+        <translation>Finalizing encoded output…</translation>
+    </message>
+    <message>
         <source>%1 %2</source>
         <translation>%1 %2</translation>
     </message>

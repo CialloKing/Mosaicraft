@@ -216,6 +216,7 @@ std::string OutputPublication::workPath() const
 
 void OutputPublication::commit(RuntimeContext &runtime, const std::function<void()> &beforeFinalize)
 {
+    runtime.stage("publishing_output");
     runtime.checkCanceled();
     std::vector<std::pair<fs::path, fs::path>> moves, backups;
     if (directory)
@@ -235,6 +236,7 @@ void OutputPublication::commit(RuntimeContext &runtime, const std::function<void
             moves.emplace_back(entry.path(), destination.parent_path() / entry.path().filename());
         }
     }
+    runtime.advance("output_files", 0, moves.size(), "artifacts");
     size_t published = 0;
     try
     {
@@ -261,6 +263,10 @@ void OutputPublication::commit(RuntimeContext &runtime, const std::function<void
             runtime.checkCanceled();
             renameOutput(from, to);
             ++published;
+            if (published < moves.size())
+            {
+                runtime.advance("output_files", published, moves.size(), "artifacts");
+            }
         }
         runtime.checkCanceled();
         if (beforeFinalize)
@@ -287,5 +293,6 @@ void OutputPublication::commit(RuntimeContext &runtime, const std::function<void
         std::error_code error;
         fs::remove_all(backup, error);
     }
+    runtime.advance("output_files", published, moves.size(), "artifacts", true);
 }
 } // namespace mosaicraft

@@ -3,6 +3,7 @@
 #include "Database.h"
 #include "LibraryAccess.h"
 #include "LibraryPaths.h"
+#include "RuntimeContext.h"
 #include "UnicodeIO.h"
 #include "json.hpp"
 
@@ -761,7 +762,7 @@ bool recoverLibraryColorOrder(Database& database, std::string& error)
 }
 
 bool reorderLibraryByColor(Database& database, const std::string& outputDir,
-                           ColorOrderResult& result, std::string& error)
+                           ColorOrderResult& result, std::string& error, RuntimeContext *runtime)
 {
     bool transaction = false;
     fs::path staging;
@@ -773,8 +774,19 @@ bool reorderLibraryByColor(Database& database, const std::string& outputDir,
         {
             return std::chrono::duration<double, std::milli>(Clock::now() - from).count();
         };
-        auto records = database.metadataRecords();
-        if (records.size() != static_cast<size_t>(database.totalCount()))
+        const auto report = [runtime](const char *id, size_t completed, size_t total)
+        {
+            if (runtime && (completed % 64 == 0 || completed == total))
+            {
+                runtime->advance(id, completed, total, "images", completed == total);
+            }
+        };
+        const auto recordCount = static_cast<size_t>(database.totalCount());
+        auto records = database.metadataRecords(true, [&](size_t completed)
+        {
+            report("reading_metadata", completed, recordCount);
+        });
+        if (records.size() != recordCount)
         {
             throw std::runtime_error("cannot read all library records for color ordering");
         }
@@ -799,6 +811,11 @@ bool reorderLibraryByColor(Database& database, const std::string& outputDir,
         auto colors = database.imageColorOrders();
         std::vector<int> changedColors;
         std::set<fs::path> sources;
+        if (runtime)
+        {
+            runtime->stage("checking_color_order");
+        }
+        report("color_checks", 0, records.size());
         for (const auto& record : records)
         {
             const auto source = absolutePath(record.filePath);
@@ -840,8 +857,13 @@ bool reorderLibraryByColor(Database& database, const std::string& outputDir,
                 changedColors.push_back(record.id);
                 ++result.computed;
             }
+            report("color_checks", sourceInformation.size(), records.size());
         }
         result.validationMs = elapsed(start);
+        if (runtime)
+        {
+            runtime->stage("sorting_library");
+        }
         const auto sortStart = Clock::now();
         std::sort(records.begin(), records.end(),
             [&](const auto& left, const auto& right)
@@ -967,6 +989,12 @@ bool reorderLibraryByColor(Database& database, const std::string& outputDir,
             }
             writeJournal(path, journal);
             const bool needsStaging = !direct && !chained;
+            const auto totalMoves = entries.size() * (needsStaging ? 2 : 1);
+            if (runtime)
+            {
+                runtime->stage("renaming_library");
+            }
+            report("file_moves", 0, totalMoves);
             if (needsStaging)
             {
                 for (const auto& entry : entries)
@@ -978,6 +1006,7 @@ bool reorderLibraryByColor(Database& database, const std::string& outputDir,
                     {
                         throw std::runtime_error("cannot stage database image path");
                     }
+                    report("file_moves", result.fileMoves, totalMoves);
                 }
                 journal["phase"] = "publishing";
                 writeJournal(path, journal);
@@ -1002,6 +1031,7 @@ bool reorderLibraryByColor(Database& database, const std::string& outputDir,
                     throw std::runtime_error("cannot finalize database image path");
                 }
                 ++result.renamed;
+                report("file_moves", result.fileMoves, totalMoves);
             }
             if (!database.setMeta("color_order_batch", token) || !database.advanceRevisions(false))
             {

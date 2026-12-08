@@ -374,6 +374,13 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         std::cout << "  output: " << (stream ? "stream" : "batch") << std::endl;
 
         std::unique_ptr<PreviewAccumulator> preview;
+        const auto encodedRows = [&](int rows)
+        {
+            if (runtime)
+            {
+                runtime->advance("output_rows", rows, height, "rows", rows == height);
+            }
+        };
         auto previewRows = [&](const cv::Mat &rows, int offset)
         {
             if (runtime)
@@ -381,7 +388,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                 runtime->checkCanceled();
                 if (stream)
                 {
-                    runtime->advance("output_rows", offset + rows.rows, height, "rows", offset + rows.rows == height);
+                    encodedRows(offset + rows.rows);
                 }
             }
             if (config.generatePreview)
@@ -495,6 +502,10 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                 if (rgbOutput)
                 {
                     encodeRows(rows);
+                    if (!stream)
+                    {
+                        encodedRows(offset + rows.rows);
+                    }
                 }
                 else
                 {
@@ -505,6 +516,10 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                         cv::cvtColor(rows.rowRange(y, y + count), rgb, cv::COLOR_BGR2RGB);
                         stats.colorMs += elapsed(colorStart);
                         encodeRows(rgb);
+                        if (!stream)
+                        {
+                            encodedRows(offset + y + count);
+                        }
                     }
                 }
                 return;
@@ -670,13 +685,15 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             previewRows(canvas, 0);
             if (format == "png")
             {
+                encodedRows(0);
                 openWriter();
                 writeRows(canvas, 0);
             }
             else if (format == "tiff")
             {
+                encodedRows(0);
                 BigTiffWriter writer(stats.path, width, height);
-                if (!writer.writeMat(canvas.data, static_cast<int>(canvas.step)) || !writer.close())
+                if (!writer.writeMat(canvas.data, static_cast<int>(canvas.step), encodedRows) || !writer.close())
                 {
                     throw std::runtime_error("TIFF write failed");
                 }
@@ -691,6 +708,10 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         }
         stats.rowCodec = parallelPng || png || jpg || tiff;
         stats.rowColorConversion = (png && !rgbOutput) || jpg;
+        if (runtime && stats.rowCodec)
+        {
+            runtime->stage("finishing_encoding");
+        }
         const auto closeStart = now();
         if ((parallelPng && !parallelPng->close()) || (png && !png->close()) ||
             (jpg && !jpg->close()) || (tiff && !tiff->close()))

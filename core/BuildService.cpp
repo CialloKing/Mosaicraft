@@ -246,6 +246,10 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
                 if (!ImageNormalizer::libraryOutputExtension(path).empty())
                 {
                     files.push_back(std::move(path));
+                    if (files.size() % 64 == 0)
+                    {
+                        runtime.advance("source_files", files.size(), -1, "images");
+                    }
                 }
             }
         };
@@ -263,6 +267,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
         return runtimeFailure(runtime, 1, "cannot scan input directory: " + std::string(error.what()),
                               "input_unreadable", "inputDir", request.inputDir);
     }
+    runtime.advance("source_files", files.size(), -1, "images", true);
     std::sort(files.begin(), files.end());
     std::cout << "Found " << files.size() << " image(s) in " << request.inputDir << std::endl;
     if (files.empty() && (!database || database->totalCount() == 0))
@@ -536,6 +541,12 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
     };
 
     runtime.stage("preparing_images");
+    if (!inputIsOutput)
+    {
+        runtime.advance("normalization", 0, files.size(), "images");
+    }
+    runtime.advance("features", 0, files.size(), "images");
+    runtime.advance("database_write", 0, -1, "records");
     FeatureExtractor extractor;
     compute::Device portableDevice;
     bool portableRequested = false;
@@ -729,6 +740,8 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
                                 extractor.compute(imgs[bi], recs[bi], &textures[bi]);
                             }
                         }
+                        // 特征进度按输入计，重复或无效素材也会在本阶段处理完。
+                        runtime.advance("features", gpuDone.load() + imgs.size() + skipped, files.size(), "images");
                         {
                             BenchmarkTimer timer(profile ? &profile->transaction : nullptr);
                             if (!db.beginImmediateTransaction())
@@ -775,7 +788,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
                         }
                         gpuDone += static_cast<int>(imgs.size());
                         int gd = gpuDone.load();
-                        runtime.advance("features", gd, -1, "images");
+                        runtime.advance("database_write", inserted, -1, "records");
                         if (gd % 2000 == 0 || gd == static_cast<int>(files.size()))
                         {
                             std::cout << "\r  gpu feature " << gd << "/" << files.size() << std::flush;
@@ -985,7 +998,6 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
     {
         outPaths = files;
         normDone = static_cast<int>(files.size());
-        runtime.advance("normalization", files.size(), files.size(), "images", true);
         for (size_t i = 0; i < files.size(); ++i)
         {
             if (runtime.cancellationRequested())
@@ -1057,12 +1069,11 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
             }
         }
         std::cout << "  GPU done: " << gpuDone.load() << std::endl;
-        runtime.advance("features", gpuDone.load(), gpuDone.load(), "images", true);
+        runtime.advance("features", files.size(), files.size(), "images", true);
     }
 
     if (!gpuOk)
     {
-        runtime.advance("features", 0, files.size(), "images");
         tGpuStart = std::chrono::steady_clock::now();
         const auto pixelBudget = hostBufferBudget(8);
         // 同目录输入的尺寸可能不同，单张处理保证超预算图片独占批次。
@@ -1501,6 +1512,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
                     ++skipped;
                 }
             }
+            runtime.advance("features", first + count, files.size(), "images", first + count == files.size());
             if (batchCount > 0)
             {
                 // SQL 只在调用线程执行；失败回滚整批，提交后才增加已入库数量。
@@ -1534,8 +1546,8 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
                                           "library_write_failed", "dbPath", dbPath);
                 }
                 inserted += batchCount;
+                runtime.advance("database_write", inserted, -1, "records");
             }
-            runtime.advance("features", first + count, files.size(), "images", first + count == files.size());
             std::cout << "\r  features " << first + count << "/" << files.size() << " (ok:" << inserted
                       << " skip:" << skipped << ")   " << std::flush;
         }
@@ -1593,11 +1605,12 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
                               request.inputDir);
     }
 
+    runtime.advance("database_write", inserted, inserted, "records", true);
     runtime.stage("reordering_library");
     const auto tColorStart = std::chrono::steady_clock::now();
     ColorOrderResult colorResult;
     std::string colorError;
-    if (!reorderLibraryByColor(db, outputDir, colorResult, colorError))
+    if (!reorderLibraryByColor(db, outputDir, colorResult, colorError, &runtime))
     {
         return runtimeFailure(runtime, 1, "cannot reorder library by color: " + colorError, "library_unavailable",
                               "dbPath", dbPath);

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
+#include <functional>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -68,9 +69,10 @@ public:
     ~BigTiffWriter() { if (m_tif) TIFFClose(m_tif); }
 
     // 逐行写入（输入为 OpenCV BGR，逐行 cvtColor→RGB 后写 TIFF）
-    bool writeMat(const uint8_t* data, int step)
+    bool writeMat(const uint8_t* data, int step, const std::function<void(int)> &progress = {})
     {
         if (!m_tif || !data) return false;
+        const int batch = std::max(1, m_h / 200);
         for (int y = 0; y < m_h; ++y)
         {
             cv::Mat rowBGR(1, m_w, CV_8UC3,
@@ -81,6 +83,10 @@ public:
             {
                 std::cerr << "  BigTiffWriter: row " << y << " failed" << std::endl;
                 return false;
+            }
+            if (progress && ((y + 1) % batch == 0 || y + 1 == m_h))
+            {
+                progress(y + 1);
             }
         }
         return true;

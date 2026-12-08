@@ -3,6 +3,7 @@
 
 #include "Database.h"
 #include "BenchmarkTimer.h"
+#include "RuntimeContext.h"
 #include "Version.h"
 #include "UnicodeIO.h"
 #include "WorkerPool.h"
@@ -52,7 +53,7 @@ class FeatureIndex
     }
 
     // 从 records 构建索引（label = image_id）
-    bool build(const std::vector<ImageRecord> &records)
+    bool build(const std::vector<ImageRecord> &records, RuntimeContext *runtime = nullptr)
     {
         int count = static_cast<int>(records.size());
         if (count == 0)
@@ -69,6 +70,16 @@ class FeatureIndex
 
         constexpr int dim = kDimension;
         m_dim = dim;
+        const auto progressBatch = std::max(1, count / 200);
+        const auto report = [&](const char *activity, int completed)
+        {
+            if (runtime && (completed % progressBatch == 0 || completed == count))
+            {
+                runtime->advance(activity, completed, count, "images", completed == count);
+            }
+        };
+        report("index_vectors", 0);
+        report("index_entries", 0);
 
         // 构建 id → index 映射（供查询后用）
         m_idToIndex.reserve(count);
@@ -100,6 +111,7 @@ class FeatureIndex
 
             // 粗筛仅保留有区分度的特征，Tiny/LBP 的真实值仍用于精排。
             vec[off++] = static_cast<float>(rec.edgeDensity);
+            report("index_vectors", i + 1);
         }
 
         m_space = new IndexSpace;
@@ -108,6 +120,7 @@ class FeatureIndex
         for (int i = 0; i < count; ++i)
         {
             m_index->addPoint(&data[i * dim], records[i].id);
+            report("index_entries", i + 1);
         }
 
         m_count = count;

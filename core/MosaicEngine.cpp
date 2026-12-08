@@ -1270,19 +1270,19 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
         {
             const auto buildStart = Clock::now();
             std::cout << "  building ANN index (196 dimensions)..." << (m_preview ? "\n" : "") << std::flush;
-            if (!annIndex->build(allRecords))
+            if (!annIndex->build(allRecords, &runtime))
             {
                 releaseGpuLib();
                 return runtime.fail("library_unavailable", "ANN index could not be built", "dbPath", dbPath);
             }
             std::error_code indexError;
-            if (!m_preview && (std::filesystem::create_directories(annDirectory, indexError),
-                               indexError || !annIndex->save(annPath)))
+            if (!m_preview)
             {
+                runtime.stage("saving_index");
+                std::filesystem::create_directories(annDirectory, indexError);
+                if (indexError || !annIndex->save(annPath))
                 {
-                    std::ostringstream detail;
-                    detail << "ANN cache could not be saved.";
-                    runtime.emit("warning", "feature_cache_failed", detail.str(), "dbPath", annPath);
+                    runtime.emit("warning", "feature_cache_failed", "ANN cache could not be saved.", "dbPath", annPath);
                 }
             }
             metrics.msANNBuild = Ms(Clock::now() - buildStart).count();
