@@ -40,12 +40,6 @@ bool isPngImage(const MosaicEngine::Config &config, const detail::OutputPlan &pl
 
 constexpr uint64_t MiB = 1024ULL * 1024, GiB = 1024 * MiB;
 
-uint64_t outputMemoryAfterReserve(uint64_t total, uint64_t available)
-{
-    const auto reserve = std::clamp(total / 5, GiB, 8 * GiB);
-    return available > reserve ? available - reserve : 0;
-}
-
 unsigned pngWorkers(int requested)
 {
     unsigned detected = std::max(1u, std::thread::hardware_concurrency());
@@ -105,7 +99,7 @@ size_t outputCacheBudget(uint64_t total, uint64_t available, uint64_t writerByte
     if (total)
     {
         limit = total <= 8 * GiB ? 512 * MiB : total <= 16 * GiB ? GiB : total <= 32 * GiB ? 2 * GiB : 4 * GiB;
-        const auto headroom = outputMemoryAfterReserve(total, available);
+        const auto headroom = hostMemoryHeadroom(total, available);
         limit = std::min(limit, headroom > writerBytes ? headroom - writerBytes : 0);
     }
     limit = std::min<uint64_t>(limit, std::numeric_limits<size_t>::max());
@@ -114,7 +108,8 @@ size_t outputCacheBudget(uint64_t total, uint64_t available, uint64_t writerByte
 }
 
 OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::OutputPlan &plan,
-                          uint64_t overlayReferenceBytes, uint64_t overlayWorkingBytes, uint64_t reusableTiles)
+                          uint64_t overlayReferenceBytes, uint64_t overlayWorkingBytes, uint64_t reusableTiles,
+                          uint64_t verifiedBytes)
 {
     const uint64_t width = plan.width, height = plan.height;
     const uint64_t rawBytes = width * height * 3;
@@ -130,10 +125,12 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
         return a + std::min(std::numeric_limits<uint64_t>::max() - a, b);
     };
     const auto *policy = std::getenv("MOSAICRAFT_OUTPUT_CACHE");
-    const bool adaptive = config.outputMode == OutputMode::Image && policy && std::string_view(policy) == "adaptive";
+    const bool adaptive = !policy || std::string_view(policy) != "fixed";
+    const bool image = config.outputMode == OutputMode::Image;
     uint64_t total = 0;
-    const uint64_t available = availableMemory(adaptive ? &total : nullptr);
-    const uint64_t memory = total ? outputMemoryAfterReserve(total, available) : available;
+    // 校验过的像素已经占用物理内存。预算接管它们时只计一次。
+    const uint64_t available = add(availableMemory(adaptive ? &total : nullptr), verifiedBytes);
+    const uint64_t memory = total ? hostMemoryHeadroom(total, available) : available;
     const uint64_t tileBytes = uint64_t(plan.tileWidth) * plan.tileHeight * 3;
     const auto workers = std::min<uint64_t>(uint64_t(width / plan.tileWidth) * (height / plan.tileHeight),
                                             outputThreadLimit(config, plan));
@@ -144,19 +141,20 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
     const uint64_t streamBytes = add(add(fixed, rowBytes), rowBytes);
     const uint64_t batchBytes = add(add(streamBytes, rawBytes), rawBytes);
     const size_t initialCache = adaptive ? outputCacheBudget(0, 0, 0, tileBytes, reusableTiles) : ImageCache::kDefaultBudget;
-    const bool stream = plan.format != "webp" && (config.writeMode == "stream" ||
+    const bool stream = image && plan.format != "webp" && (config.writeMode == "stream" ||
         (config.writeMode == "auto" && ((total || memory) ? add(batchBytes, initialCache) > memory : rawBytes > 500 * MiB)));
     ParallelPngPlan png;
     if (isPngImage(config, plan))
     {
         // 编码缓冲和像素条带/画布同时存在，内存不足时缩减并行度或保留旧编码器。
-        constexpr uint64_t cap = 256 * MiB;
+        const uint64_t cap = adaptive && total ? GiB : 256 * MiB;
         const auto base = add(stream ? streamBytes : batchBytes, initialCache);
         const uint64_t budget = (total || memory) ? (memory > base ? std::min(cap, (memory - base) / 4) : 0) : cap / 4;
         png = planParallelPng(plan.width, plan.height, outputThreadLimit(config, plan), budget);
     }
-    const auto cacheBytes = adaptive ? outputCacheBudget(total, available, add(stream ? streamBytes : batchBytes,
-                                            png.bufferBytes), tileBytes, reusableTiles) : initialCache;
+    const auto writerBytes = image ? (stream ? streamBytes : batchBytes) : fixed;
+    const auto cacheBytes = adaptive ? outputCacheBudget(total, available, add(writerBytes, png.bufferBytes),
+                                                         tileBytes, reusableTiles) : initialCache;
     const auto buffers = add(cacheBytes, png.bufferBytes);
     return {rawBytes, rowBytes, add(batchBytes, buffers), add(streamBytes, buffers), cacheBytes, rgbRows, stream, png};
 }
@@ -223,20 +221,23 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             accessTrace.reserve(count);
         }
         std::unordered_map<int, size_t> useCounts;
-        uint64_t reusableTiles = 0;
+        uint64_t reusableTiles = verifiedTiles.size(), verifiedBytes = 0;
+        for (const auto &tile : verifiedTiles)
+        {
+            const auto &pixels = tile.second;
+            verifiedBytes += pixels.total() * pixels.elemSize();
+        }
         for (size_t i = 0; i < count; ++i)
         {
             if (selected[i] >= 0)
             {
-                reusableTiles += ++useCounts[recordAt(i).id] == 2;
+                const auto id = recordAt(i).id;
+                reusableTiles += ++useCounts[id] == 2 && verifiedTiles.count(id) == 0;
             }
         }
-        OutputBudget budget{};
-        if (config.outputMode == OutputMode::Image)
-        {
-            budget = outputBudget(config, plan, stats.overlayReferenceBytes, stats.overlayWorkingBytes, reusableTiles);
-        }
-        stats.cacheBudgetBytes = config.outputMode == OutputMode::Image ? budget.cacheBytes : ImageCache::kDefaultBudget;
+        const auto budget = outputBudget(config, plan, stats.overlayReferenceBytes, stats.overlayWorkingBytes,
+                                         reusableTiles, verifiedBytes);
+        stats.cacheBudgetBytes = budget.cacheBytes;
         ImageCache cache(stats.cacheBudgetBytes, config.benchmark, tracePath && *tracePath ? &accessTrace : nullptr);
         const auto finishCacheStats = [&]()
         {

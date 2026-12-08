@@ -20,7 +20,7 @@
 
 单独一轮 `--benchmark` 运行可用环境变量 `MOSAICRAFT_OUTPUT_CACHE_TRACE` 写出素材访问顺序。用 `python scripts/replay_output_cache.py <轨迹>` 在同一预算下比较两种淘汰策略的串行缺失数。实际并发解码合并另看 `cacheSharedLoads`。
 
-用 `MOSAICRAFT_OUTPUT_CACHE=adaptive` 可对照试用单图输出的动态预算，按重复素材像素、总内存档位和写出时的可用余量取最小值。
+写出缓存默认按可复用素材像素、总内存档位及扣除编码工作区后的可用余量分配。用 `MOSAICRAFT_OUTPUT_CACHE=fixed` 可用 512 MiB 固定缓存做对照。
 
 ## Web UI 交互预览
 

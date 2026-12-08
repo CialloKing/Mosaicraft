@@ -23,7 +23,8 @@ struct OutputBudget
 unsigned outputThreadLimit(const MosaicEngine::Config &config, const detail::OutputPlan &plan);
 
 OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::OutputPlan &plan,
-                          uint64_t overlayReferenceBytes, uint64_t overlayWorkingBytes, uint64_t reusableTiles = 0);
+                          uint64_t overlayReferenceBytes, uint64_t overlayWorkingBytes, uint64_t reusableTiles = 0,
+                          uint64_t verifiedBytes = 0);
 
 size_t outputCacheBudget(uint64_t total, uint64_t available, uint64_t writerBytes, uint64_t tileBytes,
                          uint64_t reusableTiles);

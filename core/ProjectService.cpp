@@ -945,10 +945,10 @@ ServiceResult ProjectService::render(const ProjectRequest &request, RuntimeConte
                                        config.outputMode == OutputMode::Image, plan, error))
             {
                 tileSize = {plan.tileWidth, plan.tileHeight};
-                // 只保留写出尺寸的像素，限制额外内存和小贴图的缓存项数量。
+                // 按写出尺寸预留校验交接的像素和索引，给后续画布及编码器留出余量。
                 const auto bytes = uint64_t(plan.tileWidth) * plan.tileHeight * 3;
-                const auto budget = std::min<uint64_t>(32ULL * 1024 * 1024, availableMemory() / 32);
-                tileLimit = static_cast<size_t>(std::min<uint64_t>(4096, budget / bytes));
+                const auto budget = hostBufferBudget(0, 2 * hostGiB, 4);
+                tileLimit = static_cast<size_t>(budget / (bytes + 128));
             }
         }
         std::vector<bool> used(tileLimit ? manifest["assets"].size() : 0);

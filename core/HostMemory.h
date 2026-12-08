@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -83,5 +85,23 @@ inline uint64_t availableMemory(uint64_t *total = nullptr)
     }
     return pages > 0 && size > 0 ? static_cast<uint64_t>(pages) * size : 0;
 #endif
+}
+
+inline constexpr uint64_t hostMiB = 1024 * 1024, hostGiB = 1024 * hostMiB;
+
+inline uint64_t hostMemoryHeadroom(uint64_t total, uint64_t available,
+                                   uint64_t reserveCap = 8 * hostGiB)
+{
+    const auto reserve = std::clamp(total / 5, 512 * hostMiB, reserveCap);
+    return available - std::min(available, reserve);
+}
+
+// 同一阶段的缓冲只取余量的一部分，给并行解码、编码和其它工作区留空间。
+inline size_t hostBufferBudget(size_t fallback, size_t cap, unsigned share)
+{
+    uint64_t total = 0;
+    const auto available = availableMemory(&total);
+    return total ? static_cast<size_t>(std::min<uint64_t>(cap, hostMemoryHeadroom(total, available) / share))
+                 : fallback;
 }
 } // namespace mosaicraft
