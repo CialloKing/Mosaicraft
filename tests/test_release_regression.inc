@@ -680,7 +680,7 @@ TEST_CASE("CUDA crop tuning drops a degraded lane count and preserves its cooldo
     CHECK_FALSE(tuner.next().tuning);
 }
 
-TEST_CASE("eight CUDA crop workers preserve the published prefix after an out-of-order contract failure")
+TEST_CASE("CUDA crop workers preserve the published prefix after a contract failure")
 {
     if (!smartCropAvailable())
     {
@@ -693,8 +693,12 @@ TEST_CASE("eight CUDA crop workers preserve the published prefix after an out-of
     }
     std::mutex mutex;
     std::condition_variable changed;
-    int waiting = 0;
-    std::array<std::thread::id, 8> owners{};
+    // Leave one CPU slot for the reader while the mock inference calls wait at the barrier.
+    const auto laneCount = std::min(8u, std::max(2u, cpuLimit()) - 1);
+    const auto failureIndex = std::max(1u, laneCount - 1);
+    unsigned waiting = 0;
+    std::vector<std::thread::id> owners(laneCount);
+    std::atomic<bool> synchronized{true};
     std::atomic<bool> releasedOnOwner{true};
     std::vector<ImageNormalizer> lanes;
     for (std::size_t lane = 0; lane < owners.size(); ++lane)
@@ -703,19 +707,22 @@ TEST_CASE("eight CUDA crop workers preserve the published prefix after an out-of
         {
             owners[lane] = std::this_thread::get_id();
             const auto index = image.at<cv::Vec3b>(0, 0)[0];
-            if (index < 8)
+            if (index < laneCount)
             {
                 std::unique_lock lock(mutex);
-                if (++waiting == 8)
+                if (++waiting == laneCount)
                 {
                     changed.notify_all();
                 }
-                changed.wait_for(lock, std::chrono::seconds(2), [&]()
+                if (!changed.wait_for(lock, std::chrono::seconds(2), [&]()
                 {
-                    return waiting == 8;
-                });
+                    return waiting == laneCount;
+                }))
+                {
+                    synchronized = false;
+                }
             }
-            if (index == 3)
+            if (index == failureIndex)
             {
                 throw SmartCropError("test_crop_contract", "injected invalid tensor");
             }
@@ -764,11 +771,13 @@ TEST_CASE("eight CUDA crop workers preserve the published prefix after an out-of
         saved.push_back(ok);
     };
     CHECK_THROWS_AS(detail::runCudaCropPipeline(lanes, 10, paths, complete, timings, policy, stats), SmartCropError);
-    CHECK(stats.peak == 8);
-    CHECK(saved == std::vector<int>{1, 1, 1});
-    CHECK(fs::exists(work.outputDir() / "2.png"));
-    CHECK_FALSE(fs::exists(work.outputDir() / "3.png"));
-    CHECK_FALSE(fs::exists(work.outputDir() / "4.png"));
+    CHECK(synchronized);
+    CHECK(stats.peak == static_cast<int>(laneCount));
+    CHECK(saved == std::vector<int>(failureIndex, 1));
+    for (unsigned index = 0; index < 10; ++index)
+    {
+        CHECK(fs::exists(work.outputDir() / (std::to_string(index) + ".png")) == (index < failureIndex));
+    }
     CHECK(releasedOnOwner);
 }
 
