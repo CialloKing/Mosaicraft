@@ -6,6 +6,7 @@
 #include "OutputPublication.h"
 #include "OutputPlan.h"
 #include "HostMemory.h"
+#include "DesktopPreviewMemory.h"
 #include "ImageCache.h"
 #include "PortableViewer.h"
 #include "RequestValidation.h"
@@ -1019,7 +1020,7 @@ ServiceResult ProjectService::render(const ProjectRequest &request, RuntimeConte
             detail::makeOutputPlan(format, request.outputPath, columns, rows, config.nativeTileW, config.nativeTileH,
                                    config.outputMode == OutputMode::Image, plan, error))
         {
-            const auto sample = sampleHostMemory();
+            const auto sample = outputHostMemory();
             const uint64_t headroom = sample.total ? hostMemoryHeadroom(sample.total, sample.available) : 0;
             tileSize = {plan.tileWidth, plan.tileHeight};
             const uint64_t tileBytes = uint64_t(plan.tileWidth) * plan.tileHeight * 3;

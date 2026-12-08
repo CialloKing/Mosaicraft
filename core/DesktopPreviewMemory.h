@@ -51,10 +51,35 @@ inline size_t desktopPixelBudget(PreviewPixels owner, int percent, uint64_t tota
     return static_cast<size_t>(resident + std::min(cap - resident, share(available - reserve)));
 }
 
+HostMemorySample desktopMemorySample();
+
 inline size_t desktopPixelBudget(PreviewPixels owner, int percent, uint64_t resident)
 {
-    uint64_t total = 0;
-    const auto available = availableMemory(&total);
-    return desktopPixelBudget(owner, percent, total, available, resident);
+    const auto sample = desktopMemorySample();
+    return desktopPixelBudget(owner, percent, sample.total, sample.available, resident);
 }
+
+// 只在桌面任务线程启用；CLI 和 Web UI 保持原有内存采样策略。
+class DesktopOutputScope
+{
+public:
+    DesktopOutputScope();
+    ~DesktopOutputScope();
+    DesktopOutputScope(const DesktopOutputScope &) = delete;
+    DesktopOutputScope &operator=(const DesktopOutputScope &) = delete;
+};
+
+class DesktopOutputReservation
+{
+public:
+    DesktopOutputReservation(HostMemorySample sample, uint64_t bytes);
+    ~DesktopOutputReservation();
+    DesktopOutputReservation(const DesktopOutputReservation &) = delete;
+    DesktopOutputReservation &operator=(const DesktopOutputReservation &) = delete;
+
+private:
+    uint64_t m_bytes = 0;
+};
+
+HostMemorySample outputHostMemory();
 } // namespace mosaicraft

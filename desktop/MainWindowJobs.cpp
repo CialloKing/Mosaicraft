@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 
 #include "Dialogs.h"
+#include "core/DesktopPreviewMemory.h"
 #include "ui_LibraryWindow.h"
 #include "ui_MainWindow.h"
 
@@ -410,6 +411,7 @@ void MainWindow::runJob(Job type, const QString &destination)
         auto request = buildMosaicRequest(document, destination);
         work = [request = std::move(request)](auto &, auto &runtime)
         {
+            const mosaicraft::DesktopOutputScope memory;
             mosaicraft::TaskResourceMonitor monitor(runtime, request.resourceMonitor);
             return mosaicraft::MosaicService().run(request, runtime);
         };
@@ -419,6 +421,7 @@ void MainWindow::runJob(Job type, const QString &destination)
         auto request = buildProjectRequest(document, destination, type == Job::PortablePreview);
         work = [request = std::move(request)](auto &, auto &runtime)
         {
+            const mosaicraft::DesktopOutputScope memory;
             return mosaicraft::ProjectService().render(request, runtime);
         };
     }

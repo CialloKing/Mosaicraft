@@ -2,6 +2,7 @@
 #include "HostMemory.h"
 #include "BigTiffWriter.h"
 #include "DeepZoomWriter.h"
+#include "DesktopPreviewMemory.h"
 #include "ImageCache.h"
 #include "JpgStreamWriter.h"
 #include "OutputCachePressure.h"
@@ -111,7 +112,7 @@ size_t outputCacheBudget(uint64_t total, uint64_t available, uint64_t writerByte
 OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::OutputPlan &plan,
                           uint64_t referenceBytes, uint64_t overlayWorkingBytes, uint64_t reusableTiles)
 {
-    return outputBudget(config, plan, referenceBytes, overlayWorkingBytes, reusableTiles, sampleHostMemory());
+    return outputBudget(config, plan, referenceBytes, overlayWorkingBytes, reusableTiles, outputHostMemory());
 }
 
 OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::OutputPlan &plan,
@@ -241,8 +242,17 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             verifiedBytes += tile.pixels.total() * tile.pixels.elemSize();
             reusableTiles += useCounts.at(tile.id) == 1;
         }
+        const auto memory = outputHostMemory();
         const auto budget = outputBudget(config, plan, stats.overlayReferenceBytes, stats.overlayWorkingBytes,
-                                         reusableTiles, sampleHostMemory(), stats.overlayReferenceBytes + verifiedBytes);
+                                         reusableTiles, memory, stats.overlayReferenceBytes + verifiedBytes);
+        const auto workingBytes = budget.stream || config.outputMode != OutputMode::Image
+            ? budget.streamBytes : budget.batchBytes;
+        const auto additionalBytes = workingBytes - std::min(workingBytes, stats.overlayReferenceBytes);
+        const auto reserve = additionalBytes + std::min<uint64_t>(budget.png.bufferBytes,
+            std::numeric_limits<uint64_t>::max() - additionalBytes);
+        const DesktopOutputReservation reservation(memory, reserve + std::min<uint64_t>(
+            budget.cacheBytes - std::min<uint64_t>(budget.cacheBytes, verifiedBytes),
+            std::numeric_limits<uint64_t>::max() - reserve));
         const uint64_t tileBytes = uint64_t(tileW) * tileH * 3;
         // 回导交接按优先级排列，先释放超额贴图，再分配写出工作区。
         verifiedTiles.resize(std::min<uint64_t>(verifiedTiles.size(), budget.cacheBytes / tileBytes));

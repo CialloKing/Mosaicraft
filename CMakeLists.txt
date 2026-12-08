@@ -300,6 +300,7 @@ add_library(mosaicraft_core SHARED
     core/DatabaseService.cpp
     core/FeatureExtractor.cpp
     core/LibraryFeatureStore.cpp
+    core/DesktopPreviewMemory.cpp
     core/EditorSession.cpp
     core/ExecutablePath.cpp
     core/InspectService.cpp
