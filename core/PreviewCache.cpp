@@ -1,5 +1,5 @@
 #include "PreviewCache.h"
-#include "HostMemory.h"
+#include "DesktopPreviewMemory.h"
 
 #include <algorithm>
 #include <atomic>
@@ -82,10 +82,23 @@ PreviewCachePolicy PreviewCachePolicy::forTask(size_t hostBudget, bool allowLarg
     // 私有基准可固定上限对照；生产不需要设置环境变量。
     const char *trial = std::getenv("MOSAICRAFT_BENCH_PREVIEW_CACHE");
     const std::string_view variant = trial ? trial : "";
-    const auto available = availableMemory();
+    const auto sample = desktopMemorySample();
+    const auto available = sample.available;
     if (variant.empty() || variant == "auto")
     {
-        return select(available, hostBudget, allowLarge);
+        const auto headroom = hostMemoryHeadroom(sample.total, available);
+        const auto spare = headroom - std::min<uint64_t>(headroom, hostBudget);
+        const auto live = PreviewCacheReservation::totalBytes();
+        const auto growth = std::min<uint64_t>(spare / (allowLarge ? 2 : 4), SIZE_MAX - live);
+        if (!growth)
+        {
+            return {Tier::Disabled, {}, 0, 0};
+        }
+        const auto totalLimit = live + static_cast<size_t>(growth);
+        // 特征和候选可跨权重设置复用，保留份额以免评分表吃掉全部余量。
+        const auto shared = totalLimit / 4;
+        return {allowLarge ? Tier::Full : Tier::Standard, {totalLimit - 2 * shared, shared, shared},
+                totalLimit, static_cast<size_t>(growth)};
     }
     if (variant == "512-128-64")
     {

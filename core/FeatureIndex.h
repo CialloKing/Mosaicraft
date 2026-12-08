@@ -1,4 +1,5 @@
 #pragma once
+#include "ProcessResources.h"
 
 #include "Database.h"
 #include "BenchmarkTimer.h"
@@ -299,7 +300,7 @@ class FeatureIndex
         {
             return indices;
         }
-        unsigned workers = threads ? threads : std::min(8u, std::max(1u, std::thread::hardware_concurrency()));
+        unsigned workers = cpuLimit(static_cast<int>(threads));
         WorkerPool pool(static_cast<unsigned>(std::max<size_t>(1, std::min<size_t>(workers, count))));
         queryBatch(queries, k, indices, pool);
         return indices;

@@ -64,7 +64,7 @@ namespace mosaicraft
 MatchingLimits hostMatchingLimits()
 {
     MatchingLimits limits;
-    const auto extra = hostBufferBudget(0, 3 * hostGiB, 4);
+    const auto extra = hostBufferBudget(4);
     // 匹配工作区和图库特征同时存活。分开预算，并保留原有最低工作区。
     limits.hostBytes = std::max(limits.hostBytes, extra / 3);
     limits.featureBytes = std::max(limits.featureBytes, extra - extra / 3);
@@ -1330,10 +1330,8 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
         // 顺序选图和预取协调各占一个执行位。少于四个执行位时不启动预取。
         const bool overlap = wantPrefetch && shareWorkers && cfg.threads >= 4 && !selection && !m_preview && !cfg.analyze &&
                              !m_previewWorkspace && (templateCuda ? preflight.device == 0 : !cudaEnabled);
-        const unsigned hardwareThreads = std::max(1u, std::thread::hardware_concurrency());
-        const unsigned defaultQueryThreads = std::min(8u, hardwareThreads);
-        unsigned queryThreads = cfg.threads > 0 ? static_cast<unsigned>(cfg.threads) : defaultQueryThreads;
-        unsigned featureThreads = templateCuda ? defaultQueryThreads : std::max(2u, hardwareThreads);
+        unsigned queryThreads = cpuLimit(cfg.threads);
+        unsigned featureThreads = queryThreads;
         if (cfg.threads > 0)
         {
             featureThreads = std::min(featureThreads, static_cast<unsigned>(cfg.threads - (overlap ? 2 : 0)));
@@ -1351,13 +1349,13 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
             if (tableBytes > 0)
             {
                 // 只扩有足够独立行的批次，额外访问表从特征预算中预留，避免大图库放大每线程开销。
-                const size_t extraBudget = std::min<size_t>(readerBudget / 16, 16 * 1024 * 1024);
+                const size_t extraBudget = readerBudget / 16;
                 const size_t wide = std::min<size_t>(
-                    {hardwareThreads, 256, batchRows / rowsPerWorker, defaultQueryThreads + extraBudget / tableBytes});
-                if (wide > defaultQueryThreads)
+                    {cpuLimit(), batchRows / rowsPerWorker, queryThreads + extraBudget / tableBytes});
+                if (wide > queryThreads)
                 {
+                    readerBudget -= (wide - queryThreads) * tableBytes;
                     queryThreads = static_cast<unsigned>(wide);
-                    readerBudget -= (queryThreads - defaultQueryThreads) * tableBytes;
                     // CPU 特征、ANN 和基础评分是串行阶段，同尺寸时不留两套常驻池。
                     shareWorkers = queryThreads == featureSlots;
                 }

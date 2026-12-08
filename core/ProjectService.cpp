@@ -1,5 +1,4 @@
 #include "ProjectService.h"
-#include "ExecutionScope.h"
 #include "WorkerPool.h"
 #include "MosaicPlanning.h"
 #include "MosaicMetrics.h"
@@ -32,8 +31,7 @@ constexpr char legacyBrightnessJitter[] = "brightnessJitter";
 
 unsigned verificationWorkers(int requestedThreads)
 {
-    const auto cpus = std::max(1u, std::thread::hardware_concurrency());
-    return std::min({4u, cpus, requestedThreads > 0 ? unsigned(requestedThreads) : cpus});
+    return cpuLimit(requestedThreads);
 }
 
 fs::path resourcePath(const fs::path &root, const std::string &name)
@@ -915,7 +913,6 @@ ServiceResult ProjectService::render(const ProjectRequest &request, RuntimeConte
     try
     {
         std::lock_guard<std::mutex> lock(pipelineMutex());
-        ExecutionScope scope;
         runtime.stage("reading_project");
         const auto project = loadProject(request.projectPath, &runtime);
         auto config = request.config;
@@ -1038,7 +1035,7 @@ ServiceResult ProjectService::render(const ProjectRequest &request, RuntimeConte
             const auto sourceBytes = std::min(largestDecode, workerShare);
             const auto workerPeak = (sourceBytes + std::min(tileBytes, workerShare - sourceBytes)) * decodeWorkers;
             const auto verifyFree = headroom - workerPeak - std::min(headroom - workerPeak, targetPeak);
-            const auto verifyCacheBytes = std::min({verifyFree, 2 * hostGiB, headroom / 4});
+            const auto verifyCacheBytes = std::min(verifyFree, headroom / 4);
             // 校验预算另计索引开销，写出的缓存额度只计贴图像素。
             const auto tileLimit = std::min({uint64_t(ranked.size()), verifyCacheBytes / (tileBytes + 128),
                                              writer.cacheBytes / tileBytes});

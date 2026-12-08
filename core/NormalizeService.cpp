@@ -1,6 +1,5 @@
 #include "NormalizeService.h"
 #include "CudaCropPipeline.h"
-#include "ExecutionScope.h"
 #include "HostMemory.h"
 #include "MosaicService.h"
 #include "OutputPublication.h"
@@ -36,12 +35,7 @@ namespace mosaicraft
 {
 int normalizationWorkerCount(int requestedThreads)
 {
-    if (requestedThreads > 0)
-    {
-        return requestedThreads;
-    }
-    // 与建库和追加共用自动策略，不受通用线程池的 8 线程默认上限限制。
-    return std::max(2, static_cast<int>(std::thread::hardware_concurrency()));
+    return static_cast<int>(cpuLimit(requestedThreads));
 }
 
 void detail::runSmartCropPipeline(ImageNormalizer &normalizer, std::size_t count,
@@ -543,18 +537,7 @@ void detail::CudaCropSchedule::configure(const BuildRequest &request, SmartCropS
             canQueryDevice && properties.major == 8 && properties.minor == 9 && properties.concurrentKernels &&
             crop::requestedPrecision() == crop::ConvPrecision::Fp32 && m_encodeWorkers == 0 &&
             threads >= 2 * m_sessions + 2;
-        const auto budget = hostBufferBudget(kCudaCropDefaultQueueBytes, 2 * hostGiB, 8);
-        // 量化扩容量，让调优档按稳定的队列配置复用。
-        m_queueBytes = budget;
-        for (const auto size : {size_t(2 * hostGiB), kCudaCropLargeQueueBytes,
-                               2 * kCudaCropDefaultQueueBytes, kCudaCropDefaultQueueBytes})
-        {
-            if (size <= budget)
-            {
-                m_queueBytes = size;
-                break;
-            }
-        }
+        m_queueBytes = hostBufferBudget(8);
         // 只给实测受 PNG 解码限制的建库增加读线程，并使用现有 CPU 和内存余量。
         m_parallelPngReads = !request.normalizeOnly && request.cropMode == CropMode::SmartAnime &&
             allPngInputs && count >= 32 &&
@@ -986,7 +969,7 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
             if (secondary)
             {
                 auto other = secondary->normalizer(request.normalizeWidth, request.normalizeHeight);
-                const auto budget = hostBufferBudget(256 * hostMiB, hostGiB, 8);
+                const auto budget = hostBufferBudget(8);
                 detail::runDualSmartCropPipeline(normalizer, other, files.size(), paths, complete, timings,
                                                  budget, vulkanMaxPixels);
                 secondary->finish();
@@ -1002,7 +985,7 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
 #endif
             else if (pipeline)
             {
-                const auto budget = hostBufferBudget(256 * hostMiB, hostGiB, 8);
+                const auto budget = hostBufferBudget(8);
                 detail::runSmartCropPipeline(normalizer, files.size(), paths, complete, timings, budget);
             }
             else
@@ -1077,7 +1060,6 @@ std::optional<ServiceResult> runCliSmartCropExperiment(const BuildRequest &reque
     auto trial = request;
     trial.cropDevice = experiment == "dual" ? CropDevice::CudaVulkan : CropDevice::Vulkan;
     std::lock_guard<std::mutex> lock(pipelineMutex());
-    ExecutionScope scope;
     return runtimeResult(normalizeImagesImpl(trial, runtime, true), runtime);
 }
 } // namespace mosaicraft

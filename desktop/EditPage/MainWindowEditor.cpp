@@ -620,7 +620,9 @@ void MainWindow::updatePreviewPrefetch()
         {
             const auto sample = mosaicraft::desktopMemorySample();
             const bool pressure = mosaicraft::hostMemoryHeadroom(sample.total, sample.available) == 0;
-            preview->setPrefetchPaused(pressure || busy() ||
+            const bool exporting = job.type == Job::Export || editorOperation == QStringLiteral("export");
+            preview->suspendFullWarmup(exporting);
+            preview->setPrefetchPaused(pressure || (busy() && !exporting) ||
                 QGuiApplication::applicationState() != Qt::ApplicationActive);
         }
     }
@@ -650,11 +652,6 @@ void MainWindow::refreshPreviewMemory()
         sample.total, sample.available, cachedKiB * 1024 + referenceBytes);
     // 已发布的原尺寸参考图要继续可用，先从预算里扣除，再给可重读的贴图分配空间。
     qsizetype budget = (allowance - std::min(allowance, referenceBytes)) / 1024;
-    if (job.type == Job::Export || editorOperation == QStringLiteral("export"))
-    {
-        // 输出工作区不包含在预览预算内，导出前先主动让出大部分贴图。
-        budget = qMin<qsizetype>(budget, 64 * 1024);
-    }
     updatePreviewPrefetch();
     distributePreviewMemory(budget);
     const auto resident = mosaicraft::editorSnapshotResidentBytes();
@@ -664,7 +661,7 @@ void MainWindow::refreshPreviewMemory()
     {
         return;
     }
-    const auto spill = std::min(resident - snapshotLimit, size_t(16 * mosaicraft::hostMiB));
+    const auto spill = resident - snapshotLimit;
     const auto active = activeDocument >= 0 ? documents[activeDocument].preview : nullptr;
     for (const auto &document : std::as_const(documents))
     {

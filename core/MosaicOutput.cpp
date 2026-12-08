@@ -43,68 +43,19 @@ bool isPngImage(const MosaicEngine::Config &config, const detail::OutputPlan &pl
 
 constexpr uint64_t MiB = 1024ULL * 1024, GiB = 1024 * MiB;
 
-unsigned pngWorkers(int requested)
-{
-    unsigned detected = std::max(1u, std::thread::hardware_concurrency());
-#ifdef _WIN32
-    const auto process = GetCurrentProcess();
-    const auto activeGroups = GetActiveProcessorGroupCount();
-    std::array<USHORT, 64> groups{};
-    USHORT count = static_cast<USHORT>(groups.size());
-    if (activeGroups > 1 && GetProcessGroupAffinity(process, &count, groups.data()) && count > 1)
-    {
-        // 跨组时进程掩码只代表主组，不能用它作为总线程数。
-        detected = 0;
-        for (USHORT i = 0; i < count; ++i)
-        {
-            detected += GetActiveProcessorCount(groups[i]);
-        }
-    }
-    else
-    {
-        DWORD_PTR processMask = 0, systemMask = 0;
-        if (GetProcessAffinityMask(process, &processMask, &systemMask) && processMask)
-        {
-            detected = 0;
-            for (; processMask; processMask &= processMask - 1)
-            {
-                ++detected;
-            }
-        }
-    }
-#elif defined(__linux__)
-    cpu_set_t cpus;
-    if (sched_getaffinity(0, sizeof(cpus), &cpus) == 0)
-    {
-        detected = std::max(1, CPU_COUNT(&cpus));
-    }
-#endif
-    detected = std::max(1u, detected);
-    return requested > 0 ? std::min(detected, static_cast<unsigned>(requested)) : detected;
-}
-
 } // namespace
 
 unsigned outputThreadLimit(const MosaicEngine::Config &config, const detail::OutputPlan &plan)
 {
-    if (isPngImage(config, plan))
-    {
-        return pngWorkers(config.threads);
-    }
-    return config.threads > 0 ? static_cast<unsigned>(config.threads)
-                              : std::min(8u, std::max(1u, std::thread::hardware_concurrency()));
+    (void)plan;
+    return cpuLimit(config.threads);
 }
 
 size_t outputCacheBudget(uint64_t total, uint64_t available, uint64_t writerBytes, uint64_t tileBytes,
                          uint64_t reusableTiles)
 {
-    uint64_t limit = ImageCache::kDefaultBudget;
-    if (total)
-    {
-        limit = total <= 8 * GiB ? 512 * MiB : total <= 16 * GiB ? GiB : total <= 32 * GiB ? 2 * GiB : 4 * GiB;
-        const auto headroom = hostMemoryHeadroom(total, available);
-        limit = std::min(limit, headroom > writerBytes ? headroom - writerBytes : 0);
-    }
+    const auto headroom = hostMemoryHeadroom(total, available);
+    uint64_t limit = headroom - std::min(headroom, writerBytes);
     limit = std::min<uint64_t>(limit, std::numeric_limits<size_t>::max());
     const auto demand = tileBytes && reusableTiles > limit / tileBytes ? limit : tileBytes * reusableTiles;
     return static_cast<size_t>(std::min(limit, demand));
@@ -150,14 +101,13 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
     const uint64_t batchBytes = add(add(streamBytes, rawBytes), rawBytes);
     const size_t initialCache = adaptive ? outputCacheBudget(0, 0, 0, tileBytes, reusableTiles) : ImageCache::kDefaultBudget;
     const bool stream = image && plan.format != "webp" && (config.writeMode == "stream" ||
-        (config.writeMode == "auto" && ((total || memory) ? add(batchBytes, initialCache) > memory : rawBytes > 500 * MiB)));
+        (config.writeMode == "auto" && ((total || memory) ? add(batchBytes, initialCache) > memory : true)));
     ParallelPngPlan png;
     if (isPngImage(config, plan))
     {
         // 编码缓冲和像素条带/画布同时存在，内存不足时缩减并行度或保留旧编码器。
-        const uint64_t cap = adaptive && total ? GiB : 256 * MiB;
         const auto base = add(stream ? streamBytes : batchBytes, initialCache);
-        const uint64_t budget = (total || memory) ? (memory > base ? std::min(cap, (memory - base) / 4) : 0) : cap / 4;
+        const uint64_t budget = (memory - std::min(memory, base)) / 4;
         png = planParallelPng(plan.width, plan.height, outputThreadLimit(config, plan), budget);
     }
     const auto writerBytes = image ? (stream ? streamBytes : batchBytes) : fixed;

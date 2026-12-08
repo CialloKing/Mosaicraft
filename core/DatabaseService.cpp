@@ -273,7 +273,7 @@ DatabaseHealthResult DatabaseService::health(const DatabaseRequest& request, Run
         }
     };
     constexpr size_t batchSize = 128;
-    const auto workers = std::min(4u, std::max(1u, std::thread::hardware_concurrency()));
+    const auto workers = cpuLimit();
     if (request.deep && all.size() >= batchSize && workers > 1)
     {
         // 解码和摘要可独立执行。只保留一批状态，由调用线程按原顺序汇总并报告进度。

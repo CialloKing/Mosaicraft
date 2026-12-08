@@ -105,8 +105,7 @@ public:
         const auto headroom = hostMemoryHeadroom(sample.total, sample.available);
         const auto perWorker = tileBytes * 2 + uint64_t(dziTileSize) * dziTileSize * 6 + hostMiB;
         const auto inFlight = std::min(perWorker, headroom / workers.size()) * workers.size();
-        const auto hostBudget = fixedSource || !sample.total ? 32 * hostMiB
-            : std::min(2 * hostGiB, (headroom - inFlight) / 4);
+        const auto hostBudget = fixedSource ? 32 * hostMiB : (headroom - inFlight) / 4;
         // 保留同时写出和紧接着会访问的切片行，窄画布也能覆盖在途窗口。
         const auto columns = DeepZoomLevel::tiles(totalW);
         const auto parallelRows = (workers.size() + columns - 1) / columns + 1;

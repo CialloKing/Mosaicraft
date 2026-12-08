@@ -1,7 +1,6 @@
 #include "BuildService.h"
 #include "compute/PortableCompute.h"
 #include "NormalizeService.h"
-#include "ExecutionScope.h"
 
 #include "BenchmarkTimer.h"
 #include "CudaCropPipeline.h"
@@ -181,7 +180,6 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
     if (request.normalizeOnly)
     {
         std::lock_guard<std::mutex> lock(pipelineMutex());
-        ExecutionScope scope;
         return normalizeImages(request, runtime);
     }
     const auto commandStart = std::chrono::steady_clock::now();
@@ -195,7 +193,6 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
         return runtimeFailure(runtime, 1, "inputDir is required", "invalid_argument", "inputDir");
     }
     std::lock_guard<std::mutex> pipelineLock(pipelineMutex());
-    ExecutionScope scope;
 
     auto output = u8path(request.outputDir.empty() ? "library" : request.outputDir);
     auto databasePath = request.dbPath.empty() ? output / "mosaicraft.db"
@@ -521,9 +518,9 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
     std::condition_variable queueFullCV;
     const size_t pixelsPerImage = static_cast<size_t>(request.normalizeWidth) * request.normalizeHeight * 3;
     // 大图不要按 256 张堆积；解码队列和连续上传缓冲均占用主机内存。
-    constexpr size_t templatePixelBudget = 256 * hostMiB;
+    const auto templatePixelBudget = hostBufferBudget(16);
     const size_t gpuBatch = std::clamp<size_t>(templatePixelBudget / std::max<size_t>(1, pixelsPerImage), 1, 256);
-    const auto normalizedQueueBudget = hostBufferBudget(2 * templatePixelBudget, hostGiB, 8);
+    const auto normalizedQueueBudget = hostBufferBudget(8);
     const size_t queueLimit = std::clamp(normalizedQueueBudget / pixelsPerImage, gpuBatch, 4 * gpuBatch);
     std::atomic<bool> normPhaseDone{false};
     std::atomic<int> gpuDone{0};
@@ -1067,15 +1064,13 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
     {
         runtime.advance("features", 0, files.size(), "images");
         tGpuStart = std::chrono::steady_clock::now();
-        constexpr size_t defaultPixelBudget = 64 * hostMiB;
-        const auto pixelBudget = std::max(defaultPixelBudget, hostBufferBudget(defaultPixelBudget, 512 * hostMiB, 8));
+        const auto pixelBudget = hostBufferBudget(8);
         // 同目录输入的尺寸可能不同，单张处理保证超预算图片独占批次。
         size_t batchLimit =
-            inputIsOutput ? 1 : std::min<size_t>(256, std::max<size_t>(1, pixelBudget / pixelsPerImage));
-        const int slots = request.threads ? request.threads : std::min(8, normThreads);
-        const auto oldBatchLimit = std::clamp(defaultPixelBudget / pixelsPerImage, size_t(1), size_t(256));
+            inputIsOutput ? 1 : std::min(files.size(), std::max<size_t>(1, pixelBudget / pixelsPerImage));
+        const int slots = normThreads;
         const bool overlap = MOSAICRAFT_TRIAL_BUILD_AHEAD && !inputIsOutput && !smartCrop && !portableRequested &&
-                             slots >= 4 && pixelsPerImage <= defaultPixelBudget / 2 && files.size() > oldBatchLimit;
+                             slots >= 4 && pixelsPerImage <= pixelBudget / 2 && files.size() > batchLimit;
         if (overlap)
         {
             // 扩容后仍保留下一批，让解码能与特征提取重叠。
