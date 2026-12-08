@@ -1262,6 +1262,9 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
             return 1;
         }
         seeded->setPrefetchPaused(true);
+        // The live canvas can otherwise reclaim the shared loader during the offscreen event loop.
+        ui->canvasViews->setUpdatesEnabled(false);
+        ui->compareImageView->setUpdatesEnabled(false);
         const auto warm = nativePreviewTile(*seeded, nativeSize);
         const auto warmJobs = seeded->detailJobsStarted;
         if (accepted.raster->canSpillMaterials())
@@ -1282,10 +1285,15 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         seeded->releaseViewport(nullptr);
         const auto cleared = seeded->cachedKiB();
         const auto reloaded = nativePreviewTile(*seeded, nativeSize);
+        ui->canvasViews->setUpdatesEnabled(true);
+        ui->compareImageView->setUpdatesEnabled(true);
         if (!require(!warm.isNull() && cleared == 0 &&
                      reloaded == warm && seeded->detailJobsStarted == warmJobs + 1,
                      "overview detail needs no decode until evicted and reloads identical pixels at zero budget"))
         {
+            qWarning("snapshot reload diagnostics: warm=%d, reloaded=%d, same=%d, cleared=%lld, jobs=%llu+%llu",
+                     !warm.isNull(), !reloaded.isNull(), reloaded == warm, qlonglong(cleared),
+                     qulonglong(warmJobs), qulonglong(seeded->detailJobsStarted - warmJobs));
             return 1;
         }
 
