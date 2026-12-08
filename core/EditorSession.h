@@ -2,6 +2,7 @@
 
 #include "MosaicService.h"
 
+#include <atomic>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -31,10 +32,15 @@ struct EditorPreviewRequest
 // BGR pixels share storage with the published frame. Replacements create a new overview.
 using EditorPixels = std::shared_ptr<const cv::Mat>;
 
+struct EditorMaterial;
+struct EditorMaterialFile;
+
 struct EditorTileSpan
 {
     uint64_t offset = 0, bytes = 0;
-    std::shared_ptr<const std::vector<uint8_t>> compressed;
+    std::shared_ptr<EditorMaterial> compressed;
+
+    static EditorTileSpan fromMemory(std::vector<uint8_t> &&bytes);
 };
 
 class ImageCache;
@@ -45,9 +51,14 @@ struct EditorTileRaster
     EditorPixels reference;
     double overlay = 0;
     int columns = 0, rows = 0, width = 0, height = 0;
+    std::shared_ptr<EditorMaterialFile> materials;
 
     EditorPixels load(const EditorTileSpan &span, uint32_t key, size_t position, ImageCache &base) const;
+    bool canSpillMaterials() const;
+    size_t spillMaterials(size_t bytes, const std::atomic_bool *canceled = nullptr) const;
 };
+
+size_t editorSnapshotResidentBytes();
 
 struct EditorPreviewResult
 {

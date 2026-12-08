@@ -48,6 +48,21 @@ public:
     ~PreviewTileLoader() override
     {
         pool.waitForDone();
+        spills.waitForDone();
+    }
+
+    bool reclaim(std::shared_ptr<const mosaicraft::EditorTileRaster> raster,
+                 std::shared_ptr<QTemporaryDir> directory, size_t bytes)
+    {
+        if (!raster || !raster->canSpillMaterials())
+        {
+            return false;
+        }
+        return spills.tryStart([raster = std::move(raster), directory = std::move(directory), bytes]
+        {
+            // 保持快照目录存活，磁盘回收无需占用视口解码线程。
+            raster->spillMaterials(bytes);
+        });
     }
 
 private:
@@ -57,6 +72,8 @@ private:
         const int comparison = qEnvironmentVariableIntValue("MOSAICRAFT_PREVIEW_DECODE_THREADS");
         const int workers = comparison > 0 ? comparison : (cores > 0 ? cores / 2 : 2);
         pool.setMaxThreadCount(std::clamp(workers, 1, 4));
+        spills.setMaxThreadCount(1);
+        spills.setThreadPriority(QThread::LowPriority);
     }
 
     void schedule()
@@ -162,6 +179,7 @@ private:
     bool scanPosted = false;
     bool backgroundActive = false;
     QThreadPool pool;
+    QThreadPool spills;
 };
 
 PreviewImage::PreviewImage()
@@ -607,6 +625,11 @@ void PreviewImage::setPrefetchPaused(bool paused)
         idleTimer.start();
         PreviewTileLoader::instance().request(shared_from_this());
     }
+}
+
+bool PreviewImage::reclaimSnapshot(size_t bytes)
+{
+    return raster && PreviewTileLoader::instance().reclaim(raster, directory, bytes);
 }
 
 void PreviewImage::updatePrefetch(QRectF visible, QPoint direction)

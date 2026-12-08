@@ -44,6 +44,7 @@ public:
                QRectF demand = {});
     void releaseViewport(const void *viewport);
     void setPrefetchPaused(bool paused);
+    bool reclaimSnapshot(size_t bytes);
     bool detailPending() const;
 
 Q_SIGNALS:

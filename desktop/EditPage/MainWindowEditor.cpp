@@ -618,7 +618,11 @@ void MainWindow::updatePreviewPrefetch()
     {
         if (const auto &preview = documents[activeDocument].preview)
         {
-            preview->setPrefetchPaused(busy() || QGuiApplication::applicationState() != Qt::ApplicationActive);
+            const auto sample = mosaicraft::desktopMemorySample();
+            const bool pressure = sample.total && sample.available <= mosaicraft::hostMemoryReserve(
+                sample.total, 6 * mosaicraft::hostGiB);
+            preview->setPrefetchPaused(pressure || busy() ||
+                QGuiApplication::applicationState() != Qt::ApplicationActive);
         }
     }
 }
@@ -641,8 +645,10 @@ void MainWindow::refreshPreviewMemory()
         ui->canvasInfo->setToolTip({});
         return;
     }
-    const uint64_t allowance = mosaicraft::desktopPixelBudget(mosaicraft::PreviewPixels::Canvas,
-        previewMemoryPercent(settings), cachedKiB * 1024 + referenceBytes);
+    const auto percent = previewMemoryPercent(settings);
+    const auto sample = mosaicraft::desktopMemorySample();
+    const uint64_t allowance = mosaicraft::desktopPixelBudget(mosaicraft::PreviewPixels::Canvas, percent,
+        sample.total, sample.available, cachedKiB * 1024 + referenceBytes);
     // 已发布的原尺寸参考图要继续可用，先从预算里扣除，再给可重读的贴图分配空间。
     qsizetype budget = (allowance - std::min(allowance, referenceBytes)) / 1024;
     if (job.type == Job::Export || editorOperation == QStringLiteral("export"))
@@ -650,7 +656,28 @@ void MainWindow::refreshPreviewMemory()
         // 输出工作区不包含在预览预算内，导出前先主动让出大部分贴图。
         budget = qMin<qsizetype>(budget, 64 * 1024);
     }
+    updatePreviewPrefetch();
     distributePreviewMemory(budget);
+    const auto resident = mosaicraft::editorSnapshotResidentBytes();
+    const auto snapshotLimit = mosaicraft::desktopPixelBudget(mosaicraft::PreviewPixels::Snapshot, percent,
+        sample.total, sample.available, resident);
+    if (!sample.total || resident <= snapshotLimit)
+    {
+        return;
+    }
+    const auto spill = std::min(resident - snapshotLimit, size_t(16 * mosaicraft::hostMiB));
+    const auto active = activeDocument >= 0 ? documents[activeDocument].preview : nullptr;
+    for (const auto &document : std::as_const(documents))
+    {
+        if (document.preview && document.preview != active && document.preview->reclaimSnapshot(spill))
+        {
+            return;
+        }
+    }
+    if (active)
+    {
+        active->reclaimSnapshot(spill);
+    }
 }
 
 void MainWindow::distributePreviewMemory(qsizetype budget)

@@ -54,11 +54,31 @@ struct ResidentMaterial
     const std::vector<uint8_t> bytes;
 };
 
+} // namespace
+
+struct EditorMaterial
+{
+    std::mutex mutex;
+    std::shared_ptr<const ResidentMaterial> resident;
+    uint64_t offset = 0;
+};
+
+struct EditorMaterialFile
+{
+    std::mutex writer;
+    uint64_t end = 0;
+    std::vector<std::weak_ptr<EditorMaterial>> pending;
+    std::atomic<size_t> pendingCount{0};
+    std::atomic<Clock::time_point> retryAfter{Clock::time_point::min()};
+};
+
+namespace
+{
 class PreviewMaterialWriter
 {
 public:
-    PreviewMaterialWriter(const std::filesystem::path &file, uint64_t offset, int memoryPercent)
-        : m_file(file), m_offset(offset), m_memoryPercent(memoryPercent)
+    PreviewMaterialWriter(const std::filesystem::path &file, EditorMaterialFile &state, int memoryPercent)
+        : m_file(file), m_state(state), m_lock(state.writer), m_offset(state.end), m_memoryPercent(memoryPercent)
     {
     }
 
@@ -67,8 +87,16 @@ public:
         const auto size = bytes.size();
         if (auto material = retain(bytes))
         {
+            m_state.pending.emplace_back(material);
+            m_state.pendingCount.store(m_state.pending.size(), std::memory_order_relaxed);
             return {0, size, std::move(material)};
         }
+        return {appendDisk(bytes), size, {}};
+    }
+
+    uint64_t appendDisk(const std::vector<uint8_t> &bytes)
+    {
+        const auto size = bytes.size();
         if (size > uint64_t(std::numeric_limits<std::streamoff>::max()) - m_offset)
         {
             throw std::runtime_error("editor preview snapshot is too large");
@@ -88,7 +116,7 @@ public:
         m_output.write(reinterpret_cast<const char *>(bytes.data()), static_cast<std::streamsize>(size));
         const auto offset = m_offset;
         m_offset += size;
-        return {offset, size, {}};
+        return offset;
     }
 
     uint64_t close()
@@ -97,11 +125,12 @@ public:
         {
             m_output.close();
         }
+        m_state.end = m_offset;
         return m_offset;
     }
 
 private:
-    std::shared_ptr<const std::vector<uint8_t>> retain(std::vector<uint8_t> &bytes)
+    std::shared_ptr<EditorMaterial> retain(std::vector<uint8_t> &bytes)
     {
         const std::lock_guard lock(materialAdmission);
         const auto resident = residentMaterials.load(std::memory_order_relaxed);
@@ -118,8 +147,7 @@ private:
         try
         {
             // 同一份压缩字节由会话、画布和在途读取共享，最后一个引用释放时归还预算。
-            const auto material = std::make_shared<ResidentMaterial>(std::move(bytes));
-            return {material, &material->bytes};
+            return EditorTileSpan::fromMemory(std::move(bytes)).compressed;
         }
         catch (const std::bad_alloc &)
         {
@@ -128,6 +156,8 @@ private:
     }
 
     const std::filesystem::path &m_file;
+    EditorMaterialFile &m_state;
+    const std::lock_guard<std::mutex> m_lock;
     uint64_t m_offset;
     int m_memoryPercent;
     size_t m_limit = 0;
@@ -247,20 +277,34 @@ std::vector<uint8_t> captureMaterial(const PreviewAsset &source)
     return bytes;
 }
 
-cv::Mat readSnapshot(std::istream &input, const EditorTileSpan &span, cv::Size size,
+cv::Mat readSnapshot(std::ifstream &input, const std::filesystem::path &file, const EditorTileSpan &span, cv::Size size,
                      cv::Mat *native = nullptr, cv::Size nativeSize = {})
 {
+    auto offset = span.offset;
     if (span.compressed)
     {
-        return decodeSnapshot(*span.compressed, size, native, nativeSize);
+        std::shared_ptr<const ResidentMaterial> resident;
+        {
+            const std::lock_guard lock(span.compressed->mutex);
+            resident = span.compressed->resident;
+            offset = span.compressed->offset;
+        }
+        if (resident)
+        {
+            return decodeSnapshot(resident->bytes, size, native, nativeSize);
+        }
     }
     if (!span.bytes || span.bytes > uint64_t(INT_MAX) ||
-        span.offset > uint64_t(std::numeric_limits<std::streamoff>::max()))
+        offset > uint64_t(std::numeric_limits<std::streamoff>::max()))
     {
         return {};
     }
+    if (!input.is_open())
+    {
+        input.open(file, std::ios::binary);
+    }
     input.clear();
-    input.seekg(static_cast<std::streamoff>(span.offset));
+    input.seekg(static_cast<std::streamoff>(offset));
     const auto bytes = readCompressed(input, static_cast<size_t>(span.bytes));
     return bytes.empty() ? cv::Mat{} : decodeSnapshot(bytes, size, native, nativeSize);
 }
@@ -299,9 +343,9 @@ struct EditorFrame
     std::unordered_map<int, uint32_t> sharedTiles;
     std::vector<EditorTileSpan> tiles{{}};
     std::vector<uint32_t> cells;
-    uint64_t snapshotBytes = 0, diskBytes = 0;
+    uint64_t snapshotBytes = 0;
 
-    void paintOverview(size_t position, uint32_t key, const EditorTileSpan &span, std::istream &input, ImageCache &cache,
+    void paintOverview(size_t position, uint32_t key, const EditorTileSpan &span, std::ifstream &input, ImageCache &cache,
                        ImageCache *seed = nullptr)
     {
         const auto column = static_cast<int>(position % raster->columns);
@@ -321,7 +365,7 @@ struct EditorFrame
             const auto pixels = cache.getSharedWithLoader(int(key), region.width, region.height, [&]
             {
                 cv::Mat native;
-                auto decoded = readSnapshot(input, span, region.size(), seed ? &native : nullptr,
+                auto decoded = readSnapshot(input, raster->file, span, region.size(), seed ? &native : nullptr,
                                             {raster->width, raster->height});
                 if (seed)
                 {
@@ -481,9 +525,11 @@ struct EditorFrame
             throw std::invalid_argument("editor preview dimensions exceed INT_MAX");
         }
         const auto snapshot = previous ? previous->raster->file : files / "materials.bin";
+        uint64_t diskBytes = 0;
         raster = std::make_shared<const EditorTileRaster>(EditorTileRaster{snapshot,
             renderConfig.overlayStrength > 0 ? selection.referencePixels : nullptr, renderConfig.overlayStrength,
-            selection.columns, selection.rows, tileSize.width, tileSize.height});
+            selection.columns, selection.rows, tileSize.width, tileSize.height,
+            previous ? previous->raster->materials : std::make_shared<EditorMaterialFile>()});
         if (renderConfig.overlayStrength > 0 && !raster->reference)
         {
             throw std::invalid_argument("editor preview requires reference pixels for overlay");
@@ -495,7 +541,6 @@ struct EditorFrame
             tiles = previous->tiles;
             cells = previous->cells;
             snapshotBytes = previous->snapshotBytes;
-            diskBytes = previous->diskBytes;
         }
         else
         {
@@ -509,14 +554,20 @@ struct EditorFrame
             {
                 throw std::runtime_error(access.error());
             }
-            PreviewMaterialWriter output(raster->file, 0, memoryPercent);
+            PreviewMaterialWriter output(raster->file, *raster->materials, memoryPercent);
+            const auto captureStarted = Clock::now();
             capture(selection, output, runtime, renderConfig.threads);
             diskBytes = output.close();
+            runtime.metric("editorPreviewCaptureMs", std::chrono::duration<double, std::milli>(
+                Clock::now() - captureStarted).count());
         }
         runtime.metric("editorPreviewSnapshotBytes", previous ? 0 : double(snapshotBytes));
         runtime.metric("editorPreviewSnapshotDiskBytes", previous ? 0 : double(diskBytes));
+        const auto composeStarted = Clock::now();
         composeOverview({static_cast<int>(width), static_cast<int>(height)}, renderConfig.threads, runtime,
                         memoryPercent);
+        runtime.metric("editorPreviewComposeMs", std::chrono::duration<double, std::milli>(
+            Clock::now() - composeStarted).count());
     }
 
     void composeOverview(cv::Size fullSize, int requestedThreads, RuntimeContext &runtime, int memoryPercent)
@@ -563,15 +614,6 @@ struct EditorFrame
             try
             {
                 std::ifstream input;
-                if (diskBytes)
-                {
-                    // 每个线程有独立的磁盘读游标，内存快照不打开文件。
-                    input.open(raster->file, std::ios::binary);
-                    if (!input)
-                    {
-                        throw std::runtime_error("cannot read editor preview snapshot");
-                    }
-                }
                 for (auto first = next.fetch_add(chunkSize); first < total; first = next.fetch_add(chunkSize))
                 {
                     const auto end = std::min(first + chunkSize, total);
@@ -636,16 +678,92 @@ struct EditorFrame
 
 } // namespace
 
+EditorTileSpan EditorTileSpan::fromMemory(std::vector<uint8_t> &&bytes)
+{
+    auto material = std::make_shared<EditorMaterial>();
+    material->resident = std::make_shared<ResidentMaterial>(std::move(bytes));
+    return {0, material->resident->bytes.size(), std::move(material)};
+}
+
+size_t editorSnapshotResidentBytes()
+{
+    return residentMaterials.load(std::memory_order_relaxed);
+}
+
+bool EditorTileRaster::canSpillMaterials() const
+{
+    return materials && materials->pendingCount.load(std::memory_order_relaxed) &&
+           Clock::now() >= materials->retryAfter.load(std::memory_order_relaxed);
+}
+
+size_t EditorTileRaster::spillMaterials(size_t bytes, const std::atomic_bool *canceled) const
+{
+    if (!bytes || !canSpillMaterials())
+    {
+        return 0;
+    }
+    try
+    {
+        PreviewMaterialWriter output(file, *materials, 0);
+        auto &pending = materials->pending;
+        struct Written
+        {
+            std::shared_ptr<EditorMaterial> entry;
+            uint64_t offset;
+        };
+        std::vector<Written> written;
+        auto remaining = pending.size();
+        size_t migrated = 0;
+        // 每次让出写锁，给手动换图留机会。单个大素材可独占一批。
+        while (remaining && pending.size() - remaining < 256 && migrated < bytes)
+        {
+            if (canceled && canceled->load(std::memory_order_relaxed))
+            {
+                return 0;
+            }
+            auto entry = pending[--remaining].lock();
+            if (entry)
+            {
+                const auto &data = entry->resident->bytes;
+                if (migrated && data.capacity() > bytes - migrated)
+                {
+                    ++remaining;
+                    break;
+                }
+                const auto offset = output.appendDisk(data);
+                migrated += data.capacity();
+                written.push_back({std::move(entry), offset});
+            }
+        }
+        if (canceled && canceled->load(std::memory_order_relaxed))
+        {
+            return 0;
+        }
+        output.close();
+        // 写入失败时没有跨度被发布。在途解码保有自己的压缩字节引用。
+        for (const auto &item : written)
+        {
+            const std::lock_guard lock(item.entry->mutex);
+            item.entry->offset = item.offset;
+            item.entry->resident.reset();
+        }
+        pending.resize(remaining);
+        materials->pendingCount.store(remaining, std::memory_order_relaxed);
+        return migrated;
+    }
+    catch (const std::exception &)
+    {
+        materials->retryAfter.store(Clock::now() + std::chrono::seconds(5), std::memory_order_relaxed);
+        return 0;
+    }
+}
+
 EditorPixels EditorTileRaster::load(const EditorTileSpan &span, uint32_t key, size_t position, ImageCache &base) const
 {
     const auto native = base.getSharedWithLoader(int(key), width, height, [&]
     {
         std::ifstream input;
-        if (!span.compressed)
-        {
-            input.open(file, std::ios::binary);
-        }
-        return readSnapshot(input, span, {width, height});
+        return readSnapshot(input, file, span, {width, height});
     });
     if (!native || !reference)
     {
@@ -855,7 +973,6 @@ EditorReplaceResult EditorSession::replace(const EditorEdit &edit, RuntimeContex
     const auto oldKey = frame.cells[edit.position];
     const auto oldTileCount = frame.tiles.size();
     const auto oldBytes = frame.snapshotBytes;
-    const auto oldDiskBytes = frame.diskBytes;
     const auto existing = selection.assets.find(edit.imageId);
     const auto oldAsset = existing == selection.assets.end() ? std::optional<PreviewAsset>{} : existing->second;
     if (oldAsset && frame.sharedTiles.count(edit.imageId) && !oldAsset->current())
@@ -878,9 +995,12 @@ EditorReplaceResult EditorSession::replace(const EditorEdit &edit, RuntimeContex
         {
             throw std::runtime_error(access.error());
         }
-        PreviewMaterialWriter output(frame.raster->file, oldDiskBytes, memoryPercent);
-        const auto key = frame.storeTile(selection, edit.position, output);
-        frame.diskBytes = output.close();
+        uint32_t key = 0;
+        {
+            PreviewMaterialWriter output(frame.raster->file, *frame.raster->materials, memoryPercent);
+            key = frame.storeTile(selection, edit.position, output);
+            output.close();
+        }
         if (!key)
         {
             throw std::runtime_error("cannot read replacement preview tile");
@@ -893,10 +1013,6 @@ EditorReplaceResult EditorSession::replace(const EditorEdit &edit, RuntimeContex
         }
         frame.image = oldOverview.clone();
         std::ifstream input;
-        if (!span.compressed)
-        {
-            input.open(frame.raster->file, std::ios::binary);
-        }
         frame.paintOverview(edit.position, key, span, input, cache);
         auto result = EditorReplaceResult{ServiceResult::success(), std::make_shared<const cv::Mat>(frame.image),
                                           key, frame.tiles[key], selection.imageIds[edit.position]};
@@ -925,7 +1041,6 @@ EditorReplaceResult EditorSession::replace(const EditorEdit &edit, RuntimeContex
         }
         frame.tiles.resize(oldTileCount);
         frame.snapshotBytes = oldBytes;
-        frame.diskBytes = oldDiskBytes;
         frame.cells[edit.position] = oldKey;
         frame.image = std::move(oldOverview);
         throw;

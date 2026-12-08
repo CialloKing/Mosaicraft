@@ -233,7 +233,7 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
                     return std::shared_ptr<PreviewImage>{};
                 }
                 const auto bytes = encoded.readAll();
-                span.compressed = std::make_shared<const std::vector<uint8_t>>(bytes.begin(), bytes.end());
+                span = mosaicraft::EditorTileSpan::fromMemory(std::vector<uint8_t>(bytes.begin(), bytes.end()));
                 raster->file.clear();
             }
             tile.fill(Qt::black);
@@ -1258,6 +1258,20 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         seeded->setPrefetchPaused(true);
         const auto warm = nativePreviewTile(*seeded, nativeSize);
         const auto warmJobs = seeded->detailJobsStarted;
+        if (accepted.raster->canSpillMaterials())
+        {
+            const std::atomic_bool stopped{true};
+            const auto before = mosaicraft::editorSnapshotResidentBytes();
+            if (!require(accepted.raster->spillMaterials(SIZE_MAX, &stopped) == 0 &&
+                         mosaicraft::editorSnapshotResidentBytes() == before &&
+                         accepted.raster->spillMaterials(SIZE_MAX) > 0 &&
+                         mosaicraft::editorSnapshotResidentBytes() < before &&
+                         std::filesystem::is_regular_file(accepted.raster->file),
+                         "canceled snapshot spill preserves bytes and committed spill frees them"))
+            {
+                return 1;
+            }
+        }
         seeded->setCacheLimitKiB(0);
         seeded->releaseViewport(nullptr);
         if (!require(!warm.isNull() && warmJobs == 0 && seeded->cachedKiB() == 0 &&
@@ -1316,6 +1330,31 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
                          "parallel overview pixels match single-threaded composition with and without overlay"))
             {
                 return 1;
+            }
+            if (parallel.raster->canSpillMaterials() && !std::filesystem::exists(parallel.raster->file))
+            {
+                const auto selected = std::find_if(parallel.cells.begin(), parallel.cells.end(), [](const auto id)
+                {
+                    return id != 0;
+                });
+                if (!require(selected != parallel.cells.end(), "snapshot spill test has a selected tile"))
+                {
+                    return 1;
+                }
+                const auto key = *selected;
+                mosaicraft::ImageCache uncached(0);
+                const auto position = size_t(selected - parallel.cells.begin());
+                const auto pixels = parallel.raster->load(parallel.tiles[key], key, position, uncached);
+                const bool blocked = std::filesystem::create_directory(parallel.raster->file);
+                const auto spilled = parallel.raster->spillMaterials(SIZE_MAX);
+                std::filesystem::remove(parallel.raster->file);
+                const auto restored = parallel.raster->load(parallel.tiles[key], key, position, uncached);
+                if (!require(blocked && spilled == 0 && pixels && restored &&
+                             cv::norm(*pixels, *restored, cv::NORM_INF) == 0,
+                             "snapshot remains readable after failed spill"))
+                {
+                    return 1;
+                }
             }
         }
     }
