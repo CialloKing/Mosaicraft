@@ -18,6 +18,7 @@
 #include <chrono>
 #include <climits>
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <limits>
 #include <mutex>
@@ -593,10 +594,15 @@ struct EditorFrame
         const auto threadLimit = std::min(cpuCount, requestedThreads > 0 ? static_cast<unsigned>(requestedThreads) : 8u);
         const auto workers = std::min<size_t>(threadLimit, (total + chunkSize - 1) / chunkSize);
         const auto budget = overviewCacheBudget(memoryPercent, 0);
-        const auto detailBudget = std::min(maxPreviewSeed, budget / 4);
+        // 在相同构建中比较两种交接策略。动态档把显示对象和缓存索引也计入额度。
+        const auto *policy = std::getenv("MOSAICRAFT_PREVIEW_SEED");
+        const bool dynamicSeed = policy && std::string_view(policy) == "dynamic";
+        const auto detailBudget = dynamicSeed ? budget / 4 : std::min(maxPreviewSeed, budget / 4);
         const auto tileBytes = uint64_t(raster->width) * raster->height * 3;
-        // 同时限制交接项数，避免小贴图生成大量 QImage 对象。
-        const auto seedCount = std::min<uint64_t>(2048, detailBudget / tileBytes);
+        constexpr uint64_t entryBytes = 256; // cv::Mat、QImage、缓存节点和共享所有权的保守估算。
+        const auto seedCount = dynamicSeed
+            ? std::min<uint64_t>(total, detailBudget / (tileBytes + entryBytes))
+            : std::min<uint64_t>(2048, detailBudget / tileBytes);
         const auto seedColumns = std::min<size_t>(columns, static_cast<size_t>(
             std::clamp(std::sqrt(seedCount * 2.0 * raster->height / raster->width), 1.0, double(seedCount + 1))));
         const auto seedRows = std::min<size_t>(rows, seedCount / seedColumns);
@@ -672,6 +678,7 @@ struct EditorFrame
         }
         runtime.checkCanceled();
         runtime.metric("editorPreviewSeedBytes", detailTiles ? double(detailTiles->cachedBytes()) : 0);
+        runtime.metric("editorPreviewSeedCells", double(seedColumns * seedRows));
         runtime.advance("tiles", total, total, "tiles", true);
     }
 };
