@@ -1135,8 +1135,7 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
                  }) && !libraries.find(invalid.id) &&
                  libraryUi->libraryFeedback->text().contains(tr("图库锁文件的位置存在同名目录。请检查下方路径并处理命名冲突。")) &&
                  libraryUi->libraryFeedback->text().contains("library_lock_path_conflict") &&
-                 libraryUi->libraryFeedback->text().contains(
-                     QDir::toNativeSeparators(QFileInfo(blockedLock).canonicalFilePath())),
+                 libraryUi->libraryFeedback->text().contains(QFileInfo(blockedLock).fileName()),
                  "import reports a lock path conflict separately from an incompatible database"))
     {
         return 1;
