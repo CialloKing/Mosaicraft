@@ -239,11 +239,11 @@ void JobManager::runPreview(const std::shared_ptr<PreviewJob> &job)
         if (job->compareRight)
         {
             comparison = std::make_shared<PreviewComparison>();
-            result = comparePreview(job->snapshot.request, *job->source, *job->compareRight, job->canceled, *comparison);
+            result = comparePreview(job->snapshot.request, *job->source, *job->compareRight, job->canceled, *comparison, job->runtime.get());
         }
         else if (job->source)
         {
-            result = sampleMosaicSize(job->snapshot.request, *job->source, job->canceled, fileSample);
+            result = sampleMosaicSize(job->snapshot.request, *job->source, job->canceled, fileSample, job->runtime.get());
         }
         else
         {
@@ -337,6 +337,43 @@ void JobManager::interruptPreview()
         m_runningPreview->interrupted = true;
         m_runningPreview->canceled = true;
     }
+}
+
+std::string JobManager::submitDatabase(std::string type, std::string path, DatabaseTask task)
+{
+    auto record = std::make_shared<JobRecord>();
+    record->databaseTask = std::move(task);
+    record->snapshot.id = nextId();
+    record->snapshot.type = std::move(type);
+    record->snapshot.inputPath = std::move(path);
+    record->snapshot.createdAt = std::chrono::system_clock::now();
+    record->runtime->stage("queued");
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_jobs.emplace(record->snapshot.id, record);
+        m_queue.push_back(record->snapshot.id);
+        interruptPreview();
+    }
+    m_cv.notify_one();
+    return record->snapshot.id;
+}
+
+void JobManager::runDatabaseJob(const std::shared_ptr<JobRecord> &record)
+{
+    auto &runtime = *record->runtime;
+    auto payload = std::make_shared<nlohmann::json>();
+    auto task = std::move(record->databaseTask);
+    ServiceResult result;
+    try
+    {
+        runtime.stage("validating");
+        result = task(runtime, *payload);
+    }
+    catch (const std::exception &error)
+    {
+        result = ServiceResult::failure(1, error.what());
+    }
+    finishJob(record->snapshot.id, runtimeResult(std::move(result), runtime), std::move(payload));
 }
 
 std::string JobManager::submitBuild(BuildRequest request)
@@ -659,14 +696,23 @@ void JobManager::workerLoop()
             continue;
         }
 
-        std::string type;
+        std::shared_ptr<JobRecord> record;
         {
             std::lock_guard<std::mutex> lock(m_mutex);
-            auto it = m_jobs.find(id);
-            if (it != m_jobs.end()) type = it->second->snapshot.type;
+            const auto it = m_jobs.find(id);
+            if (it == m_jobs.end())
+            {
+                continue;
+            }
+            record = it->second;
         }
 
-        if (type == "render" || type == "project-check" || type == "project-pack")
+        const auto &type = record->snapshot.type;
+        if (record->databaseTask)
+        {
+            runDatabaseJob(record);
+        }
+        else if (type == "render" || type == "project-check" || type == "project-pack")
         {
             runProjectJob(id);
         }
@@ -757,7 +803,8 @@ void JobManager::runBuildJob(const std::string& id)
     finishJob(id, runtimeResult(std::move(result), *runtime));
 }
 
-void JobManager::finishJob(const std::string& id, const ServiceResult& result)
+void JobManager::finishJob(const std::string& id, const ServiceResult& result,
+                           std::shared_ptr<const nlohmann::json> databaseResult)
 {
     {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -765,6 +812,7 @@ void JobManager::finishJob(const std::string& id, const ServiceResult& result)
         if (it == m_jobs.end()) return;
         auto& record = it->second;
         record->snapshot.result = result;
+        record->snapshot.databaseResult = std::move(databaseResult);
         record->snapshot.state = result.ok ? JobState::Succeeded : JobState::Failed;
         record->snapshot.finishedAt = std::chrono::system_clock::now();
         // 在发布结束状态前落盘，任务结束后重启也能读取同一条摘要。

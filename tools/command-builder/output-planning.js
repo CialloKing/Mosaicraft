@@ -6,6 +6,7 @@ const outputPlanning = (() => {
   const sampleButton = document.getElementById('m-plan-sample');
   const cancelButton = document.getElementById('m-plan-cancel');
   const sampleStatus = document.getElementById('m-plan-sample-status');
+  const progressBox = document.getElementById('m-plan-sample-progress');
   const warningLabels = {
     output_scaled: '显式格式超过像素上限，输出 Tile 将缩小。',
     output_format_changed: '自动推导的格式超过像素上限，将使用 PNG。',
@@ -64,6 +65,7 @@ const outputPlanning = (() => {
     sampleKey = '';
     activeSample = false;
     sampleStatus.textContent = message;
+    showProgress(progressBox, null);
     updatePreview();
   }
 
@@ -105,6 +107,7 @@ const outputPlanning = (() => {
     if (version !== sampleVersion) return;
     const preview = data.preview;
     if (preview?.state === 'queued' || preview?.state === 'running') {
+      showProgress(progressBox, preview.progress, '等待采样');
       setTimeout(() => { if (version === sampleVersion) void pollSample(version); }, 500);
       return;
     }
@@ -113,6 +116,7 @@ const outputPlanning = (() => {
       return;
     }
     const sample = preview.fileSample;
+    showProgress(progressBox, null);
     activeSample = false;
     sampleStatus.textContent = `采样估算 ${range(sample.bytes)} · ${sample.regions} 个区域`;
     void deleteJson(previewPath(sampleId));
@@ -127,6 +131,7 @@ const outputPlanning = (() => {
     const version = ++sampleVersion;
     sampleKey = interactivePreview.outputSampleKey();
     activeSample = true;
+    showProgress(progressBox, null, '等待采样');
     sampleStatus.textContent = '正在用当前预览采样…';
     updatePreview();
     const data = await postJson('/api/mosaic/sample-size', payload);

@@ -9,8 +9,12 @@
 namespace mosaicraft
 {
 ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelection &selection,
-                               const std::atomic_bool &canceled, FileSizeSample &sample)
+                               const std::atomic_bool &canceled, FileSizeSample &sample, RuntimeContext *runtime)
 {
+    if (runtime)
+    {
+        runtime->stage("validating");
+    }
     if (request.config.outputMode == OutputMode::Html)
     {
         return ServiceResult::failure(1, "HTML size is estimated from unique assets, not image compression samples",
@@ -89,6 +93,12 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
         cv::imencode(".jpg", cv::Mat(1, 1, CV_8UC3, cv::Scalar()), encoded, codec);
         jpegOverhead = encoded.size();
     }
+    const int regionCount = strataX * strataY;
+    if (runtime)
+    {
+        runtime->stage("sampling_size");
+        runtime->advance("sample_regions", 0, regionCount, "regions", true);
+    }
     for (int ry = 0; ry < strataY; ++ry)
     {
         for (int rx = 0; rx < strataX; ++rx)
@@ -158,6 +168,10 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
                     }
                     sample.pixels += pixels.total();
                 }
+            }
+            if (runtime)
+            {
+                runtime->advance("sample_regions", sample.regions, regionCount, "regions", sample.regions == regionCount);
             }
         }
     }

@@ -215,9 +215,13 @@ catch (const InvalidLibraryFeatures &error)
 }
 
 ServiceResult comparePreview(const MosaicRequest &request, const MosaicSelection &a, const MosaicSelection &b,
-                             const std::atomic_bool &canceled, PreviewComparison &result)
+                             const std::atomic_bool &canceled, PreviewComparison &result, RuntimeContext *runtime)
 try
 {
+    if (runtime)
+    {
+        runtime->stage("validating");
+    }
     const std::unique_lock<std::mutex> lock(evaluationMutex, std::try_to_lock);
     if (!lock.owns_lock())
     {
@@ -245,7 +249,13 @@ try
     result.mapColumns = std::min(64, a.columns);
     result.mapRows = std::min(64, a.rows);
     result.changedMap.assign(size_t(result.mapColumns) * result.mapRows, 0);
-    for (size_t position = 0; position < a.imageIds.size(); ++position)
+    const auto total = a.imageIds.size();
+    if (runtime)
+    {
+        runtime->stage("comparing_previews");
+        runtime->advance("compared_tiles", 0, total, "tiles", true);
+    }
+    for (size_t position = 0; position < total; ++position)
     {
         if (canceled.load(std::memory_order_relaxed))
         {
@@ -269,19 +279,24 @@ try
             const auto y = position / a.columns * result.mapRows / a.rows;
             result.changedMap[y * result.mapColumns + x] = 1;
         }
-        if (idA <= 0 || idB <= 0)
+        if (idA > 0 && idB > 0)
         {
-            continue;
+            const auto features = evaluation->features(position, a.columns, featureSize, config);
+            const auto scoreA = evaluation->score(reader, features, idA, fixed);
+            const auto scoreB = idA == idB ? scoreA : evaluation->score(reader, features, idB, fixed);
+            if (scoreA && scoreB)
+            {
+                scoresA.push_back(static_cast<float>(scoreA->score));
+                scoresB.push_back(static_cast<float>(scoreB->score));
+                result.meanA += scoreA->score;
+                result.meanB += scoreB->score;
+            }
         }
-        const auto features = evaluation->features(position, a.columns, featureSize, config);
-        const auto scoreA = evaluation->score(reader, features, idA, fixed);
-        const auto scoreB = idA == idB ? scoreA : evaluation->score(reader, features, idB, fixed);
-        if (scoreA && scoreB)
+        // Count unmatched positions as examined, and keep the progress lock out of most iterations.
+        const auto completed = position + 1;
+        if (runtime && (completed % 64 == 0 || completed == total))
         {
-            scoresA.push_back(static_cast<float>(scoreA->score));
-            scoresB.push_back(static_cast<float>(scoreB->score));
-            result.meanA += scoreA->score;
-            result.meanB += scoreB->score;
+            runtime->advance("compared_tiles", completed, total, "tiles", completed == total);
         }
     }
     result.compared = scoresA.size();
@@ -301,6 +316,10 @@ try
         result.p90B = p90(scoresB);
     }
 
+    if (runtime)
+    {
+        runtime->stage("rendering_comparison");
+    }
     // 缩略对照每个分桶取中心素材，差异图层则统计该区域内的所有格子。
     auto display = config;
     orientOutputTile(display, a.featureWidth, a.featureHeight);

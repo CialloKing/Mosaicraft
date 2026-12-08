@@ -180,9 +180,9 @@ class DatabaseService
 public:
     DatabaseStatsResult stats(const DatabaseRequest& request, RuntimeContext *runtime = nullptr) const;
     DatabaseHealthResult health(const DatabaseRequest& request, RuntimeContext *runtime = nullptr) const;
-    DatabaseUsageResult usage(const DatabaseUsageRequest& request) const;
-    DatabaseUsageExportResult exportUsage(const DatabaseUsageExportRequest& request) const;
-    DatabasePurgeResult purge(const DatabasePurgeRequest& request) const;
+    DatabaseUsageResult usage(const DatabaseUsageRequest& request, RuntimeContext *runtime = nullptr) const;
+    DatabaseUsageExportResult exportUsage(const DatabaseUsageExportRequest& request, RuntimeContext *runtime = nullptr) const;
+    DatabasePurgeResult purge(const DatabasePurgeRequest& request, RuntimeContext *runtime = nullptr) const;
 };
 
 } // namespace mosaicraft

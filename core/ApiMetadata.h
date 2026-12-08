@@ -39,6 +39,7 @@ enum class ApiOperation
     BrowsePreviewLibrary,
     SubmitMosaicJob,
     SubmitBuildJob,
+    SubmitDatabaseJob,
     ProjectInfo,
     SubmitRenderJob,
     SubmitProjectCheckJob,

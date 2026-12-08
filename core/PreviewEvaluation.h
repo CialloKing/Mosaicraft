@@ -41,5 +41,5 @@ struct PreviewComparison
 };
 
 ServiceResult comparePreview(const MosaicRequest &request, const MosaicSelection &a, const MosaicSelection &b,
-                             const std::atomic_bool &canceled, PreviewComparison &result);
+                             const std::atomic_bool &canceled, PreviewComparison &result, RuntimeContext *runtime = nullptr);
 } // namespace mosaicraft

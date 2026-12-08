@@ -49,6 +49,7 @@ DatabaseStatsResult DatabaseService::stats(const DatabaseRequest& request, Runti
     if (runtime)
     {
         const auto total = db.totalCount();
+        runtime->stage("reading_colors");
         reportRead = [runtime, total](size_t completed)
         {
             runtime->checkCanceled();
@@ -78,8 +79,13 @@ DatabaseStatsResult DatabaseService::stats(const DatabaseRequest& request, Runti
     out.stats.minL = out.stats.minA = out.stats.minB = 255.0;
     out.stats.maxL = out.stats.maxA = out.stats.maxB = 0.0;
 
-    for (const auto &[l, a, b] : all)
+    if (runtime)
     {
+        runtime->advance("analyzed_colors", 0, all.size(), "images", true);
+    }
+    for (size_t i = 0; i < all.size(); ++i)
+    {
+        const auto &[l, a, b] = all[i];
         out.stats.colors.add(l, a, b);
         out.stats.minL = std::min(out.stats.minL, l);
         out.stats.maxL = std::max(out.stats.maxL, l);
@@ -101,6 +107,10 @@ DatabaseStatsResult DatabaseService::stats(const DatabaseRequest& request, Runti
         else
         {
             ++out.stats.bright;
+        }
+        if (runtime && ((i + 1) % 256 == 0 || i + 1 == all.size()))
+        {
+            runtime->advance("analyzed_colors", i + 1, all.size(), "images", i + 1 == all.size());
         }
     }
 
@@ -388,7 +398,23 @@ DatabaseHealthResult DatabaseService::health(const DatabaseRequest& request, Run
     return out;
 }
 
-DatabaseUsageResult DatabaseService::usage(const DatabaseUsageRequest& request) const
+static std::vector<ImageRecord> readMaintenanceRecords(Database &db, RuntimeContext *runtime)
+{
+    if (!runtime)
+    {
+        return db.metadataRecords();
+    }
+    const auto total = db.totalCount();
+    runtime->stage("reading_metadata");
+    const auto report = [&](size_t completed)
+    {
+        runtime->advance("reading_metadata", completed, total, "images", completed == size_t(total));
+    };
+    report(0);
+    return db.metadataRecords(false, report);
+}
+
+DatabaseUsageResult DatabaseService::usage(const DatabaseUsageRequest& request, RuntimeContext *runtime) const
 {
     DatabaseUsageResult out;
     Database db(resolveDbPathForService(request.dbPath), Database::OpenMode::Existing);
@@ -398,8 +424,12 @@ DatabaseUsageResult DatabaseService::usage(const DatabaseUsageRequest& request) 
         return out;
     }
 
-    auto all = db.metadataRecords();
+    auto all = readMaintenanceRecords(db, runtime);
     out.usage.total = static_cast<int>(all.size());
+    if (runtime)
+    {
+        runtime->stage("summarizing_usage");
+    }
     auto top = db.topUsedImages(request.limit, request.sortByTiles);
     out.usage.empty = top.empty();
     for (const auto& item : top)
@@ -430,7 +460,7 @@ DatabaseUsageResult DatabaseService::usage(const DatabaseUsageRequest& request) 
     return out;
 }
 
-DatabaseUsageExportResult DatabaseService::exportUsage(const DatabaseUsageExportRequest& request) const
+DatabaseUsageExportResult DatabaseService::exportUsage(const DatabaseUsageExportRequest& request, RuntimeContext *runtime) const
 {
     DatabaseUsageExportResult out;
     out.exportInfo.outputDir = request.outputDir;
@@ -452,7 +482,7 @@ DatabaseUsageExportResult DatabaseService::exportUsage(const DatabaseUsageExport
         return out;
     }
 
-    auto allRecs = db.metadataRecords();
+    auto allRecs = readMaintenanceRecords(db, runtime);
     std::unordered_map<int, std::string> pathMap;
     for (const auto& rec : allRecs)
     {
@@ -497,14 +527,28 @@ DatabaseUsageExportResult DatabaseService::exportUsage(const DatabaseUsageExport
         return out;
     }
 
+    if (runtime)
+    {
+        runtime->stage("exporting_assets");
+        runtime->advance("exported_assets", 0, allUsed.size(), "images", true);
+    }
     for (size_t i = 0; i < allUsed.size(); ++i)
     {
+        // This counter measures examined records, including skipped files.
+        const auto report = [&]()
+        {
+            if (runtime)
+            {
+                runtime->advance("exported_assets", i + 1, allUsed.size(), "images", i + 1 == allUsed.size());
+            }
+        };
         auto [id, runs, tiles] = allUsed[i];
         auto it = pathMap.find(id);
         if (it == pathMap.end())
         {
             out.exportInfo.skippedCount++;
             out.exportInfo.errors.push_back("missing database path for id=" + std::to_string(id));
+            report();
             continue;
         }
 
@@ -513,6 +557,7 @@ DatabaseUsageExportResult DatabaseService::exportUsage(const DatabaseUsageExport
         {
             out.exportInfo.skippedCount++;
             out.exportInfo.errors.push_back("source file missing for id=" + std::to_string(id) + ": " + srcPath);
+            report();
             continue;
         }
 
@@ -544,6 +589,7 @@ DatabaseUsageExportResult DatabaseService::exportUsage(const DatabaseUsageExport
             out.exportInfo.failedCount++;
             out.exportInfo.errors.push_back("failed to export id=" + std::to_string(id) + ": " + e.what());
         }
+        report();
     }
 
     if (out.exportInfo.failedCount > 0)
@@ -556,7 +602,7 @@ DatabaseUsageExportResult DatabaseService::exportUsage(const DatabaseUsageExport
     return out;
 }
 
-DatabasePurgeResult DatabaseService::purge(const DatabasePurgeRequest& request) const
+DatabasePurgeResult DatabaseService::purge(const DatabasePurgeRequest& request, RuntimeContext *runtime) const
 {
     DatabasePurgeResult out;
     out.purge.dryRun = request.dryRun;
@@ -569,15 +615,25 @@ DatabasePurgeResult DatabaseService::purge(const DatabasePurgeRequest& request) 
         return out;
     }
 
-    auto all = db.metadataRecords();
+    auto all = readMaintenanceRecords(db, runtime);
     out.purge.total = static_cast<int>(all.size());
 
     std::vector<OrphanRecord> orphans;
-    for (const auto& rec : all)
+    if (runtime)
     {
+        runtime->stage("scanning_orphans");
+        runtime->advance("checked_orphans", 0, all.size(), "images", true);
+    }
+    for (size_t i = 0; i < all.size(); ++i)
+    {
+        const auto &rec = all[i];
         if (inspectLibraryFile(rec.filePath) == LibraryFileState::Missing)
         {
             orphans.push_back({rec.id, rec.filePath});
+        }
+        if (runtime && ((i + 1) % 64 == 0 || i + 1 == all.size()))
+        {
+            runtime->advance("checked_orphans", i + 1, all.size(), "images", i + 1 == all.size());
         }
     }
 
@@ -612,6 +668,10 @@ DatabasePurgeResult DatabaseService::purge(const DatabasePurgeRequest& request) 
     for (const auto &orphan : orphans)
     {
         ids.push_back(orphan.id);
+    }
+    if (runtime)
+    {
+        runtime->stage("committing_purge");
     }
     if (!db.removeImages(ids))
     {

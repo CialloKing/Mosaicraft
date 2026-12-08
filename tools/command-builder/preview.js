@@ -94,8 +94,6 @@ const interactivePreview = (() => {
   const backendLabel = byId('backend-label');
   const backendDetails = byId('backend-details');
   const progressBox = byId('progress');
-  const progressFill = byId('progress-fill');
-  const progressLabel = byId('progress-label');
   const densityWarning = byId('density-warning');
   const placeholder = byId('placeholder');
   const zoomOut = byId('out');
@@ -263,58 +261,8 @@ const interactivePreview = (() => {
     clearPictures();
   }
 
-  const previewStageLabels = {
-    queued: '排队中',
-    validating: '检查参数',
-    reading_library: '读取图库',
-    preparing_library: '准备图库特征',
-    building_index: '准备索引',
-    matching: '匹配画面',
-    finalizing: '整理预览'
-  };
-
-  function previewStageLabel(stage) {
-    return previewStageLabels[stage] || '准备预览';
-  }
-
   function renderProgress() {
-    const visible = enabled && pending;
-    progressBox.hidden = !visible;
-    if (!visible) {
-      progressBox.classList.remove('is-indeterminate');
-      progressBox.removeAttribute('aria-valuenow');
-      progressBox.removeAttribute('aria-valuetext');
-      progressBox.removeAttribute('title');
-      progressFill.style.width = '0%';
-      progressLabel.textContent = '';
-      return;
-    }
-    const reading = progress?.stage === 'reading_library';
-    const activityId = reading ? 'reading_library' : 'matching';
-    const activity = progress?.activities?.find(item => item.id === activityId);
-    const total = Number(activity?.total);
-    const completed = Number(activity?.completed ?? 0);
-    const determinate = Number.isFinite(total) && total > 0;
-    if (!determinate) {
-      progressBox.classList.add('is-indeterminate');
-      progressBox.removeAttribute('aria-valuenow');
-      progressBox.removeAttribute('aria-valuetext');
-      progressBox.removeAttribute('title');
-      progressFill.style.width = '';
-      progressLabel.textContent = previewStageLabel(progress?.stage) + '…';
-      return;
-    }
-    const ratio = (Number.isFinite(completed) ? completed : 0) * 100 / total;
-    const percent = Math.max(0, Math.min(100, reading ? Math.floor(ratio) : Math.round(ratio)));
-    const count = `${completed} / ${total} ${reading ? '张' : '格'}`;
-    const speed = reading ? null : taskMetrics.rate(pendingId || 'preview', progress);
-    const speedText = Number.isFinite(speed) ? ` · ${speed.toFixed(1)} 格/秒` : '';
-    progressBox.classList.remove('is-indeterminate');
-    progressBox.setAttribute('aria-valuenow', String(percent));
-    progressBox.setAttribute('aria-valuetext', reading ? `读取图库，${percent}%，${count}` : `正在匹配预览，${percent}%`);
-    progressBox.title = count + speedText;
-    progressFill.style.width = percent + '%';
-    progressLabel.textContent = reading ? `读取图库 ${percent}% · ${count}` : `匹配 ${percent}%${speedText}`;
+    showProgress(progressBox, progress, enabled && pending ? '准备预览' : '');
   }
 
   function showStatus() {
@@ -330,7 +278,7 @@ const interactivePreview = (() => {
     placeholder.textContent = enabled ? '等待预览画面。' : '在生成页填写目标图片后开启预览。';
     let message = '';
     if (!capable()) message = '实时预览需要支持此功能的本地 Web UI 服务。';
-    else if (enabled && pending) message = previewStageLabel(progress?.stage) + '…';
+    else if (enabled && pending) message = '正在生成预览…';
     else if (enabled && lastError) message = lastError;
     else if (enabled && hasPlan) {
       message = plan.columns + ' × ' + plan.rows + ' 格';

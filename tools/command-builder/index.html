@@ -75,15 +75,7 @@ main:has(#panel-preview.active) { max-width: 1660px; }
 .preview-resize:hover, .preview-resize:active { background: var(--indigo); }
 .preview-resize:focus-visible { outline-offset: -3px; }
 #live-preview-status { margin: 8px 0 0; min-height: 1.5em; overflow-wrap: anywhere; }
-.preview-progress { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
-.preview-progress-track { flex: 1 1 auto; height: 6px; overflow: hidden; background: var(--border); border-radius: 999px; }
-.preview-progress-fill { width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--indigo), var(--accent)); transition: width .2s ease; }
-.preview-progress.is-indeterminate .preview-progress-fill { width: 35%; animation: preview-progress-slide 1.1s ease-in-out infinite; }
-.preview-progress-label { flex: 0 0 auto; min-width: 6.5em; text-align: right; color: var(--fg2); font-size: .78rem; font-variant-numeric: tabular-nums; }
-@keyframes preview-progress-slide { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
-@media (prefers-reduced-motion: reduce) {
-  .preview-progress.is-indeterminate .preview-progress-fill { width: 100%; animation: none; opacity: .45; }
-}
+
 .preview-picker .preview-toolbar { margin: 8px 0; }
 .preview-picker .field { margin-top: 8px; }
 .preview-pages-input { width: 5em; padding: 6px; background: var(--input-bg); color: var(--fg);
@@ -219,7 +211,9 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
 .task-item { width: 100%; text-align: left; padding: 10px; margin-bottom: 7px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); cursor: pointer; font-size: .76rem; line-height: 1.7; }
 .task-item.selected { border-color: var(--accent); background: var(--indigo); }
 .task-progress { margin: 12px 0; font-size: .8rem; line-height: 1.8; }
-.task-progress progress { display: block; width: 100%; height: 12px; margin: 5px 0 9px; }
+.task-progress progress { display: block; width: 100%; height: 8px; margin: 3px 0 8px; }
+.progress-caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; }
+.progress-caption > span:last-child { color: var(--fg2); font-variant-numeric: tabular-nums; }
 .task-progress progress::-webkit-progress-bar { background: var(--border); border-radius: 6px; }
 .task-progress progress::-webkit-progress-value { background: var(--accent); border-radius: 6px; }
 .task-progress progress::-moz-progress-bar { background: var(--accent); border-radius: 6px; }
@@ -509,6 +503,7 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
       <button type="button" class="btn btn-secondary" id="m-plan-cancel" hidden>取消采样</button>
     </div>
     <p class="hint" id="m-plan-sample-status" role="status"></p>
+    <div class="task-progress" id="m-plan-sample-progress" hidden></div>
     <button type="button" class="btn btn-secondary" id="m-coverage-run">比较目标与图库覆盖</button>
     <div id="m-coverage-result" aria-live="polite"></div>
   </details>
@@ -557,11 +552,7 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
         <button type="button" class="preview-resize" id="live-preview-resize"
           title="拖动调整预览窗口大小" aria-label="调整预览窗口大小，左右方向键调宽，上下方向键调高"></button>
       </div>
-      <div class="preview-progress" id="live-preview-progress" role="progressbar" aria-label="预览加载进度"
-        aria-valuemin="0" aria-valuemax="100" hidden>
-        <div class="preview-progress-track"><div class="preview-progress-fill" id="live-preview-progress-fill"></div></div>
-        <span class="preview-progress-label" id="live-preview-progress-label"></span>
-      </div>
+      <div class="task-progress" id="live-preview-progress" hidden></div>
       <p class="hint" id="live-preview-status" role="status" aria-live="polite"></p>
       <p class="hint" id="live-preview-density-warning" role="status" hidden>当前窗口中的格子较多，可能卡顿。放大可减少同时显示的格子。</p>
       <p class="hint" id="live-preview-guide-note" role="status" hidden></p>
@@ -577,7 +568,8 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
           <button type="button" class="btn btn-secondary" id="ab-cancel" hidden>取消比较</button>
           <button type="button" class="btn btn-secondary" id="ab-clear">清空快照</button>
         </div>
-        <p class="hint" id="ab-status" role="status"></p><div id="ab-result"></div>
+        <p class="hint" id="ab-status" role="status"></p>
+        <div class="task-progress" id="ab-progress" hidden></div><div id="ab-result"></div>
       </details>
     </section>
     <section class="card preview-picker" id="live-preview-picker" aria-labelledby="live-preview-picker-heading" hidden>
@@ -1252,6 +1244,7 @@ const REQUIRED_API_OPERATIONS = [
   'endpoints',
   'submitMosaicJob',
   'submitBuildJob',
+  'submitDatabaseJob',
   'getJob',
   'cancelJob',
   'clearFinishedJobs',
@@ -1365,14 +1358,51 @@ function missingRequiredOperations(endpoints) {
   });
 }
 
+async function runDatabaseJob(action, request, status) {
+  const progress = document.createElement('div');
+  progress.className = 'task-progress';
+  status.append(progress);
+  const label = jobTypeLabel('db-' + action);
+  showProgress(progress, null, '正在提交' + label);
+  try {
+    const data = await postJson('/api/jobs/database', {action, request});
+    if (!data.ok || !data.job) {
+      if (data.status === 0) data.message = '提交结果未知，请先查看任务列表。' + data.message;
+      return data;
+    }
+    const id = data.job.id;
+    const path = '/api/jobs/' + encodeURIComponent(id);
+    setCurrentJob(id);
+    let job = data.job;
+    let failures = 0;
+    while (job.state === 'queued' || job.state === 'running') {
+      showProgress(progress, failures ? null : job.progress, failures ? '正在重新连接 · ' + label : label);
+      await new Promise(resolve => setTimeout(resolve, failures ? 1000 : 350));
+      const next = await getJson(path);
+      if (!next.ok || !next.job) {
+        if (next.status === 0 && ++failures <= 3) {
+          continue;
+        }
+        return next;
+      }
+      failures = 0;
+      job = next.job;
+    }
+    return {...job.database, ok: job.state === 'succeeded', diagnostic: job.diagnostic,
+      exitCode: job.exitCode, message: job.state === 'canceled' ? '排队任务已取消。' : job.message};
+  } finally {
+    progress.remove();
+  }
+}
+
 async function runCommand() {
   const tab = document.querySelector('.tab.active').dataset.cmd;
   if (tab === 'help' || tab === 'preview') return;
   if (tab === 'mosaic') mosaicTargetTouched = true;
   const status = document.getElementById('run-status');
+  if (submitting) return;
   status.style.display = '';
   status.textContent = '正在提交任务...';
-  if (submitting) return;
   submitting = true;
   updateRunButton();
   try {
@@ -1421,7 +1451,7 @@ async function runCommand() {
     if (tab === 'dbstats') {
       const deep = !!val('s-deep');
       const check = !!val('s-check') || deep;
-      const data = await postJson('/api/db/stats', payload);
+      const data = await runDatabaseJob('stats', payload, status);
       if (!data.ok) {
         renderFailure(status, data);
         return;
@@ -1429,7 +1459,7 @@ async function runCommand() {
       status.innerHTML = renderDbStats(data.stats, check);
       libraryVisuals.paint(status);
       if (check) {
-        const health = await postJson('/api/db/health', {dbPath: payload.dbPath, deep});
+        const health = await runDatabaseJob('health', {dbPath: payload.dbPath, deep}, status);
         const integrity = status.querySelector('[data-library-integrity]');
         if (integrity) {
           const issues = health.diagnostic?.code === 'library_integrity_failed';
@@ -1443,9 +1473,10 @@ async function runCommand() {
       return;
     }
     if (tab === 'dbhealth') {
-      const data = await postJson('/api/db/health', payload);
+      const data = await runDatabaseJob('health', payload, status);
       if (!data.ok) {
         renderFailure(status, data);
+        if (data.health) status.insertAdjacentHTML('beforeend', renderDbHealth(data.health));
         return;
       }
       status.innerHTML = '<span style="color:var(--success)">✅ Done</span>' + renderDbHealth(data.health);
@@ -1466,7 +1497,7 @@ async function runCommand() {
         status.innerHTML = '<span style="color:var(--accent)">已取消导出</span>';
         return;
       }
-      const data = await postJson(exportDir ? '/api/db/usage/export' : '/api/db/usage', payload);
+      const data = await runDatabaseJob(exportDir ? 'export' : 'usage', payload, status);
       if (!data.ok) {
         renderFailure(status, data);
         if (data.export) status.innerHTML += renderDbUsageExport(data.export);
@@ -1482,7 +1513,7 @@ async function runCommand() {
         status.innerHTML = '<span style="color:var(--accent)">已取消清理</span>';
         return;
       }
-      const data = await postJson('/api/db/purge', payload);
+      const data = await runDatabaseJob('purge', payload, status);
       if (!data.ok) {
         renderFailure(status, data);
         if (data.purge) status.innerHTML += renderDbPurge(data.purge);
@@ -1659,6 +1690,9 @@ function renderJobStatus(job, title)
 function jobTypeLabel(type)
 {
   if (['render','project-check','project-pack'].includes(type)) return {render:'工程回导渲染','project-check':'工程检查','project-pack':'工程打包'}[type];
+  const databaseLabels = {'db-stats':'图库统计','db-health':'图库完整性检查','db-usage':'素材使用统计',
+    'db-export':'导出素材','db-purge':'检查或清理孤立记录'};
+  if (Object.hasOwn(databaseLabels, type)) return databaseLabels[type];
   if (type === 'mosaic')
   {
     return '生成马赛克';
@@ -2243,12 +2277,76 @@ async function clearFinishedJobs() {
   renderTaskArea();
 }
 const STAGE_LABELS = {
-  queued: '等待执行', validating: '校验参数', scanning: '扫描素材', reading_library: '读取图库',
-  preparing_images: '归一化与特征提取', building_index: '准备索引', matching: '匹配选图',
-  writing_output: '输出图片', writing_preview: '生成预览', analyzing: '生成分析报告',
-  reordering_library: '颜色重排', building_pyramid: '构建金字塔',
-  finalizing: '收尾', canceled: '已取消'
+  queued: '等待执行', validating: '校验参数', scanning: '扫描素材',
+  reading_library: '读取图库', preparing_library: '准备图库特征',
+  preparing_images: '归一化与特征提取', building_index: '读取或构建索引', saving_index: '保存索引',
+  matching: '匹配选图', compositing: '拼贴素材', composing_preview: '拼贴预览',
+  writing_output: '输出图片', writing_preview: '生成预览', analyzing: '分析数据',
+  reordering_library: '颜色重排', checking_color_order: '检查素材颜色', sorting_library: '按颜色排序',
+  renaming_library: '重排图库文件', building_pyramid: '构建金字塔',
+  reading_metadata: '读取图库记录', reading_colors: '读取颜色记录', checking_features: '检查特征',
+  checking_database: '检查数据库完整性', checking_files: '检查素材文件',
+  summarizing_usage: '汇总素材使用情况', exporting_assets: '导出图库素材', scanning_orphans: '扫描孤立记录',
+  committing_purge: '提交清理事务', reading_project: '读取工程', validating_project: '校验工程',
+  checking_project: '检查工程', exporting_project: '导出工程', packing_project: '打包工程',
+  comparing_previews: '比较预览', rendering_comparison: '生成对比缩略图', sampling_size: '采样估算体积',
+  loading_preview_assets: '加载当前画布素材', finalizing: '收尾', canceled: '已取消'
 };
+
+function progressStageLabel(stage, fallback) {
+  return Object.hasOwn(STAGE_LABELS, stage) ? STAGE_LABELS[stage] : stage || fallback;
+}
+
+const ACTIVITY_LABELS = {
+  normalization: '归一化（含跳过）', features: '特征处理（含跳过）', database_write: '写入数据库',
+  source_files: '已发现素材', matching: '匹配', output_rows: '输出行', tiles: '图块',
+  index_entries: '索引条目', compared_tiles: '已比较格子', sample_regions: '样本区域',
+  index_vectors: '索引向量', assets: '素材', resources: '资源文件',
+  analyzed_colors: '已汇总颜色', exported_assets: '已处理素材', checked_orphans: '已检查素材'
+};
+const PROGRESS_UNITS = {images:'张', tiles:'格', rows:'行', files:'个文件', records:'条', assets:'份', regions:'个区域'};
+
+function progressContent(progress, fallback, active = true) {
+  const stage = progressStageLabel(progress?.stage, fallback);
+  const elapsed = progress?.elapsedSeconds;
+  const summary = '<strong>' + escapeHtml(stage) + '</strong>' +
+    (active && Number.isFinite(elapsed) && elapsed >= 1 ? ' · ' + Math.floor(elapsed) + ' 秒' : '');
+  const activities = progress?.activities ?? [];
+  if (!activities.length) {
+    return summary + (active ? '<progress aria-label="' + escapeHtml(stage) + '"></progress>' : '');
+  }
+  return summary + activities.map(item => {
+    const label = Object.hasOwn(ACTIVITY_LABELS, item.id) ? ACTIVITY_LABELS[item.id] : progressStageLabel(item.id, stage);
+    const unit = Object.hasOwn(PROGRESS_UNITS, item.unit) ? PROGRESS_UNITS[item.unit] : item.unit || '';
+    const completed = Number.isFinite(item.completed) ? Math.max(0, item.completed) : 0;
+    const known = Number.isFinite(item.total) && item.total > 0;
+    const value = known ? Math.min(completed, item.total) : completed;
+    // Reserve 100% for a completed activity, even when rounding a large counter.
+    const percent = known ? (value === item.total ? 100 : Math.floor(value / item.total * 1000) / 10) : null;
+    let detail = value.toLocaleString('zh-CN') + (known ? ' / ' + item.total.toLocaleString('zh-CN') : '');
+    if (unit) detail += ' ' + unit;
+    if (known) detail = percent + '% · ' + detail;
+    if (active && item.ratePerSecond > 0 && Number.isFinite(item.ratePerSecond)) {
+      detail += ' · ' + item.ratePerSecond.toFixed(1) + ' ' + unit + '/秒';
+      if (known && value < item.total && Number.isFinite(item.remainingSeconds)) {
+        detail += ' · 约 ' + Math.ceil(item.remainingSeconds) + ' 秒';
+      }
+    }
+    const meter = known ? '<progress max="' + item.total + '" value="' + value + '"'
+      : active ? '<progress' : '';
+    return '<div class="progress-caption"><span>' + escapeHtml(label) + '</span><span>' + escapeHtml(detail) +
+      '</span></div>' + (meter ? meter + ' aria-label="' + escapeHtml(label) + '"></progress>' : '');
+  }).join('');
+}
+
+function showProgress(element, progress, fallback = '') {
+  const html = fallback ? progressContent(progress, fallback) : '';
+  element.hidden = !html;
+  if (element.progressHtml !== html) {
+    element.innerHTML = html;
+    element.progressHtml = html;
+  }
+}
 const DIAGNOSTIC_HINTS = {
   invalid_argument: '检查标记的参数后重新提交。', input_unreadable: '检查输入路径、文件是否存在，以及是否可以读取。',
   library_unavailable: '无法读取图库数据库，请检查数据库路径和访问权限。',
@@ -2296,19 +2394,9 @@ function apiFailureMessage(data, fallback) {
   return [diagnosticHint(diagnostic), diagnostic.message || data.message].filter(Boolean).join(' ');
 }
 function renderTaskProgress(job) {
-  const progress = job.progress;
-  if (!progress) return '<p class="hint">旧版服务仅提供基本任务状态。</p>';
-  let html = '<div class="task-progress"><strong>当前阶段：' + escapeHtml(STAGE_LABELS[progress.stage] || progress.stage || '等待执行') + '</strong>';
-  const terminal = !['running', 'queued'].includes(job.state);
-  if (job.state === 'running' && progress.startedAt) html += ' · 阶段运行 ' + Math.max(0, Math.floor((Date.now() - progress.startedAt) / 1000)) + 's';
-  if (!progress.activities.length && !terminal && job.state === 'running') html += '<progress aria-label="阶段处理中"></progress>';
-  for (const item of progress.activities) {
-    const label = { normalization: '归一化（含跳过）', features: '特征处理（含跳过）', matching: '匹配', output_rows: '输出行', tiles: '输出小块' }[item.id] || item.id;
-    const known = Number.isFinite(item.total) && item.total > 0;
-    html += '<div>' + escapeHtml(label) + '：' + Number(item.completed || 0) + (known ? ' / ' + item.total : '') +
-      (known ? '<progress max="' + item.total + '" value="' + Math.min(item.completed, item.total) + '"></progress>' : '<progress></progress>') + '</div>';
-  }
-  return html + '<p class="hint">计数代表当前阶段，不是整体完成百分比。</p></div>';
+  const active = ['running', 'queued'].includes(job.state);
+  if (!job.progress && !active) return '';
+  return '<div class="task-progress">' + progressContent(job.progress, '等待执行', active) + '</div>';
 }
 function renderOutputPlan(job) {
   const plan = job.runtime && job.runtime.outputPlan;

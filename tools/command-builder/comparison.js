@@ -6,6 +6,7 @@ function comparisonTable(rows) {
 const previewComparison = (() => {
   const panel = document.getElementById('preview-comparison');
   const status = document.getElementById('ab-status');
+  const progressBox = document.getElementById('ab-progress');
   const result = document.getElementById('ab-result');
   const run = document.getElementById('ab-run');
   const cancel = document.getElementById('ab-cancel');
@@ -41,6 +42,7 @@ const previewComparison = (() => {
     if (jobId) void deleteJson(jobPath(jobId));
     jobId = '';
     running = false;
+    showProgress(progressBox, null);
   }
 
   function show(data, left, right) {
@@ -103,6 +105,7 @@ const previewComparison = (() => {
     if (version !== request) return;
     const preview = data.preview;
     if (preview?.state === 'queued' || preview?.state === 'running') {
+      showProgress(progressBox, preview.progress, '等待比较预览');
       setTimeout(() => { if (version === request) void poll(version, left, right); }, 550);
       return;
     }
@@ -145,6 +148,7 @@ const previewComparison = (() => {
     const fields = slot => ({previewId: slot.previewId, previewEdits: slot.previewEdits});
     const version = ++request;
     running = true;
+    showProgress(progressBox, null, '等待比较预览');
     result.replaceChildren();
     update();
     status.textContent = '正在用固定权重比较两个预览…';

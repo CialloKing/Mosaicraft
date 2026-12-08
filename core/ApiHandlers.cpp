@@ -1033,6 +1033,81 @@ std::vector<std::string> apiAcceptedQueryKeyList(ApiOperation operation)
     return {};
 }
 
+static ApiResponse submitDatabaseJob(const std::string &body, JobManager &jobs)
+{
+    const auto fields = nlohmann::json::parse(body, nullptr, false);
+    if (!fields.is_object() || fields.size() != 2 || !fields.contains("action") || !fields["action"].is_string() ||
+        !fields.contains("request") || !fields["request"].is_object())
+    {
+        return badRequest("expected a database action and request object");
+    }
+
+    const auto action = fields["action"].get<std::string>();
+    const auto payload = fields["request"].dump();
+    const auto submit = [&](auto request, auto run, const char *key, auto convert)
+    {
+        const auto path = request.dbPath;
+        const auto id = jobs.submitDatabase("db-" + action, path,
+            [request = std::move(request), run, key, convert](RuntimeContext &runtime, nlohmann::json &data)
+            {
+                auto result = (DatabaseService().*run)(request, &runtime);
+                data[key] = convert(result);
+                return std::move(result.status);
+            });
+        JobSnapshot snapshot;
+        jobs.getJob(id, snapshot);
+        return ApiResponse{202, apiJobJson(snapshot)};
+    };
+    RequestError error;
+    if (action == "stats" || action == "health")
+    {
+        DatabaseRequest request;
+        const auto operation = action == "stats" ? ApiOperation::DatabaseStats : ApiOperation::DatabaseHealth;
+        if (!parseDatabaseRequestApi({}, payload, request, error, operation))
+        {
+            return badRequest(error);
+        }
+        if (action == "stats")
+        {
+            return submit(std::move(request), &DatabaseService::stats, "stats",
+                          [](const auto &result) { return databaseStatsToJson(result.stats); });
+        }
+        return submit(std::move(request), &DatabaseService::health, "health",
+                      [](const auto &result) { return databaseHealthToJson(result.health); });
+    }
+    if (action == "usage")
+    {
+        DatabaseUsageRequest request;
+        if (!parseDatabaseUsageRequestApi({}, payload, request, error))
+        {
+            return badRequest(error);
+        }
+        return submit(std::move(request), &DatabaseService::usage, "usage",
+                      [](const auto &result) { return databaseUsageToJson(result.usage); });
+    }
+    if (action == "export")
+    {
+        DatabaseUsageExportRequest request;
+        if (!parseDatabaseUsageExportRequestApi({}, payload, request, error))
+        {
+            return badRequest(error);
+        }
+        return submit(std::move(request), &DatabaseService::exportUsage, "export",
+                      [](const auto &result) { return databaseUsageExportToJson(result.exportInfo); });
+    }
+    if (action == "purge")
+    {
+        DatabasePurgeRequest request;
+        if (!parseDatabasePurgeRequestApi({}, payload, request, error))
+        {
+            return badRequest(error);
+        }
+        return submit(std::move(request), &DatabaseService::purge, "purge",
+                      [](const auto &result) { return databasePurgeToJson(result.purge); });
+    }
+    return badRequest("unknown database action");
+}
+
 ApiResponse handleApiRequest(const ApiRequest& request, JobManager& jobs)
 {
     switch (request.operation)
@@ -1147,6 +1222,8 @@ ApiResponse handleApiRequest(const ApiRequest& request, JobManager& jobs)
         return apiGetJob(request.id, jobs);
     case ApiOperation::CancelJob:
         return apiCancelJob(request.id, jobs);
+    case ApiOperation::SubmitDatabaseJob:
+        return submitDatabaseJob(request.body, jobs);
     case ApiOperation::DatabaseStats:
         return apiDatabaseStats(request.query, request.body);
     case ApiOperation::DatabaseHealth:

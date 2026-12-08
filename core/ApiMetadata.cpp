@@ -106,6 +106,7 @@ std::vector<std::string> endpointQueryKeys(ApiOperation operation)
     case ApiOperation::GetPreviewImage:
     case ApiOperation::SubmitMosaicJob:
     case ApiOperation::SubmitBuildJob:
+    case ApiOperation::SubmitDatabaseJob:
     case ApiOperation::SubmitRenderJob:
     case ApiOperation::SubmitProjectCheckJob:
     case ApiOperation::SubmitProjectPackJob:
@@ -149,6 +150,7 @@ int endpointSuccessStatus(ApiOperation operation)
     case ApiOperation::SubmitMosaicSample:
     case ApiOperation::SubmitMosaicJob:
     case ApiOperation::SubmitBuildJob:
+    case ApiOperation::SubmitDatabaseJob:
     case ApiOperation::SubmitRenderJob:
     case ApiOperation::SubmitProjectCheckJob:
     case ApiOperation::SubmitProjectPackJob:
@@ -225,6 +227,7 @@ std::string endpointResponseKey(ApiOperation operation)
     case ApiOperation::GetCatalogImage: return "";
     case ApiOperation::SubmitMosaicJob:
     case ApiOperation::SubmitBuildJob:
+    case ApiOperation::SubmitDatabaseJob:
     case ApiOperation::SubmitRenderJob:
     case ApiOperation::SubmitProjectCheckJob:
     case ApiOperation::SubmitProjectPackJob:
@@ -319,6 +322,7 @@ void populateEndpointErrors(ApiEndpointMetadata& info)
     case ApiOperation::ClearHistory:
     case ApiOperation::PlanMosaic:
     case ApiOperation::SubmitBuildJob:
+    case ApiOperation::SubmitDatabaseJob:
     case ApiOperation::SubmitRenderJob:
     case ApiOperation::SubmitProjectCheckJob:
     case ApiOperation::SubmitProjectPackJob:
@@ -431,6 +435,7 @@ const char* apiOperationName(ApiOperation operation)
     case ApiOperation::BrowsePreviewLibrary: return "browsePreviewLibrary";
     case ApiOperation::SubmitMosaicJob: return "submitMosaicJob";
     case ApiOperation::SubmitBuildJob: return "submitBuildJob";
+    case ApiOperation::SubmitDatabaseJob: return "submitDatabaseJob";
     case ApiOperation::ProjectInfo:
         return "projectInfo";
     case ApiOperation::SubmitRenderJob:
@@ -663,6 +668,9 @@ std::vector<ApiEndpointMetadata> apiEndpointMetadata()
                      {"id"}, {"id"}),
             endpoint("DELETE", "/api/jobs/{id}", "cancel queued job", "jobs", ApiOperation::CancelJob,
                      ApiRequestShape::JobId, {"id"}, {"id"}, true),
+            endpoint("POST", "/api/jobs/database", "run a database task with progress", "jobs",
+                     ApiOperation::SubmitDatabaseJob, ApiRequestShape::Body,
+                     {"action", "request"}, {"action", "request"}, true, true),
             endpoint("GET|POST", "/api/db/stats", "database statistics", "database", ApiOperation::DatabaseStats,
                      ApiRequestShape::Query, {"dbPath", "deep", "dimensionsOnly", "neutralChroma"}),
             endpoint("GET|POST", "/api/db/health", "database health report", "database", ApiOperation::DatabaseHealth,
