@@ -5,6 +5,7 @@
 ## 文件索引
 
 - [自动内存预算与预览复验](memory-budget-20261208.md)
+- [Qt 预览与导出内存复验](desktop-memory-20261208.md)
 
 - [CUDA 生成、裁剪选档与预览复用对照](cuda-preview-f928d4861.md)
 
