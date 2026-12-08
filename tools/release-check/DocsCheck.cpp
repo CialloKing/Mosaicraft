@@ -179,9 +179,15 @@ int checkDocs(const fs::path &directory, bool packageDocs)
 {
     const auto root = fs::canonical(directory);
     const auto readme = root / "README.md";
+    const auto englishReadme = root / "README.en.md";
     const auto index = packageDocs ? readme : root / "docs" / "README.md";
     const auto indexName = index.lexically_relative(root).u8string();
     std::map<fs::path, Page> pages{{readme, scan(readme)}};
+    // Older archives have a single README. Validate both entry points when present.
+    if (fs::is_regular_file(englishReadme))
+    {
+        pages.emplace(englishReadme, scan(englishReadme));
+    }
     for (const auto &entry : fs::recursive_directory_iterator(root / "docs"))
     {
         if (entry.is_regular_file() && entry.path().extension() == ".md")
@@ -249,7 +255,7 @@ int checkDocs(const fs::path &directory, bool packageDocs)
     }
     for (const auto &entry : pages)
     {
-        if (entry.first != readme && !visited.count(entry.first))
+        if (entry.first != readme && (packageDocs || entry.first != englishReadme) && !visited.count(entry.first))
         {
             ++errors;
             std::cerr << "Not reachable from " << indexName << ": " << entry.first.lexically_relative(root).u8string() << '\n';

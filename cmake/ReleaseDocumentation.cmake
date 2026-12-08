@@ -28,7 +28,7 @@ function(release_stage_documentation repo stage commit)
     )
     # Keep offline navigation and retain source-only links at the packaged revision.
     set(online "https://github.com/CialloKing/Mosaicraft/blob/${commit}")
-    foreach(document IN ITEMS README.md ${release_documents})
+    foreach(document IN ITEMS README.md README.en.md ${release_documents})
         get_filename_component(directory "${repo}/${document}" DIRECTORY)
         file(READ "${repo}/${document}" content)
         foreach(target IN LISTS online_documents)
