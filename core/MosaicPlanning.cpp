@@ -159,9 +159,9 @@ bool resolveTargetGeometry(int width, int height, const MosaicEngine::Config &co
         workingHeight = config.outH > 0 ? config.outH : config.outW > 0
             ? std::max<int64_t>(1, std::llround(static_cast<double>(height) * config.outW / width)) : height;
     }
-    if (!validImageSize(workingWidth, workingHeight))
+    if (!validImageSize(workingWidth, workingHeight, kMaxResizedTargetPixels))
     {
-        error = "Target resize exceeds 1 million pixels on an axis or 100 million pixels in total.";
+        error = "Target resize exceeds 1 million pixels on an axis or 10 billion pixels in total.";
         return false;
     }
     geometry = {static_cast<int>(workingWidth), static_cast<int>(workingHeight),

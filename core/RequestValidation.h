@@ -13,10 +13,12 @@ namespace mosaicraft
 {
 // 在分配 OpenCV 图像或计算 int 尺寸之前统一验证，CLI、API 和直接服务调用共用。
 inline constexpr int64_t kMaxImageDimension = 1000000;
+inline constexpr int64_t kMaxResizedTargetPixels = 10'000'000'000;
 
-inline bool validImageSize(int64_t width, int64_t height)
+inline bool validImageSize(int64_t width, int64_t height, int64_t maxPixels = 100'000'000)
 {
-    return width > 0 && height > 0 && width <= kMaxImageDimension && height <= kMaxImageDimension && width * height <= 100000000;
+    return width > 0 && height > 0 && width <= kMaxImageDimension && height <= kMaxImageDimension &&
+           width * height <= maxPixels;
 }
 
 inline bool validateDevice(BackendPolicy backend, const std::string &device, bool useGpu,

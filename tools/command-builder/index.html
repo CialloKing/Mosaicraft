@@ -791,7 +791,7 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
         </tbody>
       </table></div>
       <p class="help-example">例如目标为 <code>90 × 160</code>、匹配 Tile 为 <code>9 × 16</code>，得到 <code>10 × 10</code> 个小块。输出 Tile 为 <code>180 × 320</code> 时主图为 <code>1800 × 3200</code>；改为 <code>18 × 32</code> 时主图为 <code>180 × 320</code>。边缘不足整块时会补边，因此网格数按各轴向上取整。</p>
-      <p class="help-example">例如输出 <code>result.webp</code> 且格式自动，超出 WebP 上限时改存 <code>result.png</code>。若显式选 JPG，则以 JPG 保存并在需要时缩小输出 Tile。工作图像含放大后目标与单个 Tile 最多 1 亿像素、单轴最多 100 万。</p>
+      <p class="help-example">例如输出 <code>result.webp</code> 且格式自动，超出 WebP 上限时改存 <code>result.png</code>。若显式选 JPG，则以 JPG 保存并在需要时缩小输出 Tile。匹配前缩放后的目标图最多 100 亿像素，原图和单个 Tile 各最多 1 亿像素，单轴均最多 100 万。</p>
     </details>
     <details id="help-matching">
       <summary>匹配与权重：候选范围、重复和视觉相似度</summary>
@@ -925,7 +925,7 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
     <details><summary>为什么文件名后缀或最终尺寸和预想的不一样？</summary><p>明确选择输出格式时，最终后缀会按格式调整。最终尺寸由目标图处理后的网格数量与输出 Tile 尺寸共同决定，参见“尺寸与格式”的例子；实际结果区提供最终路径和尺寸。</p></details>
     <details><summary>为什么使用记录没有数据？</summary><p>成功生成会自动记录最终排列，与质量分析开关无关。未使用表示未见于已记录历史；历史缺失不会补造。预览、检查、浏览、打包与工程回导不增加使用统计。</p></details>
     <details><summary>服务断线或提交超时后怎么办？</summary><p>页面会保留最后状态并自动重连。若提示“提交结果未知”，先检查任务列表确认是否已经创建任务，再决定是否重新提交，以免重复执行。</p></details>
-    <details><summary>为什么大尺寸目标还没缩放就被拒绝？</summary><p>原始目标图、缩放后和上采样后的工作图都受尺寸限制；原图本身超过 1 亿像素时，页面中的输出宽高无法绕过原图检查。请先在外部将目标图片缩小，再重新选择。</p></details>
+    <details><summary>为什么大尺寸目标还没缩放就被拒绝？</summary><p>原始目标图须满足单轴 100 万像素、总面积 1 亿像素的上限。原图超限时，请先在外部将目标图片缩小，再重新选择。</p></details>
     <details><summary>删除图片并清理后，为什么重新建库又出现了？</summary><p>清理只同步图库中已缺失图片的记录，不修改原始素材。重新从仍包含这些图片的来源建库或追加时，它们可能再次被导入。要避免重新加入，请先整理来源素材，再建库。</p></details>
     <details><summary>为什么刷新后某些开关仍然勾选？</summary><p>页面会恢复你上次的表单草稿，包括勾选状态。“默认关闭”表示新表单的初始设置；开始新任务前可以调整已恢复的选项。</p></details>
   </section>
@@ -1893,9 +1893,11 @@ function buildMosaicPayload(previewOnly = false) {
   if (targetSize) {
     if (!commandShell.isTargetPercentage(targetSize)) {
       const pixels = targetSize.match(/^(\d+|auto)[xX](\d+|auto)$/)?.slice(1).filter(axis => axis !== 'auto').map(Number);
-      if (!pixels?.length || pixels.some(axis => axis < 1 || axis > 1000000) ||
-          (pixels.length === 2 && pixels[0] * pixels[1] > 100000000)) {
+      if (!pixels?.length || pixels.some(axis => axis < 1 || axis > 1000000)) {
         throw uiFieldError('m-target-size', '须填写有效的像素尺寸（如 1200xauto），或最多三位小数的正百分比');
+      }
+      if (pixels.length === 2 && pixels[0] * pixels[1] > 10_000_000_000) {
+        throw uiFieldError('m-target-size', '匹配前目标尺寸不能超过 100 亿像素');
       }
     }
     payload.targetSize = targetSize;

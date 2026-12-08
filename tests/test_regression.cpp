@@ -547,8 +547,23 @@ TEST_CASE("target size resolves pixel and percentage requests before matching")
     std::string detail;
     config.targetPercentMilli = 200000;
     CHECK_FALSE(resolveTargetGeometry(600000, 1, config, geometry, detail));
-    CHECK_FALSE(resolveTargetGeometry(6000, 6000, config, geometry, detail));
+    REQUIRE(resolveTargetGeometry(6000, 6000, config, geometry, detail));
+    CHECK(geometry.width == 12000);
+    CHECK(geometry.height == 12000);
     CHECK_FALSE(resolveTargetGeometry(10000, 10001, config, geometry, detail));
+
+    config.targetPercentMilli = 1000000;
+    REQUIRE(resolveTargetGeometry(10000, 10000, config, geometry, detail));
+    CHECK(geometry.width == 100000);
+    CHECK(geometry.height == 100000);
+    config.targetPercentMilli = 1000010;
+    CHECK_FALSE(resolveTargetGeometry(10000, 10000, config, geometry, detail));
+
+    config.targetPercentMilli = 0;
+    config.outW = config.outH = 100000;
+    REQUIRE(resolveTargetGeometry(100, 100, config, geometry, detail));
+    ++config.outH;
+    CHECK_FALSE(resolveTargetGeometry(100, 100, config, geometry, detail));
 }
 
 TEST_CASE("output plans match explicit tiles and published directory files")

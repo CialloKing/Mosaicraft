@@ -436,27 +436,18 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
         }
         return false;
     }
-    if (!validImageSize(target.cols, target.rows))
+    TargetGeometry geometry;
+    std::string targetError;
+    if (!reusedTarget && !resolveTargetGeometry(target.cols, target.rows, cfg, geometry, targetError))
     {
-        {
-            std::ostringstream detail;
-            detail << "Target exceeds 100 million pixels.";
-            runtime.fail("invalid_argument", detail.str(), "config");
-        }
-        return false;
+        return runtime.fail("invalid_argument", targetError, "config");
     }
 
     // 统计按原图像素去重；缩放、补边及输出方式不应改变目标身份。
     const auto targetHash = m_preview || m_matchOnly ? std::string{} : targetUsageHash(target);
 
-    TargetGeometry geometry;
     if (!reusedTarget)
     {
-        std::string error;
-        if (!resolveTargetGeometry(target.cols, target.rows, cfg, geometry, error))
-        {
-            return runtime.fail("invalid_argument", error, "config");
-        }
         resizeTarget(target, geometry);
     }
     const int tilesX = (target.cols + cfg.tileW - 1) / cfg.tileW;

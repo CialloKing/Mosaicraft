@@ -73,7 +73,8 @@ MosaicEngine::Config targetConfig(const json &manifest)
         const auto &preparation = manifest.at("targetPreparation");
         const auto &resize = preparation.at("resize");
         if (!resize.is_array() || resize.size() != 2 || !resize[0].is_number_integer() ||
-            !resize[1].is_number_integer() || !validImageSize(resize[0].get<int64_t>(), resize[1].get<int64_t>()))
+            !resize[1].is_number_integer() ||
+            !validImageSize(resize[0].get<int64_t>(), resize[1].get<int64_t>(), kMaxResizedTargetPixels))
         {
             throw std::invalid_argument("invalid project target preparation");
         }
@@ -216,9 +217,9 @@ Project loadProject(const std::string &input, RuntimeContext *runtime = nullptr)
     const auto &targetResource = *resourceTable.at(m.at("target").get<std::string>());
     TargetGeometry geometry;
     std::string error;
+    // 补边从已验证的工作图和匹配 Tile 推导，取整后允许超过切块前的像素上限。
     if (!resolveTargetGeometry(targetResource.at("width"), targetResource.at("height"), targetConfig(m),
                                geometry, error) || geometry.columns != columns || geometry.rows != rows ||
-        !validImageSize(columns * match[0], rows * match[1]) ||
         (!m.contains("targetPreparation") &&
          (targetResource.at("width") != columns * match[0] || targetResource.at("height") != rows * match[1])))
     {
