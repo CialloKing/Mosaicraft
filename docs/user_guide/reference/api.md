@@ -15,9 +15,9 @@ Both entries call the same core services for mosaic generation, library building
 `/api/info` 在 `entryPoints` 中暴露相同的入口边界，调用方可据此区分当前入口和支持的可执行入口集合。
 `/api/info` exposes the same entry point boundary in `entryPoints`, so callers can distinguish the current entry from the supported executable entry set.
 
-当前源码 API 为 **1.13**，主版本保持 **1**。1.13 移除了亮度扰动。从生成请求中删除 `colorAdjust` 和 `colorStrength`，从回导请求中删除 `brightnessJitter`，即使原值为 `false` 或 `0`。1.12 为图库统计新增中性色阈值和颜色联合分桶。1.11 引入 `cudaSessions` 和 `cudaRetune`，当前支持真人与动漫的归一化和新建图库。1.10 向新建图库请求开放 `cropMode` 和 `cropDevice`。1.9 为归一化新增 `cropDevice`，1.8 新增 `cropMode`。1.7 从清理预览移除了 `tinyPath`、`lbpPath`，并从版本信息移除了 `featurePack`。依赖这些字段的客户端需要更新。图库版本仍为 1，缺少 `image_features` 的旧图库必须在新目录重建。
+当前源码 API 为 **1.14**，主版本保持 **1**。1.14 新增可查询进度的异步图库操作和覆盖分析。1.13 移除了亮度扰动。从生成请求中删除 `colorAdjust` 和 `colorStrength`，从回导请求中删除 `brightnessJitter`，即使原值为 `false` 或 `0`。1.12 为图库统计新增中性色阈值和颜色联合分桶。1.11 引入 `cudaSessions` 和 `cudaRetune`，当前支持真人与动漫的归一化和新建图库。1.10 向新建图库请求开放 `cropMode` 和 `cropDevice`。1.9 为归一化新增 `cropDevice`，1.8 新增 `cropMode`。1.7 从清理预览移除了 `tinyPath`、`lbpPath`，并从版本信息移除了 `featurePack`。依赖这些字段的客户端需要更新。图库版本仍为 1，缺少 `image_features` 的旧图库必须在新目录重建。
 
-API **1.13** removes brightness jitter. Delete `colorAdjust` and `colorStrength` from mosaic requests and `brightnessJitter` from render requests, including when the old value is `false` or `0`. API **1.12** adds the neutral chroma threshold and joint color histograms to library statistics. API **1.11** introduces `cudaSessions` and `cudaRetune`, now available for real and anime modes in normalization and new library builds. API **1.10** accepts `cropMode` and `cropDevice` for new library builds. API **1.9** adds `cropDevice` to smart normalization. API **1.8** adds `cropMode` to normalization requests. API **1.7** removes `tinyPath` and `lbpPath` from purge preview entries and `featurePack` from version discovery. Rebuild file-backed libraries in a new directory.
+API **1.14** adds asynchronous library operations and coverage analysis with progress reporting. API **1.13** removes brightness jitter. Delete `colorAdjust` and `colorStrength` from mosaic requests and `brightnessJitter` from render requests, including when the old value is `false` or `0`. API **1.12** adds the neutral chroma threshold and joint color histograms to library statistics. API **1.11** introduces `cudaSessions` and `cudaRetune`, now available for real and anime modes in normalization and new library builds. API **1.10** accepts `cropMode` and `cropDevice` for new library builds. API **1.9** adds `cropDevice` to smart normalization. API **1.8** adds `cropMode` to normalization requests. API **1.7** removes `tinyPath` and `lbpPath` from purge preview entries and `featurePack` from version discovery. Rebuild file-backed libraries in a new directory.
 
 从 **1.6** 起，生成、规划、覆盖分析和预览请求用统一的 `targetSize`（例如 `"50%"` 或 `"1200xauto"`）；旧 `upscale` 字段即使是 `1` 也会被拒绝。`outW` / `outH` 仍可单独使用，不能与 `targetSize` 同传。单独使用旧 `upscale: 2` 的请求可改为 `targetSize: "200%"` 以得到相同工作尺寸，但不保证缩放后的像素或选图一致。
 
@@ -280,6 +280,16 @@ Ordering reuses stored mean LAB: chroma below 0.5 enters the grayscale group; co
 
 同一图库的建库与读取、生成、维护通过文件锁协调。存在未恢复的重排日志时，普通操作和清理预览、执行均返回失败；`appendMode: true` 在独占锁内先恢复，再继续追加。目标被未索引文件占用或旧图库图片需要跨卷移动时，建库失败并保留已有图片。
 An operation lock coordinates builds with library readers and maintenance. Busy libraries and pending rename journals fail database operations; a build recovers pending renames. Unindexed destination conflicts and cross-volume moves of indexed images fail without overwriting existing images.
+
+### `POST /api/jobs/database`
+
+请求体为 `{"action":"stats","request":{"dbPath":"path/to/mosaicraft.db"}}`。可用的 `action` 为 `stats`、`health`、`usage`、`export` 和 `purge`。其中 `request` 使用对应同步接口的 JSON 参数，分别见 `/api/db/stats`、`/api/db/health`、`/api/db/usage`、`/api/db/usage/export`、`/api/db/purge`。
+
+响应为 HTTP 202。用返回的 `job.id` 查询任务详情和阶段进度，完成后从 `job.database[<action>]` 读取结果。
+
+### `POST /api/jobs/mosaic-coverage`
+
+请求体与同步 `POST /api/mosaic/coverage` 相同。响应为 HTTP 202，可用 `job.id` 查询任务进度。任务成功后，`job.coverage` 返回目标和图库的颜色分布及亮度覆盖网格。
 
 ### `GET /api/jobs`
 
