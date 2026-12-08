@@ -55,16 +55,16 @@ public:
     }
 
     bool reclaim(std::shared_ptr<const mosaicraft::EditorTileRaster> raster,
-                 std::shared_ptr<QTemporaryDir> directory, size_t bytes)
+                 std::shared_ptr<QTemporaryDir> directory, size_t bytes, std::chrono::milliseconds slice)
     {
         if (!raster || !raster->canSpillMaterials())
         {
             return false;
         }
-        return spills.tryStart([raster = std::move(raster), directory = std::move(directory), bytes]
+        return spills.tryStart([raster = std::move(raster), directory = std::move(directory), bytes, slice]
         {
             // 保持快照目录存活，磁盘回收无需占用视口解码线程。
-            raster->spillMaterials(bytes);
+            raster->spillMaterials(bytes, slice);
         });
     }
 
@@ -767,7 +767,8 @@ void PreviewImage::suspendFullWarmup(bool suspended)
 
 bool PreviewImage::reclaimSnapshot(size_t bytes)
 {
-    return raster && PreviewTileLoader::instance().reclaim(raster, directory, bytes);
+    return raster && PreviewTileLoader::instance().reclaim(raster, directory, bytes,
+                                                          std::chrono::milliseconds(repaintTimer.interval()));
 }
 
 qreal PreviewImage::detailLatency() const

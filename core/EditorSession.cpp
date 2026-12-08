@@ -28,6 +28,11 @@
 #include <thread>
 #include <unordered_map>
 #include <utility>
+#ifndef _WIN32
+#include <cerrno>
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 namespace mosaicraft
 {
@@ -75,12 +80,89 @@ public:
 
 struct EditorMaterialFile
 {
+    ~EditorMaterialFile()
+    {
+#ifdef _WIN32
+        if (reader != INVALID_HANDLE_VALUE)
+        {
+            CloseHandle(reader);
+        }
+#else
+        if (reader >= 0)
+        {
+            close(reader);
+        }
+#endif
+    }
+
+    std::vector<uint8_t> read(const std::filesystem::path &path, uint64_t offset, size_t length)
+    {
+        // 一个快照保留一个句柄。按偏移读，解码不持有读锁或写锁。
+        std::unique_lock lock(readerMutex);
+#ifdef _WIN32
+        if (reader == INVALID_HANDLE_VALUE)
+        {
+            reader = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                 nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        }
+        const auto input = reader;
+        lock.unlock();
+        if (input == INVALID_HANDLE_VALUE)
+        {
+            return {};
+        }
+        std::vector<uint8_t> bytes(length);
+        OVERLAPPED position{};
+        position.Offset = static_cast<DWORD>(offset);
+        position.OffsetHigh = static_cast<DWORD>(offset >> 32);
+        DWORD count = 0;
+        if (!ReadFile(input, bytes.data(), static_cast<DWORD>(length), &count, &position) || count != length)
+        {
+            return {};
+        }
+#else
+        if (reader < 0)
+        {
+            reader = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+        }
+        const auto input = reader;
+        lock.unlock();
+        if (input < 0 || offset > uint64_t(std::numeric_limits<off_t>::max()) - length)
+        {
+            return {};
+        }
+        std::vector<uint8_t> bytes(length);
+        size_t completed = 0;
+        while (completed < length)
+        {
+            const auto count = pread(input, bytes.data() + completed, length - completed, static_cast<off_t>(offset + completed));
+            if (count < 0 && errno == EINTR)
+            {
+                continue;
+            }
+            if (count <= 0)
+            {
+                return {};
+            }
+            completed += static_cast<size_t>(count);
+        }
+#endif
+        return bytes;
+    }
+
     std::shared_ptr<ImageCache> decoded = std::make_shared<PreviewDecodedCache>();
     std::mutex writer;
     uint64_t end = 0;
+    double spillBytesPerSecond = 0;
     std::vector<std::weak_ptr<EditorMaterial>> pending;
     std::atomic<size_t> pendingCount{0};
     std::atomic<Clock::time_point> retryAfter{Clock::time_point::min()};
+    std::mutex readerMutex;
+#ifdef _WIN32
+    HANDLE reader = INVALID_HANDLE_VALUE;
+#else
+    int reader = -1;
+#endif
 };
 
 namespace
@@ -285,7 +367,7 @@ std::vector<uint8_t> captureMaterial(const PreviewAsset &source)
     return bytes;
 }
 
-cv::Mat readSnapshot(std::ifstream &input, const std::filesystem::path &file, const EditorTileSpan &span, cv::Size size)
+cv::Mat readSnapshot(EditorMaterialFile *materials, const std::filesystem::path &file, const EditorTileSpan &span, cv::Size size)
 {
     auto offset = span.offset;
     if (span.compressed)
@@ -306,11 +388,12 @@ cv::Mat readSnapshot(std::ifstream &input, const std::filesystem::path &file, co
     {
         return {};
     }
-    if (!input.is_open())
+    if (materials)
     {
-        input.open(file, std::ios::binary);
+        const auto bytes = materials->read(file, offset, static_cast<size_t>(span.bytes));
+        return bytes.empty() ? cv::Mat{} : decodeSnapshot(bytes, size);
     }
-    input.clear();
+    std::ifstream input(file, std::ios::binary);
     input.seekg(static_cast<std::streamoff>(offset));
     const auto bytes = readCompressed(input, static_cast<size_t>(span.bytes));
     return bytes.empty() ? cv::Mat{} : decodeSnapshot(bytes, size);
@@ -862,15 +945,27 @@ bool EditorTileRaster::canSpillMaterials() const
            Clock::now() >= materials->retryAfter.load(std::memory_order_relaxed);
 }
 
-size_t EditorTileRaster::spillMaterials(size_t bytes, const std::atomic_bool *canceled) const
+static size_t spillMaterials(const EditorTileRaster &raster, size_t bytes, const std::atomic_bool *canceled,
+                             std::chrono::milliseconds slice)
 {
-    if (!bytes || !canSpillMaterials())
+    if (!bytes || !raster.canSpillMaterials())
     {
         return 0;
     }
+    const auto &materials = raster.materials;
     try
     {
-        PreviewMaterialWriter output(file, *materials, 0);
+        PreviewMaterialWriter output(raster.file, *materials, 0);
+        const auto started = Clock::now();
+        if (slice.count() > 0)
+        {
+            // 首批只迁移一个素材用于采样，后续批量以预算缺口和实际写盘速率为边界。
+            const auto measured = materials->spillBytesPerSecond * std::chrono::duration<double>(slice).count();
+            if (measured < bytes)
+            {
+                bytes = std::max<size_t>(1, static_cast<size_t>(measured));
+            }
+        }
         auto &pending = materials->pending;
         struct Written
         {
@@ -906,6 +1001,11 @@ size_t EditorTileRaster::spillMaterials(size_t bytes, const std::atomic_bool *ca
             return 0;
         }
         output.close();
+        const auto elapsed = std::chrono::duration<double>(Clock::now() - started).count();
+        if (migrated && elapsed > 0)
+        {
+            materials->spillBytesPerSecond = migrated / elapsed;
+        }
         // 写入失败时没有跨度被发布。在途解码保有自己的压缩字节引用。
         for (const auto &item : written)
         {
@@ -924,6 +1024,16 @@ size_t EditorTileRaster::spillMaterials(size_t bytes, const std::atomic_bool *ca
     }
 }
 
+size_t EditorTileRaster::spillMaterials(size_t bytes, const std::atomic_bool *canceled) const
+{
+    return mosaicraft::spillMaterials(*this, bytes, canceled, {});
+}
+
+size_t EditorTileRaster::spillMaterials(size_t bytes, std::chrono::milliseconds slice) const
+{
+    return mosaicraft::spillMaterials(*this, bytes, nullptr, slice);
+}
+
 std::shared_ptr<ImageCache> EditorTileRaster::decodedCache() const
 {
     return materials ? materials->decoded : nullptr;
@@ -933,8 +1043,7 @@ EditorPixels EditorTileRaster::original(const EditorTileSpan &span, uint32_t key
 {
     const auto read = [&]
     {
-        std::ifstream input;
-        return readSnapshot(input, file, span, {});
+        return readSnapshot(materials.get(), file, span, {});
     };
     if (const auto cache = decodedCache())
     {
@@ -967,8 +1076,7 @@ EditorPixels EditorTileRaster::load(const EditorTileSpan &span, uint32_t key, si
     {
         native = base.getSharedWithLoader(int(key), width, height, [&]
         {
-            std::ifstream input;
-            return readSnapshot(input, file, span, {width, height});
+            return readSnapshot(materials.get(), file, span, {width, height});
         });
     }
     if (!native || !reference)

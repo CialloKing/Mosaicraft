@@ -3,6 +3,7 @@
 #include "MosaicService.h"
 
 #include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -58,6 +59,7 @@ struct EditorTileRaster
     EditorPixels original(const EditorTileSpan &span, uint32_t key, bool evict = true) const;
     bool canSpillMaterials() const;
     size_t spillMaterials(size_t bytes, const std::atomic_bool *canceled = nullptr) const;
+    size_t spillMaterials(size_t bytes, std::chrono::milliseconds slice) const;
 };
 
 size_t editorSnapshotResidentBytes();
