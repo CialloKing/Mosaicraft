@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "DeepZoomLayout.h"
+#include "HostMemory.h"
 #include "ImageCache.h"
 #include "OutputPublication.h"
 #include "UnicodeIO.h"
@@ -94,11 +95,17 @@ public:
             }
         }
 
-        constexpr size_t sourceCacheBudget = 32ULL * 1024 * 1024;
+        const auto tileBytes = uint64_t(tileW) * tileH * 3;
+        const auto hostBudget = hostBufferBudget(32 * hostMiB, 2 * hostGiB, 4);
+        // 保留同时写出和紧接着会访问的切片行，窄画布也能覆盖在途窗口。
+        const auto columns = DeepZoomLevel::tiles(totalW);
+        const auto parallelRows = (workers.size() + columns - 1) / columns + 1;
+        const auto band = uint64_t(cols) * std::min<uint64_t>(rows, parallelRows * dziTileSize / tileH + 3);
+        const auto sourceCacheBudget = static_cast<size_t>(std::min<uint64_t>(band, hostBudget / tileBytes) * tileBytes);
         const bool reuseSource = ((totalW > dziTileSize && dziTileSize % tileW != 0) ||
                                   (totalH > dziTileSize && dziTileSize % tileH != 0)) &&
                                  uint64_t(cols) * rows <= std::numeric_limits<int>::max() &&
-                                 uint64_t(tileW) * tileH <= sourceCacheBudget / 3;
+                                 sourceCacheBudget > 0;
         ImageCache sourceCache(sourceCacheBudget, benchmark);
         const auto readSourceTile = [&](int c, int r) -> cv::Mat
         {
