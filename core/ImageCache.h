@@ -218,6 +218,23 @@ class ImageCache
         return image ? image->clone() : cv::Mat{};
     }
 
+    Image find(int id, int width, int height) const
+    {
+        const std::lock_guard lock(m_mutex);
+        const auto found = m_entries.find(Key{id, width, height});
+        return found == m_entries.end() ? Image{} : found->second.image;
+    }
+
+    void remove(int id, int width, int height)
+    {
+        const std::lock_guard lock(m_mutex);
+        const auto found = m_entries.find(Key{id, width, height});
+        if (found != m_entries.end())
+        {
+            erase(found);
+        }
+    }
+
     void setBudget(size_t bytes)
     {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -233,13 +250,13 @@ class ImageCache
     }
 
     // 已解码的像素可填充剩余额度，不能挤掉正在使用的缓存。
-    void insertIfSpace(int id, const cv::Mat &pixels)
+    void insertIfSpace(int id, const cv::Mat &pixels, bool original = false)
     {
         if (pixels.empty())
         {
             return;
         }
-        const Key key{id, pixels.cols, pixels.rows};
+        const Key key{id, original ? 0 : pixels.cols, original ? 0 : pixels.rows};
         const auto bytes = pixels.total() * pixels.elemSize();
         const std::lock_guard lock(m_mutex);
         if (bytes <= m_budget - m_bytes && !m_entries.count(key))

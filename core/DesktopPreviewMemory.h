@@ -52,6 +52,9 @@ inline size_t desktopPixelBudget(PreviewPixels owner, int percent, uint64_t tota
 
 HostMemorySample desktopMemorySample();
 
+// 离屏回归用固定主机样本，避免其他进程的内存波动改变测试路径。
+void setDesktopMemoryTestSample(HostMemorySample sample);
+
 inline size_t desktopPixelBudget(PreviewPixels owner, int percent, uint64_t resident)
 {
     const auto sample = desktopMemorySample();

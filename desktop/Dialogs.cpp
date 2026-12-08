@@ -132,10 +132,10 @@ bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const
     uint64_t totalMemory = 0;
     const auto updateBudget = [&]
     {
-        form.memoryBudgetValue->setText(totalMemory
-            ? memoryAmount(mosaicraft::desktopPixelBudget(mosaicraft::PreviewPixels::Canvas,
-                form.previewMemoryPercent->value(), 0))
-            : QStringLiteral("—"));
+        const int percent = form.previewMemoryPercent->value();
+        const auto bytes = percent > 0 ? mosaicraft::desktopPreviewMemoryLimit(totalMemory, percent)
+            : mosaicraft::desktopPixelBudget(mosaicraft::PreviewPixels::Canvas, 0, 0);
+        form.memoryBudgetValue->setText(totalMemory ? memoryAmount(bytes) : QStringLiteral("—"));
     };
     const auto refreshMemory = [&]
     {

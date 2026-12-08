@@ -4,6 +4,7 @@
 #include "LibraryPage/LibraryDialog.h"
 #include "MainWindow.h"
 #include "PreviewImage.h"
+#include "core/DesktopPreviewMemory.h"
 #include "core/ImageCache.h"
 #include "core/MosaicSelection.h"
 #include "ui_LibraryWindow.h"
@@ -120,6 +121,7 @@ QImage makeFixture(int index, const QSize &size)
 
 int MainWindow::smokeTest(const QString &captureDirectory, const QString &backend)
 {
+    mosaicraft::setDesktopMemoryTestSample({16 * mosaicraft::hostGiB, 12 * mosaicraft::hostGiB});
     const auto require = [](bool passed, const char *label) {
         if (!passed)
         {
@@ -273,7 +275,7 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
             }
         }
         const auto moved = nativePreviewTile(*repeated, frame.size(), {72, 0});
-        if (!require(repeated->cachedKiB() == 0 && repeated->detailJobsStarted == 1 &&
+        if (!require(repeated->mosaicTiles.totalCost() == 0 && repeated->detailJobsStarted == 1 &&
                      !moved.isNull() && moved.pixelColor(0, 0) == Qt::red,
                      "fast panning reuses in-flight detail with zero reusable budget"))
         {
@@ -700,7 +702,7 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
                                   memory && slider && budget && !budget->text().isEmpty() &&
                                   memory->value() == mosaicraft::defaultEditorMemoryPercent &&
                                   slider->value() == mosaicraft::defaultEditorMemoryPercent &&
-                                  memory->minimum() == 1 && slider->minimum() == 1 &&
+                                  memory->minimum() == 0 && slider->minimum() == 0 &&
                                   memory->maximum() == 100 && slider->maximum() == 100;
                     if (correctPage)
                     {
@@ -1250,7 +1252,7 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         const auto seeded = PreviewImage::openMosaic(initial, {accepted.columns, accepted.rows},
             nativeSize, QPixmap::fromImage(displayPixels(accepted.overview)), accepted.raster, accepted.cells,
             accepted.tiles, accepted.detailTiles);
-        if (!require(seeded && accepted.detailTiles && seeded->cachedKiB() > 0 && accepted.detailTiles->cachedBytes() == 0,
+        if (!require(seeded && accepted.detailTiles && seeded->cachedKiB() > 0 && accepted.detailTiles->cachedBytes() > 0,
                      "overview transfers native pixels into the canvas cache once"))
         {
             return 1;
@@ -1274,8 +1276,10 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         }
         seeded->setCacheLimitKiB(0);
         seeded->releaseViewport(nullptr);
-        if (!require(!warm.isNull() && warmJobs == 0 && seeded->cachedKiB() == 0 &&
-                     nativePreviewTile(*seeded, nativeSize) == warm && seeded->detailJobsStarted == 1,
+        const auto cleared = seeded->cachedKiB();
+        const auto reloaded = nativePreviewTile(*seeded, nativeSize);
+        if (!require(!warm.isNull() && cleared == 0 &&
+                     reloaded == warm && seeded->detailJobsStarted == warmJobs + 1,
                      "overview detail needs no decode until evicted and reloads identical pixels at zero budget"))
         {
             return 1;

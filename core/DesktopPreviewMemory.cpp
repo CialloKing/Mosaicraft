@@ -10,10 +10,10 @@ namespace
 using Clock = std::chrono::steady_clock;
 std::mutex memoryMutex;
 HostMemorySample latest;
+HostMemorySample testSample;
 Clock::time_point nextSample = Clock::time_point::min();
 uint64_t outputBase = 0;
 uint64_t outputReserved = 0;
-thread_local unsigned desktopOutputs = 0;
 
 HostMemorySample readDesktopMemory(bool phaseChanged)
 {
@@ -21,7 +21,7 @@ HostMemorySample readDesktopMemory(bool phaseChanged)
     const auto now = Clock::now();
     if (phaseChanged || now >= nextSample)
     {
-        latest = sampleHostMemory();
+        latest = testSample.total ? testSample : sampleHostMemory();
         nextSample = now + std::chrono::seconds(1);
     }
     auto sample = latest;
@@ -39,25 +39,33 @@ HostMemorySample desktopMemorySample()
     return readDesktopMemory(false);
 }
 
-DesktopOutputScope::DesktopOutputScope()
+void setDesktopMemoryTestSample(HostMemorySample sample)
 {
-    ++desktopOutputs;
+    const std::lock_guard lock(memoryMutex);
+    testSample = sample;
+    nextSample = Clock::time_point::min();
 }
 
-DesktopOutputScope::~DesktopOutputScope()
+DesktopOutputScope::DesktopOutputScope() = default;
+
+DesktopOutputScope::~DesktopOutputScope() = default;
+
+size_t hostBufferBudget(unsigned share)
 {
-    --desktopOutputs;
+    const auto sample = desktopMemorySample();
+    return static_cast<size_t>(std::min<uint64_t>(SIZE_MAX,
+        hostMemoryHeadroom(sample.total, sample.available) / share));
 }
 
 HostMemorySample outputHostMemory()
 {
     // 阶段交接要重新读取余量，校验期间已经驻留的贴图由写出预算单独计入。
-    return desktopOutputs ? readDesktopMemory(true) : sampleHostMemory();
+    return readDesktopMemory(true);
 }
 
 DesktopOutputReservation::DesktopOutputReservation(HostMemorySample sample, uint64_t bytes)
 {
-    if (!desktopOutputs || !sample.total || !bytes)
+    if (!sample.total || !bytes)
     {
         return;
     }

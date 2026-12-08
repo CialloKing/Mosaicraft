@@ -20,6 +20,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
+#include <future>
 #include <limits>
 #include <mutex>
 #include <random>
@@ -34,7 +35,7 @@ namespace mosaicraft
 namespace
 {
 constexpr int previewEdge = 1800;
-constexpr size_t maxPreviewSeed = 128 * hostMiB;
+using MaterialBytes = std::shared_ptr<const std::vector<uint8_t>>;
 using Clock = std::chrono::steady_clock;
 
 std::atomic<size_t> residentMaterials{0};
@@ -42,7 +43,7 @@ std::mutex materialAdmission;
 
 struct ResidentMaterial
 {
-    explicit ResidentMaterial(std::vector<uint8_t> &&data) : bytes(std::move(data))
+    explicit ResidentMaterial(MaterialBytes data) : owner(std::move(data)), bytes(*owner)
     {
         residentMaterials.fetch_add(bytes.capacity(), std::memory_order_relaxed);
     }
@@ -52,7 +53,8 @@ struct ResidentMaterial
         residentMaterials.fetch_sub(bytes.capacity(), std::memory_order_relaxed);
     }
 
-    const std::vector<uint8_t> bytes;
+    const MaterialBytes owner;
+    const std::vector<uint8_t> &bytes;
 };
 
 } // namespace
@@ -64,8 +66,16 @@ struct EditorMaterial
     uint64_t offset = 0;
 };
 
+// 每个快照有自己的解码键空间，追加素材时已发布的键保持不变。
+class PreviewDecodedCache final : public ImageCache
+{
+public:
+    PreviewDecodedCache() : ImageCache(0) {}
+};
+
 struct EditorMaterialFile
 {
+    std::shared_ptr<ImageCache> decoded = std::make_shared<PreviewDecodedCache>();
     std::mutex writer;
     uint64_t end = 0;
     std::vector<std::weak_ptr<EditorMaterial>> pending;
@@ -83,16 +93,16 @@ public:
     {
     }
 
-    EditorTileSpan append(std::vector<uint8_t> &bytes)
+    EditorTileSpan append(const MaterialBytes &bytes)
     {
-        const auto size = bytes.size();
+        const auto size = bytes->size();
         if (auto material = retain(bytes))
         {
             m_state.pending.emplace_back(material);
             m_state.pendingCount.store(m_state.pending.size(), std::memory_order_relaxed);
             return {0, size, std::move(material)};
         }
-        return {appendDisk(bytes), size, {}};
+        return {appendDisk(*bytes), size, {}};
     }
 
     uint64_t appendDisk(const std::vector<uint8_t> &bytes)
@@ -131,7 +141,7 @@ public:
     }
 
 private:
-    std::shared_ptr<EditorMaterial> retain(std::vector<uint8_t> &bytes)
+    std::shared_ptr<EditorMaterial> retain(const MaterialBytes &bytes)
     {
         const std::lock_guard lock(materialAdmission);
         const auto resident = residentMaterials.load(std::memory_order_relaxed);
@@ -141,14 +151,16 @@ private:
             m_limit = desktopPixelBudget(PreviewPixels::Snapshot, m_memoryPercent, resident);
             m_nextSample = now + std::chrono::seconds(1);
         }
-        if (resident > m_limit || bytes.capacity() > m_limit - resident)
+        if (resident > m_limit || bytes->capacity() > m_limit - resident)
         {
             return {};
         }
         try
         {
             // 同一份压缩字节由会话、画布和在途读取共享，最后一个引用释放时归还预算。
-            return EditorTileSpan::fromMemory(std::move(bytes)).compressed;
+            auto material = std::make_shared<EditorMaterial>();
+            material->resident = std::make_shared<ResidentMaterial>(bytes);
+            return material;
         }
         catch (const std::bad_alloc &)
         {
@@ -219,7 +231,7 @@ int boundary(int cell, int cells, int pixels)
     return static_cast<int>((int64_t(cell) * pixels + cells - 1) / cells);
 }
 
-cv::Mat decodeSnapshot(const std::vector<uint8_t> &bytes, cv::Size size, cv::Mat *native, cv::Size nativeSize)
+cv::Mat decodeSnapshot(const std::vector<uint8_t> &bytes, cv::Size size)
 {
     cv::Mat source;
     try
@@ -230,12 +242,7 @@ cv::Mat decodeSnapshot(const std::vector<uint8_t> &bytes, cv::Size size, cv::Mat
     {
         return {};
     }
-    // 只交接已经解码到目标尺寸的像素。总览仍从源尺寸一次缩放。
-    if (native && source.size() == nativeSize)
-    {
-        *native = source;
-    }
-    if (source.empty() || source.size() == size)
+    if (source.empty() || size.empty() || source.size() == size)
     {
         return source;
     }
@@ -278,8 +285,7 @@ std::vector<uint8_t> captureMaterial(const PreviewAsset &source)
     return bytes;
 }
 
-cv::Mat readSnapshot(std::ifstream &input, const std::filesystem::path &file, const EditorTileSpan &span, cv::Size size,
-                     cv::Mat *native = nullptr, cv::Size nativeSize = {})
+cv::Mat readSnapshot(std::ifstream &input, const std::filesystem::path &file, const EditorTileSpan &span, cv::Size size)
 {
     auto offset = span.offset;
     if (span.compressed)
@@ -292,7 +298,7 @@ cv::Mat readSnapshot(std::ifstream &input, const std::filesystem::path &file, co
         }
         if (resident)
         {
-            return decodeSnapshot(resident->bytes, size, native, nativeSize);
+            return decodeSnapshot(resident->bytes, size);
         }
     }
     if (!span.bytes || span.bytes > uint64_t(INT_MAX) ||
@@ -307,7 +313,7 @@ cv::Mat readSnapshot(std::ifstream &input, const std::filesystem::path &file, co
     input.clear();
     input.seekg(static_cast<std::streamoff>(offset));
     const auto bytes = readCompressed(input, static_cast<size_t>(span.bytes));
-    return bytes.empty() ? cv::Mat{} : decodeSnapshot(bytes, size, native, nativeSize);
+    return bytes.empty() ? cv::Mat{} : decodeSnapshot(bytes, size);
 }
 
 // 先画中间的一块，再画其余互不重叠的格子。用全图顺序填满缓存只会预热画布的一侧。
@@ -346,7 +352,43 @@ struct EditorFrame
     std::vector<uint32_t> cells;
     uint64_t snapshotBytes = 0;
 
-    void paintOverview(size_t position, uint32_t key, const EditorTileSpan &span, std::ifstream &input, ImageCache &cache,
+    cv::Rect overviewRegion(int column, int row) const
+    {
+        const auto left = boundary(column, raster->columns, image.cols);
+        const auto right = boundary(column + 1, raster->columns, image.cols);
+        const auto top = boundary(row, raster->rows, image.rows);
+        const auto bottom = boundary(row + 1, raster->rows, image.rows);
+        return {left, top, right - left, bottom - top};
+    }
+
+    void paintPixels(size_t position, const cv::Mat &pixels)
+    {
+        if (pixels.empty())
+        {
+            return;
+        }
+        const auto region = overviewRegion(int(position % raster->columns), int(position / raster->columns));
+        auto target = image(region);
+        ImageCache::resizeTile(pixels, region.size()).copyTo(target);
+        if (!reference.empty())
+        {
+            cv::addWeighted(target, 1 - raster->overlay, reference(region), raster->overlay, 0, target);
+        }
+    }
+
+    void createOverview(cv::Size fullSize)
+    {
+        const double scale = std::min(1.0, double(previewEdge) / std::max(fullSize.width, fullSize.height));
+        const cv::Size size(std::max(1, cvRound(fullSize.width * scale)),
+                            std::max(1, cvRound(fullSize.height * scale)));
+        image = cv::Mat::zeros(size, CV_8UC3);
+        if (raster->reference)
+        {
+            cv::resize(*raster->reference, reference, size, 0, 0, cv::INTER_AREA);
+        }
+    }
+
+    void paintOverview(size_t position, uint32_t key, const EditorTileSpan &span, ImageCache &cache,
                        ImageCache *seed = nullptr)
     {
         const auto column = static_cast<int>(position % raster->columns);
@@ -366,12 +408,15 @@ struct EditorFrame
             const auto pixels = cache.getSharedWithLoader(int(key), region.width, region.height, [&]
             {
                 cv::Mat native;
-                auto decoded = readSnapshot(input, raster->file, span, region.size(), seed ? &native : nullptr,
-                                            {raster->width, raster->height});
+                const auto original = raster->original(span, key);
+                if (original)
+                {
+                    native = *original;
+                }
+                auto decoded = ImageCache::resizeTile(native, region.size());
                 if (seed)
                 {
-                    // 同尺寸总览的缩放结果也是合法的高清素材。
-                    seed->insertIfSpace(int(key), region.size() == cv::Size(raster->width, raster->height) ? decoded : native);
+                    seed->insertIfSpace(int(key), native, true);
                 }
                 return decoded;
             });
@@ -401,18 +446,18 @@ struct EditorFrame
             return previous->second;
         }
         auto bytes = captureMaterial(asset->second);
-        const auto key = appendTile(bytes, output);
+        const auto key = appendTile(std::make_shared<const std::vector<uint8_t>>(std::move(bytes)), output);
         sharedTiles.emplace(id, key);
         return key;
     }
 
-    uint32_t appendTile(std::vector<uint8_t> &bytes, PreviewMaterialWriter &output)
+    uint32_t appendTile(const MaterialBytes &bytes, PreviewMaterialWriter &output)
     {
-        if (bytes.empty())
+        if (bytes->empty())
         {
             return 0;
         }
-        if (tiles.size() > size_t(INT_MAX) || bytes.size() > std::numeric_limits<uint64_t>::max() - snapshotBytes)
+        if (tiles.size() > size_t(INT_MAX) || bytes->size() > std::numeric_limits<uint64_t>::max() - snapshotBytes)
         {
             throw std::runtime_error("editor preview snapshot is too large");
         }
@@ -423,93 +468,213 @@ struct EditorFrame
     }
 
     void capture(const MosaicSelection &selection, PreviewMaterialWriter &output, RuntimeContext &runtime,
-                 int requestedThreads)
+                 int requestedThreads, int memoryPercent)
     {
-        runtime.stage("writing_preview");
-        const auto count = selection.imageIds.size();
-        cells.reserve(count);
-        runtime.advance("tiles", 0, count, "tiles");
-        const auto cpuCount = std::max(1u, std::thread::hardware_concurrency());
-        const auto workers = std::min({4u, cpuCount, requestedThreads > 0 ? unsigned(requestedThreads) : cpuCount});
-        if (workers == 1 || selection.assets.size() < 64)
-        {
-            for (size_t position = 0; position < count; ++position)
-            {
-                runtime.checkCanceled();
-                cells.push_back(storeTile(selection, position, output));
-                runtime.advance("tiles", position + 1, count, "tiles", position + 1 == count);
-            }
-            return;
-        }
-
-        struct Read
+        struct Material
         {
             const PreviewAsset *source;
-            uint32_t *key;
-            std::vector<uint8_t> bytes;
+            uint32_t key = 0;
+            std::vector<size_t> display;
         };
-        constexpr size_t batchSize = 64, maxCells = 1024;
-        const auto maxBytes = hostBufferBudget(16 * hostMiB, 128 * hostMiB, 32);
-        std::vector<Read> reads;
-        std::vector<const uint32_t *> pending;
-        reads.reserve(batchSize);
-        pending.reserve(maxCells);
-        WorkerPool pool(workers);
-        for (size_t position = 0; position < count;)
+        std::vector<Material> materials;
+        std::unordered_map<int, size_t> indices;
+        const auto count = selection.imageIds.size();
+        for (size_t position = 0; position < count; ++position)
         {
             runtime.checkCanceled();
-            size_t bytes = 0;
-            reads.clear();
-            pending.clear();
-            for (; position < count && pending.size() < maxCells && reads.size() < batchSize; ++position)
+            const auto id = selection.imageIds[position];
+            const auto asset = selection.assets.find(id);
+            if (asset == selection.assets.end())
             {
-                const auto id = selection.imageIds[position];
-                const auto previous = sharedTiles.find(id);
-                if (previous != sharedTiles.end())
-                {
-                    pending.push_back(&previous->second);
-                    continue;
-                }
-                const auto asset = selection.assets.find(id);
-                if (asset == selection.assets.end())
-                {
-                    pending.push_back(nullptr);
-                    continue;
-                }
-                const auto &source = asset->second;
-                const auto expected = source.bytes <= uintmax_t(INT_MAX) ? static_cast<size_t>(source.bytes) : 0;
-                // 超预算的单个素材独占一批，避免并行保留多个超大文件。
-                if (!reads.empty() && expected > maxBytes - bytes)
+                continue;
+            }
+            if (indices.try_emplace(id, materials.size()).second)
+            {
+                materials.push_back({&asset->second, 0, {}});
+            }
+            const auto column = int(position % raster->columns), row = int(position / raster->columns);
+            const auto area = overviewRegion(column, row);
+            if (!area.empty())
+            {
+                materials[indices.at(id)].display.push_back(position);
+            }
+        }
+
+        runtime.stage("writing_preview");
+        runtime.checkCanceled();
+        runtime.stage("composing_preview");
+        const auto total = size_t(std::min(raster->columns, image.cols)) * std::min(raster->rows, image.rows);
+        auto composed = total;
+        for (const auto &material : materials)
+        {
+            composed -= material.display.size();
+        }
+        runtime.advance("tiles", 0, total, "tiles", true);
+        const auto workers = static_cast<unsigned>(std::min<size_t>(cpuLimit(requestedThreads), materials.size()));
+        WorkerPool pool(std::max(1u, workers));
+        const auto tileBytes = uint64_t(raster->width) * raster->height * 3;
+        const size_t center = static_cast<size_t>(raster->rows / 2) * raster->columns + raster->columns / 2;
+        // 首次发布只保留中心工作集，后台高清有自己的调度时机。
+        const auto centerCols = std::max(1, image.cols / raster->width);
+        const auto centerRows = std::max(1, image.rows / raster->height);
+        const auto originalBytes = uint64_t(selection.featureWidth) * selection.featureHeight * 3;
+        const auto seedBytes = std::min<uint64_t>(overviewCacheBudget(memoryPercent, 0),
+            uint64_t(centerCols) * centerRows * (tileBytes + originalBytes));
+        detailTiles = raster->decodedCache();
+        detailTiles->setBudget(static_cast<size_t>(seedBytes));
+
+        size_t concurrency = 1;
+        double previousRate = 0;
+        for (size_t first = 0; first < materials.size();)
+        {
+            runtime.checkCanceled();
+            const auto started = Clock::now();
+            const auto budget = overviewCacheBudget(memoryPercent, detailTiles->cachedBytes()) / 2;
+            size_t last = first, reserved = 0;
+            for (; last < materials.size() && last - first < concurrency; ++last)
+            {
+                const auto &asset = *materials[last].source;
+                const auto compressed = asset.bytes <= uintmax_t(INT_MAX) ? asset.bytes : 0;
+                const auto demand = compressed + tileBytes;
+                if (last > first && demand > budget - reserved)
                 {
                     break;
                 }
-                bytes += std::min(expected, maxBytes);
-                // unordered_map 扩容不会使元素指针失效，同批的重复格子共用这一项。
-                auto &key = sharedTiles.emplace(id, 0).first->second;
-                reads.push_back({&source, &key, {}});
-                pending.push_back(&key);
+                reserved += static_cast<size_t>(std::min<uint64_t>(demand, budget - reserved));
             }
-            if (!reads.empty())
+            struct Read
             {
-                pool.run(reads.size(), [&](size_t index)
+                std::promise<MaterialBytes> bytes;
+                cv::Mat seed;
+                std::exception_ptr error;
+            };
+            std::vector<Read> reads(last - first);
+            std::vector<std::future<MaterialBytes>> ready;
+            ready.reserve(reads.size());
+            for (auto &read : reads)
+            {
+                ready.push_back(read.bytes.get_future());
+            }
+            std::atomic_bool stopped{false};
+            pool.start(reads.size(), [&](size_t index)
+            {
+                auto &read = reads[index];
+                const auto &material = materials[first + index];
+                bool delivered = false;
+                try
                 {
                     runtime.checkCanceled();
-                    auto &read = reads[index];
-                    read.bytes = captureMaterial(*read.source);
-                });
-                runtime.checkCanceled();
-                // 读取并行，仍按首次出现的顺序分配快照键并写入同一个文件。
-                for (auto &read : reads)
+                    if (stopped.load(std::memory_order_relaxed))
+                    {
+                        read.bytes.set_value({});
+                        return;
+                    }
+                    const auto bytes = std::make_shared<const std::vector<uint8_t>>(captureMaterial(*material.source));
+                    // 写入和合成各自持有压缩字节，磁盘素材不需要从快照重读。
+                    read.bytes.set_value(bytes);
+                    delivered = true;
+                    if (!material.display.empty() && !bytes->empty())
+                    {
+                        auto pixels = decodeSnapshot(*bytes, {});
+                        for (const auto position : material.display)
+                        {
+                            if (stopped.load(std::memory_order_relaxed))
+                            {
+                                return;
+                            }
+                            runtime.checkCanceled();
+                            paintPixels(position, pixels);
+                            if (!pixels.empty() &&
+                                std::abs(int(position / raster->columns) - int(center / raster->columns)) <= centerRows / 2 &&
+                                std::abs(int(position % raster->columns) - int(center % raster->columns)) <= centerCols / 2)
+                            {
+                                read.seed = pixels;
+                            }
+                        }
+                    }
+                }
+                catch (...)
                 {
-                    *read.key = appendTile(read.bytes, output);
+                    read.error = std::current_exception();
+                    if (!delivered)
+                    {
+                        read.bytes.set_exception(read.error);
+                    }
+                }
+            });
+            std::exception_ptr writeError;
+            try
+            {
+                for (size_t index = 0; index < reads.size(); ++index)
+                {
+                    runtime.checkCanceled();
+                    auto bytes = ready[index].get();
+                    if (bytes)
+                    {
+                        materials[first + index].key = appendTile(bytes, output);
+                    }
                 }
             }
-            for (const auto *key : pending)
+            catch (...)
             {
-                cells.push_back(key ? *key : 0);
+                writeError = std::current_exception();
+                stopped.store(true, std::memory_order_relaxed);
             }
-            runtime.advance("tiles", position, count, "tiles", position == count);
+            pool.wait();
+            if (writeError)
+            {
+                std::rethrow_exception(writeError);
+            }
+            for (size_t index = 0; index < reads.size(); ++index)
+            {
+                const auto &read = reads[index];
+                if (read.error)
+                {
+                    std::rethrow_exception(read.error);
+                }
+                const auto key = materials[first + index].key;
+                if (key)
+                {
+                    detailTiles->insertIfSpace(static_cast<int>(key), read.seed, true);
+                    if (!raster->reference && !read.seed.empty() && read.seed.size() != tileSize)
+                    {
+                        const auto resized = ImageCache::resizeTile(read.seed, tileSize);
+                        detailTiles->insertIfSpace(static_cast<int>(key), resized);
+                    }
+                }
+                composed += materials[first + index].display.size();
+            }
+            // 只扩有实际内存余量的批次，磁盘或 CPU 吞吐下降时退回上一档。
+            if (reads.size() == concurrency && workers > 1)
+            {
+                const auto elapsed = std::chrono::duration<double>(Clock::now() - started).count();
+                const auto rate = elapsed > 0 ? reads.size() / elapsed : previousRate;
+                if (rate >= previousRate && concurrency < workers)
+                {
+                    ++concurrency;
+                }
+                else if (rate < previousRate && concurrency > 1)
+                {
+                    --concurrency;
+                }
+                previousRate = rate;
+            }
+            first = last;
+            runtime.advance("tiles", composed, total, "tiles");
         }
+
+        sharedTiles.reserve(indices.size());
+        for (const auto &[id, index] : indices)
+        {
+            sharedTiles.emplace(id, materials[index].key);
+        }
+        cells.reserve(count);
+        for (const auto id : selection.imageIds)
+        {
+            const auto key = sharedTiles.find(id);
+            cells.push_back(key != sharedTiles.end() ? key->second : 0);
+        }
+        runtime.advance("tiles", total, total, "tiles", true);
     }
 
     void compose(const MosaicSelection &selection, const MosaicRequest &request, const std::filesystem::path &files,
@@ -526,6 +691,7 @@ struct EditorFrame
             throw std::invalid_argument("editor preview dimensions exceed INT_MAX");
         }
         const auto snapshot = previous ? previous->raster->file : files / "materials.bin";
+        const cv::Size fullSize(static_cast<int>(width), static_cast<int>(height));
         uint64_t diskBytes = 0;
         raster = std::make_shared<const EditorTileRaster>(EditorTileRaster{snapshot,
             renderConfig.overlayStrength > 0 ? selection.referencePixels : nullptr, renderConfig.overlayStrength,
@@ -535,6 +701,7 @@ struct EditorFrame
         {
             throw std::invalid_argument("editor preview requires reference pixels for overlay");
         }
+        createOverview(fullSize);
 
         if (previous)
         {
@@ -542,6 +709,8 @@ struct EditorFrame
             tiles = previous->tiles;
             cells = previous->cells;
             snapshotBytes = previous->snapshotBytes;
+            const auto originalBytes = uint64_t(selection.featureWidth) * selection.featureHeight * 3;
+            composeOverview(renderConfig.threads, runtime, memoryPercent, originalBytes);
         }
         else
         {
@@ -555,27 +724,32 @@ struct EditorFrame
             {
                 throw std::runtime_error(access.error());
             }
-            PreviewMaterialWriter output(raster->file, *raster->materials, memoryPercent);
             const auto captureStarted = Clock::now();
-            capture(selection, output, runtime, renderConfig.threads);
-            diskBytes = output.close();
+            try
+            {
+                PreviewMaterialWriter output(raster->file, *raster->materials, memoryPercent);
+                capture(selection, output, runtime, renderConfig.threads, memoryPercent);
+                diskBytes = output.close();
+                runtime.checkCanceled();
+            }
+            catch (...)
+            {
+                // 此文件属于未发布的帧；旧帧始终持有自己的快照。
+                std::error_code ignored;
+                std::filesystem::remove(snapshot, ignored);
+                throw;
+            }
             runtime.metric("editorPreviewCaptureMs", std::chrono::duration<double, std::milli>(
                 Clock::now() - captureStarted).count());
         }
         runtime.metric("editorPreviewSnapshotBytes", previous ? 0 : double(snapshotBytes));
         runtime.metric("editorPreviewSnapshotDiskBytes", previous ? 0 : double(diskBytes));
-        const auto composeStarted = Clock::now();
-        composeOverview({static_cast<int>(width), static_cast<int>(height)}, renderConfig.threads, runtime,
-                        memoryPercent);
-        runtime.metric("editorPreviewComposeMs", std::chrono::duration<double, std::milli>(
-            Clock::now() - composeStarted).count());
+        runtime.metric("editorPreviewSeedBytes", detailTiles ? double(detailTiles->cachedBytes()) : 0);
     }
 
-    void composeOverview(cv::Size fullSize, int requestedThreads, RuntimeContext &runtime, int memoryPercent)
+    void composeOverview(int requestedThreads, RuntimeContext &runtime, int memoryPercent, uint64_t originalBytes)
     {
-        const double scale = std::min(1.0, double(previewEdge) / std::max(fullSize.width, fullSize.height));
-        const cv::Size size(std::max(1, cvRound(fullSize.width * scale)),
-                            std::max(1, cvRound(fullSize.height * scale)));
+        const auto size = image.size();
         // 总览缩小时有些格子不占像素，进度只统计实际绘制的格子。
         const int rows = std::min(raster->rows, size.height);
         const int columns = std::min(raster->columns, size.width);
@@ -583,33 +757,19 @@ struct EditorFrame
         runtime.stage("composing_preview");
         runtime.advance("tiles", 0, total, "tiles", true);
         runtime.checkCanceled();
-        image.create(size, CV_8UC3);
-        if (raster->reference)
-        {
-            cv::resize(*raster->reference, reference, size, 0, 0, cv::INTER_AREA);
-        }
-
         constexpr size_t chunkSize = 32;
-        const auto cpuCount = std::max(1u, std::thread::hardware_concurrency());
-        const auto threadLimit = std::min(cpuCount, requestedThreads > 0 ? static_cast<unsigned>(requestedThreads) : 8u);
-        const auto workers = std::min<size_t>(threadLimit, (total + chunkSize - 1) / chunkSize);
+        const auto workers = std::min<size_t>(cpuLimit(requestedThreads), (total + chunkSize - 1) / chunkSize);
         const auto budget = overviewCacheBudget(memoryPercent, 0);
-        // 在相同构建中比较两种交接策略。动态档把显示对象和缓存索引也计入额度。
-        const auto *policy = std::getenv("MOSAICRAFT_PREVIEW_SEED");
-        const bool dynamicSeed = policy && std::string_view(policy) == "dynamic";
-        const auto detailBudget = dynamicSeed ? budget / 4 : std::min(maxPreviewSeed, budget / 4);
         const auto tileBytes = uint64_t(raster->width) * raster->height * 3;
-        constexpr uint64_t entryBytes = 256; // cv::Mat、QImage、缓存节点和共享所有权的保守估算。
-        const auto seedCount = dynamicSeed
-            ? std::min<uint64_t>(total, detailBudget / (tileBytes + entryBytes))
-            : std::min<uint64_t>(2048, detailBudget / tileBytes);
+        const auto seedCount = std::min<uint64_t>(total, uint64_t(std::max(1, size.width / raster->width)) *
+            std::max(1, size.height / raster->height));
+        const auto detailBudget = static_cast<size_t>(std::min<uint64_t>(budget / 4,
+            seedCount * std::max(tileBytes, originalBytes)));
         const auto seedColumns = std::min<size_t>(columns, static_cast<size_t>(
             std::clamp(std::sqrt(seedCount * 2.0 * raster->height / raster->width), 1.0, double(seedCount + 1))));
         const auto seedRows = std::min<size_t>(rows, seedCount / seedColumns);
-        if (seedRows)
-        {
-            detailTiles = std::make_shared<ImageCache>(detailBudget);
-        }
+        detailTiles = raster->decodedCache();
+        detailTiles->setBudget(std::max(detailBudget, detailTiles->cachedBytes()));
         ImageCache cache(budget - (detailTiles ? detailBudget : 0));
         auto nextSample = Clock::now() + std::chrono::seconds(1);
         std::atomic<size_t> next{0};
@@ -619,7 +779,6 @@ struct EditorFrame
         {
             try
             {
-                std::ifstream input;
                 for (auto first = next.fetch_add(chunkSize); first < total; first = next.fetch_add(chunkSize))
                 {
                     const auto end = std::min(first + chunkSize, total);
@@ -636,7 +795,7 @@ struct EditorFrame
                         const auto position = size_t(row) * raster->columns + column;
                         const auto key = cells[position];
                         const auto seed = tile < seedColumns * seedRows ? detailTiles.get() : nullptr;
-                        paintOverview(position, key, tiles[key], input, cache, seed);
+                        paintOverview(position, key, tiles[key], cache, seed);
                     }
                     // 整块完成后报告，保证并行完成的计数有序。
                     const std::lock_guard lock(progressMutex);
@@ -688,7 +847,7 @@ struct EditorFrame
 EditorTileSpan EditorTileSpan::fromMemory(std::vector<uint8_t> &&bytes)
 {
     auto material = std::make_shared<EditorMaterial>();
-    material->resident = std::make_shared<ResidentMaterial>(std::move(bytes));
+    material->resident = std::make_shared<ResidentMaterial>(std::make_shared<const std::vector<uint8_t>>(std::move(bytes)));
     return {0, material->resident->bytes.size(), std::move(material)};
 }
 
@@ -722,7 +881,7 @@ size_t EditorTileRaster::spillMaterials(size_t bytes, const std::atomic_bool *ca
         auto remaining = pending.size();
         size_t migrated = 0;
         // 每次让出写锁，给手动换图留机会。单个大素材可独占一批。
-        while (remaining && pending.size() - remaining < 256 && migrated < bytes)
+        while (remaining && migrated < bytes)
         {
             if (canceled && canceled->load(std::memory_order_relaxed))
             {
@@ -765,13 +924,53 @@ size_t EditorTileRaster::spillMaterials(size_t bytes, const std::atomic_bool *ca
     }
 }
 
-EditorPixels EditorTileRaster::load(const EditorTileSpan &span, uint32_t key, size_t position, ImageCache &base) const
+std::shared_ptr<ImageCache> EditorTileRaster::decodedCache() const
 {
-    const auto native = base.getSharedWithLoader(int(key), width, height, [&]
+    return materials ? materials->decoded : nullptr;
+}
+
+EditorPixels EditorTileRaster::original(const EditorTileSpan &span, uint32_t key) const
+{
+    const auto read = [&]
     {
         std::ifstream input;
-        return readSnapshot(input, file, span, {width, height});
-    });
+        return readSnapshot(input, file, span, {});
+    };
+    if (const auto cache = decodedCache())
+    {
+        // 原尺寸未知，固定使用空尺寸键。种子和按需解码共享相同键。
+        return cache->getSharedWithLoader(int(key), 0, 0, read);
+    }
+    auto pixels = read();
+    return pixels.empty() ? EditorPixels{} : std::make_shared<const cv::Mat>(std::move(pixels));
+}
+
+EditorPixels EditorTileRaster::load(const EditorTileSpan &span, uint32_t key, size_t position, ImageCache &base) const
+{
+    EditorPixels native;
+    if (const auto cache = decodedCache(); cache.get() == &base)
+    {
+        native = cache->find(int(key), width, height);
+        if (!native)
+        {
+            native = original(span, key);
+            if (native && native->size() != cv::Size(width, height))
+            {
+                native = cache->getSharedWithLoader(int(key), width, height, [&]
+                {
+                    return ImageCache::resizeTile(*native, {width, height});
+                });
+            }
+        }
+    }
+    else
+    {
+        native = base.getSharedWithLoader(int(key), width, height, [&]
+        {
+            std::ifstream input;
+            return readSnapshot(input, file, span, {width, height});
+        });
+    }
     if (!native || !reference)
     {
         return native;
@@ -1012,15 +1211,18 @@ EditorReplaceResult EditorSession::replace(const EditorEdit &edit, RuntimeContex
         {
             throw std::runtime_error("cannot read replacement preview tile");
         }
-        ImageCache cache(overviewCacheBudget(memoryPercent, 0));
         const auto &span = frame.tiles[key];
-        if (!frame.raster->load(span, key, edit.position, cache))
+        const auto original = frame.raster->original(span, key);
+        if (!original)
         {
             throw std::runtime_error("cannot read replacement preview tile");
         }
         frame.image = oldOverview.clone();
-        std::ifstream input;
-        frame.paintOverview(edit.position, key, span, input, cache);
+        if (!frame.overviewRegion(int(edit.position % frame.raster->columns),
+                                  int(edit.position / frame.raster->columns)).empty())
+        {
+            frame.paintPixels(edit.position, *original);
+        }
         auto result = EditorReplaceResult{ServiceResult::success(), std::make_shared<const cv::Mat>(frame.image),
                                           key, frame.tiles[key], selection.imageIds[edit.position]};
         runtime.checkCanceled();
@@ -1045,6 +1247,14 @@ EditorReplaceResult EditorSession::replace(const EditorEdit &edit, RuntimeContex
             (tile->second >= oldTileCount || !tile->second))
         {
             frame.sharedTiles.erase(tile);
+        }
+        if (const auto cache = frame.raster->decodedCache())
+        {
+            for (size_t key = oldTileCount; key < frame.tiles.size(); ++key)
+            {
+                // 失败后下次追加会重用键，不能让未发布像素留在共享缓存。
+                cache->remove(static_cast<int>(key), 0, 0);
+            }
         }
         frame.tiles.resize(oldTileCount);
         frame.snapshotBytes = oldBytes;

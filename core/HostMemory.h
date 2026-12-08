@@ -112,11 +112,5 @@ inline uint64_t hostMemoryHeadroom(uint64_t total, uint64_t available)
 }
 
 // 同一阶段的缓冲只取余量的一部分，给并行解码、编码和其它工作区留空间。
-inline size_t hostBufferBudget(size_t fallback, size_t cap, unsigned share)
-{
-    uint64_t total = 0;
-    const auto available = availableMemory(&total);
-    return total ? static_cast<size_t>(std::min<uint64_t>(cap, hostMemoryHeadroom(total, available) / share))
-                 : fallback;
-}
+size_t hostBufferBudget(unsigned share);
 } // namespace mosaicraft

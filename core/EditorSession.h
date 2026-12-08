@@ -54,6 +54,8 @@ struct EditorTileRaster
     std::shared_ptr<EditorMaterialFile> materials;
 
     EditorPixels load(const EditorTileSpan &span, uint32_t key, size_t position, ImageCache &base) const;
+    std::shared_ptr<ImageCache> decodedCache() const;
+    EditorPixels original(const EditorTileSpan &span, uint32_t key) const;
     bool canSpillMaterials() const;
     size_t spillMaterials(size_t bytes, const std::atomic_bool *canceled = nullptr) const;
 };

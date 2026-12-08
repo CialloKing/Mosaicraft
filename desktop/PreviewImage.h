@@ -3,6 +3,8 @@
 #include "core/EditorSession.h"
 
 #include <QCache>
+#include <chrono>
+#include <deque>
 #include <QHash>
 #include <QImage>
 #include <QObject>
@@ -44,6 +46,7 @@ public:
                QRectF demand = {});
     void releaseViewport(const void *viewport);
     void setPrefetchPaused(bool paused);
+    void suspendFullWarmup(bool suspended);
     bool reclaimSnapshot(size_t bytes);
     bool detailPending() const;
 
@@ -98,11 +101,15 @@ private:
     mutable QCache<QString, QImage> tiles{0};
     QCache<quint32, QImage> mosaicTiles{0};
     // A small working set can paint the current viewport even with the reusable cache disabled.
-    QCache<quint32, QImage> visibleTiles{8 * 1024};
+    QCache<quint32, QImage> visibleTiles{0};
     TileWalk walk;
     QList<TileWalk> outskirts;
     QRect outskirtsBounds;
     QPoint panDirection;
+    QPointF panVelocity, zoomVelocity;
+    std::chrono::steady_clock::time_point lastMotion{};
+    std::deque<std::pair<std::chrono::steady_clock::time_point, qreal>> decodeLatency;
+    qreal detailLatency() const;
     qreal requestedDensity = 0;
     size_t nextWarmCell = 0;
     qsizetype detailTileKiB = 0;
@@ -123,4 +130,5 @@ private:
     bool prefetchEnabled = false;
     bool prefetchPaused = false;
     bool warmAllowed = false;
+    bool fullWarmupSuspended = false;
 };

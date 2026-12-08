@@ -2,6 +2,8 @@
 
 #include "core/DeepZoomLayout.h"
 #include "core/ImageCache.h"
+#include "core/DesktopPreviewMemory.h"
+#include "core/ProcessResources.h"
 
 #include <QCoreApplication>
 #include <QFile>
@@ -20,6 +22,7 @@
 
 namespace
 {
+using PreviewClock = std::chrono::steady_clock;
 quint64 tileJob(quint32 key, quint32 asset)
 {
     return (quint64(key) << 32) | asset;
@@ -68,10 +71,9 @@ public:
 private:
     explicit PreviewTileLoader(QObject *parent) : QObject(parent)
     {
-        const int cores = QThread::idealThreadCount();
         const int comparison = qEnvironmentVariableIntValue("MOSAICRAFT_PREVIEW_DECODE_THREADS");
-        const int workers = comparison > 0 ? comparison : (cores > 0 ? cores / 2 : 2);
-        pool.setMaxThreadCount(std::clamp(workers, 1, 4));
+        cpuCapacity = int(mosaicraft::cpuLimit(comparison));
+        pool.setMaxThreadCount(cpuCapacity);
         spills.setMaxThreadCount(1);
         spills.setThreadPriority(QThread::LowPriority);
     }
@@ -84,24 +86,32 @@ private:
             return;
         }
 
-        const int workers = pool.maxThreadCount();
-        image->fillQueue(workers * 4);
+        const auto memory = mosaicraft::desktopMemorySample();
+        const auto spare = mosaicraft::hostMemoryHeadroom(memory.total, memory.available);
+        const auto tileBytes = quint64(std::max<qsizetype>(1, image->detailTileKiB)) * 1024;
+        const int workers = std::max(1, int(std::min<quint64>(cpuCapacity, spare / tileBytes)));
+        image->fillQueue(workers);
         while (active < workers && !image->queued.isEmpty())
         {
             const auto key = image->queued.takeFirst();
             start(image, key);
         }
-        // Keep speculative work out of the pool whenever a visible tile can still be queued.
-        const bool prefetch = active < workers && !backgroundActive && !image->walk.pending() &&
-                              image->hasPrefetch() && image->canPrefetch();
+        // 为下一次视口请求留出一个可立即运行的工作单元。
+        const bool prefetch = spare >= tileBytes && !image->detailPending() && image->hasPrefetch() && image->canPrefetch();
         if (prefetch)
         {
-            if (const auto key = image->nextPrefetch())
+            const auto speculative = std::max(1, workers - 1);
+            while (active < speculative)
             {
+                const auto key = image->nextPrefetch();
+                if (!key)
+                {
+                    break;
+                }
                 start(image, key, true);
             }
         }
-        if (active < workers && (image->walk.pending() || (prefetch && !backgroundActive && image->hasPrefetch())) &&
+        if (active < workers && (image->walk.pending() || (prefetch && active == 0 && image->hasPrefetch())) &&
             !scanPosted)
         {
             scanPosted = true;
@@ -126,37 +136,44 @@ private:
         image->inFlight.insert(job);
         ++image->detailJobsStarted;
         ++active;
-        backgroundActive |= background;
+        const auto started = PreviewClock::now();
 
         const auto directory = image->directory;
         const auto raster = image->raster;
         const auto base = image->baseTiles;
         const size_t position = raster->reference ? key - 1 : 0;
         const auto span = image->spans[asset];
-        pool.start([this, owner = std::weak_ptr<PreviewImage>(image), directory, raster, base, span, asset, position, key, job, background]
+        pool.start([this, owner = std::weak_ptr<PreviewImage>(image), directory, raster, base, span, asset, position, key, job, background, started]
         {
             QImage pixels;
             try
             {
                 // An old task must keep its immutable snapshot readable until it finishes.
+                const mosaicraft::CpuActivity cpu;
                 pixels = displayPixels(raster->load(span, asset, position, *base));
             }
             catch (const std::exception &)
             {
                 // A failed read must still release the worker and settle the request.
             }
-            QMetaObject::invokeMethod(this, [this, owner, asset, key, job, background, pixels = std::move(pixels)]() mutable
+            QMetaObject::invokeMethod(this, [this, owner, asset, key, job, background, started, pixels = std::move(pixels)]() mutable
             {
                 --active;
-                if (background)
-                {
-                    backgroundActive = false;
-                }
                 const auto image = owner.lock();
                 QRectF dirty;
                 if (image)
                 {
                     image->inFlight.remove(job);
+                    if (!pixels.isNull())
+                    {
+                        const auto now = PreviewClock::now();
+                        image->decodeLatency.emplace_back(now, std::chrono::duration<qreal>(now - started).count());
+                        while (!image->decodeLatency.empty() &&
+                               now - image->decodeLatency.front().first > std::chrono::seconds(2))
+                        {
+                            image->decodeLatency.pop_front();
+                        }
+                    }
                     // Geometry changes only affect priority. A replaced blended cell
                     // or a retired canvas cannot publish pixels into the current view.
                     if (image == current.lock() && image->viewportAttached && image->assetKey(key) == asset &&
@@ -177,7 +194,7 @@ private:
     std::weak_ptr<PreviewImage> current;
     int active = 0;
     bool scanPosted = false;
-    bool backgroundActive = false;
+    int cpuCapacity = 1;
     QThreadPool pool;
     QThreadPool spills;
 };
@@ -267,7 +284,8 @@ std::shared_ptr<PreviewImage> PreviewImage::openMosaic(std::shared_ptr<QTemporar
     image->tileKeys = std::move(keys);
     image->spans = std::move(spans);
     image->raster = std::move(raster);
-    if (detail && !image->raster->reference)
+    image->baseTiles = image->raster->decodedCache();
+    if (!image->baseTiles && detail && !image->raster->reference)
     {
         // 无叠加时 QImage 直接持有素材像素，移交所有权后只计入显示缓存。
         const auto decoded = detail->takeImages();
@@ -277,7 +295,10 @@ std::shared_ptr<PreviewImage> PreviewImage::openMosaic(std::shared_ptr<QTemporar
             image->mosaicTiles.insert(quint32(key), new QImage(displayPixels(pixels)), image->detailTileKiB);
         }
     }
-    image->baseTiles = detail && image->raster->reference ? std::move(detail) : std::make_shared<mosaicraft::ImageCache>(0);
+    if (!image->baseTiles)
+    {
+        image->baseTiles = detail && image->raster->reference ? std::move(detail) : std::make_shared<mosaicraft::ImageCache>(0);
+    }
     image->directory = std::move(directory);
     return image;
 }
@@ -313,7 +334,24 @@ std::shared_ptr<PreviewImage> PreviewImage::openPyramid(std::shared_ptr<QTempora
 qsizetype PreviewImage::cachedKiB() const
 {
     const auto baseBytes = baseTiles ? baseTiles->cachedBytes() : 0;
-    return tiles.totalCost() + mosaicTiles.totalCost() + qsizetype((baseBytes + 1023) / 1024);
+    qsizetype shared = 0;
+    if (raster && !raster->reference && baseBytes)
+    {
+        for (const auto key : mosaicTiles.keys())
+        {
+            auto pixels = baseTiles->find(int(key), tileSize.width(), tileSize.height());
+            if (!pixels)
+            {
+                pixels = baseTiles->find(int(key), 0, 0);
+            }
+            if (pixels && pixels->data == mosaicTiles.object(key)->constBits())
+            {
+                shared += detailTileKiB;
+            }
+        }
+    }
+    return tiles.totalCost() + visibleTiles.totalCost() + mosaicTiles.totalCost() - shared +
+        qsizetype((baseBytes + 1023) / 1024);
 }
 
 qsizetype PreviewImage::setCacheLimitKiB(qsizetype limit)
@@ -326,7 +364,7 @@ qsizetype PreviewImage::setCacheLimitKiB(qsizetype limit)
     }
     if (isMosaic())
     {
-        const auto baseLimit = raster->reference ? limit / 4 : 0;
+        const auto baseLimit = raster->reference || raster->decodedCache() ? limit / 4 : 0;
         const auto detailLimit = limit - baseLimit;
         const auto previous = mosaicTiles.maxCost();
         if (detailLimit < mosaicTiles.totalCost())
@@ -530,6 +568,8 @@ void PreviewImage::releaseViewport(const void *viewport)
         outskirts.clear();
         outskirtsBounds = {};
         panDirection = {};
+        panVelocity = zoomVelocity = {};
+        lastMotion = {};
         nextWarmCell = 0;
         unseenReady.clear();
         warmAllowed = false;
@@ -562,14 +602,29 @@ void PreviewImage::requestTiles(QRectF area, const void *viewport, qreal density
     if (prefetchEnabled && (geometryChanged || newDemand))
     {
         QPoint direction;
-        if (sameViewport && !visible.isEmpty() && !requestedRect.isEmpty() && qFuzzyCompare(density, requestedDensity))
+        const auto now = PreviewClock::now();
+        const auto elapsed = std::chrono::duration<qreal>(now - lastMotion).count();
+        if (geometryChanged)
         {
-            const auto delta = visible.center() - requestedRect.center();
-            const auto sign = [](qreal value)
+            panVelocity = zoomVelocity = {};
+            if (sameViewport && !visible.isEmpty() && !requestedRect.isEmpty() &&
+                lastMotion != PreviewClock::time_point{} && elapsed > 0)
             {
-                return int(value > 0) - int(value < 0);
-            };
-            direction = delta.isNull() ? panDirection : QPoint(sign(delta.x()), sign(delta.y()));
+                const auto delta = visible.center() - requestedRect.center();
+                const auto sign = [](qreal value)
+                {
+                    return int(value > 0) - int(value < 0);
+                };
+                direction = QPoint(sign(delta.x()), sign(delta.y()));
+                panVelocity = delta / elapsed;
+                zoomVelocity = QPointF(visible.width() - requestedRect.width(),
+                                       visible.height() - requestedRect.height()) / elapsed;
+            }
+            lastMotion = now;
+        }
+        else
+        {
+            direction = panDirection;
         }
         updatePrefetch(visible, direction);
         if (geometryChanged)
@@ -587,6 +642,9 @@ void PreviewImage::requestTiles(QRectF area, const void *viewport, qreal density
     requestedDensity = density;
     requestedViewport = viewport;
     viewportAttached = true;
+    const auto visibleCells = quint64(bounds.width()) * bounds.height();
+    visibleTiles.setMaxCost(qsizetype(std::min<quint64>(quint64(std::numeric_limits<qsizetype>::max()),
+        visibleCells * quint64(detailTileKiB))));
     if (newDemand)
     {
         walk = TileWalk(bounds);
@@ -627,17 +685,55 @@ void PreviewImage::setPrefetchPaused(bool paused)
     }
 }
 
+void PreviewImage::suspendFullWarmup(bool suspended)
+{
+    fullWarmupSuspended = suspended;
+}
+
 bool PreviewImage::reclaimSnapshot(size_t bytes)
 {
     return raster && PreviewTileLoader::instance().reclaim(raster, directory, bytes);
 }
 
+qreal PreviewImage::detailLatency() const
+{
+    std::vector<qreal> values;
+    values.reserve(decodeLatency.size());
+    const auto recent = PreviewClock::now() - std::chrono::seconds(2);
+    for (const auto &[time, latency] : decodeLatency)
+    {
+        if (time >= recent)
+        {
+            values.push_back(latency);
+        }
+    }
+    if (values.empty())
+    {
+        return 0;
+    }
+    const auto index = static_cast<size_t>(std::ceil(0.95 * values.size())) - 1;
+    std::nth_element(values.begin(), values.begin() + index, values.end());
+    return values[index];
+}
+
 void PreviewImage::updatePrefetch(QRectF visible, QPoint direction)
 {
-    const auto x = visible.width();
-    const auto y = visible.height();
-    const auto expanded = visible.adjusted(-x * (direction.x() < 0 ? 0.35 : 0.15), -y * (direction.y() < 0 ? 0.35 : 0.15),
-                                           x * (direction.x() > 0 ? 0.35 : 0.15),  y * (direction.y() > 0 ? 0.35 : 0.15));
+    const auto time = detailLatency();
+    const auto memory = mosaicraft::desktopMemorySample();
+    const auto spare = mosaicraft::hostMemoryHeadroom(memory.total, memory.available);
+    const auto cellBytes = quint64(std::max<qsizetype>(1, detailTileKiB)) * 1024;
+    const auto cells = std::min(spare / cellBytes, quint64(mosaicTiles.maxCost()) / std::max<quint64>(1, detailTileKiB));
+    const auto range = std::sqrt(qreal(cells));
+    const auto limitX = std::min(visible.width(), range * tileSize.width());
+    const auto limitY = std::min(visible.height(), range * tileSize.height());
+    const auto zoomX = std::max(qreal(0), zoomVelocity.x() * time / 2);
+    const auto zoomY = std::max(qreal(0), zoomVelocity.y() * time / 2);
+    const auto x = panVelocity.x() * time, y = panVelocity.y() * time;
+    const auto left = std::min(limitX, tileSize.width() + zoomX + std::max(qreal(0), -x));
+    const auto right = std::min(limitX, tileSize.width() + zoomX + std::max(qreal(0), x));
+    const auto top = std::min(limitY, tileSize.height() + zoomY + std::max(qreal(0), -y));
+    const auto bottom = std::min(limitY, tileSize.height() + zoomY + std::max(qreal(0), y));
+    const auto expanded = visible.adjusted(-left, -top, right, bottom);
     const auto area = tileBounds(expanded.intersected(QRectF(QPointF(), QSizeF(dimensions))));
     const auto inner = tileBounds(visible);
     if (area == outskirtsBounds && inner == walk.bounds && direction == panDirection)
@@ -680,9 +776,8 @@ void PreviewImage::updatePrefetch(QRectF visible, QPoint direction)
 bool PreviewImage::hasPrefetch() const
 {
     return prefetchEnabled && !prefetchPaused && detailTileKiB > 0 && (!outskirts.isEmpty() ||
-        (warmAllowed && !raster->reference && nextWarmCell < tileKeys.size() &&
-         tileCount <= quint64(mosaicTiles.maxCost() / detailTileKiB) &&
-         tileCount <= quint64((512 * 1024 - 1) / detailTileKiB)));
+        (warmAllowed && !fullWarmupSuspended && !raster->reference && nextWarmCell < tileKeys.size() &&
+         tileCount <= quint64(mosaicTiles.maxCost() / detailTileKiB)));
 }
 
 qsizetype PreviewImage::keepVisibleRecent()
@@ -728,7 +823,7 @@ quint32 PreviewImage::nextPrefetch()
             }
             continue;
         }
-        if (!hasPrefetch())
+        if (!hasPrefetch() || fullWarmupSuspended)
         {
             break;
         }
@@ -763,6 +858,19 @@ void PreviewImage::fillQueue(qsizetype limit)
         if (unseenReady.remove(key))
         {
             queueRepaint(requestedRect);
+        }
+        if (raster && !raster->reference && baseTiles && missingTile(key))
+        {
+            auto cached = baseTiles->find(int(key), tileSize.width(), tileSize.height());
+            if (!cached)
+            {
+                cached = baseTiles->find(int(key), 0, 0);
+            }
+            if (cached && cached->cols == tileSize.width() && cached->rows == tileSize.height())
+            {
+                queueRepaint(finishTile(key, displayPixels(cached)));
+                continue;
+            }
         }
         if (missingTile(key))
         {
