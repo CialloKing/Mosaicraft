@@ -607,7 +607,11 @@ struct EditorFrame
         detailTiles->setBudget(static_cast<size_t>(seedBytes));
 
         size_t concurrency = 1;
-        double previousRate = 0;
+        size_t bestConcurrency = 1;
+        double bestRate = 0;
+        double sampledSeconds = 0;
+        size_t sampledWork = 0;
+        auto sampleStart = Clock::now();
         for (size_t first = 0; first < materials.size();)
         {
             runtime.checkCanceled();
@@ -732,20 +736,38 @@ struct EditorFrame
                 }
                 composed += materials[first + index].display.size();
             }
-            // 只扩有实际内存余量的批次，磁盘或 CPU 吞吐下降时退回上一档。
+            // 合并多批样本再试探，避免单张素材的尺寸或文件缓存扰动使并发在最低档反复跳动。
             if (reads.size() == concurrency && workers > 1)
             {
                 const auto elapsed = std::chrono::duration<double>(Clock::now() - started).count();
-                const auto rate = elapsed > 0 ? reads.size() / elapsed : previousRate;
-                if (rate >= previousRate && concurrency < workers)
+                sampledSeconds += elapsed;
+                sampledWork += reads.size();
+                if (Clock::now() - sampleStart >= std::chrono::milliseconds(20) && sampledSeconds > 0)
                 {
-                    ++concurrency;
+                    const auto rate = sampledWork / sampledSeconds;
+                    if (rate >= bestRate)
+                    {
+                        bestConcurrency = concurrency;
+                        bestRate = rate;
+                        concurrency += std::min<size_t>(workers - concurrency, concurrency);
+                    }
+                    else
+                    {
+                        concurrency = bestConcurrency;
+                        bestRate = 0;
+                    }
+                    sampledSeconds = 0;
+                    sampledWork = 0;
+                    sampleStart = Clock::now();
                 }
-                else if (rate < previousRate && concurrency > 1)
-                {
-                    --concurrency;
-                }
-                previousRate = rate;
+            }
+            else if (reads.size() < concurrency)
+            {
+                concurrency = reads.size();
+                bestRate = 0;
+                sampledWork = 0;
+                sampledSeconds = 0;
+                sampleStart = Clock::now();
             }
             first = last;
             runtime.advance("tiles", composed, total, "tiles");

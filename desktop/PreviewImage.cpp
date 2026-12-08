@@ -297,7 +297,8 @@ PreviewImage::PreviewImage()
 {
     bool comparison = false;
     const int prefetch = qEnvironmentVariableIntValue("MOSAICRAFT_PREVIEW_PREFETCH", &comparison);
-    prefetchEnabled = !comparison || prefetch > 0;
+    // 回放中预测虽提高首帧命中率，但交互 P95 超过容差。先只默认调度可见区域。
+    prefetchEnabled = comparison && prefetch > 0;
     idleTimer.setSingleShot(true);
     idleTimer.setTimerType(Qt::PreciseTimer);
     idleTimer.setInterval(150);
