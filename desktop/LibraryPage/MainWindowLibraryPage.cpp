@@ -380,6 +380,23 @@ void MainWindow::finishLibraryTask(const JobState &task, const mosaicraft::Deskt
         libraryUi->libraryFeedback->setText(task.cancelRequested && !ok ? message
             : saveLibraryCheck(entry.id, task.destination, ok, result, message));
     }
+    if (ok)
+    {
+        const auto &metrics = result.status.runtime.metrics;
+        const auto count = [&](const char *key)
+        {
+            const auto found = metrics.find(key);
+            return found == metrics.end() ? 0 : static_cast<qint64>(found->second);
+        };
+        const auto cpu = count("smartCropCpuImages");
+        const auto cuda = count("smartCropCudaImages");
+        const auto vulkan = count("smartCropVulkanImages");
+        if (cpu || cuda || vulkan)
+        {
+            appendLog(tr("智能裁剪推理张数：CPU %1，CUDA %2，Vulkan %3。")
+                      .arg(cpu).arg(cuda).arg(vulkan));
+        }
+    }
     updateEditorControls();
     updateOutputControls();
     updateLibraryActions();

@@ -1264,6 +1264,10 @@ A local Qt Widgets workspace.</translation>
         <translation>Library built.</translation>
     </message>
     <message>
+        <source>智能裁剪推理张数：CPU %1，CUDA %2，Vulkan %3。</source>
+        <translation>Images processed by smart crop inference (CPU %1, CUDA %2, Vulkan %3).</translation>
+    </message>
+    <message>
         <source>图库没有可统计的素材。</source>
         <translation>There are no assets to report.</translation>
     </message>

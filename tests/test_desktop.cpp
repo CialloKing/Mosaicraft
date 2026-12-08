@@ -39,6 +39,7 @@
 #include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QSlider>
 #include <QSpinBox>
@@ -667,6 +668,7 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         for (const auto &cropDevice : cropDevices)
         {
             const auto gpuLibrary = root.filePath(cropDevice + "-crop-library");
+            const bool managedCrop = cropDevice != "cuda";
             auto cropSource = source;
             if (cropDevice == "cuda+vulkan")
             {
@@ -695,6 +697,8 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
                     return;
                 }
                 configureDialog.stop();
+                auto *type = dialog->findChild<QComboBox *>("libraryType");
+                type->setCurrentIndex(type->findData(managedCrop));
                 dialog->findChild<QLineEdit *>("libraryName")->setText(cropDevice + " crop smoke");
                 dialog->findChild<QLineEdit *>("librarySource")->setText(cropSource);
                 dialog->findChild<QLineEdit *>("libraryDirectory")->setText(gpuLibrary);
@@ -719,16 +723,29 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
                 settings.setValue("preferences/threads", 4);
             }
             // Extraction stays on CPU so a successful build checks the selected inference policy independently.
+            const auto logStart = logOutput->toPlainText().size();
             const bool built = waitForWork([&] { createLibrary(); });
             settings.setValue("preferences/threads", 2);
             const auto *entry = libraries.findRoot(gpuLibrary);
-            if (!require(built && entry && entry->options.cropDevice == cropDevice &&
-                         QFileInfo(QDir(gpuLibrary).filePath("mosaicraft.db")).isFile(), "new Qt library with GPU smart crop"))
+            const auto database = libraryDatabaseAt(gpuLibrary, managedCrop);
+            const auto health = mosaicraft::DatabaseService().health({database.toStdString(), true});
+            const auto inference = QRegularExpression("CPU (\\d+).*CUDA (\\d+).*Vulkan (\\d+)")
+                .match(logOutput->toPlainText(), logStart);
+            const int cuda = inference.captured(2).toInt();
+            const int vulkan = inference.captured(3).toInt();
+            const bool dual = cropDevice == "cuda+vulkan";
+            // One of the two single-device fixtures already matches the requested size and format.
+            if (!require(built && entry && entry->managed == managedCrop && entry->options.cropDevice == cropDevice &&
+                         health.status.ok && health.health.total == (dual ? 12 : 2) && inference.hasMatch() &&
+                         inference.captured(1) == "0" && (cuda > 0) == (cropDevice != "vulkan") &&
+                         (vulkan > 0) == (cropDevice != "cuda") && cuda + vulkan == (dual ? 12 : 1),
+                         "new Qt library stores features and uses the selected smart crop devices"))
             {
                 qWarning().noquote() << logOutput->toPlainText();
                 return 1;
             }
-            qInfo().noquote() << "Packaged Qt new library with smart crop passed:" << cropDevice;
+            qInfo().noquote() << "Qt smart crop library passed" << cropDevice << "with" << health.health.total
+                              << "records and inference counts" << inference.captured(0);
         }
         settings.setValue("preferences/backend", backend);
         QTemporaryDir snapshot(root.filePath("backend-preview-XXXXXX"));
