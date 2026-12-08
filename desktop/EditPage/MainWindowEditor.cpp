@@ -619,8 +619,7 @@ void MainWindow::updatePreviewPrefetch()
         if (const auto &preview = documents[activeDocument].preview)
         {
             const auto sample = mosaicraft::desktopMemorySample();
-            const bool pressure = sample.total && sample.available <= mosaicraft::hostMemoryReserve(
-                sample.total, 6 * mosaicraft::hostGiB);
+            const bool pressure = mosaicraft::hostMemoryHeadroom(sample.total, sample.available) == 0;
             preview->setPrefetchPaused(pressure || busy() ||
                 QGuiApplication::applicationState() != Qt::ApplicationActive);
         }

@@ -12,6 +12,7 @@
 namespace
 {
 constexpr auto previewMemoryPercentKey = "preferences/previewMemoryPercent";
+constexpr auto legacyPreviewMemoryPercentKey = "preferences/previewMemoryPercentLegacy";
 
 void connectButtons(QDialog &dialog, QDialogButtonBox *buttons)
 {
@@ -132,7 +133,8 @@ bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const
     const auto updateBudget = [&]
     {
         form.memoryBudgetValue->setText(totalMemory
-            ? memoryAmount(mosaicraft::desktopPreviewMemoryLimit(totalMemory, form.previewMemoryPercent->value()))
+            ? memoryAmount(mosaicraft::desktopPixelBudget(mosaicraft::PreviewPixels::Canvas,
+                form.previewMemoryPercent->value(), 0))
             : QStringLiteral("—"));
     };
     const auto refreshMemory = [&]
@@ -210,6 +212,7 @@ bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const
     settings.setValue("preferences/device", device);
     settings.setValue("preferences/threads", form.defaultThreads->value());
     settings.setValue(previewMemoryPercentKey, form.previewMemoryPercent->value());
+    settings.setValue(legacyPreviewMemoryPercentKey, false);
     settings.setValue("preferences/confirmOverwrite", form.confirmOverwrite->isChecked());
     settings.setValue("language/locale", form.interfaceLanguage->currentData().toString());
     settings.setValue(openLogWindowSetting, form.openLogWindow->isChecked());
@@ -220,6 +223,11 @@ int previewMemoryPercent(const QSettings &settings)
 {
     bool valid = false;
     const int percent = settings.value(previewMemoryPercentKey).toInt(&valid);
+    if (percent == 65 && settings.value(legacyPreviewMemoryPercentKey, true).toBool())
+    {
+        // 旧版打开设置后也会保存默认值，无法与手动输入的 65% 区分。
+        return mosaicraft::defaultEditorMemoryPercent;
+    }
     return valid && percent >= 1 && percent <= 100 ? percent : mosaicraft::defaultEditorMemoryPercent;
 }
 

@@ -2515,17 +2515,20 @@ TEST_CASE("desktop pixel budgets share headroom and shrink under pressure")
     CHECK(desktopPixelBudget(worker, 50, 32 * GiB, 24 * GiB, 0) == 4 * GiB);
     CHECK(desktopPixelBudget(gui, 10, 40 * GiB, 24 * GiB, 0) == 3 * GiB);
     CHECK(desktopPixelBudget(worker, 10, 40 * GiB, 24 * GiB, 0) == GiB);
-    CHECK(desktopPixelBudget(gui, 50, 32 * GiB, 14 * GiB, 0) == 6 * GiB);
-    CHECK(desktopPixelBudget(worker, 50, 32 * GiB, 14 * GiB, 0) == 2 * GiB);
-    CHECK(desktopPixelBudget(gui, 50, 32 * GiB, 6 * GiB, GiB) == GiB);
+    const auto reserve = hostMemoryReserve(32 * GiB);
+    const auto headroom = 14 * GiB - reserve;
+    CHECK(desktopPixelBudget(gui, 50, 32 * GiB, 14 * GiB, 0) == headroom - headroom / 4);
+    CHECK(desktopPixelBudget(worker, 50, 32 * GiB, 14 * GiB, 0) == headroom / 4);
+    CHECK(desktopPixelBudget(gui, 50, 32 * GiB, reserve, GiB) == GiB);
     CHECK(desktopPixelBudget(gui, 50, 32 * GiB, 5 * GiB, GiB) == 0);
-    CHECK(desktopPixelBudget(worker, 50, 0, 0, 0) == 64 * 1024 * 1024);
+    CHECK(desktopPixelBudget(worker, 50, 0, 0, 0) == 0);
+    CHECK(desktopPixelBudget(gui, 0, 32 * GiB, 24 * GiB, 0) > 12 * GiB);
     CHECK(desktopPixelBudget(PreviewPixels::Snapshot, 50, 32 * GiB, 24 * GiB, 0) == 2 * GiB);
     CHECK(desktopPixelBudget(PreviewPixels::Snapshot, 50, 32 * GiB, 5 * GiB, 0) == 0);
     CHECK(desktopPixelBudget(PreviewPixels::Snapshot, 50, 0, 0, 0) == 0);
     for (const auto total : {8 * GiB, 16 * GiB, 32 * GiB, 64 * GiB})
     {
-        const auto reserve = hostMemoryReserve(total, 6 * GiB);
+        const auto reserve = hostMemoryReserve(total);
         CHECK(desktopPixelBudget(PreviewPixels::Snapshot, 50, total, reserve + GiB, GiB / 4) > GiB / 4);
         CHECK(desktopPixelBudget(PreviewPixels::Snapshot, 50, total, reserve - GiB / 4, GiB / 4) == 0);
     }

@@ -17,18 +17,17 @@ enum class PreviewPixels
 
 inline uint64_t desktopPreviewMemoryLimit(uint64_t total, int percent)
 {
-    const auto ratio = static_cast<uint64_t>(std::clamp(percent, 1, 100));
+    const auto ratio = static_cast<uint64_t>(percent > 0 ? std::min(percent, 100) : 100);
     return total / 100 * ratio + total % 100 * ratio / 100;
 }
 
 // 在桌面预览的像素预算内优先保留已经驻留的像素。
 inline size_t desktopPixelBudget(PreviewPixels owner, int percent, uint64_t total, uint64_t available, uint64_t resident)
 {
-    constexpr uint64_t MiB = 1024 * 1024, GiB = 1024 * MiB;
     if (total == 0)
     {
-        // 系统余量未知时，快照走磁盘，像素缓存仍使用保守上限。
-        return owner == PreviewPixels::Snapshot ? 0 : 64 * MiB;
+        // 探测失败时只执行当前工作，避免在没有余量证据时增长缓存。
+        return 0;
     }
     const auto share = [owner](uint64_t bytes)
     {
@@ -41,7 +40,7 @@ inline size_t desktopPixelBudget(PreviewPixels owner, int percent, uint64_t tota
     };
     const auto configured = desktopPreviewMemoryLimit(total, percent);
     const uint64_t cap = share(std::min(configured, uint64_t(std::numeric_limits<size_t>::max())));
-    const uint64_t reserve = hostMemoryReserve(total, 6 * GiB);
+    const uint64_t reserve = hostMemoryReserve(total);
     resident = std::min(resident, cap);
     if (available < reserve)
     {

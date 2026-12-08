@@ -81,8 +81,9 @@ QPushButton:default { background: #575757; border-color: #727272; }
                 <item><widget class="QLabel" name="previewMemoryLabel"><property name="text"><string>预览内存上限</string></property><property name="buddy"><cstring>previewMemoryPercent</cstring></property></widget></item>
                 <item>
                  <widget class="QSpinBox" name="previewMemoryPercent">
-                  <property name="minimum"><number>1</number></property>
+                  <property name="minimum"><number>0</number></property>
                   <property name="maximum"><number>100</number></property>
+                  <property name="specialValueText"><string>自动</string></property>
                   <property name="suffix"><string notr="true">%</string></property>
                  </widget>
                 </item>
