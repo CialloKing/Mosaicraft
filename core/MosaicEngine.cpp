@@ -9,6 +9,7 @@
 #include "FeatureMatrix.h"
 #include "LibraryFeatureStore.h"
 #include "FeatureUtils.h"
+#include "HostMemory.h"
 #include "TileFeatures.h"
 #include "IdenticalTiles.h"
 #include "MatchInspection.h"
@@ -60,6 +61,15 @@
 
 namespace mosaicraft
 {
+MatchingLimits hostMatchingLimits()
+{
+    MatchingLimits limits;
+    const auto extra = hostBufferBudget(0, 3 * hostGiB, 4);
+    // 匹配工作区和图库特征同时存活。分开预算，并保留原有最低工作区。
+    limits.hostBytes = std::max(limits.hostBytes, extra / 3);
+    limits.featureBytes = std::max(limits.featureBytes, extra - extra / 3);
+    return limits;
+}
 
 namespace
 {
@@ -580,14 +590,15 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
     auto releaseGpuLib = [&]() {
         if (gpuLib.count > 0) cuda::freeLibrary(gpuLib);
     };
+    auto limits = m_limits ? *m_limits : hostMatchingLimits();
     MatchingBackends backends;
     if (cudaEnabled)
     {
         backends.features = cuda::hasTemplateFeatures(featW, featH)
             ? FeatureBackend::TemplateCuda : FeatureBackend::CompatibleCuda;
         backends.scoring = backends.features == FeatureBackend::TemplateCuda
-            ? ScoreBackend::TemplateCuda : (m_limits.compatibleScoring ? ScoreBackend::CompatibleCuda : ScoreBackend::Cpu);
-        if (backends.features == FeatureBackend::CompatibleCuda && !m_limits.compatibleFeatures)
+            ? ScoreBackend::TemplateCuda : (limits.compatibleScoring ? ScoreBackend::CompatibleCuda : ScoreBackend::Cpu);
+        if (backends.features == FeatureBackend::CompatibleCuda && !limits.compatibleFeatures)
         {
             backends.features = FeatureBackend::Cpu;
         }
@@ -611,18 +622,15 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
         default: return "cpu";
         }
     };
-    // 只为配对覆盖的 Windows CPU 快速预览开启扩容；其余后端继续用标准上限。
 #ifdef _WIN32
     const bool tunedPreview = m_previewWorkspace && !cudaEnabled && !portableRequested &&
         cfg.scoreMode == ScoreMode::Fast && !cfg.analyze && !cfg.adaptiveWeights && featW == 180 && featH == 320;
 #else
     const bool tunedPreview = false;
 #endif
-    // 大网格和高候选数正是扩容受益的场景，交给各项缓存按实际大小约束。
-    const bool allowLargeCache = tunedPreview && totalTiles >= 14400 && cfg.tileW == 9 && cfg.tileH == 16 &&
-        cfg.candidates <= 600;
+    // 缓存按实际对象大小占用空间，各后端共用进程级的驻留上限。
     const auto previewCache = m_previewWorkspace
-        ? PreviewCachePolicy::forTask(m_limits.hostBytes, allowLargeCache) : PreviewCachePolicy{};
+        ? PreviewCachePolicy::forTask(limits.hostBytes + limits.featureBytes, true) : PreviewCachePolicy{};
     PreviewCacheMiss scoreMiss{}, featureMiss{}, candidateMiss{}, distanceMiss{};
     double featureVersionMs = 0, featureVerifyMs = 0, referenceEncodeMs = 0;
     int workspaceDrops = 0;
@@ -887,7 +895,6 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
 
     cfg.neighborWindow = detail::resolveNeighborWindow(cfg.neighborWindow, tilesX, allRecords.size());
 
-    auto limits = m_limits;
     detail::CpuTrial trialOptions;
     if (cfg.backend == BackendPolicy::Cpu && cfg.scoreMode == ScoreMode::Fast && cfg.outputMode == OutputMode::Image && !m_preview && !m_renderSelection)
     {

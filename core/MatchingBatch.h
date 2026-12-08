@@ -37,6 +37,8 @@ struct MatchingLimits
     cuda::CompatibleScoreFault scoreFault = cuda::CompatibleScoreFault::None;
 };
 
+MatchingLimits hostMatchingLimits();
+
 inline size_t checkedMatchProduct(size_t left, size_t right)
 {
     if (right && left > std::numeric_limits<size_t>::max() / right)

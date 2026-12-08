@@ -6,6 +6,7 @@
 #include <iostream>
 #include <atomic>
 #include <cstdint>
+#include <optional>
 #include <string>
 
 namespace mosaicraft
@@ -139,7 +140,7 @@ public:
     bool generateAttempt(const std::string &targetPath, const std::string &dbPath, const std::string &outputPath,
                          const Config &config, RuntimeContext &runtime, const char *&vulkanFallback);
     friend struct MatchingAccess;
-    MatchingLimits m_limits;
+    std::optional<MatchingLimits> m_limits;
     bool m_fixedSeed = false;
     uint32_t m_seed = 0;
     bool m_matchOnly = false;
