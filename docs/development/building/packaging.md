@@ -118,7 +118,7 @@ cmake -DMODE=Qt -P cmake/PrepareRelease.cmake
 cmake -DRUNTIME=cpu-only -P cmake/ReleaseDesktop.cmake
 ```
 
-Windows/Linux GPU 归档先准备 `MODE=CUDA`、`MODE=Vulkan` 和 `MODE=Models`。按上节设置 SDK 路径，为 `Prepare` 和 `Install` 传 `-DSMART_CROP=ON -DSMART_CROP_CUTLASS=ON`，再使用 `-DRUNTIME=cuda-vulkan -DGPU_VALIDATION=Required` 打包。Linux 还需图形库、`xvfb` 与 `xauth`。无 GPU 环境用 `-DGPU_VALIDATION=BuildOnly`，Windows 产物带 `_candidate`，Linux 记录设备实测 `not-run`。
+Windows/Linux GPU 归档先准备 `MODE=CUDA`、`MODE=Vulkan`、`MODE=Models`、`MODE=SmartCropVulkan` 和 `MODE=SmartCropVulkanModels`。按上节设置 SDK 路径，为 `Prepare` 和 `Install` 传 `-DSMART_CROP=ON -DSMART_CROP_CUTLASS=ON`，再使用 `-DRUNTIME=cuda-vulkan -DGPU_VALIDATION=Required` 打包。GPU 归档默认编入 CUDA 和 Vulkan 智能裁剪，可用 `-DSMART_CROP_VULKAN=OFF` 关闭 Vulkan 智能裁剪。Linux 还需图形库、`xvfb` 与 `xauth`。无 GPU 环境用 `-DGPU_VALIDATION=BuildOnly`，Windows 产物带 `_candidate`，Linux 记录设备实测 `not-run`。
 
 生成正式 Windows GPU 安装器时，另准备 `MODE=QtIfw`，再按准备步骤的输出向 `ReleaseDesktop.cmake` 传入 `QT_IFW_BIN_DIR`。Web UI 和智能裁剪模型是安装器的可选组件。需要在 Qt 中使用智能裁剪时，请安装模型组件。归档和安装器默认输出到 `build/archives-qt/`，均生成 `.sha256`。
 
