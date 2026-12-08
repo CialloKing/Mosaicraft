@@ -8,6 +8,7 @@
 #include "Database.h"
 #include "FeatureExtractor.h"
 #include "FeatureUtils.h"
+#include "HostMemory.h"
 #include "ImageNormalizer.h"
 #include "LibraryColorOrder.h"
 #include "MosaicPlanning.h"
@@ -520,9 +521,10 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
     std::condition_variable queueFullCV;
     const size_t pixelsPerImage = static_cast<size_t>(request.normalizeWidth) * request.normalizeHeight * 3;
     // 大图不要按 256 张堆积；解码队列和连续上传缓冲均占用主机内存。
-    constexpr size_t templatePixelBudget = 256ULL * 1024 * 1024;
+    constexpr size_t templatePixelBudget = 256 * hostMiB;
     const size_t gpuBatch = std::clamp<size_t>(templatePixelBudget / std::max<size_t>(1, pixelsPerImage), 1, 256);
-    const size_t queueLimit = 2 * gpuBatch;
+    const auto normalizedQueueBudget = hostBufferBudget(2 * templatePixelBudget, hostGiB, 8);
+    const size_t queueLimit = std::clamp(normalizedQueueBudget / pixelsPerImage, gpuBatch, 4 * gpuBatch);
     std::atomic<bool> normPhaseDone{false};
     std::atomic<int> gpuDone{0};
     const auto waitForQueueSpace = [&](std::unique_lock<std::mutex> &lock, BenchmarkSample *timing)
@@ -1065,16 +1067,19 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
     {
         runtime.advance("features", 0, files.size(), "images");
         tGpuStart = std::chrono::steady_clock::now();
-        constexpr size_t pixelBudget = 64ULL * 1024 * 1024;
+        constexpr size_t defaultPixelBudget = 64 * hostMiB;
+        const auto pixelBudget = std::max(defaultPixelBudget, hostBufferBudget(defaultPixelBudget, 512 * hostMiB, 8));
         // 同目录输入的尺寸可能不同，单张处理保证超预算图片独占批次。
         size_t batchLimit =
             inputIsOutput ? 1 : std::min<size_t>(256, std::max<size_t>(1, pixelBudget / pixelsPerImage));
         const int slots = request.threads ? request.threads : std::min(8, normThreads);
+        const auto oldBatchLimit = std::clamp(defaultPixelBudget / pixelsPerImage, size_t(1), size_t(256));
         const bool overlap = MOSAICRAFT_TRIAL_BUILD_AHEAD && !inputIsOutput && !smartCrop && !portableRequested &&
-                             slots >= 4 && pixelsPerImage <= pixelBudget / 2 && files.size() > batchLimit;
+                             slots >= 4 && pixelsPerImage <= defaultPixelBudget / 2 && files.size() > oldBatchLimit;
         if (overlap)
         {
-            batchLimit = std::min(batchLimit, pixelBudget / 2 / pixelsPerImage);
+            // 扩容后仍保留下一批，让解码能与特征提取重叠。
+            batchLimit = std::min({batchLimit, pixelBudget / 2 / pixelsPerImage, files.size() / 2});
         }
         const int producers = overlap ? slots / 2 : normThreads;
         int featureThreads = overlap ? slots - producers - 1 : request.threads;
@@ -1122,7 +1127,8 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
             batchLimit = static_cast<size_t>(portableReady ? portableFeatures.capacity() : compatible.capacity());
         }
         std::cout << "Features: " << (portableReady ? backendName(portableDevice.backend) : compatibleReady ? "generic CUDA (CPU compatible)" : "CPU")
-                  << " (ordered batches, max " << batchLimit << " images, 64 MiB buffer budget)" << std::endl;
+                  << " (ordered batches, max " << batchLimit << " images, " << pixelBudget / hostMiB
+                  << " MiB buffer budget)" << std::endl;
         if (compatibleRequested && !compatibleReady)
         {
             if (request.backend == BackendPolicy::Cuda)

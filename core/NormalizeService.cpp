@@ -1,6 +1,7 @@
 #include "NormalizeService.h"
 #include "CudaCropPipeline.h"
 #include "ExecutionScope.h"
+#include "HostMemory.h"
 #include "MosaicService.h"
 #include "OutputPublication.h"
 #include "RequestValidation.h"
@@ -9,7 +10,6 @@
 #include "SmartCropVulkan.h"
 #endif
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
-#include "HostMemory.h"
 #include "SmartCropModels.h"
 #include "Version.h"
 #include "cmake/ports/opencv5/cutlass_crop_precision.hpp"
@@ -170,7 +170,7 @@ void detail::runDualSmartCropPipeline(ImageNormalizer &cuda, ImageNormalizer &vu
 
     // One prefetched input gets its own reservation. The ordered queue also
     // holds running tasks and the writer's current item, not just finished results.
-    constexpr std::size_t maxPending = 8;
+    const auto maxPending = std::clamp<size_t>(queueBytes / (32 * hostMiB), 8, 32);
     const auto readLimit = queueBytes / 4;
     const auto pendingLimit = queueBytes - readLimit;
     const auto outputBytes = cuda.standaloneOutputPixelBytes();
@@ -543,12 +543,11 @@ void detail::CudaCropSchedule::configure(const BuildRequest &request, SmartCropS
             canQueryDevice && properties.major == 8 && properties.minor == 9 && properties.concurrentKernels &&
             crop::requestedPrecision() == crop::ConvPrecision::Fp32 && m_encodeWorkers == 0 &&
             threads >= 2 * m_sessions + 2;
-        std::uint64_t total = 0;
-        const auto available = availableMemory(&total);
-        const auto budget = std::min(total / 24, available / 6);
-        // 按档分配，让大图解码可以重叠，同时为编解码器和特征工作区留余量。
-        for (const auto size :
-            {kCudaCropLargeQueueBytes, 2 * kCudaCropDefaultQueueBytes})
+        const auto budget = hostBufferBudget(kCudaCropDefaultQueueBytes, 2 * hostGiB, 8);
+        // 量化扩容量，让调优档按稳定的队列配置复用。
+        m_queueBytes = budget;
+        for (const auto size : {size_t(2 * hostGiB), kCudaCropLargeQueueBytes,
+                               2 * kCudaCropDefaultQueueBytes, kCudaCropDefaultQueueBytes})
         {
             if (size <= budget)
             {
@@ -987,8 +986,9 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
             if (secondary)
             {
                 auto other = secondary->normalizer(request.normalizeWidth, request.normalizeHeight);
+                const auto budget = hostBufferBudget(256 * hostMiB, hostGiB, 8);
                 detail::runDualSmartCropPipeline(normalizer, other, files.size(), paths, complete, timings,
-                                                 256ull * 1024 * 1024, vulkanMaxPixels);
+                                                 budget, vulkanMaxPixels);
                 secondary->finish();
             }
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
@@ -1002,7 +1002,8 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
 #endif
             else if (pipeline)
             {
-                detail::runSmartCropPipeline(normalizer, files.size(), paths, complete, timings);
+                const auto budget = hostBufferBudget(256 * hostMiB, hostGiB, 8);
+                detail::runSmartCropPipeline(normalizer, files.size(), paths, complete, timings, budget);
             }
             else
             {

@@ -98,7 +98,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
     const auto queueLimit = queueBytes - readBudget;
     const std::size_t encoders = library ? library->encodeWorkers : 0;
     // 大预算建库可以多攒一些廉价输入，跨过耗时较长的大图解码，仍按实际字节限流。
-    const std::size_t prefetchSlots = library && queueBytes >= kCudaCropLargeQueueBytes ? 24 : 8;
+    const auto prefetchSlots = std::clamp<std::size_t>(queueBytes / (kCudaCropDefaultQueueBytes / 8), 8, 48);
     const auto maxPending = std::max(prefetchSlots, normalizers.size() + 2);
     auto &primary = normalizers.front();
     const auto outputPixelBytes = primary.standaloneOutputPixelBytes();
