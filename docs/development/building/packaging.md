@@ -111,7 +111,7 @@ cmake -DRUNTIME=cuda-vulkan -DSMART_CROP=ON -DSMART_CROP_CUDA=ON `
 
 Windows 便携 ZIP 中的 `bin/mosaicraft-portable.flag` 启用本地配置。首次启动时，程序将 Windows 用户目录中已有的设置和图库列表复制到 `bin/mosaicraft.ini` 和 `bin/libraries.json`。此后便携版只读写本地配置。升级时保留这两个文件，并确保 `bin/` 可写。图库列表继续引用原来的素材位置。安装版继续将配置保存在 Windows 用户目录。
 
-使用已准备的普通 vcpkg 依赖，按 Qt 锁下载 SDK，再运行桌面打包。
+使用已准备的 vcpkg 依赖，按 Qt 锁下载 SDK，再运行桌面打包。macOS ARM64 Qt 默认启用 CPU 智能裁剪。为 macOS 归档准备依赖时，给 `Prepare` 和 `Install` 传 `-DSMART_CROP=ON`，并运行 `cmake -DMODE=Models -P cmake/PrepareRelease.cmake`。模型随 `.app` 一起签名，macOS 归档校验会用真人和动漫模型各执行一次 Qt 建库。
 
 ```sh
 cmake -DMODE=Qt -P cmake/PrepareRelease.cmake

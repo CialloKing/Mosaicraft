@@ -102,6 +102,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     env:
       PACKAGE_SOURCE: ${{ inputs.desktop_release_tag && 'build/package-source' || '.' }}
+      QT_CPU_CROP: ${{ matrix.platform == 'macos-arm64' && 'ON' || 'OFF' }}
       QT_CUDA_CROP: ${{ matrix.runtime == 'cuda-vulkan' && 'ON' || 'OFF' }}
       QT_VULKAN_CROP: ${{ matrix.runtime == 'cuda-vulkan' && 'ON' || 'OFF' }}
     defaults:
@@ -155,7 +156,7 @@ jobs:
         if: runner.os == 'Windows' && !inputs.desktop_release_tag
         run: cmake -DMODE=QtIfw -P cmake/PrepareRelease.cmake
       - name: Prepare locked smart crop models
-        if: env.QT_CUDA_CROP == 'ON' || env.QT_VULKAN_CROP == 'ON'
+        if: env.QT_CPU_CROP == 'ON' || env.QT_CUDA_CROP == 'ON' || env.QT_VULKAN_CROP == 'ON'
         run: cmake "-DSOURCE_DIR=$PACKAGE_SOURCE" -DMODE=Models -P cmake/PrepareRelease.cmake
       - name: Prepare locked ncnn SDK and Vulkan crop models
         if: env.QT_VULKAN_CROP == 'ON'
@@ -176,7 +177,7 @@ jobs:
       - uses: ./.github/actions/native-dependencies
         with:
           source-directory: ${{ inputs.desktop_release_tag && 'build/package-source' || '.' }}
-          smart-crop: ${{ env.QT_CUDA_CROP }}
+          smart-crop: ${{ (env.QT_CPU_CROP == 'ON' || env.QT_CUDA_CROP == 'ON' || env.QT_VULKAN_CROP == 'ON') && 'ON' || 'OFF' }}
           smart-crop-cutlass: ${{ env.QT_CUDA_CROP }}
       - name: Build and verify Qt Desktop archive
         shell: bash
@@ -193,7 +194,7 @@ jobs:
             options+=("-DEXPECTED_COMMIT=$commit" "-DSOURCE_TAG=$RELEASE_TAG")
           fi
           cmake "-DSOURCE_DIR=$PACKAGE_SOURCE" "-DOUTPUT_DIR=$PWD/build/archives-qt" "-DSMART_CROP_CUDA=$QT_CUDA_CROP" \
-            "-DSMART_CROP_VULKAN=$QT_VULKAN_CROP" \
+            "-DSMART_CROP_VULKAN=$QT_VULKAN_CROP" "-DSMART_CROP_CPU=$QT_CPU_CROP" \
             "${options[@]}" -P cmake/ReleaseDesktop.cmake
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

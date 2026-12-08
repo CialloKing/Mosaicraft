@@ -132,6 +132,138 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         }
         return passed;
     };
+    const auto scratchPattern = QDir::current().filePath("desktop-smoke-XXXXXX");
+    QTemporaryDir scratch(scratchPattern);
+    if (!require(scratch.isValid(), "smoke workspace"))
+    {
+        return 1;
+    }
+    const QDir root(scratch.path());
+    const auto waitUntil = [&](const auto &start, const auto &done)
+    {
+        QEventLoop wait;
+        QTimer poll;
+        connect(&poll, &QTimer::timeout, &wait, [&]
+        {
+            if (auto *message = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+            {
+                message->reject();
+            }
+            if (done())
+            {
+                wait.quit();
+            }
+        });
+        poll.start(25);
+        QTimer::singleShot(100000, &wait, &QEventLoop::quit);
+        start();
+        if (!done())
+        {
+            wait.exec();
+        }
+        return done();
+    };
+    const auto waitForWork = [&](const auto &start)
+    {
+        return waitUntil(start, [&] { return !busy(); });
+    };
+    const auto testSmartCrop = [&](const QString &cropDevice, const QString &cropMode, bool managedCrop)
+    {
+        settings.setValue("preferences/backend", "cpu");
+        settings.setValue("preferences/threads", 2);
+        const auto name = cropDevice + "-" + cropMode;
+        const auto library = root.filePath(name + "-library");
+        const auto source = root.filePath(name + "-source");
+        const bool dual = cropDevice == "cuda+vulkan";
+        const int inferenceCount = dual ? 12 : 1;
+        if (!require(QDir().mkpath(source), "smart crop fixture directory"))
+        {
+            return false;
+        }
+        for (int i = 0; i < inferenceCount; ++i)
+        {
+            if (!require(makeFixture(i, {320, 240}).save(QDir(source).filePath(QString("%1.png").arg(i))),
+                         "smart crop material fixture"))
+            {
+                return false;
+            }
+        }
+        // A matching size and format is indexed without running inference.
+        if (!dual && !require(makeFixture(9, {180, 320}).save(QDir(source).filePath("matching.png")),
+                              "already normalized smart crop fixture"))
+        {
+            return false;
+        }
+        QTimer configureDialog;
+        connect(&configureDialog, &QTimer::timeout, this, [&]
+        {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            auto *crop = dialog ? dialog->findChild<QComboBox *>("libraryCropMode") : nullptr;
+            auto *device = dialog ? dialog->findChild<QComboBox *>("libraryCropDevice") : nullptr;
+            if (!crop || !device || crop->findData(cropMode) < 0 || device->findData(cropDevice) < 0)
+            {
+                return;
+            }
+            configureDialog.stop();
+            auto *type = dialog->findChild<QComboBox *>("libraryType");
+            type->setCurrentIndex(type->findData(managedCrop));
+            dialog->findChild<QLineEdit *>("libraryName")->setText(name);
+            dialog->findChild<QLineEdit *>("librarySource")->setText(source);
+            dialog->findChild<QLineEdit *>("libraryDirectory")->setText(library);
+            crop->setCurrentIndex(crop->findData(cropMode));
+            device->setCurrentIndex(device->findData(cropDevice));
+            dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Save)->click();
+        });
+        QTimer dialogTimeout;
+        dialogTimeout.setSingleShot(true);
+        connect(&dialogTimeout, &QTimer::timeout, this, []
+        {
+            if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                dialog && dialog->findChild<QComboBox *>("libraryCropDevice"))
+            {
+                dialog->reject();
+            }
+        });
+        configureDialog.start(25);
+        dialogTimeout.start(10000);
+        if (dual)
+        {
+            settings.setValue("preferences/threads", 4);
+        }
+        // Extraction stays on CPU so a successful build checks the selected inference policy independently.
+        const auto logStart = logOutput->toPlainText().size();
+        const bool built = waitForWork([&] { createLibrary(); });
+        settings.setValue("preferences/threads", 2);
+        const auto *entry = libraries.findRoot(library);
+        const auto database = libraryDatabaseAt(library, managedCrop);
+        const auto health = mosaicraft::DatabaseService().health({database.toStdString(), true});
+        const auto &report = health.health;
+        const auto inference = QRegularExpression("CPU (\\d+).*CUDA (\\d+).*Vulkan (\\d+)")
+            .match(logOutput->toPlainText(), logStart);
+        const int cpu = inference.captured(1).toInt();
+        const int cuda = inference.captured(2).toInt();
+        const int vulkan = inference.captured(3).toInt();
+        if (!require(built && entry && entry->managed == managedCrop && entry->options.cropMode == cropMode &&
+                     entry->options.cropDevice == cropDevice &&
+                     health.status.ok && report.total == (dual ? inferenceCount : inferenceCount + 1) &&
+                     report.missingFiles == 0 && report.unreadableFiles == 0 &&
+                     report.invalidFeatures == 0 && report.corruptImages == 0 && inference.hasMatch() &&
+                     (cpu > 0) == (cropDevice == "cpu") && (cuda > 0) == (dual || cropDevice == "cuda") &&
+                     (vulkan > 0) == (dual || cropDevice == "vulkan") && cpu + cuda + vulkan == inferenceCount,
+                     "new Qt library stores features and uses the selected smart crop devices"))
+        {
+            qWarning().noquote() << logOutput->toPlainText();
+            return false;
+        }
+        qInfo().noquote() << "Qt smart crop library passed" << name << "with" << report.total
+                          << "records and inference counts" << inference.captured(0);
+        return true;
+    };
+    if (backend == "cpu")
+    {
+        // Keep the package check focused on the Qt dialog and both models.
+        return testSmartCrop("cpu", "smart-real", false) && testSmartCrop("cpu", "smart-anime", true) ? 0 : 1;
+    }
     if (!captureDirectory.isEmpty() && !require(QDir().mkpath(captureDirectory), "capture directory"))
     {
         return 1;
@@ -198,8 +330,6 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         return 1;
     }
 
-    const auto scratchPattern = QDir::current().filePath("desktop-smoke-XXXXXX");
-    QTemporaryDir scratch(scratchPattern);
     QTranslator english;
     if (!require(english.load(":/i18n/mosaicraft_en.qm") && english.translate("MainWindow", "文件") == "File" &&
                  english.translate("SettingsDialog", "通用设置") == "General" &&
@@ -212,7 +342,6 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     {
         return 1;
     }
-    const QDir root(scratch.path());
     {
         // Isolate two cold canvases from the main window's repaint and memory timers.
         const auto snapshot = std::make_shared<QTemporaryDir>(root.filePath("tile-snapshot-XXXXXX"));
@@ -422,7 +551,7 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
                  !ui->compareModeButton->isEnabled(),
                  "the empty editor places the library icon and divider below compare") ||
         !require(capture("00-empty", this), "empty editor capture") ||
-        !require(scratch.isValid() && makeFixture(0, {960, 720}).save(target) && QDir().mkpath(library), "image fixture") ||
+        !require(makeFixture(0, {960, 720}).save(target) && QDir().mkpath(library), "image fixture") ||
         !require(containedFile(library, "../" + QFileInfo(target).fileName()).isEmpty(), "portable project directory boundary") ||
         !require(openPath(target), "open target") ||
         !require(ui->projectTabs->count() == 1 && ui->canvasViews->currentIndex() == 1, "editor canvas"))
@@ -594,30 +723,6 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
 
     settings.setValue("preferences/backend", "cpu");
     settings.setValue("preferences/threads", 2);
-    const auto waitUntil = [&](const auto &start, const auto &done)
-    {
-        QEventLoop wait;
-        QTimer poll;
-        connect(&poll, &QTimer::timeout, &wait, [&] {
-            if (auto message = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) message->reject();
-            if (done())
-            {
-                wait.quit();
-            }
-        });
-        poll.start(25);
-        QTimer::singleShot(100000, &wait, &QEventLoop::quit);
-        start();
-        if (!done())
-        {
-            wait.exec();
-        }
-        return done();
-    };
-    const auto waitForWork = [&](const auto &start)
-    {
-        return waitUntil(start, [&] { return !busy(); });
-    };
     const auto source = root.filePath(QStringLiteral("原始素材"));
     const auto built = root.filePath(QStringLiteral("默认素材库"));
     const auto bitmap = QDir(source).filePath("source.bmp");
@@ -667,85 +772,10 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         }
         for (const auto &cropDevice : cropDevices)
         {
-            const auto gpuLibrary = root.filePath(cropDevice + "-crop-library");
-            const bool managedCrop = cropDevice != "cuda";
-            auto cropSource = source;
-            if (cropDevice == "cuda+vulkan")
+            if (!testSmartCrop(cropDevice, "smart-real", cropDevice != "cuda"))
             {
-                cropSource = root.filePath("dual-crop-source");
-                if (!require(QDir().mkpath(cropSource), "dual crop fixture directory"))
-                {
-                    return 1;
-                }
-                for (int i = 0; i < 12; ++i)
-                {
-                    if (!require(makeFixture(i, {320, 240}).save(QDir(cropSource).filePath(QString("%1.png").arg(i))),
-                                 "dual crop material fixture"))
-                    {
-                        return 1;
-                    }
-                }
-            }
-            QTimer configureDialog;
-            connect(&configureDialog, &QTimer::timeout, this, [&]
-            {
-                auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-                auto *crop = dialog ? dialog->findChild<QComboBox *>("libraryCropMode") : nullptr;
-                auto *device = dialog ? dialog->findChild<QComboBox *>("libraryCropDevice") : nullptr;
-                if (!crop || !device || crop->findData("smart-real") < 0 || device->findData(cropDevice) < 0)
-                {
-                    return;
-                }
-                configureDialog.stop();
-                auto *type = dialog->findChild<QComboBox *>("libraryType");
-                type->setCurrentIndex(type->findData(managedCrop));
-                dialog->findChild<QLineEdit *>("libraryName")->setText(cropDevice + " crop smoke");
-                dialog->findChild<QLineEdit *>("librarySource")->setText(cropSource);
-                dialog->findChild<QLineEdit *>("libraryDirectory")->setText(gpuLibrary);
-                crop->setCurrentIndex(crop->findData("smart-real"));
-                device->setCurrentIndex(device->findData(cropDevice));
-                dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Save)->click();
-            });
-            QTimer dialogTimeout;
-            dialogTimeout.setSingleShot(true);
-            connect(&dialogTimeout, &QTimer::timeout, this, []
-            {
-                if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-                    dialog && dialog->findChild<QComboBox *>("libraryCropDevice"))
-                {
-                    dialog->reject();
-                }
-            });
-            configureDialog.start(25);
-            dialogTimeout.start(10000);
-            if (cropDevice == "cuda+vulkan")
-            {
-                settings.setValue("preferences/threads", 4);
-            }
-            // Extraction stays on CPU so a successful build checks the selected inference policy independently.
-            const auto logStart = logOutput->toPlainText().size();
-            const bool built = waitForWork([&] { createLibrary(); });
-            settings.setValue("preferences/threads", 2);
-            const auto *entry = libraries.findRoot(gpuLibrary);
-            const auto database = libraryDatabaseAt(gpuLibrary, managedCrop);
-            const auto health = mosaicraft::DatabaseService().health({database.toStdString(), true});
-            const auto inference = QRegularExpression("CPU (\\d+).*CUDA (\\d+).*Vulkan (\\d+)")
-                .match(logOutput->toPlainText(), logStart);
-            const int cuda = inference.captured(2).toInt();
-            const int vulkan = inference.captured(3).toInt();
-            const bool dual = cropDevice == "cuda+vulkan";
-            // One of the two single-device fixtures already matches the requested size and format.
-            if (!require(built && entry && entry->managed == managedCrop && entry->options.cropDevice == cropDevice &&
-                         health.status.ok && health.health.total == (dual ? 12 : 2) && inference.hasMatch() &&
-                         inference.captured(1) == "0" && (cuda > 0) == (cropDevice != "vulkan") &&
-                         (vulkan > 0) == (cropDevice != "cuda") && cuda + vulkan == (dual ? 12 : 1),
-                         "new Qt library stores features and uses the selected smart crop devices"))
-            {
-                qWarning().noquote() << logOutput->toPlainText();
                 return 1;
             }
-            qInfo().noquote() << "Qt smart crop library passed" << cropDevice << "with" << health.health.total
-                              << "records and inference counts" << inference.captured(0);
         }
         settings.setValue("preferences/backend", backend);
         QTemporaryDir snapshot(root.filePath("backend-preview-XXXXXX"));

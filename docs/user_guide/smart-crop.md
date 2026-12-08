@@ -25,6 +25,8 @@
 
 ## 推理设备
 
+macOS ARM64 Qt 版内置真人和动漫模型。在「新建图库」选择智能裁剪后，「自动」和「CPU」均使用 CPU 推理。
+
 在 Windows/Linux 的 CUDA + Vulkan Qt 桌面版中，从「新建图库」选择智能裁剪后，可在「推理设备」里指定 CUDA。安装 Vulkan 模型且检测到兼容设备时，可选择 Vulkan。检测到两种兼容适配器时，还可选择 CUDA + Vulkan。选择「自动」时优先尝试 CUDA。使用 Windows 安装器时需要安装 Smart Crop 模型组件。
 
 | `--crop-device` | 行为 |
