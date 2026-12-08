@@ -8,6 +8,7 @@
 #include <exception>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <stdexcept>
 #include <thread>
 #include <vector>
@@ -19,9 +20,16 @@ namespace mosaicraft
 class WorkerPool
 {
   public:
-    explicit WorkerPool(unsigned requested = 0)
+    enum class Work
     {
-        const auto count = cpuLimit(static_cast<int>(requested));
+        Tasks,
+        PipelineRoles
+    };
+
+    explicit WorkerPool(unsigned requested = 0, Work work = Work::Tasks) : m_work(work)
+    {
+        // 相互等待的阶段必须各自启动，只在处理一个工作单元时获取 CPU 配额。
+        const auto count = work == Work::Tasks ? cpuLimit(static_cast<int>(requested)) : requested;
         try
         {
             for (unsigned i = 0; i < count; ++i)
@@ -49,7 +57,7 @@ class WorkerPool
 
     void run(std::size_t count, std::function<void(std::size_t)> job)
     {
-        if (CpuActivity::onWorker())
+        if (m_work == Work::Tasks && CpuActivity::onWorker())
         {
             // 嵌套工作由现有调用者完成，避免等待已经占满的 CPU 配额。
             for (size_t index = 0; index < count; ++index)
@@ -159,7 +167,11 @@ class WorkerPool
             {
                 for (std::size_t i = m_next.fetch_add(1); i < m_count; i = m_next.fetch_add(1))
                 {
-                    const CpuActivity activity;
+                    std::optional<CpuActivity> activity;
+                    if (m_work == Work::Tasks)
+                    {
+                        activity.emplace();
+                    }
                     m_job(i);
                 }
             }
@@ -181,6 +193,7 @@ class WorkerPool
     }
 
     std::vector<std::thread> m_threads;
+    Work m_work;
     std::mutex m_mutex;
     std::condition_variable m_ready, m_done;
     std::function<void(std::size_t)> m_job;

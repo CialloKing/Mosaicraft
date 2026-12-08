@@ -54,6 +54,7 @@ void detail::runSmartCropPipeline(ImageNormalizer &normalizer, std::size_t count
         bool ok = false;
     };
     Item decoded, cropped;
+    queueBytes = queueBytes ? queueBytes : hostBufferBudget(8);
     WorkerPool reader(1), writer(1);
     const auto readAhead = [&](std::size_t index)
     {
@@ -164,10 +165,11 @@ void detail::runDualSmartCropPipeline(ImageNormalizer &cuda, ImageNormalizer &vu
 
     // One prefetched input gets its own reservation. The ordered queue also
     // holds running tasks and the writer's current item, not just finished results.
-    const auto maxPending = std::clamp<size_t>(queueBytes / (32 * hostMiB), 8, 32);
+    queueBytes = queueBytes ? queueBytes : hostBufferBudget(8);
     const auto readLimit = queueBytes / 4;
     const auto pendingLimit = queueBytes - readLimit;
     const auto outputBytes = cuda.standaloneOutputPixelBytes();
+    const auto maxPending = std::min(count, std::max(active.size(), pendingLimit / (sizeof(Item) + outputBytes)));
     const auto read = [&]()
     {
         for (std::size_t index = 0; index < count; ++index)
@@ -190,7 +192,10 @@ void detail::runDualSmartCropPipeline(ImageNormalizer &cuda, ImageNormalizer &vu
             Item item;
             item.index = index;
             item.paths = paths(index);
-            item.ok = cuda.prepareStandaloneImage(item.paths.first, item.paths.second, item.image, timings);
+            {
+                const CpuActivity cpu;
+                item.ok = cuda.prepareStandaloneImage(item.paths.first, item.paths.second, item.image, timings);
+            }
             if (item.ok)
             {
                 item.bytes = item.image.bufferBytes();
@@ -262,6 +267,7 @@ void detail::runDualSmartCropPipeline(ImageNormalizer &cuda, ImageNormalizer &vu
 
             try
             {
+                const CpuActivity cpu;
                 item.ok = normalizer.cropStandaloneImage(item.paths.first, item.paths.second, item.image, laneTimes[lane]);
             }
             catch (...)
@@ -314,7 +320,12 @@ void detail::runDualSmartCropPipeline(ImageNormalizer &cuda, ImageNormalizer &vu
                 std::rethrow_exception(item.failure);
             }
             lock.unlock();
-            complete(item.ok && cuda.saveStandaloneImage(item.paths.first, item.paths.second, item.image, timings));
+            bool saved = false;
+            {
+                const CpuActivity cpu;
+                saved = item.ok && cuda.saveStandaloneImage(item.paths.first, item.paths.second, item.image, timings);
+            }
+            complete(saved);
             lock.lock();
             reserved -= item.bytes;
             queue.pop_front();
@@ -324,8 +335,9 @@ void detail::runDualSmartCropPipeline(ImageNormalizer &cuda, ImageNormalizer &vu
         changed.notify_all();
     };
 
-    WorkerPool workers(4);
-    workers.run(4, [&](std::size_t role)
+    const auto roles = active.size() + 2;
+    WorkerPool workers(static_cast<unsigned>(roles), WorkerPool::Work::PipelineRoles);
+    workers.run(roles, [&](std::size_t role)
     {
         try
         {
@@ -333,7 +345,7 @@ void detail::runDualSmartCropPipeline(ImageNormalizer &cuda, ImageNormalizer &vu
             {
                 read();
             }
-            else if (role == 3)
+            else if (role + 1 == roles)
             {
                 write();
             }
@@ -440,10 +452,7 @@ std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &propert
         // 强制 CUDA 的主会话直接在调度线程运行，有独立的吞吐档位。
         key.push_back("strict-cuda");
     }
-    if (queueBytes != detail::kCudaCropDefaultQueueBytes)
-    {
-        key.push_back(queueBytes);
-    }
+    key.push_back(queueBytes ? "automatic-host-queue" : "no-host-queue");
     if (mode == "fused")
     {
         key.push_back("large-fused-input");
@@ -463,10 +472,6 @@ std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &propert
         key.push_back(nlohmann::json::array({"build", static_cast<int>(request.backend), request.device,
                                             request.encoding.jpgQuality, request.encoding.pngLevel,
                                             request.encoding.webpQuality.value_or(-1), featureReserve, encodeWorkers}));
-        if (queueBytes >= detail::kCudaCropLargeQueueBytes)
-        {
-            key.push_back("wider-library-prefetch");
-        }
         if (overlapModels)
         {
             key.push_back("concurrent-crop-models");
@@ -530,7 +535,7 @@ void detail::CudaCropSchedule::configure(const BuildRequest &request, SmartCropS
         if (hasPreencodeOutput)
         {
             // 按剩余应用线程数分配编码名额，避免抢占推理、解码和写出的线程。
-            m_encodeWorkers = std::clamp(threads - m_sessions - 2, 0, 2);
+            m_encodeWorkers = std::max(0, threads - m_sessions - 2);
         }
         // 编码积压时优先给编解码器留 CPU 资源。Ada 的推理密集型建库受益于双模型并行。
         m_overlapModels = !request.normalizeOnly && request.cropMode == CropMode::SmartAnime &&
@@ -539,9 +544,10 @@ void detail::CudaCropSchedule::configure(const BuildRequest &request, SmartCropS
             threads >= 2 * m_sessions + 2;
         m_queueBytes = hostBufferBudget(8);
         // 只给实测受 PNG 解码限制的建库增加读线程，并使用现有 CPU 和内存余量。
+        const auto outputBytes = uint64_t(request.normalizeHeight) * request.normalizeWidth * 3;
         m_parallelPngReads = !request.normalizeOnly && request.cropMode == CropMode::SmartAnime &&
             allPngInputs && count >= 32 &&
-            m_queueBytes >= kCudaCropLargeQueueBytes &&
+            outputBytes && m_queueBytes / outputBytes >= static_cast<unsigned>(threads) &&
             threads > m_sessions + 2 + modelWorkers() + m_encodeWorkers;
     }
     if (!requested && m_sessions > 1)

@@ -1,4 +1,5 @@
 #include "CudaCropPipeline.h"
+#include "HostMemory.h"
 #include "LibraryPng.h"
 #include "SmartCrop.h"
 #include "WorkerPool.h"
@@ -13,8 +14,6 @@ namespace mosaicraft::detail
 {
 namespace
 {
-constexpr std::size_t kPreencodeMaxBytes = 4ull * 1024 * 1024;
-
 std::size_t cropFormat(std::string_view path)
 {
     const auto dot = path.find_last_of('.');
@@ -37,7 +36,7 @@ std::size_t cropFormat(std::string_view path)
 
 bool canPreencodeCropOutput(std::string_view path, std::size_t pixelBytes, const LibraryEncodingOptions &encoding)
 {
-    if (pixelBytes < 360 * 640 * 3 || pixelBytes > kPreencodeMaxBytes)
+    if (pixelBytes < 360 * 640 * 3 || pixelBytes > hostBufferBudget(8))
     {
         return false;
     }
@@ -93,15 +92,16 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
 
     const bool parallelReads = library && library->parallelPngReads;
     const std::size_t readers = parallelReads ? 2 : 1;
+    queueBytes = queueBytes ? queueBytes : hostBufferBudget(8);
     const auto readBudget = queueBytes / 4;
     const auto readLimit = readBudget / readers;
     const auto queueLimit = queueBytes - readBudget;
     const std::size_t encoders = library ? library->encodeWorkers : 0;
     // 大预算建库可以多攒一些廉价输入，跨过耗时较长的大图解码，仍按实际字节限流。
-    const auto prefetchSlots = std::clamp<std::size_t>(queueBytes / (kCudaCropDefaultQueueBytes / 8), 8, 48);
-    const auto maxPending = std::max(prefetchSlots, normalizers.size() + 2);
     auto &primary = normalizers.front();
     const auto outputPixelBytes = primary.standaloneOutputPixelBytes();
+    const auto maxPending = std::min(count, std::max(normalizers.size() + readers,
+        queueLimit / (sizeof(Work) + outputPixelBytes)));
     std::mutex mutex;
     std::condition_variable changed;
     std::deque<Work> pending;
@@ -231,8 +231,11 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                 item.paths = paths(index);
             }
             const auto slot = solo ? readBudget : readLimit;
-            item.ok = library ? primary.prepareLibraryImage(item.paths.first, item.paths.second, item.image, preparation, slot)
-                              : primary.prepareStandaloneImage(item.paths.first, item.paths.second, item.image, preparation);
+            {
+                const CpuActivity cpu;
+                item.ok = library ? primary.prepareLibraryImage(item.paths.first, item.paths.second, item.image, preparation, slot)
+                                  : primary.prepareStandaloneImage(item.paths.first, item.paths.second, item.image, preparation);
+            }
             if (!item.ok || item.image.copyOriginal)
             {
                 item.state = State::Done;
@@ -514,6 +517,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                 {
                     policy.deferPrimaryFault(defer);
                 }
+                const CpuActivity cpu;
                 item.ok = normalizers[index].cropStandaloneImage(item.paths.first, item.paths.second, item.image, lane.timings);
                 item.cuda = item.ok && item.pixels && (!isPrimary || policy.primaryUsesCuda());
             }
@@ -675,7 +679,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                 selected = std::find_if(std::next(pending.begin(), 2), pending.end(), [&](const Work &item)
                 {
                     return item.index < firstFailure && item.state == State::Done && item.ok && !item.triedEncode &&
-                        !item.image.copyOriginal && item.bytes <= kPreencodeMaxBytes &&
+                        !item.image.copyOriginal &&
                         item.bytes <= (queueLimit - bytes) / 2 &&
                         canPreencodeCropOutput(item.paths.second, outputPixelBytes, library->encoding);
                 });
@@ -698,6 +702,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             try
             {
                 BenchmarkTimer timer(&elapsed);
+                const CpuActivity cpu;
                 ImageNormalizer::preencodeLibraryImage(item.paths.second, image, library->encoding);
             }
             catch (const std::exception &)
@@ -742,9 +747,13 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             lock.unlock();
             policy.checkCanceled();
             cv::Mat storedPixels;
-            const bool saved = item.ok && (library ? primary.saveLibraryImage(item.paths.first, item.paths.second, image,
-                                                                              library->encoding, storedPixels, timings)
-                                                  : primary.saveStandaloneImage(item.paths.first, item.paths.second, image, timings));
+            bool saved = false;
+            {
+                const CpuActivity cpu;
+                saved = item.ok && (library ? primary.saveLibraryImage(item.paths.first, item.paths.second, image,
+                                                                       library->encoding, storedPixels, timings)
+                                           : primary.saveStandaloneImage(item.paths.first, item.paths.second, image, timings));
+            }
             const auto consumeStart = tuner ? Clock::now() : Clock::time_point{};
             if (library)
             {
@@ -861,7 +870,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
 
     const auto writer = lanes.size() + readers;
     const auto roles = writer + 1 + encoders;
-    WorkerPool workers(static_cast<unsigned>(roles));
+    WorkerPool workers(static_cast<unsigned>(roles), WorkerPool::Work::PipelineRoles);
     workers.run(roles, [&](std::size_t role)
     {
         try

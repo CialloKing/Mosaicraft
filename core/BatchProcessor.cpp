@@ -1,11 +1,12 @@
 ﻿#include "BatchProcessor.h"
 #include "UnicodeIO.h"
+#include "WorkerPool.h"
 
 #include <algorithm>
 #include <filesystem>
 #include <iostream>
 #include <string>
-#include <thread>
+#include <atomic>
 #include <vector>
 
 namespace mosaicraft
@@ -15,17 +16,8 @@ namespace fs = std::filesystem;
 
 BatchProcessor::BatchProcessor(ImageNormalizer& normalizer, int threadCount)
     : m_normalizer(normalizer)
-    , m_threadCount(threadCount)
+    , m_threadCount(static_cast<int>(cpuLimit(threadCount)))
 {
-    // 自动检测 CPU 核数；至少用 1 个线程
-    if (m_threadCount <= 0)
-    {
-        m_threadCount = static_cast<int>(std::thread::hardware_concurrency());
-        if (m_threadCount <= 0)
-        {
-            m_threadCount = 1;
-        }
-    }
 }
 
 int BatchProcessor::process(const std::string& inputDir, const std::string& outputDir)
@@ -88,47 +80,23 @@ std::vector<std::string> BatchProcessor::collectFiles(const std::string& dir)
 int BatchProcessor::processFiles(const std::vector<std::string>& files,
                                   const std::string& outputDir)
 {
-    const int n = static_cast<int>(files.size());
-    // 实际线程数不超过文件数
-    const int numThreads = std::min(m_threadCount, n);
-
-    // 每个线程的结果计数
-    std::vector<int> results(static_cast<std::size_t>(numThreads), 0);
-    std::vector<std::thread> threads;
-
-    for (int t = 0; t < numThreads; ++t)
+    if (files.empty())
     {
-        threads.emplace_back(
-            [this, &files, &outputDir, &results, t, numThreads, n]()
-            {
-                // 按轮询方式分配文件：线程 t 处理索引 t, t+numThreads, t+2*numThreads, ...
-                // 这样大文件和目录混合时负载更均衡
-                for (int i = t; i < n; i += numThreads)
-                {
-                    const std::string& inputPath = files[static_cast<std::size_t>(i)];
-
-                    // 构造输出路径：保留原文件名
-                    fs::path outPath = u8path(outputDir) / u8path(inputPath).filename();
-
-                    if (m_normalizer.process(inputPath, pathToUtf8(outPath)))
-                    {
-                        ++results[static_cast<std::size_t>(t)];
-                    }
-                }
-            });
+        return 0;
     }
-
-    for (auto& th : threads)
+    // 由共享工作池领取下一张，避免大图拖住固定分组，并与同进程任务共用并发配额。
+    WorkerPool workers(static_cast<unsigned>(std::min<size_t>(m_threadCount, files.size())));
+    std::atomic<int> total{0};
+    workers.run(files.size(), [&](size_t index)
     {
-        th.join();
-    }
-
-    int total = 0;
-    for (int r : results)
-    {
-        total += r;
-    }
-    return total;
+        const auto &input = files[index];
+        const auto output = u8path(outputDir) / u8path(input).filename();
+        if (m_normalizer.process(input, pathToUtf8(output)))
+        {
+            total.fetch_add(1, std::memory_order_relaxed);
+        }
+    });
+    return total.load(std::memory_order_relaxed);
 }
 
 const std::vector<std::string>& BatchProcessor::supportedExtensions()

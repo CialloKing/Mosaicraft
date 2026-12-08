@@ -517,11 +517,11 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
     std::condition_variable queueCV;
     std::condition_variable queueFullCV;
     const size_t pixelsPerImage = static_cast<size_t>(request.normalizeWidth) * request.normalizeHeight * 3;
-    // 大图不要按 256 张堆积；解码队列和连续上传缓冲均占用主机内存。
+    // 上传批次受预分配的 CUDA 模板容量约束，解码队列按实测主机余量独立限流。
     const auto templatePixelBudget = hostBufferBudget(16);
     const size_t gpuBatch = std::clamp<size_t>(templatePixelBudget / std::max<size_t>(1, pixelsPerImage), 1, 256);
     const auto normalizedQueueBudget = hostBufferBudget(8);
-    const size_t queueLimit = std::clamp(normalizedQueueBudget / pixelsPerImage, gpuBatch, 4 * gpuBatch);
+    const size_t queueLimit = std::max(gpuBatch, std::min(files.size(), normalizedQueueBudget / pixelsPerImage));
     std::atomic<bool> normPhaseDone{false};
     std::atomic<int> gpuDone{0};
     const auto waitForQueueSpace = [&](std::unique_lock<std::mutex> &lock, BenchmarkSample *timing)
@@ -594,7 +594,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
     const int cropThreadBudget = normalizationWorkerCount(request.threads) - 1;
     if (cropScheduleRequested)
     {
-        // 同卡的模板上传缓冲会延后分配，通用特征工作区的设备预算最多 256 MiB。
+        // 同卡的模板上传缓冲会延后分配，给它留下实际的批次工作集。
         const uint64_t featureReserve = preflight.available && preflight.device == smartCrop->cudaDevice()
             ? (gpuOk ? gpuBatch * (pixelsPerImage + 4096) : templatePixelBudget) : 0;
         const bool allPngInputs = std::all_of(files.begin(), files.end(), detail::isPngCropInput);
@@ -1094,11 +1094,12 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
         compute::FeatureWorkspace portableFeatures(portableDevice);
         cuda::CompatibleFeatureWorkspace compatible;
         cuda::CompatibleTimings compatibleTimings;
-        const bool compatibleRequested = preflight.available &&
+        const bool compatibleRequested = !files.empty() && preflight.available &&
             !cuda::hasTemplateFeatures(request.normalizeWidth, request.normalizeHeight);
-        const bool portableReady = portableRequested && portableFeatures.prepare(request.normalizeWidth,
-            request.normalizeHeight, static_cast<int>(batchLimit), pixelBudget, 256ULL * 1024 * 1024);
-        if (portableRequested && !portableReady)
+        const bool portableReady = !files.empty() && portableRequested && portableFeatures.prepare(request.normalizeWidth,
+            request.normalizeHeight, static_cast<int>(batchLimit), pixelBudget,
+            static_cast<size_t>(std::min<uint64_t>(portableDevice.maxBufferBytes, pixelBudget)));
+        if (!files.empty() && portableRequested && !portableReady)
         {
             if (!autoVulkan)
             {

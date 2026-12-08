@@ -15,9 +15,6 @@ class SmartCropSession;
 
 namespace mosaicraft::detail
 {
-inline constexpr std::size_t kCudaCropDefaultQueueBytes = 256ull * 1024 * 1024;
-inline constexpr std::size_t kCudaCropLargeQueueBytes = 4 * kCudaCropDefaultQueueBytes;
-
 bool canPreencodeCropOutput(std::string_view path, std::size_t pixelBytes, const LibraryEncodingOptions &encoding);
 bool isPngCropInput(std::string_view path);
 
@@ -68,7 +65,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                          const std::function<NormalizePaths(std::size_t)> &paths, const std::function<void(bool)> &complete,
                          ImageNormalizer::StandaloneTimings &timings, const CudaCropPipelinePolicy &policy,
                          CudaCropPipelineStats &stats, CudaCropTuner *tuner = nullptr,
-                         std::size_t queueBytes = kCudaCropDefaultQueueBytes,
+                         std::size_t queueBytes = 0,
                          const CudaCropLibraryOutput *library = nullptr);
 
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
@@ -118,7 +115,7 @@ private:
     bool m_parallelPngReads = false;
     uint64_t m_featureReserve = 0;
     uint64_t m_precisionWeightReserve = 0;
-    std::size_t m_queueBytes = kCudaCropDefaultQueueBytes;
+    std::size_t m_queueBytes = 0;
     CudaCropPipelineStats m_stats;
     std::optional<CudaCropCache> m_cache;
     std::optional<CudaCropTuner> m_tuner;
