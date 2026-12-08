@@ -413,7 +413,7 @@ TEST_CASE("desktop smart crop build reports missing models without publishing a 
     request.inputDir.clear();
     const auto verified = run(Op::Maintain);
     CHECK(verified.status.ok);
-    CHECK(verified.database == existing.database);
+    CHECK(fs::weakly_canonical(verified.database) == fs::weakly_canonical(existing.database));
 }
 
 TEST_CASE("match-only uses feature payloads without photos output or usage writes")
