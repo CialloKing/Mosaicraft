@@ -53,6 +53,7 @@ public:
 Q_SIGNALS:
     void tileReady(QRectF region);
     void detailSettled();
+    void detailProgressChanged();
 
 private:
     friend class PreviewTileLoader;
@@ -82,6 +83,7 @@ private:
     void fillQueue(qsizetype limit);
     QRectF finishTile(quint32 key, QImage image);
     void queueRepaint(QRectF dirty);
+    void queueDetailProgress();
     void updatePrefetch(QRectF visible, QPoint direction);
     bool canPrefetch();
     bool canWarmMaterials() const;
@@ -118,6 +120,7 @@ private:
     QSet<quint32> warming;
     qsizetype detailTileKiB = 0;
     QHash<quint32, QRectF> visibleRegions;
+    qsizetype visibleReady = 0;
     QList<quint32> queued;
     QSet<quint64> inFlight;
     QSet<quint32> unseenReady;
@@ -126,6 +129,7 @@ private:
     QRectF viewportArea;
     QRectF dirtyRegion;
     QTimer repaintTimer;
+    QTimer detailProgressTimer;
     QTimer idleTimer;
     const void *requestedViewport = nullptr;
     quint64 detailJobsStarted = 0;

@@ -234,6 +234,7 @@ QProgressBar::chunk { background: #a0a0a0; }
                     <item><property name="text"><string notr="true">400%</string></property></item>
                    </widget></item>
                    <item><widget class="QLabel" name="canvasInfo"><property name="text"><string>尚未打开图像</string></property><property name="muted" stdset="0"><bool>true</bool></property></widget></item>
+                   <item><widget class="QLabel" name="canvasProgress"><property name="muted" stdset="0"><bool>true</bool></property></widget></item>
                    <item><spacer name="canvasFooterSpacer"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>10</width><height>0</height></size></property></spacer></item>
                   </layout>
                  </widget>

@@ -287,6 +287,7 @@ void MainWindow::setViewMode(ViewMode mode)
 
 void MainWindow::refreshCanvas(bool preserveView)
 {
+    ui->canvasProgress->clear();
     const auto previousArea = ui->canvasViews->currentIndex() == 1 ? canvasScene->sceneRect() : QRectF();
     canvasScene->clear();
     compareScene->clear();
@@ -338,7 +339,38 @@ void MainWindow::refreshCanvas(bool preserveView)
     }
 
     const QRectF area(QPointF{}, mode == ViewMode::Target ? left->boundingRect().size() : QSizeF(resultSize));
-    const auto resultItem = [&] { return preview ? new CanvasImageItem(preview) : new CanvasImageItem(output); };
+    const auto resultItem = [&]()
+    {
+        if (!preview)
+        {
+            return new CanvasImageItem(output);
+        }
+        auto *item = new CanvasImageItem(preview);
+        connect(preview.get(), &PreviewImage::detailProgressChanged, item, [this, image = preview.get(), item]()
+        {
+            if (image->requestedViewport != item || image->requestedRect.isEmpty())
+            {
+                ui->canvasProgress->clear();
+                return;
+            }
+            const auto total = image->visibleRegions.size();
+            const auto ready = image->visibleReady;
+            if (image->walk.pending())
+            {
+                ui->canvasProgress->setText(tr("高清贴图 · %L1 已就绪").arg(ready));
+            }
+            else if (total > ready)
+            {
+                ui->canvasProgress->setText(tr("高清贴图 · %L1 / %L2 · %3%")
+                    .arg(ready).arg(total).arg(static_cast<int>(100.0 * ready / total)));
+            }
+            else
+            {
+                ui->canvasProgress->clear();
+            }
+        });
+        return item;
+    };
     addImage(canvasScene, mode == ViewMode::Result ? resultItem() : left.release(), area);
     auto resultScene = canvasScene;
     if (comparing)

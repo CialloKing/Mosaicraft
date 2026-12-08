@@ -167,6 +167,7 @@ private:
         {
             Q_EMIT image->detailSettled();
         }
+        image->queueDetailProgress();
     }
 
     std::shared_ptr<mosaicraft::HostAllocation> reserve(const PreviewImage &image, quint32 asset, bool display)
@@ -324,6 +325,17 @@ PreviewImage::PreviewImage()
             Q_EMIT tileReady(dirty);
         }
     });
+    detailProgressTimer.setSingleShot(true);
+    detailProgressTimer.setInterval(125);
+    connect(&detailProgressTimer, &QTimer::timeout, this, &PreviewImage::detailProgressChanged);
+}
+
+void PreviewImage::queueDetailProgress()
+{
+    if (!detailProgressTimer.isActive())
+    {
+        detailProgressTimer.start();
+    }
 }
 
 void PreviewImage::queueRepaint(QRectF dirty)
@@ -673,6 +685,7 @@ void PreviewImage::releaseViewport(const void *viewport)
         walk = TileWalk();
         queued.clear();
         visibleRegions.clear();
+        visibleReady = 0;
         failed.clear();
         visibleTiles.clear();
         waitingForDetail = false;
@@ -688,6 +701,7 @@ void PreviewImage::releaseViewport(const void *viewport)
         idleTimer.stop();
         repaintTimer.stop();
         dirtyRegion = {};
+        queueDetailProgress();
     }
 }
 
@@ -762,6 +776,7 @@ void PreviewImage::requestTiles(QRectF area, const void *viewport, qreal density
         walk = TileWalk(bounds);
         queued.clear();
         visibleRegions.clear();
+        visibleReady = 0;
         unseenReady.clear();
         failed.clear();
     }
@@ -1019,6 +1034,11 @@ void PreviewImage::fillQueue(qsizetype limit)
         {
             queueRepaint(requestedRect);
         }
+        if (mosaicTiles.contains(key) || visibleTiles.contains(key))
+        {
+            ++visibleReady;
+            continue;
+        }
         if (raster && !raster->reference && baseTiles && missingTile(key))
         {
             auto cached = baseTiles->find(int(key), tileSize.width(), tileSize.height());
@@ -1079,6 +1099,11 @@ QRectF PreviewImage::finishTile(quint32 key, QImage image)
     {
         // This key may occur later in the new viewport's incremental scan.
         unseenReady.insert(key);
+    }
+    if (visible)
+    {
+        // 只计当前需求表里实际就绪的唯一贴图，平移和缩放会重建需求表。
+        ++visibleReady;
     }
     return dirty;
 }
