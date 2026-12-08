@@ -62,7 +62,7 @@ if(WIN32)
     set_source_files_properties("${icon_rc}" PROPERTIES
         OBJECT_DEPENDS "${mosaicraft_icon_dir}/mosaicraft-icon.ico"
     )
-    target_sources(MosaicraftDesktop PRIVATE WindowsTitleBar.cpp WindowsProjectAssociation.cpp "${icon_rc}")
+    target_sources(MosaicraftDesktop PRIVATE WindowsTitleBar.cpp WindowsProjectAssociation.cpp WindowsPortableSettings.cpp "${icon_rc}")
     target_link_libraries(MosaicraftDesktop PRIVATE user32 shell32)
 elseif(APPLE)
     set(bundle_icon "${mosaicraft_icon_dir}/mosaicraft-icon.icns")

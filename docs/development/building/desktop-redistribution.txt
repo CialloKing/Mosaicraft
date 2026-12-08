@@ -3,6 +3,11 @@ Mosaicraft Desktop (CPU)
 
 Extract the complete archive and keep the package layout intact.
 Windows: open bin/MosaicraftDesktop.exe.
+Windows ZIP: on first launch, the desktop app copies existing Windows user
+settings and the library list into bin/ beside the executable. It then uses
+bin/mosaicraft.ini and bin/libraries.json. Keep bin/ writable and move these
+files along with the package to retain your settings. Library data stays at
+its existing paths.
 Linux: run ./bin/MosaicraftDesktop from a desktop session (X11/XWayland or Wayland).
 macOS: open MosaicraftDesktop.app. The bundle is ad-hoc signed, not notarized.
 No system Qt installation is required. This archive does not supply a display

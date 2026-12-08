@@ -11,6 +11,7 @@
 #include "ui_MainWindow.h"
 
 #ifdef Q_OS_WIN
+#include "WindowsPortableSettings.h"
 #include "WindowsProjectAssociation.h"
 #endif
 
@@ -871,6 +872,51 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         {
             return 1;
         }
+#ifdef Q_OS_WIN
+        const QDir portable(root.filePath("portable desktop"));
+        if (!require(root.mkdir("portable desktop") && windowsPortableSettingsFile(portable).isEmpty(),
+                     "an unmarked Windows desktop uses the user settings"))
+        {
+            return 1;
+        }
+        QFile marker(portable.filePath("mosaicraft-portable.flag"));
+        if (!require(marker.open(QIODevice::WriteOnly), "portable package marker"))
+        {
+            return 1;
+        }
+        marker.close();
+        const auto localFile = windowsPortableSettingsFile(portable);
+        previous.setValue("language/locale", "en");
+        previous.sync();
+        QString error;
+        if (!require(localFile == portable.filePath("mosaicraft.ini") &&
+                     migrateWindowsPortableSettings(previous.fileName(), localFile, error), "copy Windows user settings"))
+        {
+            qWarning().noquote() << error;
+            return 1;
+        }
+        QSettings local(localFile, QSettings::IniFormat);
+        const LibraryRegistry localLibraries(local);
+        if (!require(local.value("language/locale").toString() == "en" && localLibraries.defaultId() == migratedId &&
+                     localLibraries.entries().size() == reopened.entries().size(), "copy settings and library bindings"))
+        {
+            return 1;
+        }
+        local.setValue("language/locale", "zh_CN");
+        local.sync();
+        if (!require(migrateWindowsPortableSettings(previous.fileName(), localFile, error) &&
+                     QSettings(localFile, QSettings::IniFormat).value("language/locale").toString() == "zh_CN" &&
+                     previous.value("language/locale").toString() == "en", "portable settings remain independent after migration"))
+        {
+            return 1;
+        }
+        const auto freshFile = portable.filePath("fresh.ini");
+        if (!require(migrateWindowsPortableSettings(root.filePath("missing/user.ini"), freshFile, error) &&
+                     QFileInfo(freshFile).isFile(), "portable settings initialize without a Windows user profile"))
+        {
+            return 1;
+        }
+#endif
     }
     {
         MainWindow startup(settings);

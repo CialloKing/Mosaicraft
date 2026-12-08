@@ -75,7 +75,11 @@ if(DEFINED BUILD_DIR)
     set(ifw_app_dir "@TargetDir@")
 else()
     release_file("${PAYLOAD_DIR}/bin/MosaicraftDesktop.exe")
-    file(COPY "${PAYLOAD_DIR}/" DESTINATION "${data}")
+    # The ZIP enables portable mode. Installed copies keep the per-user settings path.
+    file(COPY "${PAYLOAD_DIR}/" DESTINATION "${data}"
+        PATTERN "mosaicraft-portable.flag" EXCLUDE
+        PATTERN "mosaicraft.ini" EXCLUDE
+        PATTERN "libraries.json" EXCLUDE)
     set(bin "${data}/bin")
     set(web_bin "${web}/bin")
     set(crop_bin "${crop}/bin")

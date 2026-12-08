@@ -14,7 +14,11 @@
 #include <QTranslator>
 
 #ifdef Q_OS_WIN
+#include "WindowsPortableSettings.h"
 #include "WindowsProjectAssociation.h"
+
+#include <QFileInfo>
+#include <QMessageBox>
 #endif
 
 int main(int argc, char *argv[])
@@ -80,6 +84,22 @@ int main(int argc, char *argv[])
         }
         iniPath = QDir(scratch->path()).filePath("smoke.ini");
     }
+#ifdef Q_OS_WIN
+    else if (iniPath.isEmpty())
+    {
+        iniPath = windowsPortableSettingsFile(QDir(QCoreApplication::applicationDirPath()));
+        if (!iniPath.isEmpty() && !QFileInfo(iniPath).isFile())
+        {
+            const QSettings userSettings(QSettings::IniFormat, QSettings::UserScope, app.organizationName(), app.applicationName());
+            QString error;
+            if (!migrateWindowsPortableSettings(userSettings.fileName(), iniPath, error))
+            {
+                QMessageBox::critical(nullptr, app.applicationName(), error);
+                return 1;
+            }
+        }
+    }
+#endif
     auto settings = iniPath.isEmpty()
         ? std::make_unique<QSettings>(QSettings::IniFormat, QSettings::UserScope, app.organizationName(), app.applicationName())
         : std::make_unique<QSettings>(iniPath, QSettings::IniFormat);

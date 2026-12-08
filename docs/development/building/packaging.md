@@ -109,6 +109,8 @@ cmake -DRUNTIME=cuda-vulkan -DSMART_CROP=ON -DSMART_CROP_CUDA=ON `
 
 归档含锁定 Qt 运行库、插件、Qt Image Formats 和配套 CLI。Windows/Linux GPU 包的自动模式使用 CUDA → CPU，Vulkan 可在设置中显式选择。Windows 的运行基线是 Windows 10 22H2，Linux Qt 包在 Ubuntu 24.04 构建并使用系统图形服务和驱动，macOS `.app` 使用 ad-hoc 签名。安装时保留解压后的目录结构。
 
+Windows 便携 ZIP 中的 `bin/mosaicraft-portable.flag` 启用本地配置。首次启动时，程序将 Windows 用户目录中已有的设置和图库列表复制到 `bin/mosaicraft.ini` 和 `bin/libraries.json`。此后便携版只读写本地配置。升级时保留这两个文件，并确保 `bin/` 可写。图库列表继续引用原来的素材位置。安装版继续将配置保存在 Windows 用户目录。
+
 使用已准备的普通 vcpkg 依赖，按 Qt 锁下载 SDK，再运行桌面打包。
 
 ```sh
