@@ -1,6 +1,5 @@
 #include "MosaicService.h"
 
-#include "ExecutionScope.h"
 #include "OutputPlan.h"
 #include "OutputPublication.h"
 #include "RequestValidation.h"
@@ -62,7 +61,6 @@ static ServiceResult runMosaic(const MosaicRequest &request, RuntimeContext &run
     try
     {
         std::lock_guard<std::mutex> lock(pipelineMutex());
-        ExecutionScope scope;
         MosaicEngine engine(session);
         const auto dbPath = resolveDbPathForService(request.dbPath);
         protectOutput(request.outputPath, {request.inputPath, pathToUtf8(u8path(dbPath).parent_path())});
@@ -171,7 +169,6 @@ ServiceResult MosaicService::preview(const MosaicRequest &request, uint32_t seed
     try
     {
         std::lock_guard<std::mutex> lock(pipelineMutex());
-        ExecutionScope scope;
         const bool ok = MosaicEngine(m_session).preview(request.inputPath, resolveDbPathForService(request.dbPath),
                                                request.config, seed, workspace, canceled, selection, runtime);
         const auto diagnostic = runtime.snapshot().diagnostic;

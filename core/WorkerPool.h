@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ProcessResources.h"
+
 #include <algorithm>
 #include <atomic>
 #include <condition_variable>
@@ -19,7 +21,7 @@ class WorkerPool
   public:
     explicit WorkerPool(unsigned requested = 0)
     {
-        unsigned count = requested ? requested : std::min(8u, std::max(1u, std::thread::hardware_concurrency()));
+        const auto count = cpuLimit(static_cast<int>(requested));
         try
         {
             for (unsigned i = 0; i < count; ++i)
@@ -47,6 +49,15 @@ class WorkerPool
 
     void run(std::size_t count, std::function<void(std::size_t)> job)
     {
+        if (CpuActivity::onWorker())
+        {
+            // 嵌套工作由现有调用者完成，避免等待已经占满的 CPU 配额。
+            for (size_t index = 0; index < count; ++index)
+            {
+                job(index);
+            }
+            return;
+        }
         start(count, std::move(job));
         wait();
     }
@@ -148,6 +159,7 @@ class WorkerPool
             {
                 for (std::size_t i = m_next.fetch_add(1); i < m_count; i = m_next.fetch_add(1))
                 {
+                    const CpuActivity activity;
                     m_job(i);
                 }
             }

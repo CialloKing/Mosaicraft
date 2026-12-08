@@ -1330,7 +1330,7 @@ TEST_CASE("API JSON serialization is shared")
     CHECK(legacy == endpointsJson.end());
 
     auto infoJson = apiInfoToJson("MosaicraftWebUI");
-    CHECK(infoJson["version"].get<std::string>() == kVersion);
+    CHECK(infoJson["version"].get<std::string>() == std::string(kVersion));
     CHECK(infoJson["entry"].get<std::string>() == "MosaicraftWebUI");
     REQUIRE(infoJson["entryPoints"].is_array());
     CHECK(infoJson["entryPoints"].size() == 2);

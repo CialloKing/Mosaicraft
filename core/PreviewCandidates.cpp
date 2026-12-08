@@ -1,7 +1,6 @@
 #include "PreviewCandidates.h"
 
 #include "compute/PortableCompute.h"
-#include "ExecutionScope.h"
 #include "FeatureIndex.h"
 #include "LibraryAccess.h"
 #include "MatchInspection.h"
@@ -174,7 +173,6 @@ try
     }
 
     std::lock_guard<std::mutex> lock(pipelineMutex());
-    ExecutionScope scope;
     if (runtime)
     {
         runtime->stage("reading_library");

@@ -1,4 +1,5 @@
 #include "core/ApiJson.h"
+#include "core/ProcessResources.h"
 #include "core/ApiRequestParser.h"
 #include "core/CliOptions.h"
 #include "core/ConsoleGuard.h"
@@ -642,6 +643,7 @@ int wmain(int argc, wchar_t *argv[])
 int main(int argc, char *argv[])
 #endif
 {
+    mosaicraft::configureOpenCvScheduling();
     std::vector<std::string> arguments;
     for (int i = 0; i < argc; ++i)
     {

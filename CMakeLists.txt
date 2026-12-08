@@ -301,6 +301,7 @@ add_library(mosaicraft_core SHARED
     core/FeatureExtractor.cpp
     core/LibraryFeatureStore.cpp
     core/DesktopPreviewMemory.cpp
+    core/ProcessResources.cpp
     core/EditorSession.cpp
     core/ExecutablePath.cpp
     core/InspectService.cpp

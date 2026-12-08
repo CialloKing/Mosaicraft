@@ -4,6 +4,7 @@
 #include "core/ApiHandlers.h"
 #include "core/ApiJson.h"
 #include "core/JobManager.h"
+#include "core/ProcessResources.h"
 #include "json.hpp"
 #include "core/ExecutablePath.h"
 #include <algorithm>
@@ -331,6 +332,7 @@ static bool envFlagEnabled(const char* name)
 
 int main(int argc, char* argv[])
 {
+    mosaicraft::configureOpenCvScheduling();
     int port = 8080;
     bool openBrowser = !envFlagEnabled("MOSAICRAFT_NO_BROWSER");
     bool portSet = false;

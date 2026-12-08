@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "core/ProcessResources.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
@@ -18,6 +19,7 @@
 
 int main(int argc, char *argv[])
 {
+    mosaicraft::configureOpenCvScheduling();
 #ifdef Q_OS_WIN
     if (argc == 2)
     {

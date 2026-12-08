@@ -1,0 +1,155 @@
+#include "ProcessResources.h"
+
+#include "HostMemory.h"
+#include "WorkerPool.h"
+
+#include <opencv2/core/parallel/parallel_backend.hpp>
+#include <atomic>
+#include <condition_variable>
+#include <mutex>
+#include <optional>
+#include <vector>
+#ifdef __linux__
+#include <sched.h>
+#endif
+
+namespace mosaicraft
+{
+namespace
+{
+std::mutex cpuMutex;
+std::condition_variable cpuReleased;
+unsigned active = 0;
+thread_local unsigned depth = 0;
+thread_local int cvWorker = 0;
+
+unsigned detectCpuLimit()
+{
+    unsigned count = std::max(1u, std::thread::hardware_concurrency());
+#ifdef _WIN32
+    const auto process = GetCurrentProcess();
+    std::vector<USHORT> groups(GetActiveProcessorGroupCount());
+    auto size = static_cast<USHORT>(groups.size());
+    if (size > 1 && GetProcessGroupAffinity(process, &size, groups.data()) && size > 1)
+    {
+        count = 0;
+        for (size_t i = 0; i < size; ++i)
+        {
+            count += GetActiveProcessorCount(groups[i]);
+        }
+    }
+    else
+    {
+        DWORD_PTR mask = 0, system = 0;
+        if (GetProcessAffinityMask(process, &mask, &system) && mask)
+        {
+            count = 0;
+            for (; mask; mask &= mask - 1)
+            {
+                ++count;
+            }
+        }
+    }
+    JOBOBJECT_CPU_RATE_CONTROL_INFORMATION rate{};
+    if (QueryInformationJobObject(nullptr, JobObjectCpuRateControlInformation, &rate, sizeof(rate), nullptr) &&
+        (rate.ControlFlags & JOB_OBJECT_CPU_RATE_CONTROL_ENABLE) &&
+        (rate.ControlFlags & JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP))
+    {
+        count = (count * rate.CpuRate + 9999) / 10000;
+    }
+#elif defined(__linux__)
+    cpu_set_t cpus;
+    if (sched_getaffinity(0, sizeof(cpus), &cpus) == 0)
+    {
+        count = CPU_COUNT(&cpus);
+    }
+    uint64_t quota = 0, period = 0;
+    std::ifstream rate("/sys/fs/cgroup/cpu.max");
+    if (rate >> quota >> period && period)
+    {
+        const auto threads = quota / period + (quota % period != 0);
+        count = static_cast<unsigned>(std::min<uint64_t>(count, threads));
+    }
+#endif
+    return std::max(1u, count);
+}
+
+class OpenCvScheduler final : public cv::parallel::ParallelForAPI
+{
+public:
+    void parallel_for(int tasks, FN_parallel_for_body_cb_t body, void *data) override
+    {
+        const auto count = std::min(tasks, getNumThreads());
+        std::unique_lock lock(m_mutex, std::defer_lock);
+        if (count <= 1 || CpuActivity::onWorker() || !lock.try_lock())
+        {
+            CpuActivity activity;
+            body(0, tasks, data);
+            return;
+        }
+        if (!m_pool)
+        {
+            m_pool.emplace(cpuLimit());
+        }
+        m_pool->run(static_cast<size_t>(count), [=](size_t index)
+        {
+            cvWorker = static_cast<int>(index);
+            body(int(int64_t(tasks) * index / count), int(int64_t(tasks) * (index + 1) / count), data);
+            cvWorker = 0;
+        });
+    }
+
+    int getThreadNum() const override { return cvWorker; }
+    int getNumThreads() const override { return static_cast<int>(cpuLimit(m_requested.load())); }
+    int setNumThreads(int requested) override { return m_requested.exchange(requested); }
+    const char *getName() const override { return "Mosaicraft"; }
+
+private:
+    std::atomic<int> m_requested{0};
+    std::mutex m_mutex;
+    std::optional<WorkerPool> m_pool;
+};
+}
+
+unsigned cpuLimit(int requested)
+{
+    // 同一进程的工作池共用亲和性和系统配额的检测结果。
+    static const unsigned capacity = detectCpuLimit();
+    return requested > 0 ? std::min(capacity, static_cast<unsigned>(requested)) : capacity;
+}
+
+CpuActivity::CpuActivity()
+{
+    if (depth++ == 0)
+    {
+        std::unique_lock lock(cpuMutex);
+        cpuReleased.wait(lock, []()
+        {
+            return active < cpuLimit();
+        });
+        ++active;
+    }
+}
+
+CpuActivity::~CpuActivity()
+{
+    if (--depth == 0)
+    {
+        {
+            const std::lock_guard lock(cpuMutex);
+            --active;
+        }
+        cpuReleased.notify_one();
+    }
+}
+
+bool CpuActivity::onWorker()
+{
+    return depth != 0;
+}
+
+void configureOpenCvScheduling()
+{
+    cv::parallel::setParallelForBackend(std::make_shared<OpenCvScheduler>(), false);
+}
+}
