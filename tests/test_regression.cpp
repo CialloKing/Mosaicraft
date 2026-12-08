@@ -46,6 +46,7 @@
 #include "../core/LibraryAccess.h"
 #include "../core/LibraryMaintenance.h"
 #include "../core/OutputPublication.h"
+#include "../core/SmartCrop.h"
 #include "../core/DeepZoomWriter.h"
 #include "json.hpp"
 #include <sqlite3.h>
@@ -364,6 +365,55 @@ TEST_CASE("new libraries reject incompatible structures and remain portable")
     build.outputDir = utf8(moved);
     build.appendMode = true;
     REQUIRE(BuildService().run(build).ok);
+}
+
+TEST_CASE("desktop smart crop build reports missing models without publishing a library")
+{
+    std::string expectedCode;
+    try
+    {
+        (void)loadSmartCropModelPair(CropMode::SmartReal);
+        return;
+    }
+    catch (const SmartCropError &error)
+    {
+        expectedCode = error.code();
+    }
+    using Op = DesktopLibraryOperation;
+    TempWorkspace workspace;
+    writeLibraryImages(workspace.inputDir());
+    auto request = makeBuildRequest(workspace);
+    const auto run = [&](Op operation)
+    {
+        RuntimeContext runtime(false);
+        return runDesktopLibrary({operation, request}, runtime);
+    };
+
+    request.cropMode = CropMode::SmartReal;
+    request.cropDevice = CropDevice::Cpu;
+    const auto independent = run(Op::Build);
+    REQUIRE_FALSE(independent.status.ok);
+    const auto &diagnostic = independent.status.runtime.diagnostic;
+    CHECK(diagnostic.code == expectedCode);
+    CHECK(diagnostic.field == "cropMode");
+    const auto managed = run(Op::CreateManaged);
+    CHECK_FALSE(managed.status.ok);
+    CHECK(managed.status.runtime.diagnostic.code == diagnostic.code);
+    CHECK_FALSE(fs::exists(workspace.libraryDir()));
+
+    request.cropMode = CropMode::Center;
+    request.cropDevice.reset();
+    const auto existing = run(Op::CreateManaged);
+    REQUIRE(existing.status.ok);
+    request.cropMode = CropMode::SmartReal;
+    request.cropDevice = CropDevice::Cpu;
+    const auto sync = run(Op::Maintain);
+    CHECK_FALSE(sync.status.ok);
+    CHECK(sync.status.runtime.diagnostic.code == diagnostic.code);
+    request.inputDir.clear();
+    const auto verified = run(Op::Maintain);
+    CHECK(verified.status.ok);
+    CHECK(verified.database == existing.database);
 }
 
 TEST_CASE("match-only uses feature payloads without photos output or usage writes")

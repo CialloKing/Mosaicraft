@@ -11,7 +11,6 @@
 #include "MosaicPlanning.h"
 #include "OutputPublication.h"
 #include "ProjectService.h"
-#include "SmartCrop.h"
 #include "UnicodeIO.h"
 #include "third_party/picosha2/picosha2.h"
 
@@ -187,12 +186,6 @@ DesktopLibraryResult verifiedLibrary(const fs::path &database, const DatabaseHea
 
 DesktopLibraryResult maintain(BuildRequest request, RuntimeContext &runtime)
 {
-    if (request.cropMode != CropMode::Center && !smartCropModelsInstalled())
-    {
-        request.cropMode = CropMode::Center;
-        request.cropDevice.reset();
-    }
-
     const auto root = fs::weakly_canonical(fs::absolute(u8path(request.outputDir)));
     const auto directory = root / managedDirectory;
     if (fs::weakly_canonical(directory) != directory)
@@ -253,6 +246,7 @@ DesktopLibraryResult maintain(BuildRequest request, RuntimeContext &runtime)
         request.outputDir = publication.workPath();
         request.dbPath.clear();
         request.appendMode = request.normalizeOnly = request.forceMode = false;
+        // 由核心校验模型与设备，成功后才发布使用所选裁剪策略的图库。
         const auto built = BuildService().run(request, runtime);
         if (!built.ok) return {built};
         const auto visuals = runtime.snapshot().buildVisuals;
@@ -356,7 +350,12 @@ DesktopLibraryResult runDesktopLibrary(DesktopLibraryRequest input, RuntimeConte
     }
     if (input.operation == Op::Maintain)
     {
-        return maintain(std::move(request), runtime);
+        auto result = maintain(std::move(request), runtime);
+        if (result.rebuilt.value_or(false))
+        {
+            result.status.runtime = runtime.snapshot();
+        }
+        return result;
     }
     if (input.operation == Op::Append)
     {
@@ -384,6 +383,7 @@ DesktopLibraryResult runDesktopLibrary(DesktopLibraryRequest input, RuntimeConte
             const auto relative = u8path(result.database).lexically_relative(u8path(publication.workPath()));
             publication.commit(runtime);
             result.database = pathToUtf8(u8path(destination) / relative);
+            result.status.runtime = runtime.snapshot();
         }
         return result;
     }
