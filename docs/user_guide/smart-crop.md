@@ -21,15 +21,15 @@ Qt 桌面端在「设置 → 素材库设置」中配置裁剪方式。界面根
 
 ## 推理设备
 
-在 Windows/Linux 的 CUDA + Vulkan Qt 桌面版中，从「新建图库」选择智能裁剪后，可在「推理设备」里指定 CUDA。选择「自动」时优先尝试 CUDA。使用 Windows 安装器时需要安装 Smart Crop 模型组件。
+在 Windows/Linux 的 CUDA + Vulkan Qt 桌面版中，从「新建图库」选择智能裁剪后，可在「推理设备」里指定 CUDA。安装 Vulkan 模型且检测到兼容设备时，可选择 Vulkan。检测到两种兼容适配器时，还可选择 CUDA + Vulkan。选择「自动」时优先尝试 CUDA。使用 Windows 安装器时需要安装 Smart Crop 模型组件。
 
 | `--crop-device` | 行为 |
 | --- | --- |
 | `auto` | 默认设置。具备 CUDA 推理能力时优先 CUDA，遇到可恢复的设备故障时用 CPU 处理当前图片并探测恢复 |
 | `cpu` | 使用 CPU 推理 |
 | `cuda` | 要求 CUDA 推理。预检或推理失败时终止 |
-| `vulkan` | 双后端智能裁剪包的独立归一化可显式选用 Vulkan，要求可用的 Vulkan 设备 |
-| `cuda+vulkan` | 双后端包的独立归一化实验选项。要求一张 NVIDIA CUDA 卡、另一块 AMD 或 Intel Vulkan 适配器、至少 8 张图片和 4 个应用线程 |
+| `vulkan` | 新建图库和独立归一化均可使用。要求可用的 Vulkan 设备 |
+| `cuda+vulkan` | 新建图库和独立归一化均可使用。要求 NVIDIA CUDA 卡和独立的 AMD 或 Intel Vulkan 适配器、至少 8 张图片和 4 个应用线程。调度器按图片尺寸和设备忙闲分配工作 |
 
 显式 Vulkan 和双 GPU 策略在预检失败时终止。双 GPU 可以通过 `MOSAICRAFT_SMART_CROP_VULKAN_DEVICE` 指定 ncnn 的设备索引。设备索引以本机枚举结果为准。
 

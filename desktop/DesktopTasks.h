@@ -18,6 +18,8 @@ struct DesktopCapabilities
     std::vector<mosaicraft::compute::Device> devices;
     bool smartCropBuild = false;
     bool smartCropCuda = false;
+    bool smartCropVulkan = false;
+    bool smartCropCudaVulkan = false;
 };
 
 using DesktopTaskResult = std::variant<mosaicraft::ServiceResult, mosaicraft::EditorPreviewResult,

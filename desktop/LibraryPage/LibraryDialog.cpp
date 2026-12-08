@@ -177,7 +177,23 @@ bool editLibraryEntry(QWidget *parent, LibraryEntry &entry, bool creating, bool 
         restoreChoice(crop, savedCrop, savedCrop == "smart-real" ? dialogText("智能裁剪 · 真人")
                                                                  : dialogText("智能裁剪 · 动漫"));
     }
-    restoreChoice(device, savedDevice, savedDevice);
+    const auto deviceLabel = [](const QString &id)
+    {
+        if (id == "cuda")
+        {
+            return QStringLiteral("CUDA");
+        }
+        if (id == "vulkan")
+        {
+            return QStringLiteral("Vulkan");
+        }
+        if (id == "cuda+vulkan")
+        {
+            return QStringLiteral("CUDA + Vulkan");
+        }
+        return id;
+    };
+    restoreChoice(device, savedDevice, deviceLabel(savedDevice));
     form->addRow(dialogText("裁剪方式"), crop);
     form->addRow(dialogText("推理设备"), device);
     auto *recursive = new QCheckBox(dialogText("递归扫描子目录"), &dialog);
@@ -230,9 +246,20 @@ bool editLibraryEntry(QWidget *parent, LibraryEntry &entry, bool creating, bool 
                     crop->addItem(option.second, option.first);
                 }
             }
-            if (capabilities.smartCropCuda && device->findData("cuda") < 0)
+            const auto addDevice = [&](const QString &id, bool available)
             {
-                device->addItem("CUDA", "cuda");
+                if (available && device->findData(id) < 0)
+                {
+                    device->addItem(deviceLabel(id), id);
+                }
+            };
+            addDevice("cuda", capabilities.smartCropCuda);
+            addDevice("vulkan", capabilities.smartCropVulkan);
+            addDevice("cuda+vulkan", capabilities.smartCropCudaVulkan);
+            if (const int index = device->findData("cuda+vulkan"); index >= 0)
+            {
+                device->setItemData(index, dialogText("需要 NVIDIA CUDA 和独立的 AMD 或 Intel Vulkan 设备，至少 8 张图片和 4 个应用线程。"),
+                                    Qt::ToolTipRole);
             }
         }
         updateRows();

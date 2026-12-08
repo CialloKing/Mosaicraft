@@ -276,7 +276,9 @@ void MainWindow::probeCapabilities(QDialog &dialog, std::function<void(const Des
         auto devices = mosaicraft::compute::devices();
         runtime.checkCanceled();
         const bool build = mosaicraft::smartCropAvailable() && mosaicraft::smartCropModelsInstalled();
-        return DesktopCapabilities{std::move(devices), build, build && mosaicraft::smartCropCudaAvailable()};
+        const auto vulkan = build ? mosaicraft::smartCropVulkanCapabilities() : mosaicraft::SmartCropVulkanCapabilities{};
+        return DesktopCapabilities{std::move(devices), build, build && mosaicraft::smartCropCudaAvailable(),
+                                   vulkan.vulkan, vulkan.cudaVulkan};
     }, [guard, done = std::move(done)](quint64, DesktopTaskResult result)
     {
         if (guard)
