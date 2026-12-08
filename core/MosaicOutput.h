@@ -6,10 +6,12 @@
 #include "ParallelPngWriter.h"
 #include <cstdint>
 #include <opencv2/core.hpp>
-#include <unordered_map>
+#include <vector>
 
 namespace mosaicraft
 {
+
+struct HostMemorySample;
 
 struct OutputBudget
 {
@@ -20,11 +22,20 @@ struct OutputBudget
     ParallelPngPlan png;
 };
 
+struct VerifiedOutputTile
+{
+    int id = 0;
+    cv::Mat pixels;
+};
+
 unsigned outputThreadLimit(const MosaicEngine::Config &config, const detail::OutputPlan &plan);
 
 OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::OutputPlan &plan,
-                          uint64_t overlayReferenceBytes, uint64_t overlayWorkingBytes, uint64_t reusableTiles = 0,
-                          uint64_t verifiedBytes = 0);
+                          uint64_t referenceBytes, uint64_t overlayWorkingBytes, uint64_t reusableTiles = 0);
+
+OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::OutputPlan &plan,
+                          uint64_t referenceBytes, uint64_t overlayWorkingBytes, uint64_t reusableTiles,
+                          HostMemorySample sample, uint64_t residentBytes = 0);
 
 size_t outputCacheBudget(uint64_t total, uint64_t available, uint64_t writerBytes, uint64_t tileBytes,
                          uint64_t reusableTiles);
@@ -63,7 +74,7 @@ bool writeIndexedMosaicOutput(const MosaicEngine::Config &config, const std::str
                               const std::vector<int> &selected,
                               OutputStats &stats,
                               const cv::Mat &target = cv::Mat(), RuntimeContext *runtime = nullptr,
-                              std::unordered_map<int, cv::Mat> verifiedTiles = {});
+                              std::vector<VerifiedOutputTile> verifiedTiles = {});
 
 bool writeIndexedMosaicOutput(const MosaicEngine::Config &config, const detail::OutputPlan &plan,
                               const std::vector<ImageRecord> &library, const std::vector<int> &selected,

@@ -89,6 +89,18 @@ inline uint64_t availableMemory(uint64_t *total = nullptr)
 
 inline constexpr uint64_t hostMiB = 1024 * 1024, hostGiB = 1024 * hostMiB;
 
+struct HostMemorySample
+{
+    uint64_t total = 0, available = 0;
+};
+
+inline HostMemorySample sampleHostMemory()
+{
+    HostMemorySample sample;
+    sample.available = availableMemory(&sample.total);
+    return sample;
+}
+
 inline uint64_t hostMemoryHeadroom(uint64_t total, uint64_t available,
                                    uint64_t reserveCap = 8 * hostGiB)
 {

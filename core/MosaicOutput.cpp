@@ -18,6 +18,7 @@
 #include <iostream>
 #include <limits>
 #include <string_view>
+#include <unordered_map>
 #ifdef __linux__
 #include <sched.h>
 #endif
@@ -108,8 +109,14 @@ size_t outputCacheBudget(uint64_t total, uint64_t available, uint64_t writerByte
 }
 
 OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::OutputPlan &plan,
-                          uint64_t overlayReferenceBytes, uint64_t overlayWorkingBytes, uint64_t reusableTiles,
-                          uint64_t verifiedBytes)
+                          uint64_t referenceBytes, uint64_t overlayWorkingBytes, uint64_t reusableTiles)
+{
+    return outputBudget(config, plan, referenceBytes, overlayWorkingBytes, reusableTiles, sampleHostMemory());
+}
+
+OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::OutputPlan &plan,
+                          uint64_t referenceBytes, uint64_t overlayWorkingBytes, uint64_t reusableTiles,
+                          HostMemorySample sample, uint64_t residentBytes)
 {
     const uint64_t width = plan.width, height = plan.height;
     const uint64_t rawBytes = width * height * 3;
@@ -127,9 +134,9 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
     const auto *policy = std::getenv("MOSAICRAFT_OUTPUT_CACHE");
     const bool adaptive = !policy || std::string_view(policy) != "fixed";
     const bool image = config.outputMode == OutputMode::Image;
-    uint64_t total = 0;
-    // 校验过的像素已经占用物理内存。预算接管它们时只计一次。
-    const uint64_t available = add(availableMemory(adaptive ? &total : nullptr), verifiedBytes);
+    const uint64_t total = adaptive ? sample.total : 0;
+    // 只加回本预算会接管的已驻留像素，可用内存已经扣除了其他占用。
+    const uint64_t available = add(sample.available, residentBytes);
     const uint64_t memory = total ? hostMemoryHeadroom(total, available) : available;
     const uint64_t tileBytes = uint64_t(plan.tileWidth) * plan.tileHeight * 3;
     const auto workers = std::min<uint64_t>(uint64_t(width / plan.tileWidth) * (height / plan.tileHeight),
@@ -137,7 +144,7 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
     // 预留各 worker 正在解码和缩放的贴图，两条带可与编码同时存活。
     const uint64_t workerBytes = adaptive && workers ? std::min(tileBytes, maximum / 2 / workers) * 2 * workers : 0;
     uint64_t fixed = add(conversionBytes + 16 * MiB, previewBytes);
-    fixed = add(add(add(fixed, overlayReferenceBytes), overlayWorkingBytes), workerBytes);
+    fixed = add(add(add(fixed, referenceBytes), overlayWorkingBytes), workerBytes);
     const uint64_t streamBytes = add(add(fixed, rowBytes), rowBytes);
     const uint64_t batchBytes = add(add(streamBytes, rawBytes), rawBytes);
     const size_t initialCache = adaptive ? outputCacheBudget(0, 0, 0, tileBytes, reusableTiles) : ImageCache::kDefaultBudget;
@@ -163,7 +170,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                         int requestedTileW, int requestedTileH, const std::function<const ImageRecord &(size_t)> &recordAt,
                         const std::vector<int> &selected, OutputStats &stats, const cv::Mat &target,
                         RuntimeContext *runtime,
-                        const detail::OutputPlan *prepared = nullptr, std::unordered_map<int, cv::Mat> verifiedTiles = {})
+                        const detail::OutputPlan *prepared = nullptr, std::vector<VerifiedOutputTile> verifiedTiles = {})
 {
     try
     {
@@ -221,22 +228,30 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             accessTrace.reserve(count);
         }
         std::unordered_map<int, size_t> useCounts;
-        uint64_t reusableTiles = verifiedTiles.size(), verifiedBytes = 0;
-        for (const auto &tile : verifiedTiles)
-        {
-            const auto &pixels = tile.second;
-            verifiedBytes += pixels.total() * pixels.elemSize();
-        }
+        uint64_t reusableTiles = 0, verifiedBytes = 0;
         for (size_t i = 0; i < count; ++i)
         {
             if (selected[i] >= 0)
             {
                 const auto id = recordAt(i).id;
-                reusableTiles += ++useCounts[id] == 2 && verifiedTiles.count(id) == 0;
+                reusableTiles += ++useCounts[id] == 2;
             }
         }
+        for (const auto &tile : verifiedTiles)
+        {
+            verifiedBytes += tile.pixels.total() * tile.pixels.elemSize();
+            reusableTiles += useCounts.at(tile.id) == 1;
+        }
         const auto budget = outputBudget(config, plan, stats.overlayReferenceBytes, stats.overlayWorkingBytes,
-                                         reusableTiles, verifiedBytes);
+                                         reusableTiles, sampleHostMemory(), stats.overlayReferenceBytes + verifiedBytes);
+        const uint64_t tileBytes = uint64_t(tileW) * tileH * 3;
+        // 回导交接按优先级排列，先释放超额贴图，再分配写出工作区。
+        verifiedTiles.resize(std::min<uint64_t>(verifiedTiles.size(), budget.cacheBytes / tileBytes));
+        if (config.benchmark && runtime && verifiedBytes)
+        {
+            runtime->metric("verifiedOutputTileBytes", verifiedBytes);
+            runtime->metric("verifiedOutputTileBytesKept", verifiedTiles.size() * tileBytes);
+        }
         stats.cacheBudgetBytes = budget.cacheBytes;
         ImageCache cache(stats.cacheBudgetBytes, config.benchmark, tracePath && *tracePath ? &accessTrace : nullptr);
         const auto finishCacheStats = [&]()
@@ -813,7 +828,7 @@ bool writeIndexedMosaicOutput(const MosaicEngine::Config &config, const std::str
                               int tileW, int tileH, const std::vector<ImageRecord> &library,
                               const std::vector<int> &selected,
                               OutputStats &stats,
-                              const cv::Mat &target, RuntimeContext *runtime, std::unordered_map<int, cv::Mat> verifiedTiles)
+                              const cv::Mat &target, RuntimeContext *runtime, std::vector<VerifiedOutputTile> verifiedTiles)
 {
     const ImageRecord missing;
     return writeOutput(

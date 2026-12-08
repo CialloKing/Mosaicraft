@@ -9,6 +9,7 @@
 #include "ImageCache.h"
 #include "PortableViewer.h"
 #include "RequestValidation.h"
+#include "TileCompositor.h"
 #include "UnicodeIO.h"
 #include "third_party/miniz/miniz.h"
 #include "third_party/picosha2/picosha2.h"
@@ -27,6 +28,12 @@ namespace
 constexpr uint64_t manifestLimit = 128ULL * 1024 * 1024;
 // 旧版读取器要求工程清单及浏览快照中的此字段为零。
 constexpr char legacyBrightnessJitter[] = "brightnessJitter";
+
+unsigned verificationWorkers(int requestedThreads)
+{
+    const auto cpus = std::max(1u, std::thread::hardware_concurrency());
+    return std::min({4u, cpus, requestedThreads > 0 ? unsigned(requestedThreads) : cpus});
+}
 
 fs::path resourcePath(const fs::path &root, const std::string &name)
 {
@@ -312,8 +319,7 @@ void verifyResources(const Project &project, const std::vector<ResourceCheck> &r
         runtime.advance("resources", completed, total, "files", completed == total);
     };
     report(0);
-    const auto cpus = std::max(1u, std::thread::hardware_concurrency());
-    const auto workers = std::min({4u, cpus, requestedThreads > 0 ? unsigned(requestedThreads) : cpus});
+    const auto workers = verificationWorkers(requestedThreads);
     if (workers == 1 || total < 32)
     {
         for (size_t i = 0; i < total; ++i)
@@ -935,53 +941,55 @@ ServiceResult ProjectService::render(const ProjectRequest &request, RuntimeConte
         config = validation.config;
         const int columns = manifest["grid"]["columns"], rows = manifest["grid"]["rows"];
         const auto selection = manifest["layout"].get<std::vector<int>>();
-        cv::Size tileSize;
-        size_t tileLimit = 0;
-        if (config.outputMode != OutputMode::Html)
+        const auto preparation = targetConfig(manifest);
+        config.tileW = preparation.tileW;
+        config.tileH = preparation.tileH;
+        config.outW = preparation.outW;
+        config.outH = preparation.outH;
+        const auto targetName = manifest["target"].get<std::string>();
+        struct Usage
         {
-            detail::OutputPlan plan;
-            const detail::OutputFormat format{config.outputFormat, config.formatExplicit ? "explicit" : "fallback"};
-            if (detail::makeOutputPlan(format, request.outputPath, columns, rows, config.nativeTileW, config.nativeTileH,
-                                       config.outputMode == OutputMode::Image, plan, error))
-            {
-                tileSize = {plan.tileWidth, plan.tileHeight};
-                // 按写出尺寸预留校验交接的像素和索引，给后续画布及编码器留出余量。
-                const auto bytes = uint64_t(plan.tileWidth) * plan.tileHeight * 3;
-                const auto budget = hostBufferBudget(0, 2 * hostGiB, 4);
-                tileLimit = static_cast<size_t>(budget / (bytes + 128));
-            }
-        }
-        std::vector<bool> used(tileLimit ? manifest["assets"].size() : 0);
-        if (tileLimit)
+            size_t count = 0, first = 0;
+            int id = 0;
+        };
+        std::vector<Usage> usage(manifest["assets"].size());
+        for (size_t i = 0; i < selection.size(); ++i)
         {
-            for (const int index : selection)
+            if (selection[i] >= 0)
             {
-                if (index >= 0)
+                auto &item = usage[selection[i]];
+                if (item.count++ == 0)
                 {
-                    used[index] = true;
+                    item.first = i;
+                    item.id = selection[i] + 1;
                 }
             }
         }
-        const auto targetName = manifest["target"].get<std::string>();
-        std::unordered_map<std::string, int> required;
+        const auto priority = [](const Usage &a, const Usage &b)
+        {
+            return a.count != b.count ? a.count > b.count : a.first < b.first;
+        };
+        std::unordered_map<std::string, Usage> required;
         std::vector<ImageRecord> assets;
+        assets.reserve(usage.size());
         for (const auto &asset : manifest["assets"])
         {
             const auto name = asset.at("path").get<std::string>();
             ImageRecord record;
             record.id = static_cast<int>(assets.size()) + 1;
             record.filePath = pathToUtf8(resourcePath(project.root, name));
-            auto entry = required.try_emplace(name, 0).first;
-            if (tileLimit && used[assets.size()])
+            auto &entry = required[name];
+            if (priority(usage[assets.size()], entry))
             {
-                entry->second = record.id;
+                entry = usage[assets.size()];
             }
             assets.push_back(std::move(record));
         }
         runtime.stage("validating_project");
         cv::Mat target;
-        std::unordered_map<int, cv::Mat> verifiedTiles;
         std::vector<ResourceCheck> checks;
+        std::vector<std::pair<Usage, size_t>> ranked;
+        uint64_t targetBytes = 0, largestDecode = 0;
         checks.reserve(required.size() + 1);
         for (const auto &resource : manifest["resources"])
         {
@@ -989,21 +997,59 @@ ServiceResult ProjectService::render(const ProjectRequest &request, RuntimeConte
             const auto asset = required.find(name);
             if (asset != required.end() || name == targetName)
             {
-                cv::Mat *tile = nullptr;
-                if (asset != required.end() && asset->second && verifiedTiles.size() < tileLimit)
+                const auto pixels = resource["width"].get<uint64_t>() * resource["height"].get<uint64_t>() * 3;
+                const auto encoded = resource["bytes"].get<uint64_t>();
+                largestDecode = std::max(largestDecode, pixels + std::min(UINT64_MAX - pixels, encoded));
+                if (name == targetName)
                 {
-                    tile = &verifiedTiles.try_emplace(asset->second).first->second;
+                    targetBytes = pixels;
                 }
-                checks.push_back({&resource, name == targetName ? &target : nullptr, tile});
+                if (asset != required.end() && asset->second.id)
+                {
+                    ranked.emplace_back(asset->second, checks.size());
+                }
+                checks.push_back({&resource, name == targetName ? &target : nullptr});
+            }
+        }
+        cv::Size tileSize;
+        std::vector<VerifiedOutputTile> verifiedTiles;
+        detail::OutputPlan plan;
+        const detail::OutputFormat format{config.outputFormat, config.formatExplicit ? "explicit" : "fallback"};
+        if (config.outputMode != OutputMode::Html && !ranked.empty() &&
+            detail::makeOutputPlan(format, request.outputPath, columns, rows, config.nativeTileW, config.nativeTileH,
+                                   config.outputMode == OutputMode::Image, plan, error))
+        {
+            const auto sample = sampleHostMemory();
+            const uint64_t headroom = sample.total ? hostMemoryHeadroom(sample.total, sample.available) : 0;
+            tileSize = {plan.tileWidth, plan.tileHeight};
+            const uint64_t tileBytes = uint64_t(plan.tileWidth) * plan.tileHeight * 3;
+            const uint64_t preparedBytes = uint64_t(columns) * rows * config.tileW * config.tileH * 3;
+            const auto workers = std::min<uint64_t>(selection.size(), outputThreadLimit(config, plan));
+            const auto overlayBytes = config.overlayStrength > 0 ? workers * TileCompositor::workingBytes(tileSize) : 0;
+            const auto writer = outputBudget(config, plan, preparedBytes, overlayBytes, ranked.size(), sample);
+            // 校验和写出先后执行，各自预留本阶段的在途内存。目标在缩放或补边时可能同时保留两份。
+            const auto decodeWorkers = checks.size() < 32 ? 1u : verificationWorkers(config.threads);
+            const auto targetPeak = std::max(targetBytes, preparedBytes) * 2;
+            const auto workerShare = headroom / decodeWorkers;
+            const auto sourceBytes = std::min(largestDecode, workerShare);
+            const auto workerPeak = (sourceBytes + std::min(tileBytes, workerShare - sourceBytes)) * decodeWorkers;
+            const auto verifyFree = headroom - workerPeak - std::min(headroom - workerPeak, targetPeak);
+            const auto cacheBytes = std::min({verifyFree, uint64_t(writer.cacheBytes), 2 * hostGiB, headroom / 4});
+            const auto tileLimit = std::min<uint64_t>(ranked.size(), cacheBytes / (tileBytes + 128));
+            if (tileLimit)
+            {
+                std::partial_sort(ranked.begin(), ranked.begin() + tileLimit, ranked.end(),
+                                  [&](const auto &a, const auto &b) { return priority(a.first, b.first); });
+                verifiedTiles.resize(static_cast<size_t>(tileLimit));
+                for (size_t i = 0; i < verifiedTiles.size(); ++i)
+                {
+                    verifiedTiles[i].id = ranked[i].first.id;
+                    checks[ranked[i].second].tile = &verifiedTiles[i].pixels;
+                }
             }
         }
         verifyResources(project, checks, true, config.threads, runtime, tileSize);
         const auto targetPath = pathToUtf8(resourcePath(project.root, targetName));
-        const auto preparation = targetConfig(manifest);
-        config.tileW = preparation.tileW;
-        config.tileH = preparation.tileH;
-        config.outW = preparation.outW;
-        config.outH = preparation.outH;
         TargetGeometry geometry;
         if (!resolveTargetGeometry(target.cols, target.rows, config, geometry, error) ||
             geometry.columns != columns || geometry.rows != rows)
