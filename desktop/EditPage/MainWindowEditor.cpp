@@ -579,6 +579,10 @@ void MainWindow::generatePreview()
     input.snapshot = mosaicraft::u8path(pendingPreview->path().toStdString());
     input.layout = document.layout.toStdString();
     input.document = document.id;
+    // 成品首次居中显示。传入实际视口尺寸，为随后的原尺寸绘制保留贴图。
+    const auto viewport = ui->editorImageView->viewport();
+    const auto pixels = viewport->size() * viewport->devicePixelRatioF();
+    input.viewportPixels = {pixels.width(), pixels.height()};
     for (const auto value : document.edits)
     {
         const auto edit = value.toObject();

@@ -28,6 +28,7 @@ struct EditorPreviewRequest
     std::vector<EditorEdit> edits;
     std::string layout;
     int document = -1;
+    cv::Size viewportPixels;
 };
 
 // BGR pixels share storage with the published frame. Replacements create a new overview.

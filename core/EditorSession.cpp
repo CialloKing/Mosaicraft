@@ -551,7 +551,7 @@ struct EditorFrame
     }
 
     void capture(const MosaicSelection &selection, PreviewMaterialWriter &output, RuntimeContext &runtime,
-                 int requestedThreads, int memoryPercent)
+                 int requestedThreads, int memoryPercent, cv::Size viewport)
     {
         struct Material
         {
@@ -596,13 +596,15 @@ struct EditorFrame
         const auto workers = static_cast<unsigned>(std::min<size_t>(cpuLimit(requestedThreads), materials.size()));
         WorkerPool pool(std::max(1u, workers));
         const auto tileBytes = uint64_t(raster->width) * raster->height * 3;
-        const size_t center = static_cast<size_t>(raster->rows / 2) * raster->columns + raster->columns / 2;
         // 首次发布只保留中心工作集，后台高清有自己的调度时机。
-        const auto centerCols = std::max(1, image.cols / raster->width);
-        const auto centerRows = std::max(1, image.rows / raster->height);
+        const auto view = viewport.empty() ? image.size() : viewport;
+        const auto seedCols = std::min<int64_t>(raster->columns, 1 + int64_t(view.width) / raster->width);
+        const auto seedRows = std::min<int64_t>(raster->rows, 1 + int64_t(view.height) / raster->height);
+        const auto startCol = (raster->columns - seedCols) / 2;
+        const auto startRow = (raster->rows - seedRows) / 2;
         const auto originalBytes = uint64_t(selection.featureWidth) * selection.featureHeight * 3;
         const auto seedBytes = std::min<uint64_t>(overviewCacheBudget(memoryPercent, 0),
-            uint64_t(centerCols) * centerRows * (tileBytes + originalBytes));
+            uint64_t(seedCols) * seedRows * (tileBytes + originalBytes));
         detailTiles = raster->decodedCache();
         detailTiles->setBudget(static_cast<size_t>(seedBytes));
 
@@ -676,9 +678,10 @@ struct EditorFrame
                             }
                             runtime.checkCanceled();
                             paintPixels(position, pixels);
-                            if (!pixels.empty() &&
-                                std::abs(int(position / raster->columns) - int(center / raster->columns)) <= centerRows / 2 &&
-                                std::abs(int(position % raster->columns) - int(center % raster->columns)) <= centerCols / 2)
+                            const auto row = int64_t(position / raster->columns);
+                            const auto column = int64_t(position % raster->columns);
+                            if (!pixels.empty() && row >= startRow && row < startRow + seedRows &&
+                                column >= startCol && column < startCol + seedCols)
                             {
                                 read.seed = pixels;
                             }
@@ -788,7 +791,7 @@ struct EditorFrame
     }
 
     void compose(const MosaicSelection &selection, const MosaicRequest &request, const std::filesystem::path &files,
-                 RuntimeContext &runtime, int memoryPercent, const EditorFrame *previous = nullptr)
+                 RuntimeContext &runtime, int memoryPercent, cv::Size viewport, const EditorFrame *previous = nullptr)
     {
         auto renderConfig = request.config;
         orientOutputTile(renderConfig, selection.featureWidth, selection.featureHeight);
@@ -820,7 +823,7 @@ struct EditorFrame
             cells = previous->cells;
             snapshotBytes = previous->snapshotBytes;
             const auto originalBytes = uint64_t(selection.featureWidth) * selection.featureHeight * 3;
-            composeOverview(renderConfig.threads, runtime, memoryPercent, originalBytes);
+            composeOverview(renderConfig.threads, runtime, memoryPercent, originalBytes, viewport);
         }
         else
         {
@@ -838,7 +841,7 @@ struct EditorFrame
             try
             {
                 PreviewMaterialWriter output(raster->file, *raster->materials, memoryPercent);
-                capture(selection, output, runtime, renderConfig.threads, memoryPercent);
+                capture(selection, output, runtime, renderConfig.threads, memoryPercent, viewport);
                 diskBytes = output.close();
                 runtime.checkCanceled();
             }
@@ -857,7 +860,8 @@ struct EditorFrame
         runtime.metric("editorPreviewSeedBytes", detailTiles ? double(detailTiles->cachedBytes()) : 0);
     }
 
-    void composeOverview(int requestedThreads, RuntimeContext &runtime, int memoryPercent, uint64_t originalBytes)
+    void composeOverview(int requestedThreads, RuntimeContext &runtime, int memoryPercent, uint64_t originalBytes,
+                         cv::Size viewport)
     {
         const auto size = image.size();
         // 总览缩小时有些格子不占像素，进度只统计实际绘制的格子。
@@ -871,13 +875,12 @@ struct EditorFrame
         const auto workers = std::min<size_t>(cpuLimit(requestedThreads), (total + chunkSize - 1) / chunkSize);
         const auto budget = overviewCacheBudget(memoryPercent, 0);
         const auto tileBytes = uint64_t(raster->width) * raster->height * 3;
-        const auto seedCount = std::min<uint64_t>(total, uint64_t(std::max(1, size.width / raster->width)) *
-            std::max(1, size.height / raster->height));
+        const auto view = viewport.empty() ? size : viewport;
+        const auto seedColumns = std::min<size_t>(columns, 1 + size_t(view.width) / raster->width);
+        const auto seedRows = std::min<size_t>(rows, 1 + size_t(view.height) / raster->height);
+        const auto seedCount = seedColumns * seedRows;
         const auto detailBudget = static_cast<size_t>(std::min<uint64_t>(budget / 4,
             seedCount * std::max(tileBytes, originalBytes)));
-        const auto seedColumns = std::min<size_t>(columns, static_cast<size_t>(
-            std::clamp(std::sqrt(seedCount * 2.0 * raster->height / raster->width), 1.0, double(seedCount + 1))));
-        const auto seedRows = std::min<size_t>(rows, seedCount / seedColumns);
         detailTiles = raster->decodedCache();
         detailTiles->setBudget(std::max(detailBudget, detailTiles->cachedBytes()));
         ImageCache cache(budget - (detailTiles ? detailBudget : 0));
@@ -1220,7 +1223,8 @@ EditorPreviewResult EditorSession::preview(EditorPreviewRequest input, RuntimeCo
     if (state.canReuseSelection(input))
     {
         EditorFrame nextFrame;
-        nextFrame.compose(state.selection, nextRequest, input.snapshot, runtime, memoryPercent, &state.frame);
+        nextFrame.compose(state.selection, nextRequest, input.snapshot, runtime, memoryPercent, input.viewportPixels,
+                          &state.frame);
         runtime.backends(state.selection.featureBackend, state.selection.scoreBackend);
         runtime.metric("editorPreviewSelectionReused", 1);
         result.status = ServiceResult::success();
@@ -1269,7 +1273,7 @@ EditorPreviewResult EditorSession::preview(EditorPreviewRequest input, RuntimeCo
     }
 
     EditorFrame nextFrame;
-    nextFrame.compose(nextSelection, nextRequest, input.snapshot, runtime, memoryPercent);
+    nextFrame.compose(nextSelection, nextRequest, input.snapshot, runtime, memoryPercent, input.viewportPixels);
     runtime.metric("editorPreviewSelectionReused", 0);
     publish(nextSelection, nextFrame, layout);
     const auto sources = inputStamps(nextRequest, nextSelection);
