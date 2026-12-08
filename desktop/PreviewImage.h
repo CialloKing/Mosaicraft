@@ -84,8 +84,9 @@ private:
     void queueRepaint(QRectF dirty);
     void updatePrefetch(QRectF visible, QPoint direction);
     bool canPrefetch();
-    bool hasPrefetch() const;
+    bool canWarmMaterials() const;
     quint32 nextPrefetch();
+    quint32 nextWarmMaterial();
     qsizetype keepVisibleRecent();
     bool missingTile(quint32 key) const;
 
@@ -111,7 +112,10 @@ private:
     std::deque<std::pair<std::chrono::steady_clock::time_point, qreal>> decodeLatency;
     qreal detailLatency() const;
     qreal requestedDensity = 0;
-    size_t nextWarmCell = 0;
+    size_t warmCursor = 0;
+    std::vector<uint32_t> warmOrder;
+    bool warmOrderReady = false;
+    QSet<quint32> warming;
     qsizetype detailTileKiB = 0;
     QHash<quint32, QRectF> visibleRegions;
     QList<quint32> queued;

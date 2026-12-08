@@ -124,7 +124,8 @@ class ImageCache
                                    });
     }
 
-    template <class Loader> Image getSharedWithLoader(int imageId, int width, int height, Loader &&loader)
+    template <class Loader> Image getSharedWithLoader(int imageId, int width, int height, Loader &&loader,
+                                                      bool evict = true)
     {
         const Key key{imageId, width, height};
         std::shared_future<Image> pending;
@@ -180,7 +181,7 @@ class ImageCache
                 const size_t bytes = image ? image->total() * image->elemSize() : 0;
                 const auto uses = m_remaining.find(imageId);
                 const bool reusable = !m_managed || (uses != m_remaining.end() && uses->second > 1);
-                if (image && bytes <= m_budget && reusable)
+                if (image && bytes <= m_budget && reusable && (evict || bytes <= m_budget - m_bytes))
                 {
                     while (m_bytes > m_budget - bytes && !m_lru.empty())
                     {
@@ -296,6 +297,12 @@ class ImageCache
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         return m_bytes;
+    }
+
+    size_t spareBytes() const
+    {
+        const std::lock_guard lock(m_mutex);
+        return m_budget - m_bytes;
     }
 
   private:

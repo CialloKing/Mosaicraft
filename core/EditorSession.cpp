@@ -929,7 +929,7 @@ std::shared_ptr<ImageCache> EditorTileRaster::decodedCache() const
     return materials ? materials->decoded : nullptr;
 }
 
-EditorPixels EditorTileRaster::original(const EditorTileSpan &span, uint32_t key) const
+EditorPixels EditorTileRaster::original(const EditorTileSpan &span, uint32_t key, bool evict) const
 {
     const auto read = [&]
     {
@@ -939,7 +939,7 @@ EditorPixels EditorTileRaster::original(const EditorTileSpan &span, uint32_t key
     if (const auto cache = decodedCache())
     {
         // 原尺寸未知，固定使用空尺寸键。种子和按需解码共享相同键。
-        return cache->getSharedWithLoader(int(key), 0, 0, read);
+        return cache->getSharedWithLoader(int(key), 0, 0, read, evict);
     }
     auto pixels = read();
     return pixels.empty() ? EditorPixels{} : std::make_shared<const cv::Mat>(std::move(pixels));

@@ -97,10 +97,10 @@ private:
             start(image, key);
         }
         // 为下一次视口请求留出一个可立即运行的工作单元。
-        const bool prefetch = spare >= tileBytes && !image->detailPending() && image->hasPrefetch() && image->canPrefetch();
+        const bool prefetch = spare >= tileBytes && !image->detailPending() && image->canPrefetch();
+        const auto speculative = std::max(1, workers - 1);
         if (prefetch)
         {
-            const auto speculative = std::max(1, workers - 1);
             while (active < speculative)
             {
                 const auto key = image->nextPrefetch();
@@ -111,7 +111,29 @@ private:
                 start(image, key, true);
             }
         }
-        if (active < workers && (image->walk.pending() || (prefetch && active == 0 && image->hasPrefetch())) &&
+        // Directional requests get the available decode slots before whole-image warmup.
+        if (!image->detailPending() && !image->canPrefetch())
+        {
+            while (active < speculative && quint64(active + 1) <= spare / tileBytes && image->canWarmMaterials())
+            {
+                const auto asset = image->nextWarmMaterial();
+                if (!asset)
+                {
+                    break;
+                }
+                if (image->raster->decodedCache())
+                {
+                    warm(image, asset);
+                }
+                else
+                {
+                    start(image, asset, true);
+                }
+            }
+        }
+        const bool scanBackground = active == 0 && ((prefetch && image->canPrefetch()) ||
+            (spare >= tileBytes && !image->canPrefetch() && image->canWarmMaterials()));
+        if (active < workers && (image->walk.pending() || scanBackground) &&
             !scanPosted)
         {
             scanPosted = true;
@@ -127,6 +149,34 @@ private:
         {
             Q_EMIT image->detailSettled();
         }
+    }
+
+    void warm(const std::shared_ptr<PreviewImage> &image, quint32 asset)
+    {
+        image->warming.insert(asset);
+        ++active;
+        pool.start([this, owner = std::weak_ptr<PreviewImage>(image), directory = image->directory,
+                    raster = image->raster, span = image->spans[asset], asset]
+        {
+            try
+            {
+                const mosaicraft::CpuActivity cpu;
+                raster->original(span, asset, false);
+            }
+            catch (const std::exception &)
+            {
+                // A failed speculative read must release its slot without failing the viewport.
+            }
+            QMetaObject::invokeMethod(this, [this, owner, asset]
+            {
+                --active;
+                if (const auto image = owner.lock())
+                {
+                    image->warming.remove(asset);
+                }
+                schedule();
+            }, Qt::QueuedConnection);
+        }, -1);
     }
 
     void start(const std::shared_ptr<PreviewImage> &image, quint32 key, bool background = false)
@@ -337,18 +387,24 @@ qsizetype PreviewImage::cachedKiB() const
     qsizetype shared = 0;
     if (raster && !raster->reference && baseBytes)
     {
-        for (const auto key : mosaicTiles.keys())
+        const auto countShared = [&](const auto &cache)
         {
-            auto pixels = baseTiles->find(int(key), tileSize.width(), tileSize.height());
-            if (!pixels)
+            for (const auto key : cache.keys())
             {
-                pixels = baseTiles->find(int(key), 0, 0);
+                auto pixels = baseTiles->find(int(key), tileSize.width(), tileSize.height());
+                if (!pixels)
+                {
+                    pixels = baseTiles->find(int(key), 0, 0);
+                }
+                const auto *display = cache.object(key);
+                if (pixels && pixels->data == display->constBits())
+                {
+                    shared += (display->sizeInBytes() + 1023) / 1024;
+                }
             }
-            if (pixels && pixels->data == mosaicTiles.object(key)->constBits())
-            {
-                shared += detailTileKiB;
-            }
-        }
+        };
+        countShared(mosaicTiles);
+        countShared(visibleTiles);
     }
     return tiles.totalCost() + visibleTiles.totalCost() + mosaicTiles.totalCost() - shared +
         qsizetype((baseBytes + 1023) / 1024);
@@ -358,13 +414,22 @@ qsizetype PreviewImage::setCacheLimitKiB(qsizetype limit)
 {
     // 素材重复引用不会增加解码工作集；金字塔边缘块按完整块估算上界。
     const quint64 tileKiB = (quint64(tileSize.width()) * tileSize.height() + 255) / 256;
-    if (tileKiB && tileCount <= quint64(limit) / tileKiB)
+    const auto baseCount = raster && raster->reference && baseTiles ? spans.size() - 1 : 0;
+    const auto displayCount = tileCount + baseCount;
+    if (tileKiB && displayCount <= quint64(limit) / tileKiB)
     {
-        limit = qsizetype(tileCount * tileKiB);
+        limit = qsizetype(displayCount * tileKiB);
     }
     if (isMosaic())
     {
-        const auto baseLimit = raster->reference || raster->decodedCache() ? limit / 4 : 0;
+        const auto demand = [limit, tile = detailTileKiB](quint64 count)
+        {
+            return count > quint64(limit / tile) ? limit : qsizetype(count * tile);
+        };
+        const auto baseDemand = demand(spans.size() - 1);
+        const auto displayDemand = demand(tileCount);
+        // 全部工作集放得下时给原尺寸素材留足空间。只放得下部分时给当前视口和方向预取留出大头。
+        const auto baseLimit = raster->decodedCache() ? std::min(baseDemand, std::max(limit / 4, limit - displayDemand)) : 0;
         const auto detailLimit = limit - baseLimit;
         const auto previous = mosaicTiles.maxCost();
         if (detailLimit < mosaicTiles.totalCost())
@@ -375,14 +440,14 @@ qsizetype PreviewImage::setCacheLimitKiB(qsizetype limit)
         mosaicTiles.setMaxCost(detailLimit);
         if (previous != detailLimit)
         {
-            nextWarmCell = 0;
+            warmCursor = 0;
             if (viewportAttached && !requestedRect.isEmpty())
             {
                 // Reconsider demand after eviction or after the temporary cache gains space.
                 walk = TileWalk();
                 requestTiles(requestedRect, requestedViewport, requestedDensity);
             }
-            else if (viewportAttached && hasPrefetch())
+            else if (viewportAttached && (canPrefetch() || canWarmMaterials()))
             {
                 PreviewTileLoader::instance().request(shared_from_this());
             }
@@ -406,6 +471,9 @@ bool PreviewImage::replaceTile(int position, quint32 key, mosaicraft::EditorTile
         spans.push_back(span);
     }
     tileKeys[size_t(position)] = key;
+    warmOrder.clear();
+    warmCursor = 0;
+    warmOrderReady = false;
     if (raster->reference)
     {
         const auto cell = quint32(position) + 1;
@@ -421,7 +489,6 @@ bool PreviewImage::replaceTile(int position, quint32 key, mosaicraft::EditorTile
     // Rebuild the demand index without invalidating unrelated cached pixels.
     walk = TileWalk();
     outskirtsBounds = {};
-    nextWarmCell = 0;
     if (viewportAttached && !requestedRect.isEmpty())
     {
         requestTiles(requestedRect, requestedViewport, requestedDensity);
@@ -570,7 +637,7 @@ void PreviewImage::releaseViewport(const void *viewport)
         panDirection = {};
         panVelocity = zoomVelocity = {};
         lastMotion = {};
-        nextWarmCell = 0;
+        warmCursor = 0;
         unseenReady.clear();
         warmAllowed = false;
         idleTimer.stop();
@@ -678,7 +745,7 @@ void PreviewImage::setPrefetchPaused(bool paused)
     {
         // A job already running when we paused may have finished without being admitted.
         outskirtsBounds = {};
-        nextWarmCell = 0;
+        warmCursor = 0;
         updatePrefetch(requestedRect, panDirection);
         idleTimer.start();
         PreviewTileLoader::instance().request(shared_from_this());
@@ -687,7 +754,15 @@ void PreviewImage::setPrefetchPaused(bool paused)
 
 void PreviewImage::suspendFullWarmup(bool suspended)
 {
+    if (fullWarmupSuspended == suspended)
+    {
+        return;
+    }
     fullWarmupSuspended = suspended;
+    if (!suspended && viewportAttached && canWarmMaterials())
+    {
+        PreviewTileLoader::instance().request(shared_from_this());
+    }
 }
 
 bool PreviewImage::reclaimSnapshot(size_t bytes)
@@ -773,11 +848,18 @@ void PreviewImage::updatePrefetch(QRectF visible, QPoint direction)
     }
 }
 
-bool PreviewImage::hasPrefetch() const
+bool PreviewImage::canWarmMaterials() const
 {
-    return prefetchEnabled && !prefetchPaused && detailTileKiB > 0 && (!outskirts.isEmpty() ||
-        (warmAllowed && !fullWarmupSuspended && !raster->reference && nextWarmCell < tileKeys.size() &&
-         tileCount <= quint64(mosaicTiles.maxCost() / detailTileKiB)));
+    if (!prefetchEnabled || prefetchPaused || !warmAllowed || fullWarmupSuspended || viewportArea.isEmpty() ||
+        !raster || (warmOrderReady && warmCursor >= warmOrder.size()))
+    {
+        return false;
+    }
+    if (!raster->decodedCache())
+    {
+        return !raster->reference && mosaicTiles.maxCost() - mosaicTiles.totalCost() >= detailTileKiB;
+    }
+    return baseTiles->spareBytes() / (size_t(detailTileKiB) * 1024) > size_t(warming.size());
 }
 
 qsizetype PreviewImage::keepVisibleRecent()
@@ -795,6 +877,10 @@ qsizetype PreviewImage::keepVisibleRecent()
 
 bool PreviewImage::canPrefetch()
 {
+    if (!prefetchEnabled || prefetchPaused || outskirts.isEmpty())
+    {
+        return false;
+    }
     const auto spare = mosaicTiles.maxCost() - detailTileKiB;
     return spare >= 0 && (mosaicTiles.totalCost() <= spare || keepVisibleRecent() <= spare);
 }
@@ -823,12 +909,40 @@ quint32 PreviewImage::nextPrefetch()
             }
             continue;
         }
-        if (!hasPrefetch() || fullWarmupSuspended)
+        break;
+    }
+    return 0;
+}
+
+quint32 PreviewImage::nextWarmMaterial()
+{
+    if (!warmOrderReady)
+    {
+        std::vector<size_t> counts(spans.size());
+        for (const auto key : tileKeys)
         {
-            break;
+            ++counts[key];
         }
-        const auto key = tileKeys[nextWarmCell++];
-        if (!visibleRegions.contains(key) && missingTile(key))
+        for (size_t key = 1; key < counts.size(); ++key)
+        {
+            if (counts[key])
+            {
+                warmOrder.push_back(static_cast<quint32>(key));
+            }
+        }
+        // Equal counts keep snapshot order, which also preserves locality when reading disk spans.
+        std::stable_sort(warmOrder.begin(), warmOrder.end(), [&](quint32 a, quint32 b)
+        {
+            return counts[a] > counts[b];
+        });
+        warmOrderReady = true;
+    }
+    const auto end = std::min(warmOrder.size(), warmCursor + 256);
+    const bool shared = bool(raster->decodedCache());
+    while (warmCursor < end)
+    {
+        const auto key = warmOrder[warmCursor++];
+        if (shared ? (!warming.contains(key) && !baseTiles->find(int(key), 0, 0)) : missingTile(key))
         {
             return key;
         }
