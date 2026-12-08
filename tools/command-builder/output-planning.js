@@ -86,7 +86,7 @@ const outputPlanning = (() => {
     cancelSample();
     result.replaceChildren();
     status.textContent = key ? '正在读取输出规划…' : '填写目标图片和图库后显示。';
-    summary.textContent = key ? '正在读取输出规划…' : '';
+    summary.innerHTML = key ? '<div class="task-progress">' + progressContent(null, '读取输出规划') + '</div>' : '';
     if (!key) return;
     timer = setTimeout(async () => {
       const data = await postJson('/api/mosaic/plan', payload);

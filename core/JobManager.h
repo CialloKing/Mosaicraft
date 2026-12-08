@@ -42,7 +42,7 @@ struct JobSnapshot
     std::string inputPath;
     std::string outputPath;
     std::string requestJson;
-    std::shared_ptr<const nlohmann::json> databaseResult;
+    std::shared_ptr<const nlohmann::json> payload;
     std::chrono::system_clock::time_point createdAt;
     std::chrono::system_clock::time_point startedAt;
     std::chrono::system_clock::time_point finishedAt;
@@ -77,8 +77,8 @@ public:
     JobManager& operator=(const JobManager&) = delete;
 
     std::string submitMosaic(MosaicRequest request, std::shared_ptr<const MosaicSelection> selection = {});
-    using DatabaseTask = std::function<ServiceResult(RuntimeContext &, nlohmann::json &)>;
-    std::string submitDatabase(std::string type, std::string path, DatabaseTask task);
+    using ResultTask = std::function<ServiceResult(RuntimeContext &, nlohmann::json &)>;
+    std::string submitResultJob(std::string type, std::string path, ResultTask task);
     std::string submitBuild(BuildRequest request);
     std::string submitProject(const std::string &type, ProjectRequest request);
     std::string submitPreview(MosaicRequest request, uint32_t seed,
@@ -107,7 +107,7 @@ private:
         MosaicRequest request;
         BuildRequest buildRequest;
         ProjectRequest projectRequest;
-        DatabaseTask databaseTask;
+        ResultTask resultTask;
         std::shared_ptr<const MosaicSelection> selection;
     };
 
@@ -126,13 +126,13 @@ private:
     void workerLoop();
     void runMosaicJob(const std::string& id);
     void runBuildJob(const std::string& id);
-    void runDatabaseJob(const std::shared_ptr<JobRecord> &record);
+    void runResultJob(const std::shared_ptr<JobRecord> &record);
     void runProjectJob(const std::string &id);
     void runPreview(const std::shared_ptr<PreviewJob> &job);
     void interruptPreview();
     void trimPreviews();
     void finishJob(const std::string& id, const ServiceResult& result,
-                   std::shared_ptr<const nlohmann::json> databaseResult = {});
+                   std::shared_ptr<const nlohmann::json> payload = {});
 
     mutable std::mutex m_mutex;
     std::condition_variable m_cv;

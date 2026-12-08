@@ -438,6 +438,10 @@ std::unordered_map<int, int> writeAnalysisReport(const AnalysisReportContext &ct
     }
 
     auto webTiles = nlohmann::json::array();
+    if (runtime && worstCount > 0)
+    {
+        runtime->advance("analysis_examples", 0, worstCount, "tiles", true);
+    }
     for (int k = 0; k < worstCount; ++k)
     {
         int sample = worstIdx[k].second;
@@ -482,6 +486,7 @@ std::unordered_map<int, int> writeAnalysisReport(const AnalysisReportContext &ct
         if (runtime)
         {
             webTiles.push_back(std::move(webTile));
+            runtime->advance("analysis_examples", k + 1, worstCount, "tiles", k + 1 == worstCount);
         }
     }
     std::cout << "  Worst tiles exported: " << anaDir << "/ (x" << worstCount << ")\n";

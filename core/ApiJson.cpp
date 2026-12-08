@@ -226,9 +226,9 @@ nlohmann::json jobSnapshotToJson(const JobSnapshot &job, bool detail)
     {
         body["request"] = nlohmann::json::parse(job.requestJson);
     }
-    if (detail && job.databaseResult && !job.databaseResult->is_null())
+    if (detail && job.payload && !job.payload->is_null())
     {
-        body["database"] = *job.databaseResult;
+        body.update(*job.payload);
     }
     if (!detail)
     {

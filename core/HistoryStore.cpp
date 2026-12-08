@@ -68,9 +68,9 @@ bool HistoryStore::record(const std::string &session, const JobSnapshot &snapsho
     }
     try
     {
-        // 图库明细只用于当前会话，历史库只持久化任务摘要。
+        // 任务明细只用于当前会话，历史库只持久化任务摘要。
         auto summary = snapshot;
-        summary.databaseResult.reset();
+        summary.payload.reset();
         auto record = jobSnapshotToJson(summary);
         const auto key = session + ":" + snapshot.id;
         record["key"] = key;

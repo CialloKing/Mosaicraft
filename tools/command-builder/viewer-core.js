@@ -88,6 +88,19 @@ const MosaicraftViewport = (() => {
       this.entries.set(key, {image, bytes}); this.bytes += bytes;
     }
   }
-  return {cacheBudget, parallelLoads, initialTileHeight, maxTileHeight, clamp, clip, geometry, visible, pixelBands,
+  function showAssetProgress(container, loaded, unavailable, total) {
+    container.hidden = !total;
+    if (!total) return;
+    const percent = loaded === total ? 100 : Math.floor(loaded / total * 1000) / 10;
+    const caption = '当前画布素材 · ' + percent + '% · ' + loaded + ' / ' + total +
+      (unavailable ? ' · ' + unavailable + ' 个加载失败' : '');
+    if (container.firstElementChild.textContent === caption) return;
+    container.firstElementChild.textContent = caption;
+    const meter = container.lastElementChild;
+    meter.max = total;
+    meter.value = loaded;
+  }
+
+  return {cacheBudget, parallelLoads, initialTileHeight, maxTileHeight, clamp, clip, geometry, visible, pixelBands, showAssetProgress,
     centerFirst, releaseBitmap, BitmapCache};
 })();

@@ -8,7 +8,7 @@
 
 namespace mosaicraft
 {
-ServiceResult measureMosaicCoverage(const MosaicRequest &request, MosaicCoverage &coverage)
+ServiceResult measureMosaicCoverage(const MosaicRequest &request, MosaicCoverage &coverage, RuntimeContext *runtime)
 {
     cv::Mat target = imreadUnicode(request.inputPath, cv::IMREAD_COLOR);
     if (target.empty())
@@ -29,7 +29,22 @@ ServiceResult measureMosaicCoverage(const MosaicRequest &request, MosaicCoverage
         {
             return ServiceResult::failure(2, db.error(), db.errorCode(), "dbPath");
         }
-        colors = db.averageColors();
+        Database::RecordReadProgress reportRead;
+        if (runtime)
+        {
+            runtime->stage("reading_colors");
+            const auto total = db.totalCount();
+            reportRead = [runtime, total](size_t completed)
+            {
+                runtime->advance("reading_colors", completed, total, "images", completed == size_t(total));
+            };
+            reportRead(0);
+        }
+        colors = db.averageColors(reportRead);
+    }
+    if (runtime)
+    {
+        runtime->stage("preparing_coverage");
     }
     coverage.library = summarizeColors(colors);
     std::vector<double> lightness;
@@ -52,6 +67,11 @@ ServiceResult measureMosaicCoverage(const MosaicRequest &request, MosaicCoverage
     coverage.minimumCandidates.assign(size_t(coverage.mapColumns) * coverage.mapRows, std::numeric_limits<int>::max());
     // 按匹配行转换 LAB，避免为整张工作图再分配一份 LAB 图像。
     cv::Mat lab;
+    if (runtime)
+    {
+        runtime->stage("analyzing_coverage");
+        runtime->advance("coverage_rows", 0, coverage.rows, "rows", true);
+    }
     for (int row = 0; row < coverage.rows; ++row)
     {
         cv::cvtColor(target.rowRange(row * cfg.tileH, (row + 1) * cfg.tileH), lab, cv::COLOR_BGR2Lab);
@@ -67,6 +87,10 @@ ServiceResult measureMosaicCoverage(const MosaicRequest &request, MosaicCoverage
             const auto slot = int64_t(row) * coverage.mapRows / coverage.rows * coverage.mapColumns +
                               int64_t(col) * coverage.mapColumns / coverage.columns;
             coverage.minimumCandidates[slot] = std::min(coverage.minimumCandidates[slot], count);
+        }
+        if (runtime)
+        {
+            runtime->advance("coverage_rows", row + 1, coverage.rows, "rows", row + 1 == coverage.rows);
         }
     }
     return ServiceResult::success();

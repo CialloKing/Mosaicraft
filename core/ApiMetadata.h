@@ -40,6 +40,7 @@ enum class ApiOperation
     SubmitMosaicJob,
     SubmitBuildJob,
     SubmitDatabaseJob,
+    SubmitMosaicCoverage,
     ProjectInfo,
     SubmitRenderJob,
     SubmitProjectCheckJob,

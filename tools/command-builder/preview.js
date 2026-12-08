@@ -94,6 +94,7 @@ const interactivePreview = (() => {
   const backendLabel = byId('backend-label');
   const backendDetails = byId('backend-details');
   const progressBox = byId('progress');
+  const assetProgress = byId('assets');
   const densityWarning = byId('density-warning');
   const placeholder = byId('placeholder');
   const zoomOut = byId('out');
@@ -104,6 +105,7 @@ const interactivePreview = (() => {
   const loading = new Map();
   const failed = new Map();
   let wanted = new Map();
+  let loadedAssets = 0, unavailableAssets = 0;
   let pendingLoads = [];
   let nextLoad = 0;
   let slots = [];
@@ -222,6 +224,7 @@ const interactivePreview = (() => {
 
   function cancelImages() {
     wanted.clear();
+    assetProgress.hidden = true;
     for (const load of loading.values()) load.controller.abort();
     loading.clear();
     pendingLoads = [];
@@ -578,11 +581,13 @@ const interactivePreview = (() => {
     }
     pendingLoads = [];
     nextLoad = 0;
+    loadedAssets = unavailableAssets = 0;
     const candidates = [];
     for (const [key, url] of wanted) {
       touch(key);
-      if (cache.has(key) || loading.has(key) || failed.get(key) === url) continue;
-      candidates.push(key);
+      if (cache.has(key)) loadedAssets++;
+      else if (failed.get(key) === url) unavailableAssets++;
+      else if (!loading.has(key)) candidates.push(key);
     }
     pendingLoads = MosaicraftViewport.centerFirst(candidates, slotsByAsset, visible,
       showReference ? 'reference:' + plan.id : '').map(key => [key, wanted.get(key)]);
@@ -620,10 +625,14 @@ const interactivePreview = (() => {
           const bitmap = await createImageBitmap(await response.blob());
           if (!controller.signal.aborted && wanted.get(key) === url && clip()) {
             addBitmap(key, bitmap);
+            loadedAssets++;
             dirtyAssets.add(key);
           } else bitmap.close();
         } catch (error) {
-          if (!controller.signal.aborted && wanted.get(key) === url) failed.set(key, url);
+          if (!controller.signal.aborted && wanted.get(key) === url) {
+            failed.set(key, url);
+            unavailableAssets++;
+          }
         } finally {
           if (loading.get(key) === load) loading.delete(key);
           loadImages();
@@ -901,6 +910,7 @@ const interactivePreview = (() => {
     paintGuides(g, view, count, referenceKey, referenceBitmap);
     paintedOpacity = opacity;
     previousPaint = view;
+    MosaicraftViewport.showAssetProgress(assetProgress, loadedAssets, unavailableAssets, wanted.size);
     loadImages();
   }
 

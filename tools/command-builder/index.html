@@ -553,6 +553,9 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
           title="拖动调整预览窗口大小" aria-label="调整预览窗口大小，左右方向键调宽，上下方向键调高"></button>
       </div>
       <div class="task-progress" id="live-preview-progress" hidden></div>
+      <div class="task-progress" id="live-preview-assets" hidden>
+        <span></span><progress aria-label="当前画布素材加载"></progress>
+      </div>
       <p class="hint" id="live-preview-status" role="status" aria-live="polite"></p>
       <p class="hint" id="live-preview-density-warning" role="status" hidden>当前窗口中的格子较多，可能卡顿。放大可减少同时显示的格子。</p>
       <p class="hint" id="live-preview-guide-note" role="status" hidden></p>
@@ -589,6 +592,7 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
           <label for="live-preview-search">搜索文件名或素材 ID</label>
           <input type="search" id="live-preview-search" maxlength="80">
         </div>
+        <div class="task-progress" id="live-preview-picker-progress" hidden></div>
         <p class="hint" id="live-preview-picker-status" role="status"></p>
         <div class="preview-picker-items" id="live-preview-items"></div>
         <div class="preview-toolbar" id="live-preview-pages" hidden>
@@ -1358,14 +1362,18 @@ function missingRequiredOperations(endpoints) {
   });
 }
 
-async function runDatabaseJob(action, request, status) {
+function runDatabaseJob(action, request, status) {
+  return runResultJob('/api/jobs/database', {action, request}, 'db-' + action, status);
+}
+
+async function runResultJob(endpoint, request, type, status) {
   const progress = document.createElement('div');
   progress.className = 'task-progress';
   status.append(progress);
-  const label = jobTypeLabel('db-' + action);
+  const label = jobTypeLabel(type);
   showProgress(progress, null, '正在提交' + label);
   try {
-    const data = await postJson('/api/jobs/database', {action, request});
+    const data = await postJson(endpoint, request);
     if (!data.ok || !data.job) {
       if (data.status === 0) data.message = '提交结果未知，请先查看任务列表。' + data.message;
       return data;
@@ -1388,7 +1396,7 @@ async function runDatabaseJob(action, request, status) {
       failures = 0;
       job = next.job;
     }
-    return {...job.database, ok: job.state === 'succeeded', diagnostic: job.diagnostic,
+    return {...job.database, coverage: job.coverage, ok: job.state === 'succeeded', diagnostic: job.diagnostic,
       exitCode: job.exitCode, message: job.state === 'canceled' ? '排队任务已取消。' : job.message};
   } finally {
     progress.remove();
@@ -1429,6 +1437,9 @@ async function runCommand() {
     if (tab === 'project') {
       const action = val('r-action');
       const endpoint = action === 'info' ? '/api/project/info' : '/api/jobs/' + (action === 'render' ? 'render' : 'project-' + action);
+      if (action === 'info') {
+        status.innerHTML = '<div class="task-progress">' + progressContent(null, '读取工程信息') + '</div>';
+      }
       const data = await postJson(endpoint, payload);
       if (!data.ok) { renderFailure(status, data); return; }
       if (action === 'info') { showProjectInfo(data.project); status.textContent = '工程信息已读取。'; return; }
@@ -1451,6 +1462,7 @@ async function runCommand() {
     if (tab === 'dbstats') {
       const deep = !!val('s-deep');
       const check = !!val('s-check') || deep;
+      status.replaceChildren();
       const data = await runDatabaseJob('stats', payload, status);
       if (!data.ok) {
         renderFailure(status, data);
@@ -1473,6 +1485,7 @@ async function runCommand() {
       return;
     }
     if (tab === 'dbhealth') {
+      status.replaceChildren();
       const data = await runDatabaseJob('health', payload, status);
       if (!data.ok) {
         renderFailure(status, data);
@@ -1497,6 +1510,7 @@ async function runCommand() {
         status.innerHTML = '<span style="color:var(--accent)">已取消导出</span>';
         return;
       }
+      status.replaceChildren();
       const data = await runDatabaseJob(exportDir ? 'export' : 'usage', payload, status);
       if (!data.ok) {
         renderFailure(status, data);
@@ -1513,6 +1527,7 @@ async function runCommand() {
         status.innerHTML = '<span style="color:var(--accent)">已取消清理</span>';
         return;
       }
+      status.replaceChildren();
       const data = await runDatabaseJob('purge', payload, status);
       if (!data.ok) {
         renderFailure(status, data);
@@ -1693,6 +1708,7 @@ function jobTypeLabel(type)
   const databaseLabels = {'db-stats':'图库统计','db-health':'图库完整性检查','db-usage':'素材使用统计',
     'db-export':'导出素材','db-purge':'检查或清理孤立记录'};
   if (Object.hasOwn(databaseLabels, type)) return databaseLabels[type];
+  if (type === 'mosaic-coverage') return '目标与图库覆盖分析';
   if (type === 'mosaic')
   {
     return '生成马赛克';
@@ -2138,7 +2154,7 @@ function updateRunButton() {
   preview.hidden = !serverAvailable || !hasFeature('interactive-preview');
   preview.disabled = !mosaic || preview.hidden || !interactivePreview.canStart();
   button.disabled = submitting || !serverAvailable || !formModel.valid || interactivePreview.blocksRun(formModel.tab);
-  button.textContent = submitting ? '提交中…' : mosaic ? (interactivePreview.hasManualEdits() ? '使用当前选图生成' : '生成马赛克') : '运行';
+  button.textContent = submitting ? '处理中…' : mosaic ? (interactivePreview.hasManualEdits() ? '使用当前选图生成' : '生成马赛克') : '运行';
 }
 function setCurrentJob(id) {
   id = id || '';
@@ -2289,8 +2305,13 @@ const STAGE_LABELS = {
   summarizing_usage: '汇总素材使用情况', exporting_assets: '导出图库素材', scanning_orphans: '扫描孤立记录',
   committing_purge: '提交清理事务', reading_project: '读取工程', validating_project: '校验工程',
   checking_project: '检查工程', exporting_project: '导出工程', packing_project: '打包工程',
-  comparing_previews: '比较预览', rendering_comparison: '生成对比缩略图', sampling_size: '采样估算体积',
-  loading_preview_assets: '加载当前画布素材', finalizing: '收尾', canceled: '已取消'
+  hashing_project_assets: '计算工程素材哈希', copying_project_assets: '复制工程素材',
+  collecting_project_layout: '生成工程格子布局并复制素材', writing_project: '保存工程清单与目标图',
+  preparing_coverage: '准备颜色覆盖分析', analyzing_coverage: '比较目标与图库覆盖',
+  comparing_previews: '比较预览', rendering_comparison: '生成对比缩略图',
+  encoding_comparison: '编码对比缩略图', sampling_size: '采样估算体积',
+  composing_output: '拼贴输出图', encoding_output: '编码输出图', finishing_encoding: '结束图像编码',
+  finalizing: '收尾', canceled: '已取消'
 };
 
 function progressStageLabel(stage, fallback) {
@@ -2302,7 +2323,9 @@ const ACTIVITY_LABELS = {
   source_files: '已发现素材', matching: '匹配', output_rows: '输出行', tiles: '图块',
   index_entries: '索引条目', compared_tiles: '已比较格子', sample_regions: '样本区域',
   index_vectors: '索引向量', assets: '素材', resources: '资源文件',
-  analyzed_colors: '已汇总颜色', exported_assets: '已处理素材', checked_orphans: '已检查素材'
+  analyzed_colors: '已汇总颜色', exported_assets: '已处理素材', checked_orphans: '已检查素材',
+  coverage_rows: '已分析目标行', comparison_rows: '已绘制行', analysis_examples: '已生成分析样例',
+  thumbnails: '已加载'
 };
 const PROGRESS_UNITS = {images:'张', tiles:'格', rows:'行', files:'个文件', records:'条', assets:'份', regions:'个区域'};
 

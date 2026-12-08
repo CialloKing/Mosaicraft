@@ -617,7 +617,6 @@ bool writeHtmlProject(const MosaicEngine::Config &config, const std::string &dir
                         cv::Size(asset.at("width").get<int>(), asset.at("height").get<int>()),
                         asset.at("sha256").get<std::string>());
             manifest["assets"].push_back(std::move(asset));
-            runtime.advance("assets", manifest["assets"].size(), -1, "assets");
         };
         // 单执行位不建额外计算池；正常任务只并行彼此独立的素材。
         if (config.threads != 1 && selection.size() > 1)
@@ -637,10 +636,15 @@ bool writeHtmlProject(const MosaicEngine::Config &config, const std::string &dir
             WorkerPool pool(static_cast<unsigned>(std::max<size_t>(1, std::min<size_t>(unique.size(),
                 config.threads > 0 ? std::min(config.threads, 4) : 4))));
             std::vector<std::string> digests(unique.size());
+            std::atomic<size_t> completed{0};
+            runtime.stage("hashing_project_assets");
+            runtime.advance("assets", 0, unique.size(), "assets", true);
             pool.run(unique.size(), [&](size_t i)
             {
                 runtime.checkCanceled();
                 digests[i] = sha256File(u8path(library.at(unique[i]).filePath));
+                const auto done = ++completed;
+                runtime.advance("assets", done, unique.size(), "assets", done == unique.size());
             });
             // 编号只取决于第一次出现的位置，不能依赖复制完成的顺序。
             for (size_t i = 0; i < unique.size(); ++i)
@@ -653,10 +657,16 @@ bool writeHtmlProject(const MosaicEngine::Config &config, const std::string &dir
                 remap.at(unique[i]) = entry.first->second;
             }
             std::vector<json> assets(owners.size());
+            completed = 0;
+            runtime.stage("copying_project_assets");
+            // 按哈希去重后才知道实际需要复制的资源总数。
+            runtime.advance("assets", 0, owners.size(), "assets", true);
             pool.run(owners.size(), [&](size_t id)
             {
                 const int owner = owners[id];
                 assets[id] = copyAsset(unique[owner], static_cast<int>(id), digests[owner]);
+                const auto done = ++completed;
+                runtime.advance("assets", done, owners.size(), "assets", done == owners.size());
             });
             for (auto &asset : assets)
             {
@@ -669,31 +679,41 @@ bool writeHtmlProject(const MosaicEngine::Config &config, const std::string &dir
         }
         else
         {
-            for (int index : selection)
+            runtime.stage("collecting_project_layout");
+            runtime.advance("tiles", 0, selection.size(), "tiles", true);
+            for (size_t i = 0; i < selection.size(); ++i)
             {
                 runtime.checkCanceled();
+                const int index = selection[i];
                 if (index < 0)
                 {
                     manifest["layout"].push_back(-1);
-                    continue;
                 }
-                if (size_t(index) >= library.size())
+                else
                 {
-                    throw std::invalid_argument("selection asset index out of range");
-                }
-                if (!remap.count(index))
-                {
-                    const auto hash = sha256File(u8path(library.at(index).filePath));
-                    const auto entry = hashes.emplace(hash, static_cast<int>(hashes.size()));
-                    if (entry.second)
+                    if (size_t(index) >= library.size())
                     {
-                        appendAsset(copyAsset(index, entry.first->second, hash));
+                        throw std::invalid_argument("selection asset index out of range");
                     }
-                    remap[index] = entry.first->second;
+                    if (!remap.count(index))
+                    {
+                        const auto hash = sha256File(u8path(library.at(index).filePath));
+                        const auto entry = hashes.emplace(hash, static_cast<int>(hashes.size()));
+                        if (entry.second)
+                        {
+                            appendAsset(copyAsset(index, entry.first->second, hash));
+                        }
+                        remap[index] = entry.first->second;
+                    }
+                    manifest["layout"].push_back(remap.at(index));
                 }
-                manifest["layout"].push_back(remap.at(index));
+                if ((i + 1) % 64 == 0 || i + 1 == selection.size())
+                {
+                    runtime.advance("tiles", i + 1, selection.size(), "tiles", i + 1 == selection.size());
+                }
             }
         }
+        runtime.stage("writing_project");
         if (copyTarget)
         {
             // JPEG/PNG 完整复制来源，保留编码、元数据与字节，不做有损重编码。

@@ -283,13 +283,13 @@ public:
     }
 
     Json job(const std::string &operation, const Json &body, const std::string &input,
-             const std::string &output)
+             const std::string &output, const std::string &type = {})
     {
         const auto initial = json("/api/jobs/" + operation, body).at("job");
         const auto id = initial.at("id").get<std::string>();
         const auto snapshot = [&](const Json &job)
         {
-            require(!id.empty() && job.at("id") == id && job.at("type") == operation &&
+            require(!id.empty() && job.at("id") == id && job.at("type") == (type.empty() ? operation : type) &&
                     job.at("inputPath") == input && (output.empty() || job.at("outputPath") == output) &&
                     job.at("createdAt").get<int64_t>() > 0 && job.at("ok").is_boolean() &&
                     job.at("exitCode").is_number_integer(), "Invalid " + operation + " job snapshot");
@@ -445,6 +445,26 @@ void scenarios(Api &api, const fs::path &root, const Json &contracts, bool vulka
         require(dimensions == Json{{"featureWidth", "36"}, {"featureHeight", "64"}}, "Wrong library dimensions");
     }
     api.json("/api/db/health", {{"dbPath", database}});
+    if (current)
+    {
+        const auto report = api.job("database", {{"action", "health"}, {"request", {{"dbPath", database}, {"deep", true}}}},
+                                    database, "", "db-health");
+        require(report.at("database").at("health").at("total") == 10, "Database health job lost its report");
+        const auto reportStats = api.job("database", {{"action", "stats"}, {"request", {{"dbPath", database}}}},
+                                         database, "", "db-stats");
+        const auto &activity = reportStats.at("progress").at("activities").at(0);
+        require(reportStats.at("database").at("stats") == stats &&
+                activity.at("id") == "analyzed_colors" && activity.at("completed") == 10 && activity.at("total") == 10,
+                "Database stats job did not preserve statistics and color progress");
+        const auto invalid = api.error("POST", "/api/jobs/database", 400,
+                                      Json{{"action", "health"}, {"request", {{"deep", "yes"}}}}.dump());
+        require(invalid.at("diagnostic").at("field") == "deep", "Invalid database job lost its field diagnostic");
+        const auto jobs = api.json("/api/jobs").at("jobs");
+        for (const auto &job : jobs)
+        {
+            require(!job.contains("database"), "Job summary leaked database result data");
+        }
+    }
     api.json("/api/db/usage", {{"dbPath", database}, {"limit", 10}, {"showUnused", true}});
     const auto inspect = api.json("/api/inspect", {{"imagePath", target.u8string()}, {"dbPath", database}}).at("inspect");
     require(inspect.at("width") == 36 && inspect.at("height") == 64 && inspect.at("databaseAvailable") == true,

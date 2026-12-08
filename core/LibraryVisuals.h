@@ -13,7 +13,8 @@ struct MosaicCoverage
     std::vector<int> minimumCandidates;
 };
 
-ServiceResult measureMosaicCoverage(const MosaicRequest &request, MosaicCoverage &coverage);
+ServiceResult measureMosaicCoverage(const MosaicRequest &request, MosaicCoverage &coverage,
+                                    RuntimeContext *runtime = nullptr);
 
 struct LibraryBrowser
 {

@@ -316,10 +316,6 @@ try
         result.p90B = p90(scoresB);
     }
 
-    if (runtime)
-    {
-        runtime->stage("rendering_comparison");
-    }
     // 缩略对照每个分桶取中心素材，差异图层则统计该区域内的所有格子。
     auto display = config;
     orientOutputTile(display, a.featureWidth, a.featureHeight);
@@ -330,6 +326,11 @@ try
     ImageCache cache(32 * 1024 * 1024);
     const auto overview = [&](const MosaicSelection &selection, std::vector<unsigned char> &jpeg)
     {
+        if (runtime)
+        {
+            runtime->stage("rendering_comparison");
+            runtime->advance("comparison_rows", 0, result.mapRows, "rows", true);
+        }
         cv::Mat image(result.mapRows * height, result.mapColumns * width, CV_8UC3, cv::Scalar());
         for (int row = 0; row < result.mapRows; ++row)
         {
@@ -351,6 +352,14 @@ try
                     }
                 }
             }
+            if (runtime)
+            {
+                runtime->advance("comparison_rows", row + 1, result.mapRows, "rows", row + 1 == result.mapRows);
+            }
+        }
+        if (runtime)
+        {
+            runtime->stage("encoding_comparison");
         }
         return cv::imencode(".jpg", image, jpeg, {cv::IMWRITE_JPEG_QUALITY, 84});
     };

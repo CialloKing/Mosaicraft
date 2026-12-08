@@ -72,7 +72,31 @@ ApiResponse mosaicPlanResponse(const std::string &body)
          {"fileBytes", byteRangeJson(plan.fileBytes)}, {"warnings", plan.warnings}})};
 }
 
-ApiResponse mosaicCoverageResponse(const std::string &body)
+ServiceResult mosaicCoverageResult(const MosaicRequest &request, nlohmann::json &data, RuntimeContext *runtime)
+{
+    // 同一服务只计算一张覆盖图，快速切换表单不会重复占用工作图内存。
+    static std::mutex mutex;
+    const std::unique_lock<std::mutex> lock(mutex, std::try_to_lock);
+    if (!lock.owns_lock())
+    {
+        return ServiceResult::failure(1, "another coverage check is running", "library_busy");
+    }
+    MosaicCoverage coverage;
+    auto result = measureMosaicCoverage(request, coverage, runtime);
+    if (!result.ok)
+    {
+        return result;
+    }
+    data =
+        {{"target", colorDistributionToJson(coverage.target)}, {"library", colorDistributionToJson(coverage.library)},
+         {"columns", coverage.columns}, {"rows", coverage.rows}, {"mapColumns", coverage.mapColumns},
+         {"mapRows", coverage.mapRows}, {"minimumCandidates", coverage.minimumCandidates},
+         {"noCandidates", coverage.noCandidates}, {"fewCandidates", coverage.fewCandidates},
+         {"threshold", coverage.threshold}, {"lRange", request.config.lRange}};
+    return result;
+}
+
+ApiResponse mosaicCoverageResponse(const std::string &body, JobManager *jobs = nullptr)
 {
     MosaicRequest request;
     RequestError error;
@@ -80,25 +104,21 @@ ApiResponse mosaicCoverageResponse(const std::string &body)
     {
         return resultResponse(400, ServiceResult::failure(1, error.message, "invalid_argument", error.field));
     }
-    // 同一服务只计算一张覆盖图，快速切换表单不会重复占用工作图内存。
-    static std::mutex mutex;
-    const std::unique_lock<std::mutex> lock(mutex, std::try_to_lock);
-    if (!lock.owns_lock())
+    if (jobs)
     {
-        return resultResponse(400, ServiceResult::failure(1, "another coverage check is running", "library_busy"));
+        const auto path = request.inputPath;
+        const auto id = jobs->submitResultJob("mosaic-coverage", path,
+            [request = std::move(request)](RuntimeContext &runtime, nlohmann::json &data)
+            {
+                return mosaicCoverageResult(request, data["coverage"], &runtime);
+            });
+        JobSnapshot snapshot;
+        jobs->getJob(id, snapshot);
+        return {202, apiJobJson(snapshot)};
     }
-    MosaicCoverage coverage;
-    const auto result = measureMosaicCoverage(request, coverage);
-    if (!result.ok)
-    {
-        return resultResponse(400, result);
-    }
-    return {200, apiOkJson("coverage",
-        {{"target", colorDistributionToJson(coverage.target)}, {"library", colorDistributionToJson(coverage.library)},
-         {"columns", coverage.columns}, {"rows", coverage.rows}, {"mapColumns", coverage.mapColumns},
-         {"mapRows", coverage.mapRows}, {"minimumCandidates", coverage.minimumCandidates},
-         {"noCandidates", coverage.noCandidates}, {"fewCandidates", coverage.fewCandidates},
-         {"threshold", coverage.threshold}, {"lRange", request.config.lRange}})};
+    nlohmann::json data;
+    const auto result = mosaicCoverageResult(request, data, nullptr);
+    return result.ok ? ApiResponse{200, apiOkJson("coverage", std::move(data))} : resultResponse(400, result);
 }
 
 ApiResponse badRequest(const std::string& error)
@@ -1047,11 +1067,11 @@ static ApiResponse submitDatabaseJob(const std::string &body, JobManager &jobs)
     const auto submit = [&](auto request, auto run, const char *key, auto convert)
     {
         const auto path = request.dbPath;
-        const auto id = jobs.submitDatabase("db-" + action, path,
+        const auto id = jobs.submitResultJob("db-" + action, path,
             [request = std::move(request), run, key, convert](RuntimeContext &runtime, nlohmann::json &data)
             {
                 auto result = (DatabaseService().*run)(request, &runtime);
-                data[key] = convert(result);
+                data["database"][key] = convert(result);
                 return std::move(result.status);
             });
         JobSnapshot snapshot;
@@ -1133,6 +1153,8 @@ ApiResponse handleApiRequest(const ApiRequest& request, JobManager& jobs)
         return mosaicPlanResponse(request.body);
     case ApiOperation::MosaicCoverage:
         return mosaicCoverageResponse(request.body);
+    case ApiOperation::SubmitMosaicCoverage:
+        return mosaicCoverageResponse(request.body, &jobs);
     case ApiOperation::OpenCatalog:
         return openCatalog(request.body);
     case ApiOperation::GetCatalog:

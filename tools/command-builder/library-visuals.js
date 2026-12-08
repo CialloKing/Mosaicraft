@@ -242,7 +242,8 @@ const libraryVisuals = (() => {
 
     async function load(offset = null) {
       const version = ++revision;
-      status.textContent = '正在读取素材…';
+      status.innerHTML = '<span class="task-progress">' + progressContent(null,
+        select.value === 'similarity' ? '搜索相似素材' : '读取图库目录') + '</span>';
       previous.disabled = next.disabled = true;
       const payload = {dbPath: dbPath || 'library/mosaicraft.db', sort: select.value};
       if (select.value === 'similarity') {
@@ -297,9 +298,9 @@ const libraryVisuals = (() => {
   coverageButton.addEventListener('click', async () => {
     if (!formModel.valid || formModel.tab !== 'mosaic' || !hasFeature('library-visuals')) return;
     const key = JSON.stringify(formModel.payload);
-    coverageResult.textContent = '正在比较颜色和亮度覆盖…';
+    coverageResult.replaceChildren();
     coverageButton.disabled = true;
-    const data = await postJson('/api/mosaic/coverage', formModel.payload);
+    const data = await runResultJob('/api/jobs/mosaic-coverage', formModel.payload, 'mosaic-coverage', coverageResult);
     coverageButton.disabled = false;
     if (key !== JSON.stringify(formModel.payload)) {
       coverageResult.textContent = '';

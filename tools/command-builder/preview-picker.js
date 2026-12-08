@@ -11,6 +11,7 @@ function createPreviewPicker(byId, actions) {
   const search = byId('search');
   const searchField = byId('search-field');
   const status = byId('picker-status');
+  const progressBox = byId('picker-progress');
   const items = byId('items');
   const pages = byId('pages');
   const previous = byId('prev');
@@ -48,7 +49,8 @@ function createPreviewPicker(byId, actions) {
     clearTimeout(timer);
     thumbs?.disconnect();
     items.replaceChildren();
-    status.textContent = key ? '加载中…' : '';
+    status.textContent = '';
+    showProgress(progressBox, null, key ? (browse ? '搜索图库素材' : '读取推荐素材') : '');
     previous.disabled = next.disabled = true;
     page.disabled = pageGo.disabled = true;
     if (!key) return;
@@ -60,6 +62,7 @@ function createPreviewPicker(byId, actions) {
       const data = await getJson(base + path);
       if (revision !== generation) return;
       const list = browse ? data.library : data.recommendations;
+      showProgress(progressBox, null);
       if (!data.ok || !list) {
         status.textContent = data.message || '素材列表加载失败。';
         if (data.status === 404) actions.stale();
@@ -78,6 +81,15 @@ function createPreviewPicker(byId, actions) {
       status.textContent = list.images.length ? '' :
         browse ? '没有找到素材。' : '此格暂无推荐，可从整个图库选图。';
       const cards = document.createDocumentFragment();
+      const total = list.images.filter(image => image.available).length;
+      let loaded = 0, failed = 0;
+      const updateThumbnails = () => {
+        if (revision !== generation || !total) return;
+        showProgress(progressBox,
+          {activities: [{id: 'thumbnails', completed: loaded, total, unit: 'images'}]},
+          '本页缩略图' + (failed ? ' · ' + failed + ' 张加载失败' : ''));
+      };
+      updateThumbnails();
       for (const image of list.images) {
         const button = document.createElement('button');
         button.type = 'button';
@@ -91,6 +103,8 @@ function createPreviewPicker(byId, actions) {
         thumb.loading = 'lazy';
         thumb.decoding = 'async';
         if (image.available) {
+          thumb.addEventListener('load', () => { loaded++; updateThumbnails(); }, {once: true});
+          thumb.addEventListener('error', () => { failed++; updateThumbnails(); }, {once: true});
           const url = SERVER_URL + base + '/image/' + image.id + '-128';
           if (thumbs) {
             thumb.dataset.src = url;

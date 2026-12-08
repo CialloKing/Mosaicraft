@@ -5,6 +5,7 @@
   const aspect = data.outputTile[0] / data.outputTile[1];
   const canvas = document.getElementById('view'), context = canvas.getContext('2d', {alpha: false});
   const status = document.getElementById('status'), material = document.getElementById('material');
+  const assetProgress = document.getElementById('asset-progress');
   const cache = new MosaicraftViewport.BitmapCache();
   const loading = new Map(), failed = new Set(), dirty = new Set();
   const targetPath = data.target;
@@ -125,6 +126,7 @@
     const clip = MosaicraftViewport.clip(canvas);
     if (!clip) {
       wanted.clear(); groups.clear(); queue = []; next = 0;
+      assetProgress.hidden = true;
       cancelOutside(); dirty.clear(); repaint = true;
       return;
     }
@@ -170,7 +172,10 @@
       for (const key of dirty) drawGroup(key);
     }
     dirty.clear();
-    status.textContent = `${columns} × ${rows} · ${data.assets.length} 素材 · 窗口浏览${scale === maximum() ? ' · 最大缩放' : ''} · 可见 ${visibleCells} 格 · 已加载 ${cache.entries.size} · 缓存 ${(cache.bytes / 1048576).toFixed(1)} MiB${failed.size ? ` · ${failed.size} 个资源读取失败（浏览器可能不支持原格式）` : ''}`;
+    let unavailable = 0;
+    for (const key of failed) if (wanted.has(key)) unavailable++;
+    MosaicraftViewport.showAssetProgress(assetProgress, cache.entries.size, unavailable, wanted.size);
+    status.textContent = `${columns} × ${rows} · ${data.assets.length} 素材 · 窗口浏览${scale === maximum() ? ' · 最大缩放' : ''} · 可见 ${visibleCells} 格 · 缓存 ${(cache.bytes / 1048576).toFixed(1)} MiB`;
     pump();
   }
   function zoom(factor, x = canvas.clientWidth / 2, y = canvas.clientHeight / 2) {

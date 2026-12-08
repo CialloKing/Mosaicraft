@@ -339,10 +339,10 @@ void JobManager::interruptPreview()
     }
 }
 
-std::string JobManager::submitDatabase(std::string type, std::string path, DatabaseTask task)
+std::string JobManager::submitResultJob(std::string type, std::string path, ResultTask task)
 {
     auto record = std::make_shared<JobRecord>();
-    record->databaseTask = std::move(task);
+    record->resultTask = std::move(task);
     record->snapshot.id = nextId();
     record->snapshot.type = std::move(type);
     record->snapshot.inputPath = std::move(path);
@@ -358,11 +358,11 @@ std::string JobManager::submitDatabase(std::string type, std::string path, Datab
     return record->snapshot.id;
 }
 
-void JobManager::runDatabaseJob(const std::shared_ptr<JobRecord> &record)
+void JobManager::runResultJob(const std::shared_ptr<JobRecord> &record)
 {
     auto &runtime = *record->runtime;
     auto payload = std::make_shared<nlohmann::json>();
-    auto task = std::move(record->databaseTask);
+    auto task = std::move(record->resultTask);
     ServiceResult result;
     try
     {
@@ -708,9 +708,9 @@ void JobManager::workerLoop()
         }
 
         const auto &type = record->snapshot.type;
-        if (record->databaseTask)
+        if (record->resultTask)
         {
-            runDatabaseJob(record);
+            runResultJob(record);
         }
         else if (type == "render" || type == "project-check" || type == "project-pack")
         {
@@ -804,7 +804,7 @@ void JobManager::runBuildJob(const std::string& id)
 }
 
 void JobManager::finishJob(const std::string& id, const ServiceResult& result,
-                           std::shared_ptr<const nlohmann::json> databaseResult)
+                           std::shared_ptr<const nlohmann::json> payload)
 {
     {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -812,7 +812,7 @@ void JobManager::finishJob(const std::string& id, const ServiceResult& result,
         if (it == m_jobs.end()) return;
         auto& record = it->second;
         record->snapshot.result = result;
-        record->snapshot.databaseResult = std::move(databaseResult);
+        record->snapshot.payload = std::move(payload);
         record->snapshot.state = result.ok ? JobState::Succeeded : JobState::Failed;
         record->snapshot.finishedAt = std::chrono::system_clock::now();
         // 在发布结束状态前落盘，任务结束后重启也能读取同一条摘要。

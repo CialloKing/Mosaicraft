@@ -107,6 +107,7 @@ std::vector<std::string> endpointQueryKeys(ApiOperation operation)
     case ApiOperation::SubmitMosaicJob:
     case ApiOperation::SubmitBuildJob:
     case ApiOperation::SubmitDatabaseJob:
+    case ApiOperation::SubmitMosaicCoverage:
     case ApiOperation::SubmitRenderJob:
     case ApiOperation::SubmitProjectCheckJob:
     case ApiOperation::SubmitProjectPackJob:
@@ -151,6 +152,7 @@ int endpointSuccessStatus(ApiOperation operation)
     case ApiOperation::SubmitMosaicJob:
     case ApiOperation::SubmitBuildJob:
     case ApiOperation::SubmitDatabaseJob:
+    case ApiOperation::SubmitMosaicCoverage:
     case ApiOperation::SubmitRenderJob:
     case ApiOperation::SubmitProjectCheckJob:
     case ApiOperation::SubmitProjectPackJob:
@@ -228,6 +230,7 @@ std::string endpointResponseKey(ApiOperation operation)
     case ApiOperation::SubmitMosaicJob:
     case ApiOperation::SubmitBuildJob:
     case ApiOperation::SubmitDatabaseJob:
+    case ApiOperation::SubmitMosaicCoverage:
     case ApiOperation::SubmitRenderJob:
     case ApiOperation::SubmitProjectCheckJob:
     case ApiOperation::SubmitProjectPackJob:
@@ -323,6 +326,7 @@ void populateEndpointErrors(ApiEndpointMetadata& info)
     case ApiOperation::PlanMosaic:
     case ApiOperation::SubmitBuildJob:
     case ApiOperation::SubmitDatabaseJob:
+    case ApiOperation::SubmitMosaicCoverage:
     case ApiOperation::SubmitRenderJob:
     case ApiOperation::SubmitProjectCheckJob:
     case ApiOperation::SubmitProjectPackJob:
@@ -436,6 +440,7 @@ const char* apiOperationName(ApiOperation operation)
     case ApiOperation::SubmitMosaicJob: return "submitMosaicJob";
     case ApiOperation::SubmitBuildJob: return "submitBuildJob";
     case ApiOperation::SubmitDatabaseJob: return "submitDatabaseJob";
+    case ApiOperation::SubmitMosaicCoverage: return "submitMosaicCoverage";
     case ApiOperation::ProjectInfo:
         return "projectInfo";
     case ApiOperation::SubmitRenderJob:
@@ -572,6 +577,8 @@ std::vector<ApiEndpointMetadata> apiEndpointMetadata()
             std::move(sample),
             endpoint("POST", "/api/mosaic/coverage", "measure target and library color coverage", "mosaic",
                      ApiOperation::MosaicCoverage, ApiRequestShape::Body, mosaicFields, {"inputPath"}),
+            endpoint("POST", "/api/jobs/mosaic-coverage", "measure color coverage with progress", "jobs",
+                     ApiOperation::SubmitMosaicCoverage, ApiRequestShape::Body, mosaicFields, {"inputPath"}, true, true),
             endpoint("POST", "/api/db/catalog", "open an ordered library catalog", "database",
                      ApiOperation::OpenCatalog, ApiRequestShape::Body, {"dbPath", "sort", "anchor"},
                      {"dbPath", "sort"}),
