@@ -74,6 +74,7 @@ target_include_directories(MosaicraftDesktop PRIVATE "${CMAKE_CURRENT_SOURCE_DIR
 target_compile_definitions(MosaicraftDesktop PRIVATE
     QT_NO_KEYWORDS
     MOSAICRAFT_DESKTOP_VERSION="${mosaicraft_version}"
+    MOSAICRAFT_SMART_CROP_VULKAN=$BOOL:\${MOSAICRAFT\_SMART\_CROP\_VULKAN}
 )
 if(MSVC)
     target_compile_options(MosaicraftDesktop PRIVATE /utf-8)
@@ -187,7 +188,7 @@ if(MOSAICRAFT_DEPLOY_QT)
                     list(APPEND installer_targets MosaicraftWebUI)
                 endif()
                 add_custom_target(mosaicraft_desktop_installer
-                    COMMAND "${CMAKE_COMMAND}" "-DBUILD_DIR=${CMAKE_BINARY_DIR}" "-DBUILD_CONFIG=$<CONFIG>"
+                    COMMAND "${CMAKE_COMMAND}" "-DBUILD_DIR=${CMAKE_BINARY_DIR}" "-DBUILD_CONFIG=$&lt;CONFIG&gt;"
                         "-DQT_IFW_BIN_DIR=${MOSAICRAFT_QT_IFW_BIN_DIR}"
                         "-DSETUP_QT_DIR=${Qt6_DIR}" "-DSETUP_GENERATOR=${CMAKE_GENERATOR}"
                         "-DSETUP_PLATFORM=${CMAKE_GENERATOR_PLATFORM}" "-DSETUP_COMPILER=${CMAKE_CXX_COMPILER}"

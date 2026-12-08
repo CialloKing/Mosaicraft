@@ -232,8 +232,18 @@ bool editLibraryEntry(QWidget *parent, LibraryEntry &entry, bool creating, bool 
             }
             if (capabilities.smartCropCuda && device->findData("cuda") < 0)
             {
-                device->addItem("CUDA", "cuda");
+                device->addItem(QStringLiteral("CUDA"), "cuda");
             }
+#if defined(MOSAICRAFT_SMART_CROP_VULKAN) && MOSAICRAFT_SMART_CROP_VULKAN
+            if (device->findData("vulkan") < 0)
+            {
+                device->addItem(QStringLiteral("Vulkan"), "vulkan");
+            }
+            if (capabilities.smartCropCuda && device->findData("cuda+vulkan") < 0)
+            {
+                device->addItem(QStringLiteral("CUDA + Vulkan"), "cuda+vulkan");
+            }
+#endif
         }
         updateRows();
     });
