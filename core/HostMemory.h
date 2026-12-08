@@ -101,11 +101,15 @@ inline HostMemorySample sampleHostMemory()
     return sample;
 }
 
+inline uint64_t hostMemoryReserve(uint64_t total, uint64_t reserveCap = 8 * hostGiB)
+{
+    return std::clamp(total / 5, 512 * hostMiB, reserveCap);
+}
+
 inline uint64_t hostMemoryHeadroom(uint64_t total, uint64_t available,
                                    uint64_t reserveCap = 8 * hostGiB)
 {
-    const auto reserve = std::clamp(total / 5, 512 * hostMiB, reserveCap);
-    return available - std::min(available, reserve);
+    return available - std::min(available, hostMemoryReserve(total, reserveCap));
 }
 
 // 同一阶段的缓冲只取余量的一部分，给并行解码、编码和其它工作区留空间。

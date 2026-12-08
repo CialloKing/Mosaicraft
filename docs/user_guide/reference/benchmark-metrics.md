@@ -22,6 +22,8 @@
 
 写出缓存默认按可复用素材像素、总内存档位及扣除编码工作区后的可用余量分配。用 `MOSAICRAFT_OUTPUT_CACHE=fixed` 可用 512 MiB 固定缓存做对照。
 
+长时间输出会在条带或分块边界根据可用物理内存收缩缓存。`cacheFinalBudgetBytes` 是回收后的预算，`verifiedOutputTileBytes` 和 `verifiedOutputTileBytesKept` 分别记录回导校验交接前后的贴图字节数。Deep Zoom 的金字塔源图缓存独立记录 `deepZoomSourceCacheBudgetBytes`、`deepZoomSourceCacheFinalBudgetBytes` 和 `deepZoomSourceCachePeakBytes`。在 `--benchmark` 下用 `MOSAICRAFT_BENCH_DEEP_ZOOM_CACHE=32` 仅对照 32 MiB 的金字塔源图缓存。
+
 ## Web UI 交互预览
 
 `POST /api/mosaic/preview` 的 `request.benchmark: true` 在成功结果的 `preview.metrics` 中增加缓存诊断。`previewScoresReused`、`previewTileFeaturesReused` 和 `previewCandidatesReused` 保留原口径：直接重放评分时也会报候选已复用（不访问原始 ANN 缓存），不报告目标特征查找结果。

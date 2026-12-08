@@ -14,6 +14,7 @@
 #include "../core/ImageNormalizer.h"
 #include "../core/MatchingAccess.h"
 #include "../core/MosaicOutput.h"
+#include "../core/OutputCachePressure.h"
 #include "../core/MosaicSelection.h"
 #include "../core/ParallelPngWriter.h"
 #include "../core/PngStreamWriter.h"
@@ -2708,6 +2709,15 @@ TEST_CASE("adaptive output cache shares the writer memory budget")
     CHECK(outputCacheBudget(32 * GiB, 0, GiB, MiB, 5000) == 0);
     CHECK(outputCacheBudget(0, 0, GiB, MiB, 5000) == 512 * MiB);
     CHECK(outputCacheBudget(0, 0, GiB, UINT64_MAX, UINT64_MAX) == 512 * MiB);
+
+    for (const uint64_t total : {8 * GiB, 16 * GiB, 32 * GiB, 64 * GiB})
+    {
+        const auto reserve = hostMemoryReserve(total);
+        CHECK(shrinkOutputCacheBudget(512 * MiB, 128 * MiB, {total, reserve + 128 * MiB}) == 256 * MiB);
+        CHECK(shrinkOutputCacheBudget(256 * MiB, 128 * MiB, {total, reserve - 32 * MiB}) == 96 * MiB);
+        CHECK(shrinkOutputCacheBudget(96 * MiB, 96 * MiB, {total, reserve - 128 * MiB}) == 0);
+    }
+    CHECK(shrinkOutputCacheBudget(512 * MiB, 128 * MiB, {}) == 512 * MiB);
 }
 
 TEST_CASE("bounded cache shares immutable pixels and output modes agree")

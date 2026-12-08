@@ -3,6 +3,7 @@
 #include "DeepZoomLayout.h"
 #include "HostMemory.h"
 #include "ImageCache.h"
+#include "OutputCachePressure.h"
 #include "OutputPublication.h"
 #include "UnicodeIO.h"
 #include "RuntimeContext.h"
@@ -96,7 +97,16 @@ public:
         }
 
         const auto tileBytes = uint64_t(tileW) * tileH * 3;
-        const auto hostBudget = hostBufferBudget(32 * hostMiB, 2 * hostGiB, 4);
+        const auto sample = sampleHostMemory();
+        const bool adaptive = adaptiveOutputCache();
+        const auto *comparison = benchmark ? std::getenv("MOSAICRAFT_BENCH_DEEP_ZOOM_CACHE") : nullptr;
+        const bool fixedSource = !adaptive || (comparison && std::string_view(comparison) == "32");
+        // 最高层同时持有 JPEG 源图和切片，先为每个工作线程预留临时像素与编码缓冲。
+        const auto headroom = hostMemoryHeadroom(sample.total, sample.available);
+        const auto perWorker = tileBytes * 2 + uint64_t(dziTileSize) * dziTileSize * 6 + hostMiB;
+        const auto inFlight = std::min(perWorker, headroom / workers.size()) * workers.size();
+        const auto hostBudget = fixedSource || !sample.total ? 32 * hostMiB
+            : std::min(2 * hostGiB, (headroom - inFlight) / 4);
         // 保留同时写出和紧接着会访问的切片行，窄画布也能覆盖在途窗口。
         const auto columns = DeepZoomLevel::tiles(totalW);
         const auto parallelRows = (workers.size() + columns - 1) / columns + 1;
@@ -107,6 +117,7 @@ public:
                                  uint64_t(cols) * rows <= std::numeric_limits<int>::max() &&
                                  sourceCacheBudget > 0;
         ImageCache sourceCache(sourceCacheBudget, benchmark);
+        OutputCachePressure pressure(sourceCache, sourceCacheBudget, reuseSource && !fixedSource);
         const auto readSourceTile = [&](int c, int r) -> cv::Mat
         {
             const auto load = [&]()
@@ -220,6 +231,10 @@ public:
                 cv::Mat tile;
                 if (level == maxLevel)
                 {
+                    if (i % 128 == 0)
+                    {
+                        pressure.check();
+                    }
                     tile = renderFullRegion(x, y, w, h);
                 }
                 else
@@ -285,6 +300,8 @@ public:
                     runtime->metric("deepZoomSourceDecodes", stats.decodes);
                     runtime->metric("deepZoomSourceCacheHits", stats.hits + stats.sharedLoads);
                     runtime->metric("deepZoomSourceCachePeakBytes", stats.peakBytes);
+                    runtime->metric("deepZoomSourceCacheBudgetBytes", sourceCacheBudget);
+                    runtime->metric("deepZoomSourceCacheFinalBudgetBytes", pressure.finalBudget());
                 }
                 // 其余层直接读取上一层的切片，可立即释放最高层使用的源图。
                 sourceCache.clear();

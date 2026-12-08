@@ -4,6 +4,7 @@
 #include "DeepZoomWriter.h"
 #include "ImageCache.h"
 #include "JpgStreamWriter.h"
+#include "OutputCachePressure.h"
 #include "OutputPlan.h"
 #include "PngStreamWriter.h"
 #include "PreviewAccumulator.h"
@@ -17,7 +18,6 @@
 #include <functional>
 #include <iostream>
 #include <limits>
-#include <string_view>
 #include <unordered_map>
 #ifdef __linux__
 #include <sched.h>
@@ -131,8 +131,7 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
     {
         return a + std::min(std::numeric_limits<uint64_t>::max() - a, b);
     };
-    const auto *policy = std::getenv("MOSAICRAFT_OUTPUT_CACHE");
-    const bool adaptive = !policy || std::string_view(policy) != "fixed";
+    const bool adaptive = adaptiveOutputCache();
     const bool image = config.outputMode == OutputMode::Image;
     const uint64_t total = adaptive ? sample.total : 0;
     // 只加回本预算会接管的已驻留像素，可用内存已经扣除了其他占用。
@@ -254,6 +253,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         }
         stats.cacheBudgetBytes = budget.cacheBytes;
         ImageCache cache(stats.cacheBudgetBytes, config.benchmark, tracePath && *tracePath ? &accessTrace : nullptr);
+        OutputCachePressure pressure(cache, stats.cacheBudgetBytes, adaptiveOutputCache());
         const auto finishCacheStats = [&]()
         {
             const auto observed = cache.stats();
@@ -262,6 +262,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             stats.cachePeakBytes = observed.peakBytes;
             stats.cacheSharedLoads = observed.sharedLoads;
             stats.cacheEvictions = observed.evictions;
+            stats.cacheFinalBudgetBytes = pressure.finalBudget();
             stats.cacheLockWaitMs = std::chrono::duration<double, std::milli>(observed.lockWait).count();
         };
         cache.setUseCounts(std::move(useCounts));
@@ -350,6 +351,10 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             pool.run(count,
                      [&](size_t i)
                      {
+                         if (i % 128 == 0)
+                         {
+                             pressure.check();
+                         }
                          auto image = load(i);
                          if (image)
                          {
@@ -372,6 +377,9 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             }
             if ((config.outputMode == OutputMode::DeepZoom))
             {
+                // 金字塔读取已写出的 JPEG，前一阶段的解码贴图可以全部释放。
+                cache.clear();
+                compositor.reset();
                 if (runtime)
                 {
                     runtime->stage("building_pyramid");
@@ -448,6 +456,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
 
         auto fill = [&](cv::Mat &destination, int tileRow)
         {
+            pressure.check();
             pool.run(tilesX,
                      [&](size_t x)
                      {
@@ -671,6 +680,10 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             pool.run(count,
                      [&](size_t i)
                      {
+                         if (i % 128 == 0)
+                         {
+                             pressure.check();
+                         }
                          place(canvas(cv::Rect(static_cast<int>(i % tilesX) * tileW,
                                                static_cast<int>(i / tilesX) * tileH, tileW, tileH)), i);
                          if (runtime)

@@ -225,6 +225,10 @@ class ImageCache
         while (m_bytes > m_budget)
         {
             erase(m_entries.find(m_lru.front()));
+            if (m_benchmark)
+            {
+                ++m_stats.evictions;
+            }
         }
     }
 
