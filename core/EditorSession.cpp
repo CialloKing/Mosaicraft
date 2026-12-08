@@ -613,13 +613,18 @@ struct EditorFrame
             runtime.checkCanceled();
             const auto started = Clock::now();
             const auto budget = overviewCacheBudget(memoryPercent, detailTiles->cachedBytes()) / 2;
+            HostAllocation allocation;
             size_t last = first, reserved = 0;
             for (; last < materials.size() && last - first < concurrency; ++last)
             {
                 const auto &asset = *materials[last].source;
                 const auto compressed = asset.bytes <= uintmax_t(INT_MAX) ? asset.bytes : 0;
-                const auto demand = compressed + tileBytes;
+                const auto demand = compressed + tileBytes + originalBytes;
                 if (last > first && demand > budget - reserved)
+                {
+                    break;
+                }
+                if (!allocation.grow(demand) && last > first)
                 {
                     break;
                 }

@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "CudaBackend.h"
+#include "core/HostMemory.h"
 #include <chrono>
 #include <cstddef>
 #include <cuda_runtime.h>
@@ -120,6 +121,11 @@ class PinnedBuffer
             return cudaSuccess;
         }
         reset();
+        HostAllocation allocation;
+        if (!allocation.grow(bytes))
+        {
+            return cudaErrorMemoryAllocation;
+        }
         const auto error = cudaMallocHost(reinterpret_cast<void **>(&m_ptr), bytes);
         if (error == cudaSuccess)
         {

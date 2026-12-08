@@ -94,12 +94,7 @@ struct HostMemorySample
     uint64_t total = 0, available = 0;
 };
 
-inline HostMemorySample sampleHostMemory()
-{
-    HostMemorySample sample;
-    sample.available = availableMemory(&sample.total);
-    return sample;
-}
+HostMemorySample sampleHostMemory();
 
 inline uint64_t hostMemoryReserve(uint64_t total)
 {
@@ -113,4 +108,19 @@ inline uint64_t hostMemoryHeadroom(uint64_t total, uint64_t available)
 
 // 同一阶段的缓冲只取余量的一部分，给并行解码、编码和其它工作区留空间。
 size_t hostBufferBudget(unsigned share);
+
+// 只预约尚未分配的字节。分配返回后由系统余量或所属缓存记账。
+class HostAllocation
+{
+public:
+    HostAllocation() = default;
+    ~HostAllocation();
+    HostAllocation(const HostAllocation &) = delete;
+    HostAllocation &operator=(const HostAllocation &) = delete;
+    bool grow(uint64_t bytes);
+    void release();
+
+private:
+    uint64_t m_pending = 0;
+};
 } // namespace mosaicraft

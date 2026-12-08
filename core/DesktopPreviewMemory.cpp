@@ -14,10 +14,10 @@ HostMemorySample testSample;
 Clock::time_point nextSample = Clock::time_point::min();
 uint64_t outputBase = 0;
 uint64_t outputReserved = 0;
+uint64_t pending = 0;
 
-HostMemorySample readDesktopMemory(bool phaseChanged)
+HostMemorySample readMemoryLocked(bool phaseChanged)
 {
-    const std::lock_guard lock(memoryMutex);
     const auto now = Clock::now();
     if (phaseChanged || now >= nextSample)
     {
@@ -30,6 +30,14 @@ HostMemorySample readDesktopMemory(bool phaseChanged)
         // 实时余量已扣除落地的分配。与启动时的预约上限取小值，避免再次扣除驻留字节。
         sample.available = std::min(sample.available, outputBase - std::min(outputBase, outputReserved));
     }
+    return sample;
+}
+
+HostMemorySample readDesktopMemory(bool phaseChanged)
+{
+    const std::lock_guard lock(memoryMutex);
+    auto sample = readMemoryLocked(phaseChanged);
+    sample.available -= std::min(sample.available, pending);
     return sample;
 }
 }
@@ -55,6 +63,35 @@ size_t hostBufferBudget(unsigned share)
     const auto sample = desktopMemorySample();
     return static_cast<size_t>(std::min<uint64_t>(SIZE_MAX,
         hostMemoryHeadroom(sample.total, sample.available) / share));
+}
+
+HostAllocation::~HostAllocation()
+{
+    release();
+}
+
+bool HostAllocation::grow(uint64_t bytes)
+{
+    const std::lock_guard lock(memoryMutex);
+    const auto sample = readMemoryLocked(false);
+    const auto limit = hostMemoryHeadroom(sample.total, sample.available);
+    if (bytes > limit - std::min(limit, pending))
+    {
+        return false;
+    }
+    pending += bytes;
+    m_pending += bytes;
+    return true;
+}
+
+void HostAllocation::release()
+{
+    if (m_pending)
+    {
+        const std::lock_guard lock(memoryMutex);
+        pending -= m_pending;
+        m_pending = 0;
+    }
 }
 
 HostMemorySample outputHostMemory()

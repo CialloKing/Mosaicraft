@@ -10,6 +10,7 @@
 #include <optional>
 #include <vector>
 #ifdef __linux__
+#include <filesystem>
 #include <sched.h>
 #endif
 
@@ -22,6 +23,39 @@ std::condition_variable cpuReleased;
 unsigned active = 0;
 thread_local unsigned depth = 0;
 thread_local int cvWorker = 0;
+
+#ifdef __linux__
+const std::vector<std::filesystem::path> &controlGroups()
+{
+    static const auto paths = []
+    {
+        const std::filesystem::path mount("/sys/fs/cgroup");
+        std::vector<std::filesystem::path> result{mount};
+        std::ifstream membership("/proc/self/cgroup");
+        std::string line;
+        while (std::getline(membership, line))
+        {
+            if (!line.starts_with("0::/"))
+            {
+                continue;
+            }
+            auto parent = mount;
+            for (const auto &part : std::filesystem::path(line.substr(4)))
+            {
+                if (part == ".." || part.is_absolute())
+                {
+                    break;
+                }
+                parent /= part;
+                result.push_back(parent);
+            }
+            break;
+        }
+        return result;
+    }();
+    return paths;
+}
+#endif
 
 unsigned detectCpuLimit()
 {
@@ -63,12 +97,15 @@ unsigned detectCpuLimit()
     {
         count = CPU_COUNT(&cpus);
     }
-    uint64_t quota = 0, period = 0;
-    std::ifstream rate("/sys/fs/cgroup/cpu.max");
-    if (rate >> quota >> period && period)
+    for (const auto &group : controlGroups())
     {
-        const auto threads = quota / period + (quota % period != 0);
-        count = static_cast<unsigned>(std::min<uint64_t>(count, threads));
+        uint64_t quota = 0, period = 0;
+        std::ifstream rate(group / "cpu.max");
+        if (rate >> quota >> period && period)
+        {
+            const auto threads = quota / period + (quota % period != 0);
+            count = static_cast<unsigned>(std::min<uint64_t>(count, threads));
+        }
     }
 #endif
     return std::max(1u, count);
@@ -109,6 +146,32 @@ private:
     std::mutex m_mutex;
     std::optional<WorkerPool> m_pool;
 };
+}
+
+HostMemorySample sampleHostMemory()
+{
+    HostMemorySample sample;
+    sample.available = availableMemory(&sample.total);
+#ifdef _WIN32
+    MEMORYSTATUSEX memory{sizeof(memory)};
+    if (GlobalMemoryStatusEx(&memory))
+    {
+        sample.available = std::min(sample.available, memory.ullAvailPageFile);
+    }
+#elif defined(__linux__)
+    for (const auto &group : controlGroups())
+    {
+        uint64_t limit = 0, usage = 0;
+        std::ifstream maximum(group / "memory.max");
+        std::ifstream current(group / "memory.current");
+        if (maximum >> limit && current >> usage)
+        {
+            sample.total = std::min(sample.total, limit);
+            sample.available = std::min(sample.available, limit - std::min(limit, usage));
+        }
+    }
+#endif
+    return sample;
 }
 
 unsigned cpuLimit(int requested)

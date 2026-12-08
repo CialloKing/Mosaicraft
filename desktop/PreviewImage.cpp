@@ -93,12 +93,16 @@ private:
         image->fillQueue(workers);
         while (active < workers && !image->queued.isEmpty())
         {
-            const auto key = image->queued.takeFirst();
-            start(image, key);
+            if (!start(image, image->queued.first(), false, active == 0))
+            {
+                break;
+            }
+            image->queued.removeFirst();
         }
         // 为下一次视口请求留出一个可立即运行的工作单元。
         const bool prefetch = spare >= tileBytes && !image->detailPending() && image->canPrefetch();
         const auto speculative = std::max(1, workers - 1);
+        bool blocked = false;
         if (prefetch)
         {
             while (active < speculative)
@@ -108,11 +112,15 @@ private:
                 {
                     break;
                 }
-                start(image, key, true);
+                if (!start(image, key, true))
+                {
+                    blocked = true;
+                    break;
+                }
             }
         }
         // Directional requests get the available decode slots before whole-image warmup.
-        if (!image->detailPending() && !image->canPrefetch())
+        if (!blocked && !image->detailPending() && !image->canPrefetch())
         {
             while (active < speculative && quint64(active + 1) <= spare / tileBytes && image->canWarmMaterials())
             {
@@ -123,15 +131,25 @@ private:
                 }
                 if (image->raster->decodedCache())
                 {
-                    warm(image, asset);
+                    if (!warm(image, asset))
+                    {
+                        --image->warmCursor;
+                        blocked = true;
+                        break;
+                    }
                 }
                 else
                 {
-                    start(image, asset, true);
+                    if (!start(image, asset, true))
+                    {
+                        --image->warmCursor;
+                        blocked = true;
+                        break;
+                    }
                 }
             }
         }
-        const bool scanBackground = active == 0 && ((prefetch && image->canPrefetch()) ||
+        const bool scanBackground = !blocked && active == 0 && ((prefetch && image->canPrefetch()) ||
             (spare >= tileBytes && !image->canPrefetch() && image->canWarmMaterials()));
         if (active < workers && (image->walk.pending() || scanBackground) &&
             !scanPosted)
@@ -151,12 +169,26 @@ private:
         }
     }
 
-    void warm(const std::shared_ptr<PreviewImage> &image, quint32 asset)
+    std::shared_ptr<mosaicraft::HostAllocation> reserve(const PreviewImage &image, quint32 asset, bool display)
     {
+        const auto spanBytes = image.spans[asset].bytes;
+        const auto tileBytes = quint64(image.detailTileKiB) * 1024;
+        const auto demand = spanBytes + tileBytes * (display ? (image.raster->reference ? 4 : 2) : 1);
+        auto allocation = std::make_shared<mosaicraft::HostAllocation>();
+        return allocation->grow(demand) ? allocation : nullptr;
+    }
+
+    bool warm(const std::shared_ptr<PreviewImage> &image, quint32 asset)
+    {
+        const auto allocation = reserve(*image, asset, false);
+        if (!allocation)
+        {
+            return false;
+        }
         image->warming.insert(asset);
         ++active;
         pool.start([this, owner = std::weak_ptr<PreviewImage>(image), directory = image->directory,
-                    raster = image->raster, span = image->spans[asset], asset]
+                    raster = image->raster, span = image->spans[asset], asset, allocation]
         {
             try
             {
@@ -167,6 +199,7 @@ private:
             {
                 // A failed speculative read must release its slot without failing the viewport.
             }
+            allocation->release();
             QMetaObject::invokeMethod(this, [this, owner, asset]
             {
                 --active;
@@ -177,11 +210,17 @@ private:
                 schedule();
             }, Qt::QueuedConnection);
         }, -1);
+        return true;
     }
 
-    void start(const std::shared_ptr<PreviewImage> &image, quint32 key, bool background = false)
+    bool start(const std::shared_ptr<PreviewImage> &image, quint32 key, bool background, bool required = false)
     {
         const auto asset = image->assetKey(key);
+        const auto allocation = reserve(*image, asset, true);
+        if (!allocation && !required)
+        {
+            return false;
+        }
         const auto job = tileJob(key, asset);
         image->inFlight.insert(job);
         ++image->detailJobsStarted;
@@ -193,7 +232,7 @@ private:
         const auto base = image->baseTiles;
         const size_t position = raster->reference ? key - 1 : 0;
         const auto span = image->spans[asset];
-        pool.start([this, owner = std::weak_ptr<PreviewImage>(image), directory, raster, base, span, asset, position, key, job, background, started]
+        pool.start([this, owner = std::weak_ptr<PreviewImage>(image), directory, raster, base, span, asset, position, key, job, background, started, allocation]
         {
             QImage pixels;
             try
@@ -206,7 +245,7 @@ private:
             {
                 // A failed read must still release the worker and settle the request.
             }
-            QMetaObject::invokeMethod(this, [this, owner, asset, key, job, background, started, pixels = std::move(pixels)]() mutable
+            QMetaObject::invokeMethod(this, [this, owner, asset, key, job, background, started, allocation, pixels = std::move(pixels)]() mutable
             {
                 --active;
                 const auto image = owner.lock();
@@ -236,9 +275,14 @@ private:
                 {
                     image->queueRepaint(dirty);
                 }
+                if (allocation)
+                {
+                    allocation->release();
+                }
                 schedule();
             }, Qt::QueuedConnection);
         });
+        return true;
     }
 
     std::weak_ptr<PreviewImage> current;
