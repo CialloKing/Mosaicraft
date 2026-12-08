@@ -26,6 +26,7 @@ void MainWindow::start(const QString &path)
 
 void MainWindow::startLibraryChecks()
 {
+    startupChecksCompleted = 0;
     for (const auto &entry : libraries.entries())
     {
         if (entry.checkOnStartup)
@@ -63,6 +64,7 @@ void MainWindow::checkNextStartupLibrary()
         if (database.isEmpty())
         {
             appendLog(libraryTaskFailure("check-library", *entry, {}, libraryDatabaseUnavailable(*entry)));
+            ++startupChecksCompleted;
             continue;
         }
         startupLibraryId = entry->id;
@@ -97,6 +99,10 @@ void MainWindow::finishStartupLibraryCheck(quint64 task, DesktopTaskResult resul
         statusBar()->hide();
     }
     const auto id = std::exchange(startupLibraryId, QString{});
+    if (!id.isEmpty())
+    {
+        ++startupChecksCompleted;
+    }
     if (const auto *entry = libraries.find(id); entry && entry->checkOnStartup)
     {
         const auto *library = std::get_if<mosaicraft::DesktopLibraryResult>(&result);

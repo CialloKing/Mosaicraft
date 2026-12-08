@@ -231,6 +231,7 @@ private:
     DesktopTasks tasks;
     quint64 jobTask = 0, editorTask = 0, startupTask = 0;
     QStringList startupLibraryChecks;
+    qsizetype startupChecksCompleted = 0;
     QString startupLibraryId;
     QString startupLibraryDatabase;
     QDialog *logWindow = nullptr;

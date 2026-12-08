@@ -205,8 +205,15 @@ void MainWindow::showTaskProgress(quint64 id, const mosaicraft::ProgressSnapshot
         const auto *entry = startup ? libraries.find(startupLibraryId) : &job.libraryEntry;
         if (entry)
         {
-            const auto text = startup ? tr("启动检查“%1” · %2").arg(entry->name, stage)
-                                      : tr("图库“%1” · %2").arg(entry->name, stage);
+            auto text = tr("图库“%1” · %2").arg(entry->name, stage);
+            if (startup)
+            {
+                // 前台任务可以让当前检查重新排队，只有已结束的检查才算入总体进度。
+                const auto total = startupChecksCompleted + startupLibraryChecks.size() + 1;
+                text = tr("启动检查 %L1/%L2（%3） · “%4” · %5")
+                    .arg(startupChecksCompleted).arg(total)
+                    .arg(percentText(100.0 * startupChecksCompleted / total), entry->name, stage);
+            }
             backgroundProgressLabel->setText(detail.isEmpty() ? text : tr("%1 · %2").arg(text, detail));
             setProgressBar(backgroundProgressBar, backgroundProgressPercent, percent);
             statusBar()->show();

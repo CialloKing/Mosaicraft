@@ -302,8 +302,8 @@
         <translation>%1 (%2 %3/s)</translation>
     </message>
     <message>
-        <source>启动检查“%1” · %2</source>
-        <translation>Startup check for “%1” · %2</translation>
+        <source>启动检查 %L1/%L2（%3） · “%4” · %5</source>
+        <translation>Startup checks %L1/%L2 (%3) · “%4” · %5</translation>
     </message>
     <message>
         <source>图库“%1” · %2</source>
