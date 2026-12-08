@@ -11,7 +11,9 @@
 #include <vector>
 #ifdef __linux__
 #include <filesystem>
+#include <fstream>
 #include <sched.h>
+#include <string_view>
 #endif
 
 namespace mosaicraft
@@ -29,18 +31,19 @@ const std::vector<std::filesystem::path> &controlGroups()
 {
     static const auto paths = []
     {
+        constexpr std::string_view unifiedPrefix = "0::/";
         const std::filesystem::path mount("/sys/fs/cgroup");
         std::vector<std::filesystem::path> result{mount};
         std::ifstream membership("/proc/self/cgroup");
         std::string line;
         while (std::getline(membership, line))
         {
-            if (!line.starts_with("0::/"))
+            if (line.compare(0, unifiedPrefix.size(), unifiedPrefix) != 0)
             {
                 continue;
             }
             auto parent = mount;
-            for (const auto &part : std::filesystem::path(line.substr(4)))
+            for (const auto &part : std::filesystem::path(line.substr(unifiedPrefix.size())))
             {
                 if (part == ".." || part.is_absolute())
                 {
