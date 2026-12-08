@@ -2,11 +2,15 @@
 
 #include "ImageNormalizer.h"
 #include "SmartCrop.h"
+#if MOSAICRAFT_SMART_CROP_VULKAN
+#include "SmartCropVulkan.h"
+#endif
 #include <atomic>
 #include <vector>
 
 namespace mosaicraft
 {
+struct BuildRequest;
 class RuntimeContext;
 class SmartCropCudaRecovery;
 
@@ -67,5 +71,20 @@ private:
     bool m_deferPrimaryFault = false;
     bool m_serializePrimaryModels = false;
     size_t m_cpuImages = 0, m_cudaImages = 0, m_vulkanImages = 0;
+};
+
+struct SmartCropSessions
+{
+    SmartCropSessions(const BuildRequest &request, RuntimeContext &runtime, std::size_t count,
+                      bool standalone, bool legacyTrial = false);
+
+#if MOSAICRAFT_SMART_CROP_VULKAN
+private:
+    // Release inference networks before shutting down the ncnn instance.
+    std::optional<SmartCropVulkanRuntime> m_vulkanRuntime;
+public:
+#endif
+    std::optional<SmartCropSession> primary, secondary;
+    std::size_t vulkanMaxPixels = 0;
 };
 }

@@ -260,7 +260,7 @@ render 接受 outputMode、format、nativeTileW/H、quality、pngLevel、writeMo
 
 `smart-real` 和 `smart-anime` 接受 `cropDevice`，可选 `auto`（默认）、`cpu` 或 `cuda`。`cpu` 跳过 CUDA 探测，`cuda` 要求 CUDA 推理成功。中心裁剪请求携带此字段时返回 `400`，`diagnostic.field` 为 `cropDevice`。`smart-crop-device-auto` 表示支持设备策略，`smart-crop-cuda` 表示编译了 CUDA 推理。与仅支持 CPU 的旧版智能归一化服务交换请求时，可省略该字段以沿用旧服务的 CPU 默认策略。
 
-`normalizeOnly: true` 另支持 `vulkan` 和实验选项 `cuda+vulkan`，两者均接受真人或动漫，对应构建功能标记 `smart-crop-vulkan` 和 `smart-crop-cuda-vulkan`。标记不保证本机具备适配器或模型；预检失败会报告错误，不会换用其他设备。双设备模式不保证比单 CUDA 快。
+新建图库和独立归一化也支持 `vulkan` 和 `cuda+vulkan`，两者均接受真人或动漫，对应构建功能标记 `smart-crop-vulkan` 和 `smart-crop-cuda-vulkan`。运行时会检查所需适配器和模型，预检失败会报告错误。
 
 声明 `smart-crop-cuda-sessions` 的服务在新建图库和独立归一化请求中接受 `cudaSessions`（`"auto"` 或整数 `1..8`）与 `cudaRetune`（布尔值）。请求可选择 `cropMode: "smart-real"` 或 `"smart-anime"`，并使用 `cropDevice: "auto"` 或 `"cuda"`。省略 `cropDevice` 等同于 `"auto"`。显式请求优先于服务进程的 `MOSAICRAFT_SMART_CROP_CUDA_LANES`，两者均省略时默认自动选档。`cudaRetune: true` 用于自动选档并跳过缓存读取。实际会话并发通过 `job.runtime.metrics` 查询，任务回读保留显式请求。
 

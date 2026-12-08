@@ -1,5 +1,12 @@
 #include "SmartCropSession.h"
+#include "NormalizeService.h"
 #include "RuntimeContext.h"
+#if MOSAICRAFT_SMART_CROP_VULKAN
+#include "ExecutablePath.h"
+#include "WorkerPool.h"
+#include <charconv>
+#include <cstdlib>
+#endif
 #if MOSAICRAFT_SMART_CROP_CUDA
 #include "SmartCropCudaRecovery.h"
 #include <opencv2/core/cuda.hpp>
@@ -7,6 +14,126 @@
 
 namespace mosaicraft
 {
+#if MOSAICRAFT_SMART_CROP_VULKAN
+namespace
+{
+int selectCropVulkanDevice(bool dual, bool legacyTrial = false)
+{
+    const auto *value = std::getenv("MOSAICRAFT_SMART_CROP_VULKAN_DEVICE");
+    int device = -1;
+    if (value || legacyTrial)
+    {
+        const std::string_view index = value ? value : "";
+        const auto parsed = std::from_chars(index.data(), index.data() + index.size(), device);
+        if (parsed.ec != std::errc{} || parsed.ptr != index.data() + index.size() || device < 0)
+        {
+            throw SmartCropError("smart_crop_vulkan_device",
+                                 "set MOSAICRAFT_SMART_CROP_VULKAN_DEVICE to an enumerated index");
+        }
+    }
+    return SmartCropVulkan::selectDevice(device, dual);
+}
+}
+#endif
+
+SmartCropVulkanCapabilities smartCropVulkanCapabilities() noexcept
+{
+    SmartCropVulkanCapabilities result;
+#if MOSAICRAFT_SMART_CROP_VULKAN
+    try
+    {
+        const auto directory = executableDirectory() / "models" / "vulkan";
+        for (const char *asset : {"saliency.param", "saliency.bin", "real.param", "real.bin", "anime.param", "anime.bin"})
+        {
+            // Keep the dialog probe cheap. The inference session verifies the contents before building.
+            if (!std::filesystem::is_regular_file(directory / asset))
+            {
+                return result;
+            }
+        }
+        const SmartCropVulkanRuntime vulkan;
+        (void)selectCropVulkanDevice(false);
+        result.vulkan = true;
+        if (smartCropCudaAvailable())
+        {
+            (void)selectCropVulkanDevice(true);
+            requireSmartCropDevice(CropDevice::Cuda);
+            result.cudaVulkan = true;
+        }
+    }
+    catch (const std::exception &)
+    {
+        // An unavailable adapter or inaccessible model leaves the corresponding choice hidden.
+    }
+#endif
+    return result;
+}
+
+SmartCropSessions::SmartCropSessions(const BuildRequest &request, RuntimeContext &runtime,
+                                     [[maybe_unused]] std::size_t count, bool standalone,
+                                     [[maybe_unused]] bool legacyTrial)
+{
+    if (request.cropMode == CropMode::Center)
+    {
+        return;
+    }
+    const auto policy = request.cropDevice.value_or(CropDevice::Auto);
+    if (!usesVulkanCropDevice(policy))
+    {
+        primary.emplace(request.cropMode, policy, runtime, standalone);
+        return;
+    }
+#if MOSAICRAFT_SMART_CROP_VULKAN
+    const bool dual = policy == CropDevice::CudaVulkan;
+    if (dual)
+    {
+        if (!smartCropCudaAvailable())
+        {
+            throw SmartCropError("smart_crop_cuda_unavailable", "CUDA + Vulkan requires a CUDA smart crop build");
+        }
+        if (count < 8 || normalizationWorkerCount(request.threads) < 4)
+        {
+            throw SmartCropError("smart_crop_dual_budget", "CUDA + Vulkan requires at least eight files and four threads");
+        }
+        // The mobile Vulkan lane can fall behind on medium anime inputs. Limit assignment without resizing inputs.
+        vulkanMaxPixels = request.cropMode == CropMode::SmartAnime ? 768ull * 1024 : detail::kDualVulkanMaxPixels;
+        if (const auto *value = legacyTrial ? std::getenv("MOSAICRAFT_SMART_CROP_DUAL_MAX_PIXELS") : nullptr)
+        {
+            const std::string_view limit(value);
+            const auto parsed = std::from_chars(limit.data(), limit.data() + limit.size(), vulkanMaxPixels);
+            if (parsed.ec != std::errc{} || parsed.ptr != limit.data() + limit.size() ||
+                vulkanMaxPixels < 1024 || vulkanMaxPixels > detail::kDualVulkanMaxPixels)
+            {
+                throw SmartCropError("smart_crop_dual_budget", "dual GPU pixel limit must be in [1024, 4194304]");
+            }
+        }
+    }
+    m_vulkanRuntime.emplace();
+    const int device = selectCropVulkanDevice(dual, legacyTrial);
+    if (dual)
+    {
+        // Probe the two adapters in parallel and join before publishing any output.
+        WorkerPool probe(1);
+        probe.start(1, [&](std::size_t)
+        {
+            secondary.emplace(request.cropMode, CropDevice::Cpu, runtime, false, device);
+        });
+        primary.emplace(request.cropMode, CropDevice::Cuda, runtime, false);
+        probe.wait();
+        if (standalone)
+        {
+            runtime.computeIdentity("dual", "fp32", "opencv-dnn+ncnn-vulkan");
+        }
+    }
+    else
+    {
+        primary.emplace(request.cropMode, CropDevice::Cpu, runtime, standalone, device);
+    }
+#else
+    throw SmartCropError("smart_crop_vulkan_unavailable", "this build does not support Vulkan smart crop");
+#endif
+}
+
 SmartCropSession::SmartCropSession(CropMode mode, CropDevice policy, RuntimeContext &runtime, bool standalone, std::optional<int> vulkan)
     : m_runtime(runtime), m_policy(policy), m_standalone(standalone), m_vulkan(vulkan),
       m_initial(policy == CropDevice::Cuda ? CropDevice::Cuda : CropDevice::Cpu)

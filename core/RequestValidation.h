@@ -67,15 +67,6 @@ inline bool validateBuildRequest(const BuildRequest &request, std::string &error
         error = "crop device requires smart-real or smart-anime";
         return false;
     }
-    if (request.cropDevice && experimentalCropDevice(*request.cropDevice) && (!request.normalizeOnly || request.appendMode))
-    {
-        if (field)
-        {
-            *field = "cropDevice";
-        }
-        error = "Vulkan smart crop devices are only available for standalone normalization";
-        return false;
-    }
     if (request.cudaSessions || request.cudaRetune)
     {
         const auto sessions = request.cudaSessions.value_or(0);

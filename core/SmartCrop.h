@@ -56,7 +56,7 @@ enum class CropDevice
     CudaVulkan
 };
 
-inline constexpr bool experimentalCropDevice(CropDevice device)
+inline constexpr bool usesVulkanCropDevice(CropDevice device)
 {
     return device == CropDevice::Vulkan || device == CropDevice::CudaVulkan;
 }
@@ -185,6 +185,12 @@ SmartCropDecision chooseSmartCrop(cv::Size covered, cv::Size target, const Smart
 bool smartCropAvailable() noexcept;
 bool smartCropModelsInstalled() noexcept;
 bool smartCropCudaAvailable() noexcept;
+struct SmartCropVulkanCapabilities
+{
+    bool vulkan = false;
+    bool cudaVulkan = false;
+};
+SmartCropVulkanCapabilities smartCropVulkanCapabilities() noexcept;
 bool smartCropCudaSessionsAvailable() noexcept;
 void requireSmartCropDevice(CropDevice device);
 SmartCropModelPair loadSmartCropModelPair(CropMode mode);

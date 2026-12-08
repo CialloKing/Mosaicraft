@@ -6,7 +6,7 @@
 
 中心裁剪仍为默认，且不接受设备选项。选择 `smart-real` 或 `smart-anime` 后，`--crop-device`（HTTP 请求中的 `cropDevice`）可取 `auto`、`cpu`、`cuda`，省略等同于 `auto`。
 
-双后端构建在独立归一化中提供 `vulkan` 和 `cuda+vulkan`。 [设备选项](../../user_guide/smart-crop.md#推理设备)
+双后端构建在新建图库和独立归一化中提供 `vulkan` 和 `cuda+vulkan`。 [设备选项](../../user_guide/smart-crop.md#推理设备)
 
 | 策略 | 行为 |
 |---|---|

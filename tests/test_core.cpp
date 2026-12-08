@@ -2972,7 +2972,7 @@ TEST_CASE("smart crop requests round-trip for build and normalize")
     {
         for (const auto *mode : {"smart-real", "smart-anime"})
         {
-            for (const auto *device : {"auto", "cpu", "cuda"})
+            for (const auto *device : {"auto", "cpu", "cuda", "vulkan", "cuda+vulkan"})
             {
                 BuildRequest parsed;
                 RequestError detail;
@@ -2984,16 +2984,6 @@ TEST_CASE("smart crop requests round-trip for build and normalize")
                 CHECK(saved.at("cropDevice") == device);
             }
         }
-    }
-    for (const auto &[mode, device] : {std::pair{"smart-real", "vulkan"}, {"smart-real", "cuda+vulkan"},
-                                      {"smart-anime", "vulkan"}, {"smart-anime", "cuda+vulkan"}})
-    {
-        BuildRequest parsed;
-        RequestError detail;
-        const nlohmann::json body = {{"inputDir", "photos"}, {"normalizeOnly", true},
-                                     {"cropMode", mode}, {"cropDevice", device}};
-        REQUIRE(parseBuildRequestJson(body.dump(), parsed, detail));
-        CHECK(buildRequestToJson(parsed).at("cropDevice") == device);
     }
     CHECK(buildRequestToJson(request).at("cropMode") == "center");
     {
@@ -3014,8 +3004,8 @@ TEST_CASE("smart crop requests round-trip for build and normalize")
     }
     for (const auto *body : {R"({"inputDir":"photos","normalizeOnly":true,"cropDevice":"cpu"})",
                              R"({"inputDir":"photos","cropDevice":"cuda"})",
-                             R"({"inputDir":"photos","cropMode":"smart-real","cropDevice":"vulkan"})",
-                             R"({"inputDir":"photos","cropMode":"smart-anime","cropDevice":"cuda+vulkan"})",
+                             R"({"inputDir":"photos","cropDevice":"vulkan"})",
+                             R"({"inputDir":"photos","cropDevice":"cuda+vulkan"})",
                              R"({"inputDir":"photos","normalizeOnly":true,"cropMode":"smart-real","cropDevice":"dual"})"})
     {
         BuildRequest parsed;

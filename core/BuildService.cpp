@@ -337,12 +337,10 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
         files.erase(next, files.end());
     }
 
-    std::optional<SmartCropSession> smartCrop;
-    if (request.cropMode != CropMode::Center)
-    {
-        // 模型或指定的推理设备不可用时，在写入图库前结束任务。
-        smartCrop.emplace(request.cropMode, request.cropDevice.value_or(CropDevice::Auto), runtime, false);
-    }
+    // 模型或指定的推理设备不可用时，在写入图库前结束任务。
+    SmartCropSessions cropSessions(request, runtime, files.size(), false);
+    auto &smartCrop = cropSessions.primary;
+    const bool useDualCrop = !inputIsOutput && cropSessions.secondary.has_value();
     ec.clear();
     fs::create_directories(output, ec);
     if (ec)
@@ -596,11 +594,12 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
         normThreads = request.threads - 1;
     }
     runtime.backends(gpuOk ? "template_cuda" : "cpu", "none");
+    ImageNormalizer::StandaloneTimings cropTimings;
+    bool useCropSchedule = useDualCrop;
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
     detail::CudaCropSchedule cropSchedule;
-    ImageNormalizer::StandaloneTimings cropTimings;
     const auto *cropPipeline = std::getenv("MOSAICRAFT_SMART_CROP_PIPELINE");
-    const bool cropScheduleRequested = smartCrop && !inputIsOutput &&
+    const bool cropScheduleRequested = smartCrop && !inputIsOutput && !useDualCrop &&
         smartCrop->initialDevice() == CropDevice::Cuda && (!cropPipeline || std::string_view(cropPipeline) != "0");
     const int cropThreadBudget = normalizationWorkerCount(request.threads) - 1;
     if (cropScheduleRequested)
@@ -612,10 +611,11 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
         cropSchedule.configure(request, *smartCrop, files.size(), cropThreadBudget, featureReserve, hasPreencodeOutput,
                                allPngInputs);
     }
-    const bool useCropSchedule = cropSchedule.usesPipeline();
+    useCropSchedule = useCropSchedule || cropSchedule.usesPipeline();
+#endif
     const auto runCropSchedule = [&](std::function<void(size_t, cv::Mat)> consume, const std::function<void()> &checkCanceled)
     {
-        const detail::CudaCropLibraryOutput output{request.encoding, [&](size_t index, cv::Mat pixels)
+        const auto accept = [&](size_t index, cv::Mat pixels)
         {
             if (pixels.empty())
             {
@@ -623,13 +623,37 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
             }
             completeNormalization(index, !pixels.empty());
             consume(index, std::move(pixels));
-        }, static_cast<std::size_t>(cropSchedule.encodeWorkers()), cropSchedule.parallelPngReads()};
-        cropSchedule.run(request, *smartCrop, files.size(), [&](size_t index)
+        };
+        const auto paths = [&](size_t index)
         {
             return detail::NormalizePaths{files[index], outPaths[index]};
-        }, {}, cropTimings, checkCanceled, &output);
-    };
+        };
+        if (useDualCrop)
+        {
+            auto other = cropSessions.secondary->normalizer(request.normalizeWidth, request.normalizeHeight);
+            const detail::DualCropLibraryOutput sink{
+                request.encoding,
+                [&](std::size_t index, cv::Mat pixels)
+                {
+                    checkCanceled();
+                    accept(index, std::move(pixels));
+                }
+            };
+            detail::runDualSmartCropPipeline(normalizer, other, files.size(), [&](std::size_t index)
+            {
+                checkCanceled();
+                return paths(index);
+            }, {}, cropTimings, normalizedQueueBudget, cropSessions.vulkanMaxPixels, &sink);
+            return;
+        }
+#if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
+        const detail::CudaCropLibraryOutput sink{
+            request.encoding, accept,
+            static_cast<std::size_t>(cropSchedule.encodeWorkers()), cropSchedule.parallelPngReads()
+        };
+        cropSchedule.run(request, *smartCrop, files.size(), paths, {}, cropTimings, checkCanceled, &sink);
 #endif
+    };
     if (request.appendMode)
     {
         visuals.before = summarizeColors(db.averageColors());
@@ -936,7 +960,6 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
         };
         try
         {
-#if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
             if (useCropSchedule)
             {
                 runCropSchedule([&](size_t index, cv::Mat pixels)
@@ -961,9 +984,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
                     }
                 });
             }
-            else
-#endif
-            if (smartCrop)
+            else if (smartCrop)
             {
                 // 主线程持有推理会话，特征消费者仍可并行读取已落盘的像素。
                 produce(0);
@@ -1090,7 +1111,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
         const int producers = overlap ? slots / 2 : normThreads;
         int featureThreads = overlap ? slots - producers - 1 : request.threads;
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
-        if (useCropSchedule)
+        if (cropSchedule.usesPipeline())
         {
             featureThreads = std::min(slots, std::max(1, cropThreadBudget - cropSchedule.sessions() -
                                                          1 - cropSchedule.encodeWorkers() - cropSchedule.modelWorkers()));
@@ -1147,7 +1168,6 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
             std::cout << "  Generic CUDA resources unavailable; using CPU before extraction." << std::endl;
         }
         runtime.backends(portableReady ? backendName(portableDevice.backend) : compatibleReady ? "compatible_cuda" : "cpu", "none");
-#if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
         struct CropStream
         {
             std::mutex mutex;
@@ -1205,7 +1225,6 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
                 crop.changed.notify_all();
             });
         }
-#endif
         std::vector<ImageNormalizer::LibraryTimings> timings;
         PendingNormalized pending{normalizers.get(), outPaths, okFlags};
         // 归一化最多保留一批独占写槽；wait/run 完成后才汇总或复用。
@@ -1297,7 +1316,6 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
                     normalizeOne(first + i, &images[i], profile ? &timings[i] : nullptr);
                     hashReady(i);
                 };
-#if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
                 if (useCropSchedule)
                 {
                     for (size_t i = 0; i < count; ++i)
@@ -1322,9 +1340,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
                         hashReady(i);
                     }
                 }
-                else
-#endif
-                if (smartCrop)
+                else if (smartCrop)
                 {
                     // 同一会话逐张推理，避免为每个归一化线程复制模型和大图缓冲。
                     for (size_t i = 0; i < count; ++i)
@@ -1551,7 +1567,6 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
             std::cout << "\r  features " << first + count << "/" << files.size() << " (ok:" << inserted
                       << " skip:" << skipped << ")   " << std::flush;
         }
-#if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
         if (crop.producer.joinable())
         {
             crop.producer.join();
@@ -1560,7 +1575,6 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
                 std::rethrow_exception(normalizationError);
             }
         }
-#endif
         std::cout << std::endl;
         runtime.backends(portableReady ? backendName(portableDevice.backend) : compatibleReady ? "compatible_cuda" : "cpu", "none");
         if (portableReady)
@@ -1591,7 +1605,13 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
     runtime.checkCanceled();
     if (smartCrop)
     {
-        smartCrop->report();
+        auto *secondary = cropSessions.secondary ? &*cropSessions.secondary : nullptr;
+        smartCrop->report(secondary);
+        if (secondary)
+        {
+            secondary->finish();
+            runtime.metric("smartCropDualOverlapMs", cropTimings.dualOverlapMs);
+        }
         smartCrop->finish();
     }
     std::string ingestError;
@@ -1699,8 +1719,9 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
 }
 catch (const SmartCropError &error)
 {
+    const auto policy = request.cropDevice.value_or(CropDevice::Auto);
     return runtimeFailure(runtime, 1, error.what(), error.code(),
-                          request.cropDevice == CropDevice::Cuda ? "cropDevice" : "cropMode");
+                          policy == CropDevice::Cuda || usesVulkanCropDevice(policy) ? "cropDevice" : "cropMode");
 }
 
 ServiceResult BuildService::run(const BuildRequest &request) const

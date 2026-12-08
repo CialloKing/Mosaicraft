@@ -5,9 +5,6 @@
 #include "OutputPublication.h"
 #include "RequestValidation.h"
 #include "SmartCropSession.h"
-#if MOSAICRAFT_SMART_CROP_VULKAN
-#include "SmartCropVulkan.h"
-#endif
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
 #include "SmartCropModels.h"
 #include "Version.h"
@@ -22,7 +19,6 @@
 #include <array>
 #include <atomic>
 #include <chrono>
-#include <charconv>
 #include <condition_variable>
 #include <cstdlib>
 #include <deque>
@@ -133,7 +129,8 @@ void detail::runSmartCropPipeline(ImageNormalizer &normalizer, std::size_t count
 void detail::runDualSmartCropPipeline(ImageNormalizer &cuda, ImageNormalizer &vulkan, std::size_t count,
                                       const std::function<NormalizePaths(std::size_t)> &paths,
                                       const std::function<void(bool)> &complete, ImageNormalizer::StandaloneTimings &timings,
-                                      std::size_t queueBytes, std::size_t vulkanMaxPixels)
+                                      std::size_t queueBytes, std::size_t vulkanMaxPixels,
+                                      const DualCropLibraryOutput *library)
 {
     if (!count)
     {
@@ -194,7 +191,9 @@ void detail::runDualSmartCropPipeline(ImageNormalizer &cuda, ImageNormalizer &vu
             item.paths = paths(index);
             {
                 const CpuActivity cpu;
-                item.ok = cuda.prepareStandaloneImage(item.paths.first, item.paths.second, item.image, timings);
+                item.ok = library
+                    ? cuda.prepareLibraryImage(item.paths.first, item.paths.second, item.image, timings)
+                    : cuda.prepareStandaloneImage(item.paths.first, item.paths.second, item.image, timings);
             }
             if (item.ok)
             {
@@ -320,12 +319,26 @@ void detail::runDualSmartCropPipeline(ImageNormalizer &cuda, ImageNormalizer &vu
                 std::rethrow_exception(item.failure);
             }
             lock.unlock();
-            bool saved = false;
+            if (library)
             {
-                const CpuActivity cpu;
-                saved = item.ok && cuda.saveStandaloneImage(item.paths.first, item.paths.second, item.image, timings);
+                cv::Mat pixels;
+                if (item.ok)
+                {
+                    const CpuActivity cpu;
+                    cuda.saveLibraryImage(item.paths.first, item.paths.second, item.image, library->encoding, pixels, timings);
+                }
+                // Feature extraction must see the pixels decoded from the actual encoded library copy.
+                library->accept(index, std::move(pixels));
             }
-            complete(saved);
+            else
+            {
+                const bool saved = [&]()
+                {
+                    const CpuActivity cpu;
+                    return item.ok && cuda.saveStandaloneImage(item.paths.first, item.paths.second, item.image, timings);
+                }();
+                complete(saved);
+            }
             lock.lock();
             reserved -= item.bytes;
             queue.pop_front();
@@ -371,25 +384,6 @@ void detail::runDualSmartCropPipeline(ImageNormalizer &cuda, ImageNormalizer &vu
         std::rethrow_exception(failure);
     }
 }
-
-#if MOSAICRAFT_SMART_CROP_VULKAN
-static int selectVulkanDevice(bool dual, bool legacyTrial)
-{
-    const auto *value = std::getenv("MOSAICRAFT_SMART_CROP_VULKAN_DEVICE");
-    int device = -1;
-    if (value || legacyTrial)
-    {
-        const std::string_view index = value ? value : "";
-        const auto parsed = std::from_chars(index.data(), index.data() + index.size(), device);
-        if (parsed.ec != std::errc{} || parsed.ptr != index.data() + index.size() || device < 0)
-        {
-            throw SmartCropError("smart_crop_vulkan_device",
-                                 "set MOSAICRAFT_SMART_CROP_VULKAN_DEVICE to an enumerated index");
-        }
-    }
-    return SmartCropVulkan::selectDevice(device, dual);
-}
-#endif
 
 namespace
 {
@@ -785,82 +779,26 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
     }
     const auto policy = request.cropDevice.value_or(CropDevice::Auto);
     const bool dual = policy == CropDevice::CudaVulkan;
-    const bool useVulkan = experimentalCropDevice(policy);
+    const bool useVulkan = usesVulkanCropDevice(policy);
     const char *diagnosticField = useVulkan || policy == CropDevice::Cuda ? "cropDevice" : "cropMode";
-    std::optional<int> vulkan;
-    // On the tested 780M, medium anime graphs slowed the CUDA lane. This changes only assignment, never input scale.
-    std::size_t vulkanMaxPixels = request.cropMode == CropMode::SmartAnime ? 768ull * 1024 : detail::kDualVulkanMaxPixels;
     const char *setting = std::getenv("MOSAICRAFT_SMART_CROP_PIPELINE");
     const std::string_view trial = setting ? setting : "";
-#if MOSAICRAFT_SMART_CROP_VULKAN
-    // Keep the Vulkan runtime alive until both inference sessions have released their networks.
-    std::optional<SmartCropVulkanRuntime> vulkanRuntime;
-#endif
-    std::optional<SmartCropSession> smartCrop, secondary;
-    if (request.cropMode != CropMode::Center)
+    std::optional<SmartCropSessions> sessions;
+    const auto start = std::chrono::steady_clock::now();
+    try
     {
-        const auto start = std::chrono::steady_clock::now();
-        try
-        {
-            if (useVulkan)
-            {
-#if MOSAICRAFT_SMART_CROP_VULKAN
-#if !MOSAICRAFT_SMART_CROP_CUDA
-                if (dual)
-                {
-                    throw SmartCropError("smart_crop_cuda_unavailable", "CUDA + Vulkan requires a CUDA smart crop build");
-                }
-#endif
-                if (dual && (files.size() < 8 || normalizationWorkerCount(request.threads) < 4))
-                {
-                    throw SmartCropError("smart_crop_dual_budget", "dual GPU trial requires at least eight files and four threads");
-                }
-                if (dual && legacyTrial)
-                {
-                    // Preserve the CLI benchmark override without changing per-job WebUI policy.
-                    if (const auto *value = std::getenv("MOSAICRAFT_SMART_CROP_DUAL_MAX_PIXELS"))
-                    {
-                        const std::string_view limit(value);
-                        const auto parsed = std::from_chars(limit.data(), limit.data() + limit.size(), vulkanMaxPixels);
-                        if (parsed.ec != std::errc{} || parsed.ptr != limit.data() + limit.size() ||
-                            vulkanMaxPixels < 1024 || vulkanMaxPixels > detail::kDualVulkanMaxPixels)
-                        {
-                            throw SmartCropError("smart_crop_dual_budget", "dual GPU pixel limit must be in [1024, 4194304]");
-                        }
-                    }
-                }
-                vulkanRuntime.emplace();
-                vulkan = selectVulkanDevice(dual, legacyTrial);
-#else
-                throw SmartCropError("smart_crop_vulkan_unavailable", "this build does not support Vulkan smart crop");
-#endif
-            }
-            if (dual)
-            {
-                // The two strict probes target separate adapters. Join before publishing any output.
-                WorkerPool probe(1);
-                probe.start(1, [&](std::size_t)
-                {
-                    secondary.emplace(request.cropMode, CropDevice::Cpu, runtime, false, vulkan);
-                });
-                smartCrop.emplace(request.cropMode, CropDevice::Cuda, runtime, false);
-                probe.wait();
-                runtime.computeIdentity("dual", "fp32", "opencv-dnn+ncnn-vulkan");
-            }
-            else
-            {
-                // The explicit Vulkan index selects the inference backend; do not start a CUDA recovery session.
-                smartCrop.emplace(request.cropMode, vulkan ? CropDevice::Cpu : policy, runtime, true, vulkan);
-            }
-        }
-        catch (const SmartCropError &problem)
-        {
-            return runtimeFailure(runtime, 1, problem.what(), problem.code(), diagnosticField);
-        }
-        if (vulkan || trial == "0" || trial == "1")
-        {
-            runtime.metric("smartCropStartupMs", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
-        }
+        sessions.emplace(request, runtime, files.size(), true, legacyTrial);
+    }
+    catch (const SmartCropError &problem)
+    {
+        return runtimeFailure(runtime, 1, problem.what(), problem.code(), diagnosticField);
+    }
+    auto &smartCrop = sessions->primary;
+    auto &secondary = sessions->secondary;
+    const auto vulkanMaxPixels = sessions->vulkanMaxPixels;
+    if (smartCrop && (useVulkan || trial == "0" || trial == "1"))
+    {
+        runtime.metric("smartCropStartupMs", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
     }
     fs::create_directories(output);
     if (request.recursive)
@@ -915,7 +853,7 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
         pipeline = pipeline || (trial != "0" && (defaultPipeline || trial == "1") && smartCrop->initialDevice() == CropDevice::Cuda &&
                    files.size() >= 8 && normalizationWorkerCount(request.threads) >= 3);
 #endif
-        if (vulkan && !dual)
+        if (useVulkan && !dual)
         {
             pipeline = trial != "0" && files.size() >= 8 && normalizationWorkerCount(request.threads) >= 3;
         }
@@ -976,7 +914,11 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
             {
                 auto other = secondary->normalizer(request.normalizeWidth, request.normalizeHeight);
                 const auto budget = hostBufferBudget(8);
-                detail::runDualSmartCropPipeline(normalizer, other, files.size(), paths, complete, timings,
+                detail::runDualSmartCropPipeline(normalizer, other, files.size(), [&](std::size_t index)
+                {
+                    runtime.checkCanceled();
+                    return paths(index);
+                }, complete, timings,
                                                  budget, vulkanMaxPixels);
                 secondary->finish();
             }
@@ -1051,7 +993,7 @@ ServiceResult normalizeImages(const BuildRequest &request, RuntimeContext &runti
 std::optional<ServiceResult> runCliSmartCropExperiment(const BuildRequest &request, RuntimeContext &runtime)
 {
     const auto *setting = std::getenv("MOSAICRAFT_SMART_CROP_EXPERIMENT");
-    if (!request.normalizeOnly || (request.cropDevice && experimentalCropDevice(*request.cropDevice)) ||
+    if (!request.normalizeOnly || (request.cropDevice && usesVulkanCropDevice(*request.cropDevice)) ||
         !setting || !*setting)
     {
         return std::nullopt;

@@ -14,6 +14,11 @@ namespace detail
 {
 using NormalizePaths = std::pair<std::string, std::string>;
 inline constexpr std::size_t kDualVulkanMaxPixels = 4ull * 1024 * 1024;
+struct DualCropLibraryOutput
+{
+    const LibraryEncodingOptions &encoding;
+    std::function<void(std::size_t, cv::Mat)> accept;
+};
 void runSmartCropPipeline(ImageNormalizer &normalizer, std::size_t count,
                           const std::function<NormalizePaths(std::size_t)> &paths,
                           const std::function<void(bool)> &complete, ImageNormalizer::StandaloneTimings &timings,
@@ -22,6 +27,7 @@ void runDualSmartCropPipeline(ImageNormalizer &cuda, ImageNormalizer &vulkan, st
                               const std::function<NormalizePaths(std::size_t)> &paths,
                               const std::function<void(bool)> &complete, ImageNormalizer::StandaloneTimings &timings,
                               std::size_t queueBytes = 0,
-                              std::size_t vulkanMaxPixels = kDualVulkanMaxPixels);
+                              std::size_t vulkanMaxPixels = kDualVulkanMaxPixels,
+                              const DualCropLibraryOutput *library = nullptr);
 }
 }
