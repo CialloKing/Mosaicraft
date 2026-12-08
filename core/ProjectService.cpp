@@ -1034,8 +1034,10 @@ ServiceResult ProjectService::render(const ProjectRequest &request, RuntimeConte
             const auto sourceBytes = std::min(largestDecode, workerShare);
             const auto workerPeak = (sourceBytes + std::min(tileBytes, workerShare - sourceBytes)) * decodeWorkers;
             const auto verifyFree = headroom - workerPeak - std::min(headroom - workerPeak, targetPeak);
-            const auto cacheBytes = std::min({verifyFree, uint64_t(writer.cacheBytes), 2 * hostGiB, headroom / 4});
-            const auto tileLimit = std::min<uint64_t>(ranked.size(), cacheBytes / (tileBytes + 128));
+            const auto verifyCacheBytes = std::min({verifyFree, 2 * hostGiB, headroom / 4});
+            // 校验预算另计索引开销，写出的缓存额度只计贴图像素。
+            const auto tileLimit = std::min({uint64_t(ranked.size()), verifyCacheBytes / (tileBytes + 128),
+                                             writer.cacheBytes / tileBytes});
             if (tileLimit)
             {
                 std::partial_sort(ranked.begin(), ranked.begin() + tileLimit, ranked.end(),

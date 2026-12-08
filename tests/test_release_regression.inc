@@ -924,6 +924,28 @@ TEST_CASE("portable HTML stays renderable after relocation and rejects corrupt m
     REQUIRE(run(&ProjectService::render));
     auto rendered = readBytesUnicode(request.outputPath);
     REQUIRE_FALSE(rendered.empty());
+    request.overwrite = true;
+    std::atomic_bool canceled{false};
+    RuntimeContext canceledOutput(false, [&](const std::string &stage)
+    {
+        if (stage == "writing_output")
+        {
+            canceled = true;
+        }
+    }, {}, &canceled);
+    const auto canceledRender = project.render(request, canceledOutput);
+    CHECK_FALSE(canceledRender.ok);
+    CHECK(canceledRender.runtime.diagnostic.code == "task_canceled");
+    CHECK(readBytesUnicode(request.outputPath) == rendered);
+
+    REQUIRE(writeBytesUnicode(sourcePath, changed));
+    RuntimeContext corruptOutput(false);
+    const auto corruptRender = project.render(request, corruptOutput);
+    REQUIRE(writeBytesUnicode(sourcePath, source));
+    CHECK_FALSE(corruptRender.ok);
+    CHECK(corruptRender.message.find("checksum mismatch:") != std::string::npos);
+    CHECK(readBytesUnicode(request.outputPath) == rendered);
+    request.overwrite = false;
     request.projectPath = utf8(extracted / relocated.filename());
     request.outputPath = utf8(workspace.root / "unpacked.png");
     REQUIRE(run(&ProjectService::check));
