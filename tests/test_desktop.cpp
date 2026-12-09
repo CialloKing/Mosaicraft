@@ -1858,7 +1858,8 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
                 if (button->text().contains(tr("导出诊断 JSON")))
                 {
                     diagnosticsRequested = true;
-                    button->click();
+                    // Let this timer return before the save dialog enters its own event loop.
+                    QTimer::singleShot(0, button, &QPushButton::click);
                     return;
                 }
             }
