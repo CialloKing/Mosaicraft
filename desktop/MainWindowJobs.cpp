@@ -612,6 +612,12 @@ void MainWindow::finishJob(quint64 id, DesktopTaskResult result)
 
 void MainWindow::cancelLibraryTask()
 {
+    if (editorTask && (editorOperation == "heatmap" || editorOperation == "restore"))
+    {
+        tasks.cancel(editorTask);
+        taskCancel->setEnabled(false);
+        return;
+    }
     if ((job.type == Job::Library || job.type == Job::Tool) && jobTask && !job.cancelRequested)
     {
         tasks.cancel(jobTask);

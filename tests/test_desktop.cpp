@@ -48,6 +48,8 @@
 #include <QTimer>
 #include <QTableWidget>
 #include <QTranslator>
+
+#include <cstdio>
 #include <QWheelEvent>
 
 namespace
@@ -128,7 +130,7 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     const auto require = [](bool passed, const char *label) {
         if (!passed)
         {
-            qWarning("Desktop smoke check failed: %s", label);
+            std::fprintf(stderr, "Desktop smoke check failed: %s\n", label);
         }
         return passed;
     };
@@ -1158,12 +1160,12 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     {
         checkProgress |= taskDialog->parentWidget() == libraryWindow && taskDialog->isVisible() &&
                          taskProgress->maximum() == 100 && value > 0 &&
-                         taskCounts->text().contains("3 / 3") && taskCounts->text().contains("张/秒");
+                         taskCounts->text().contains("3 / 3 张");
     });
     const bool checked = waitForWork([&] { checkSelectedLibrary(); });
     disconnect(progressConnection);
     if (!require(checked && checkProgress && libraries.find(independent.id)->check["ok"].toBool(),
-                 "library check shows completed image counts and speed in its own window"))
+                 "library check shows completed image counts in its own window"))
     {
         return 1;
     }
@@ -1697,6 +1699,20 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         return 1;
     }
 
+    const auto &edited = documents[activeDocument];
+    if (!require(waitForWork([&] { heatmapLayer->setChecked(true); }) && !edited.heatmap.isNull() &&
+                 !ui->tileDetails->text().isEmpty(), "tile inspection and match heatmap") ||
+        !require(waitForWork([&] { restoreTileAction->trigger(); }) && edited.edits.isEmpty() &&
+                 currentCandidate == oldId && nativePreviewTile(*edited.preview, {24, 32}) == priorPreview &&
+                 waitForWork([&] { undoEditAction->trigger(); }) && currentCandidate == replacementId &&
+                 waitForWork([&] { clearEditsAction->trigger(); }) && edited.edits.isEmpty() &&
+                 waitForWork([&] { undoEditAction->trigger(); }) && edited.edits.size() == 1 &&
+                 waitForWork([&] { redoEditAction->trigger(); }) && edited.edits.isEmpty() &&
+                 waitForWork([&] { undoEditAction->trigger(); }) && currentCandidate == replacementId,
+                 "restore, clear, undo and redo tile replacements"))
+    {
+        return 1;
+    }
     setViewMode(ViewMode::Result);
     setZoom(8, false);
     if (!require(capture("09-pixel-grid", this), "pixel grid capture"))

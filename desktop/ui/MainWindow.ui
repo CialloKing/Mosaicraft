@@ -235,6 +235,7 @@ QProgressBar::chunk { background: #a0a0a0; }
                    </widget></item>
                    <item><widget class="QLabel" name="canvasInfo"><property name="text"><string>尚未打开图像</string></property><property name="muted" stdset="0"><bool>true</bool></property></widget></item>
                    <item><widget class="QLabel" name="canvasProgress"><property name="muted" stdset="0"><bool>true</bool></property></widget></item>
+                   <item><widget class="QToolButton" name="previewLayers"><property name="text"><string>辅助图层</string></property><property name="popupMode"><enum>QToolButton::ToolButtonPopupMode::InstantPopup</enum></property></widget></item>
                    <item><spacer name="canvasFooterSpacer"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>10</width><height>0</height></size></property></spacer></item>
                   </layout>
                  </widget>
@@ -390,6 +391,12 @@ QProgressBar::chunk { background: #a0a0a0; }
             <attribute name="title"><string>候选图</string></attribute>
             <layout class="QVBoxLayout" name="candidateTabLayout">
              <item><widget class="QLabel" name="candidateTitle"><property name="text"><string>当前选格</string></property><property name="sectionTitle" stdset="0"><bool>true</bool></property></widget></item>
+             <item><layout class="QHBoxLayout" name="tileComparison">
+              <item><widget class="QLabel" name="tileTarget"><property name="accessibleName"><string>目标裁块</string></property></widget></item>
+              <item><widget class="QLabel" name="tileMaterial"><property name="accessibleName"><string>当前素材</string></property></widget></item>
+              <item><widget class="QLabel" name="tileDetails"><property name="wordWrap"><bool>true</bool></property></widget></item>
+             </layout></item>
+             <item><widget class="QToolButton" name="tileEditMenu"><property name="text"><string>换图操作</string></property><property name="popupMode"><enum>QToolButton::ToolButtonPopupMode::InstantPopup</enum></property></widget></item>
              <item><widget class="QLabel" name="candidateHint"><property name="text"><string>生成预览图后，点击成品中的子图查看并更换候选素材。</string></property><property name="wordWrap"><bool>true</bool></property><property name="muted" stdset="0"><bool>true</bool></property></widget></item>
              <item><widget class="QListWidget" name="candidateList"><property name="iconSize"><size><width>84</width><height>66</height></size></property><property name="gridSize"><size><width>96</width><height>94</height></size></property><property name="movement"><enum>QListView::Movement::Static</enum></property><property name="viewMode"><enum>QListView::ViewMode::IconMode</enum></property><property name="resizeMode"><enum>QListView::ResizeMode::Adjust</enum></property><property name="dragEnabled"><bool>false</bool></property></widget></item>
             </layout>

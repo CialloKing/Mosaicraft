@@ -73,6 +73,7 @@ struct EditorPreviewResult
     std::shared_ptr<const EditorTileRaster> raster;
     std::shared_ptr<ImageCache> detailTiles;
     std::vector<uint32_t> cells;
+    std::vector<int> imageIds;
     std::vector<EditorTileSpan> tiles;
     uint32_t seed = 0;
     bool reusedSelection = false;
@@ -92,6 +93,15 @@ struct EditorCandidatesResult
     ServiceResult status;
     int imageId = 0;
     std::vector<EditorCandidate> items;
+    std::optional<double> error;
+    int automaticRank = 0, automaticTopN = 0;
+};
+
+struct EditorHeatmapResult
+{
+    ServiceResult status;
+    int columns = 0, rows = 0;
+    std::vector<float> scores;
 };
 
 struct EditorReplaceResult
@@ -112,6 +122,9 @@ public:
     EditorPreviewResult preview(EditorPreviewRequest request, RuntimeContext &runtime,
                                 int memoryPercent = defaultEditorMemoryPercent);
     EditorCandidatesResult candidates(size_t position, RuntimeContext &runtime);
+    EditorHeatmapResult heatmap(RuntimeContext &runtime);
+    EditorPreviewResult applyEdits(EditorPreviewRequest input, RuntimeContext &runtime,
+                                   int memoryPercent = defaultEditorMemoryPercent);
     EditorReplaceResult replace(const EditorEdit &edit, RuntimeContext &runtime,
                                 int memoryPercent = defaultEditorMemoryPercent);
     ServiceResult exportSelection(MosaicRequest request, RuntimeContext &runtime);

@@ -17,8 +17,11 @@
 #include <QJsonDocument>
 #include <QLocale>
 #include <QMessageBox>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QImage>
+#include <QPainter>
+#include <QStyleOptionGraphicsItem>
 #include "core/UnicodeIO.h"
 #include <QRegularExpressionValidator>
 #include <QSignalBlocker>
@@ -37,6 +40,91 @@ namespace
 const auto previewName = QStringLiteral("preview.png");
 
 enum CandidateRole { ImageId = Qt::UserRole, AssetVersion, CurrentImage, AssetPath };
+
+class PreviewMarkers final : public QGraphicsObject
+{
+public:
+    PreviewMarkers(QRectF area, QSize grid, std::shared_ptr<const std::vector<int>> ids,
+                   std::shared_ptr<PreviewImage> preview, QImage heatmap, QSet<int> edits, bool repeat,
+                   bool empty, bool missing)
+        : area(area), grid(grid), ids(std::move(ids)), preview(std::move(preview)), heatmap(std::move(heatmap)),
+          edits(std::move(edits)), repeat(repeat), empty(empty), missing(missing)
+    {
+        setFlag(ItemUsesExtendedStyleOption);
+        setAcceptedMouseButtons(Qt::NoButton);
+        if (missing)
+        {
+            connect(this->preview.get(), &PreviewImage::tileReady, this, [this] { update(); });
+        }
+    }
+
+    QRectF boundingRect() const override { return area; }
+
+    void paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWidget *) override
+    {
+        if (!heatmap.isNull())
+        {
+            painter->drawImage(area, heatmap);
+        }
+        if (!repeat && !empty && !missing && edits.isEmpty())
+        {
+            return;
+        }
+        const auto visible = option->exposedRect.intersected(area);
+        if (visible.isEmpty())
+        {
+            return;
+        }
+        const auto w = area.width() / grid.width(), h = area.height() / grid.height();
+        const int left = int(visible.left() / w), right = qMin(grid.width() - 1, int(visible.right() / w));
+        const int top = int(visible.top() / h), bottom = qMin(grid.height() - 1, int(visible.bottom() / h));
+        // 同一个屏幕像素覆盖多个格子时合并取样，避免缩小画布后重绘整个超大网格。
+        const auto scale = qMax(0.000001, std::abs(painter->worldTransform().m11()));
+        const int stepX = qBound(1, int(qMin<double>(grid.width(), std::ceil(1 / (w * scale)))), grid.width());
+        const int stepY = qBound(1, int(qMin<double>(grid.height(), std::ceil(1 / (h * scale)))), grid.height());
+        const auto same = [&](int x, int y, int id)
+        {
+            return x >= 0 && y >= 0 && x < grid.width() && y < grid.height() &&
+                   (*ids)[y * grid.width() + x] == id;
+        };
+        for (qint64 row = top / stepY * stepY; row <= bottom; row += stepY)
+        {
+            for (qint64 col = left / stepX * stepX; col <= right; col += stepX)
+            {
+                const auto position = row * grid.width() + col;
+                const int id = (*ids)[position];
+                const QRectF cell(col * w, row * h, w, h);
+                if (empty && id <= 0)
+                {
+                    painter->fillRect(cell, QColor(237, 97, 105, 165));
+                }
+                if (missing && id > 0 && preview->unavailableTile(col, row))
+                {
+                    painter->fillRect(cell, QColor(255, 178, 77, 172));
+                }
+                if (repeat && id > 0 && (same(col - 1, row, id) || same(col + 1, row, id) ||
+                                        same(col, row - 1, id) || same(col, row + 1, id)))
+                {
+                    painter->fillRect(cell, QColor(208, 111, 237, 118));
+                }
+            }
+        }
+        for (const auto position : edits)
+        {
+            const auto x = position % grid.width() * w, y = position / grid.width() * h;
+            painter->fillRect(QRectF(x, y, qMax(w / 3, 1 / scale), qMax(h / 3, 1 / scale)), QColor(66, 226, 169));
+        }
+    }
+
+private:
+    QRectF area;
+    QSize grid;
+    std::shared_ptr<const std::vector<int>> ids;
+    std::shared_ptr<PreviewImage> preview;
+    QImage heatmap;
+    QSet<int> edits;
+    bool repeat, empty, missing;
+};
 
 class CandidateDelegate : public QStyledItemDelegate
 {
@@ -197,6 +285,35 @@ void MainWindow::setupEditor()
         refreshCanvas(true);
     });
     connect(ui->candidateList, &QListWidget::itemClicked, this, &MainWindow::replaceTile);
+    auto *layers = new QMenu(ui->previewLayers);
+    ui->previewLayers->setMenu(layers);
+    const auto layer = [&](const QString &name)
+    {
+        auto *action = layers->addAction(name);
+        action->setCheckable(true);
+        connect(action, &QAction::toggled, this, [this] { refreshCanvas(true); });
+        return action;
+    };
+    heatmapLayer = layer(tr("匹配误差（蓝色低 · 橙色高）"));
+    repeatLayer = layer(tr("相邻重复（紫色）"));
+    editLayer = layer(tr("手动替换（绿色）"));
+    emptyLayer = layer(tr("无候选（红色）"));
+    missingLayer = layer(tr("素材缺失（橙色）"));
+    connect(heatmapLayer, &QAction::toggled, this, [this](bool enabled)
+    {
+        if (enabled)
+        {
+            generateHeatmap();
+        }
+    });
+    auto *edits = new QMenu(ui->tileEditMenu);
+    ui->tileEditMenu->setMenu(edits);
+    restoreTileAction = edits->addAction(tr("恢复当前格自动选图"), this, [this] { restoreEdits(0); });
+    clearEditsAction = edits->addAction(tr("清除全部替换"), this, [this] { restoreEdits(0, true); });
+    undoEditAction = edits->addAction(tr("撤销换图"), this, [this] { restoreEdits(-1); }, QKeySequence::Undo);
+    redoEditAction = edits->addAction(tr("重做换图"), this, [this] { restoreEdits(1); }, QKeySequence("Ctrl+Y"));
+    addAction(undoEditAction);
+    addAction(redoEditAction);
     connect(ui->zoomPicker, &QComboBox::activated, this, [this](int index) {
         if (index == 0)
         {
@@ -301,6 +418,21 @@ void MainWindow::updateEditorControls()
         ui->candidateHint->setText(tr("点击成品中的子图，再选择要使用的候选素材。"));
     }
     const int tile = canReplace ? document->selectedTile : -1;
+    ui->previewLayers->setEnabled(canReplace && available);
+    const bool editAvailable = canReplace && available;
+    const auto hasEdit = tile >= 0 && std::any_of(document->edits.begin(), document->edits.end(), [tile](const QJsonValue &entry)
+    {
+        return entry.toObject()["position"].toInteger(-1) == tile;
+    });
+    restoreTileAction->setEnabled(editAvailable && hasEdit);
+    clearEditsAction->setEnabled(editAvailable && !document->edits.isEmpty());
+    undoEditAction->setEnabled(editAvailable && !document->undoEdits.isEmpty());
+    redoEditAction->setEnabled(editAvailable && !document->redoEdits.isEmpty());
+    ui->tileEditMenu->setEnabled(editAvailable);
+    if (tile < 0)
+    {
+        updateTileInspection();
+    }
     ui->candidateTitle->setText(tile < 0 ? tr("当前选格")
         : tr("第 %1 行 · 第 %2 列").arg(tile / document->previewGrid.width() + 1)
                                   .arg(tile % document->previewGrid.width() + 1));
@@ -415,6 +547,25 @@ void MainWindow::refreshCanvas(bool preserveView)
         {
             const auto half = ui->compareSplitter->width() / 2;
             ui->compareSplitter->setSizes({half, half});
+        }
+    }
+    if (mode != ViewMode::Target && preview && document->previewIds && previewCurrent())
+    {
+        QSet<int> positions;
+        if (editLayer->isChecked())
+        {
+            for (const auto &value : document->edits)
+            {
+                positions.insert(value.toObject()["position"].toInt());
+            }
+        }
+        auto heatmap = heatmapLayer->isChecked() ? document->heatmap : QImage{};
+        if (!heatmap.isNull() || !positions.isEmpty() || repeatLayer->isChecked() ||
+            emptyLayer->isChecked() || missingLayer->isChecked())
+        {
+            resultScene->addItem(new PreviewMarkers(area, document->previewGrid, document->previewIds, preview,
+                std::move(heatmap), std::move(positions), repeatLayer->isChecked(), emptyLayer->isChecked(),
+                missingLayer->isChecked()));
         }
     }
     if (mode != ViewMode::Target && ui->inspectorTabs->currentWidget() == ui->candidatesTab &&
@@ -584,12 +735,155 @@ void MainWindow::selectTile(QGraphicsView *view, const QPoint &point)
     const int column = int(qint64(pixel.x()) * grid.width() / size.width());
     const int row = int(qint64(pixel.y()) * grid.height() / size.height());
     document.selectedTile = row * grid.width() + column;
-    ui->candidateList->clear();
     refreshCanvas(true);
-    startEditorTask("candidates", [position = size_t(document.selectedTile)](auto &session, auto &runtime)
+    loadSelectedTile();
+}
+
+void MainWindow::loadSelectedTile()
+{
+    ui->candidateList->clear();
+    updateTileInspection();
+    startEditorTask("candidates", [position = size_t(documents[activeDocument].selectedTile)](auto &session, auto &runtime)
     {
         return session.candidates(position, runtime);
     });
+}
+
+void MainWindow::updateTileInspection(const mosaicraft::EditorCandidatesResult *result)
+{
+    ui->tileTarget->clear();
+    ui->tileMaterial->clear();
+    ui->tileDetails->clear();
+    if (!result)
+    {
+        return;
+    }
+    const auto &doc = documents[activeDocument];
+    const auto position = doc.selectedTile;
+    const auto column = position % doc.previewGrid.width(), row = position / doc.previewGrid.width();
+    if (!doc.reference.isNull())
+    {
+        const auto w = doc.reference.width() / doc.previewGrid.width();
+        const auto h = doc.reference.height() / doc.previewGrid.height();
+        ui->tileTarget->setPixmap(QPixmap::fromImage(doc.reference.copy(column * w, row * h, w, h)
+            .scaled(68, 68, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+        ui->tileTarget->setToolTip(tr("目标裁块"));
+    }
+    QStringList lines;
+    const auto selected = std::find_if(result->items.begin(), result->items.end(), [result](const auto &candidate)
+    {
+        return candidate.imageId == result->imageId;
+    });
+    if (selected != result->items.end())
+    {
+        const auto name = QString::fromStdString(selected->name);
+        ui->tileMaterial->setPixmap(loadPreviewImage(QString::fromStdString(selected->path), {68, 68}));
+        ui->tileMaterial->setToolTip(name);
+        lines << name;
+        if (selected->weight)
+        {
+            lines << tr("候选第 %L1 名").arg(selected - result->items.begin() + 1);
+        }
+    }
+    const auto edited = std::any_of(doc.edits.begin(), doc.edits.end(), [position](const QJsonValue &entry)
+    {
+        return entry.toObject()["position"].toInteger() == position;
+    });
+    if (result->imageId <= 0)
+    {
+        lines << tr("无候选素材");
+    }
+    else if (edited)
+    {
+        lines << tr("手动替换");
+    }
+    else if (result->automaticRank > 0)
+    {
+        lines << tr("自动选图 · 第 %L1 / %L2 名").arg(result->automaticRank).arg(result->automaticTopN);
+    }
+    else
+    {
+        lines << tr("自动选图");
+    }
+    if (result->error)
+    {
+        lines << tr("匹配误差 %L1").arg(*result->error, 0, 'f', 5);
+    }
+    ui->tileDetails->setTextFormat(Qt::PlainText);
+    ui->tileDetails->setText(lines.join('\n'));
+}
+
+void MainWindow::generateHeatmap()
+{
+    if (busy() || !previewCurrent() || !documents[activeDocument].heatmap.isNull())
+    {
+        return;
+    }
+    startEditorTask("heatmap", [](auto &session, auto &runtime)
+    {
+        return session.heatmap(runtime);
+    });
+}
+
+void MainWindow::restoreEdits(int direction, bool clearAll)
+{
+    if (busy() || !previewCurrent())
+    {
+        return;
+    }
+    const auto &doc = documents[activeDocument];
+    auto nextEdits = doc.edits;
+    if (direction)
+    {
+        const auto &history = direction < 0 ? doc.undoEdits : doc.redoEdits;
+        if (history.isEmpty())
+        {
+            return;
+        }
+        nextEdits = history.back();
+    }
+    else if (clearAll)
+    {
+        nextEdits = {};
+    }
+    else
+    {
+        for (qsizetype i = nextEdits.size(); i-- > 0;)
+        {
+            if (nextEdits[i].toObject()["position"].toInteger(-1) == doc.selectedTile)
+            {
+                nextEdits.removeAt(i);
+            }
+        }
+    }
+    if (nextEdits == doc.edits)
+    {
+        return;
+    }
+    pendingPreview = std::make_shared<QTemporaryDir>(previewFiles->filePath("preview-XXXXXX"));
+    if (!pendingPreview->isValid())
+    {
+        pendingPreview.reset();
+        QMessageBox::warning(this, windowTitle(), tr("无法创建预览文件目录。"));
+        return;
+    }
+    mosaicraft::EditorPreviewRequest input;
+    input.snapshot = mosaicraft::u8path(pendingPreview->path().toStdString());
+    input.layout = doc.layout.toStdString();
+    input.document = doc.id;
+    const auto viewport = ui->editorImageView->viewport();
+    const auto pixels = viewport->size() * viewport->devicePixelRatioF();
+    input.viewportPixels = {pixels.width(), pixels.height()};
+    for (const auto &value : nextEdits)
+    {
+        const auto edit = value.toObject();
+        input.edits.push_back({size_t(edit["position"].toInteger(-1)), edit["imageId"].toInt(-1),
+                               edit["version"].toString().toStdString()});
+    }
+    startEditorTask("restore", [input = std::move(input), memory = previewMemoryPercent(settings)](auto &session, auto &runtime) mutable
+    {
+        return session.applyEdits(std::move(input), runtime, memory);
+    }, doc.previewRequest, {}, std::move(nextEdits), direction);
 }
 
 void MainWindow::replaceTile(QListWidgetItem *item)
@@ -790,7 +1084,8 @@ void MainWindow::setupPreviewSession()
 
 void MainWindow::startEditorTask(const QString &operation, DesktopTasks::Work work,
                                 std::optional<mosaicraft::MosaicRequest> request,
-                                std::optional<mosaicraft::EditorEdit> edit)
+                                std::optional<mosaicraft::EditorEdit> edit,
+                                std::optional<QJsonArray> nextEdits, int direction)
 {
     editorOperation = operation;
     QString message = tr("正在更新预览图…");
@@ -806,19 +1101,27 @@ void MainWindow::startEditorTask(const QString &operation, DesktopTasks::Work wo
     {
         message = tr("正在导出作品…");
     }
+    else if (operation == "heatmap")
+    {
+        message = tr("正在计算匹配误差…");
+    }
     setTaskMessage(message);
+    taskCancel->setVisible(operation == "heatmap" || operation == "restore");
+    taskCancel->setEnabled(true);
     updateEditorControls();
     updateOutputControls();
-    editorTask = submitTask(std::move(work), [this, request = std::move(request), edit = std::move(edit)]
+    editorTask = submitTask(std::move(work), [this, request = std::move(request), edit = std::move(edit),
+                                            nextEdits = std::move(nextEdits), direction]
         (quint64 id, DesktopTaskResult result) mutable
     {
-        finishEditorTask(id, std::move(result), std::move(request), std::move(edit));
+        finishEditorTask(id, std::move(result), std::move(request), std::move(edit), std::move(nextEdits), direction);
     });
 }
 
 void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
                                   std::optional<mosaicraft::MosaicRequest> request,
-                                  std::optional<mosaicraft::EditorEdit> edit)
+                                  std::optional<mosaicraft::EditorEdit> edit,
+                                  std::optional<QJsonArray> nextEdits, int direction)
 {
     using namespace mosaicraft;
     if (id != editorTask)
@@ -836,8 +1139,9 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
     auto *preview = std::get_if<EditorPreviewResult>(&result);
     const auto *replacement = std::get_if<EditorReplaceResult>(&result);
     const auto *candidates = std::get_if<EditorCandidatesResult>(&result);
+    const auto *heatmap = std::get_if<EditorHeatmapResult>(&result);
     const auto &status = preview ? preview->status : replacement ? replacement->status :
-        candidates ? candidates->status : std::get<ServiceResult>(result);
+        candidates ? candidates->status : heatmap ? heatmap->status : std::get<ServiceResult>(result);
     const auto &diagnostic = status.runtime.diagnostic.code;
     if (diagnostic == "preview_stale")
     {
@@ -858,7 +1162,15 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
 
     auto message = QString::fromStdString(status.message);
     bool ok = status.ok;
-    auto files = operation == "preview" ? std::exchange(pendingPreview, {}) : nullptr;
+    auto files = operation == "preview" || nextEdits ? std::exchange(pendingPreview, {}) : nullptr;
+    const auto rememberEdits = [](QList<QJsonArray> &history, const QJsonArray &edits)
+    {
+        if (history.size() == 50)
+        {
+            history.removeFirst();
+        }
+        history.append(edits);
+    };
     if (ok && preview)
     {
         const QSize grid(preview->columns, preview->rows);
@@ -875,14 +1187,48 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
         if (ok)
         {
             document.preview = std::move(image);
+            document.previewIds = std::make_shared<std::vector<int>>(std::move(preview->imageIds));
+            if (nextEdits)
+            {
+                if (direction < 0)
+                {
+                    document.undoEdits.removeLast();
+                    rememberEdits(document.redoEdits, document.edits);
+                }
+                else
+                {
+                    if (direction > 0)
+                    {
+                        document.redoEdits.removeLast();
+                    }
+                    else
+                    {
+                        document.redoEdits.clear();
+                    }
+                    rememberEdits(document.undoEdits, document.edits);
+                }
+                document.edits = std::move(*nextEdits);
+                document.dirty = true;
+            }
+            else if (!preview->reusedSelection)
+            {
+                document.undoEdits.clear();
+                document.redoEdits.clear();
+            }
             editorOwner = document.id;
             document.reference = displayPixels(preview->reference);
             refreshPreviewMemory();
             document.previewGrid = grid;
             document.layout = QString::fromStdString(preview->layout);
-            document.selectedTile = -1;
+            if (!nextEdits)
+            {
+                document.selectedTile = -1;
+            }
             ui->candidateList->clear();
-            document.view = ViewMode::Result;
+            if (!nextEdits)
+            {
+                document.view = ViewMode::Result;
+            }
             if (ui->seedEdit->text().isEmpty())
             {
                 const QSignalBlocker block(ui->seedEdit);
@@ -908,6 +1254,9 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
                                                                QPixmap::fromImage(displayPixels(replacement->overview)));
         if (ok)
         {
+            rememberEdits(document.undoEdits, document.edits);
+            document.redoEdits.clear();
+            (*document.previewIds)[edit->position] = replacement->imageId;
             for (qsizetype index = document.edits.size(); index-- > 0;)
             {
                 if (document.edits[index].toObject()["position"].toInteger(-1) == qint64(edit->position))
@@ -929,18 +1278,39 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
     }
     if (ok && (preview || replacement))
     {
+        document.heatmap = {};
+        {
+            const QSignalBlocker blocker(heatmapLayer);
+            heatmapLayer->setChecked(false);
+        }
         updateTab();
-        refreshCanvas(bool(replacement));
+        refreshCanvas(bool(replacement) || nextEdits.has_value());
         refreshExportPreview();
+    }
+    if (ok && heatmap)
+    {
+        document.heatmap = QImage(heatmap->columns, heatmap->rows, QImage::Format_ARGB32);
+        for (int row = 0; row < heatmap->rows; ++row)
+        {
+            for (int col = 0; col < heatmap->columns; ++col)
+            {
+                const auto error = heatmap->scores[row * heatmap->columns + col];
+                document.heatmap.setPixelColor(col, row, error >= 0 && std::isfinite(error)
+                    ? QColor::fromHslF((215 - 190 * qMin(1.0f, error)) / 360, 0.85, 0.55, 0.46)
+                    : QColor(Qt::transparent));
+            }
+        }
+        refreshCanvas(true);
     }
     if (ok && candidates)
     {
+        int rank = 0;
         for (const auto &candidate : candidates->items)
         {
             const auto path = QString::fromStdString(candidate.path);
             const auto name = QString::fromStdString(candidate.name);
             const auto weight = candidate.weight ? QLocale().toString(*candidate.weight, 'f', 5) : tr("当前素材");
-            auto item = new QListWidgetItem(weight, ui->candidateList);
+            auto item = new QListWidgetItem(candidate.weight ? tr("#%1 · %2").arg(++rank).arg(weight) : weight, ui->candidateList);
             item->setSizeHint(QSize(92, 88));
             item->setData(ImageId, candidate.imageId);
             item->setData(AssetVersion, QString::fromStdString(candidate.version));
@@ -952,6 +1322,7 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
             }
         }
         currentCandidate = candidates->imageId;
+        updateTileInspection(candidates);
         markCurrentCandidate(ui->candidateList, currentCandidate);
         if (!ui->candidateList->count())
         {
@@ -964,9 +1335,18 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
     updateOutputControls();
     if (!ok)
     {
+        if (operation == "heatmap")
+        {
+            heatmapLayer->setChecked(false);
+        }
         if (diagnostic == "preview_stale")
         {
             refreshCanvas(true);
+        }
+        if (diagnostic == "task_canceled")
+        {
+            appendLog(tr("任务已取消"));
+            return;
         }
         appendLog(tr("任务失败") + '\n' + message);
         if (diagnostic == "saved_edits_stale" &&
@@ -990,6 +1370,10 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
     else if (preview && !pendingExport.isEmpty())
     {
         runExport(std::exchange(pendingExport, QString{}));
+    }
+    else if ((replacement || nextEdits) && document.selectedTile >= 0)
+    {
+        loadSelectedTile();
     }
 }
 

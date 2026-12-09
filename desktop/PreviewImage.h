@@ -49,6 +49,11 @@ public:
     void suspendFullWarmup(bool suspended);
     bool reclaimSnapshot(size_t bytes);
     bool detailPending() const;
+    bool unavailableTile(int column, int row) const
+    {
+        const auto key = tileKey(column, row);
+        return !key || failed.contains(key);
+    }
 
 Q_SIGNALS:
     void tileReady(QRectF region);

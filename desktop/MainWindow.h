@@ -85,6 +85,9 @@ private:
         QImage reference;
         std::optional<mosaicraft::MosaicRequest> previewRequest;
         QJsonArray edits;
+        QList<QJsonArray> undoEdits, redoEdits;
+        std::shared_ptr<std::vector<int>> previewIds;
+        QImage heatmap;
         QString layout;
         QJsonObject options;
         int id = -1;
@@ -170,11 +173,16 @@ private:
     bool finishPortablePreview(const JobState &completed, bool ok, QString &message);
     void selectTile(QGraphicsView *view, const QPoint &point);
     void replaceTile(QListWidgetItem *item);
+    void loadSelectedTile();
+    void restoreEdits(int direction, bool clearAll = false);
+    void generateHeatmap();
+    void updateTileInspection(const mosaicraft::EditorCandidatesResult *result = nullptr);
     void startEditorTask(const QString &operation, DesktopTasks::Work work,
                          std::optional<mosaicraft::MosaicRequest> request = {},
-                         std::optional<mosaicraft::EditorEdit> edit = {});
+                         std::optional<mosaicraft::EditorEdit> edit = {},
+                         std::optional<QJsonArray> nextEdits = {}, int direction = 0);
     void finishEditorTask(quint64 id, DesktopTaskResult result, std::optional<mosaicraft::MosaicRequest> request,
-                          std::optional<mosaicraft::EditorEdit> edit);
+                          std::optional<mosaicraft::EditorEdit> edit, std::optional<QJsonArray> nextEdits, int direction);
     bool matchesPreview(const mosaicraft::MosaicRequest &request, const mosaicraft::MosaicRequest &previous) const;
     void formChanged();
     QJsonObject captureOptions() const;
@@ -277,6 +285,9 @@ private:
     QString editorOperation, pendingExport;
     int editorOwner = -1;
     int currentCandidate = 0;
+    QAction *heatmapLayer = nullptr, *repeatLayer = nullptr, *editLayer = nullptr;
+    QAction *emptyLayer = nullptr, *missingLayer = nullptr;
+    QAction *restoreTileAction = nullptr, *clearEditsAction = nullptr, *undoEditAction = nullptr, *redoEditAction = nullptr;
     int nextDocumentId = 0;
     int activeDocument = -1;
     bool fitView = true;

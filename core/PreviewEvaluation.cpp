@@ -144,7 +144,7 @@ ServiceResult prepareEvaluation(Database &database, const MosaicRequest &request
 
 ServiceResult evaluatePreview(const MosaicRequest &request, const MosaicSelection &selection,
                               const std::vector<PreviewProbe> &probes, bool explain,
-                              std::vector<PreviewTileScore> &scores)
+                              std::vector<PreviewTileScore> &scores, RuntimeContext *runtime)
 try
 {
     const std::unique_lock<std::mutex> lock(evaluationMutex, std::try_to_lock);
@@ -164,8 +164,16 @@ try
     LibraryFeatureStore::Reader reader(library, evaluation->records, 32ULL * 1024 * 1024, nullptr, &evaluation->session);
     const auto &config = request.config;
     const cv::Size size(selection.featureWidth, selection.featureHeight);
+    if (runtime)
+    {
+        runtime->advance("tiles", 0, probes.size(), "tiles", true);
+    }
     for (const auto &probe : probes)
     {
+        if (runtime)
+        {
+            runtime->checkCanceled();
+        }
         const int id = probe.replacement ? probe.replacement : selection.imageIds[probe.position];
         PreviewTileScore result{probe.position, id, {}, {}, {}};
         if (id > 0 || explain)
@@ -206,6 +214,10 @@ try
             }
         }
         scores.push_back(std::move(result));
+        if (runtime)
+        {
+            runtime->advance("tiles", scores.size(), probes.size(), "tiles", scores.size() == probes.size());
+        }
     }
     return ServiceResult::success();
 }

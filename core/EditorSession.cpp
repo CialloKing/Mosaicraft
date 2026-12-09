@@ -6,6 +6,7 @@
 #include "MosaicPlanning.h"
 #include "MosaicSelection.h"
 #include "PreviewCandidates.h"
+#include "PreviewEvaluation.h"
 #include "TileCompositor.h"
 #include "UnicodeIO.h"
 #include "WorkerPool.h"
@@ -1127,9 +1128,31 @@ struct EditorSession::State
     std::array<FileStamp, 3> sources{};
     std::string layout;
     std::vector<EditorEdit> edits;
+    // 记住被覆盖的自动选择，包括原先没有候选的格子。
+    std::unordered_map<size_t, std::pair<int, int>> automatic;
     int document = -1;
     bool workspaceCurrent = false;
     EditorFrame frame;
+
+    void publish(EditorPreviewResult &result, const MosaicSelection &selection, EditorFrame &frame,
+                 const std::string &layout, uint32_t seed, RuntimeContext &runtime)
+    {
+        result.overview = std::make_shared<const cv::Mat>(frame.image);
+        result.reference = selection.referencePixels;
+        result.raster = frame.raster;
+        result.detailTiles = std::move(frame.detailTiles);
+        result.snapshot = frame.raster->file.parent_path();
+        result.seed = seed;
+        result.columns = selection.columns;
+        result.rows = selection.rows;
+        result.tileWidth = frame.tileSize.width;
+        result.tileHeight = frame.tileSize.height;
+        result.cells = frame.cells;
+        result.imageIds = selection.imageIds;
+        result.tiles = frame.tiles;
+        result.layout = layout;
+        result.status = runtimeResult(std::move(result.status), runtime);
+    }
 
     void requirePreview() const
     {
@@ -1203,23 +1226,6 @@ EditorPreviewResult EditorSession::preview(EditorPreviewRequest input, RuntimeCo
     auto &state = *m_state;
     auto &workspace = state.workspace;
     EditorPreviewResult result;
-    const auto publish = [&](const MosaicSelection &selection, EditorFrame &frame, const std::string &layout)
-    {
-        result.overview = std::make_shared<const cv::Mat>(frame.image);
-        result.reference = selection.referencePixels;
-        result.raster = frame.raster;
-        result.detailTiles = std::move(frame.detailTiles);
-        result.snapshot = frame.raster->file.parent_path();
-        result.seed = seed;
-        result.columns = selection.columns;
-        result.rows = selection.rows;
-        result.tileWidth = frame.tileSize.width;
-        result.tileHeight = frame.tileSize.height;
-        result.cells = frame.cells;
-        result.tiles = frame.tiles;
-        result.layout = layout;
-        result.status = runtimeResult(std::move(result.status), runtime);
-    };
     if (state.canReuseSelection(input))
     {
         EditorFrame nextFrame;
@@ -1229,7 +1235,7 @@ EditorPreviewResult EditorSession::preview(EditorPreviewRequest input, RuntimeCo
         runtime.metric("editorPreviewSelectionReused", 1);
         result.status = ServiceResult::success();
         result.reusedSelection = true;
-        publish(state.selection, nextFrame, state.layout);
+        state.publish(result, state.selection, nextFrame, state.layout, seed, runtime);
         runtime.checkCanceled();
         state.request = std::move(nextRequest);
         state.frame = std::move(nextFrame);
@@ -1254,6 +1260,7 @@ EditorPreviewResult EditorSession::preview(EditorPreviewRequest input, RuntimeCo
         layoutIdentity += ":" + std::to_string(config.targetPercentMilli) + "%";
     }
     auto layout = std::to_string(previewFileVersion({layoutIdentity.begin(), layoutIdentity.end()}));
+    decltype(state.automatic) automatic;
     try
     {
         if (input.edits.size() > nextSelection.indices.size() ||
@@ -1263,6 +1270,8 @@ EditorPreviewResult EditorSession::preview(EditorPreviewRequest input, RuntimeCo
         }
         for (const auto &edit : input.edits)
         {
+            requirePosition(edit.position, nextSelection);
+            automatic.try_emplace(edit.position, nextSelection.indices[edit.position], nextSelection.imageIds[edit.position]);
             replaceAsset(nextSelection, edit);
         }
     }
@@ -1275,7 +1284,7 @@ EditorPreviewResult EditorSession::preview(EditorPreviewRequest input, RuntimeCo
     EditorFrame nextFrame;
     nextFrame.compose(nextSelection, nextRequest, input.snapshot, runtime, memoryPercent, input.viewportPixels);
     runtime.metric("editorPreviewSelectionReused", 0);
-    publish(nextSelection, nextFrame, layout);
+    state.publish(result, nextSelection, nextFrame, layout, seed, runtime);
     const auto sources = inputStamps(nextRequest, nextSelection);
     runtime.checkCanceled();
     state.selection = std::move(nextSelection);
@@ -1283,9 +1292,47 @@ EditorPreviewResult EditorSession::preview(EditorPreviewRequest input, RuntimeCo
     state.sources = sources;
     state.layout = std::move(layout);
     state.edits = std::move(input.edits);
+    state.automatic = std::move(automatic);
     state.document = input.document;
     state.frame = std::move(nextFrame);
     state.workspaceCurrent = true;
+    return result;
+}
+
+EditorPreviewResult EditorSession::applyEdits(EditorPreviewRequest input, RuntimeContext &runtime, int memoryPercent)
+{
+    auto &state = *m_state;
+    state.requirePreview();
+    if (input.document != state.document || input.layout != state.layout || !state.sourcesCurrent())
+    {
+        return {runtimeResult(runtimeFailure(runtime, 1, "the target or library changed; generate a new preview",
+                                            "preview_stale"), runtime)};
+    }
+    auto next = state.selection;
+    auto automatic = state.automatic;
+    for (const auto &[position, original] : automatic)
+    {
+        next.indices[position] = original.first;
+        next.imageIds[position] = original.second;
+    }
+    next.manualEdits = 0;
+    for (const auto &edit : input.edits)
+    {
+        runtime.checkCanceled();
+        requirePosition(edit.position, next);
+        automatic.try_emplace(edit.position, next.indices[edit.position], next.imageIds[edit.position]);
+        replaceAsset(next, edit);
+    }
+    EditorFrame frame;
+    frame.compose(next, state.request, input.snapshot, runtime, memoryPercent, input.viewportPixels);
+    EditorPreviewResult result;
+    result.status = ServiceResult::success();
+    state.publish(result, next, frame, state.layout, *state.request.config.seed, runtime);
+    runtime.checkCanceled();
+    state.selection = std::move(next);
+    state.frame = std::move(frame);
+    state.automatic = std::move(automatic);
+    state.edits = std::move(input.edits);
     return result;
 }
 
@@ -1332,9 +1379,10 @@ EditorReplaceResult EditorSession::replace(const EditorEdit &edit, RuntimeContex
         return previous.position == edit.position;
     }), nextEdits.end());
     nextEdits.push_back(edit);
-    replaceAsset(selection, edit);
+    const auto insertedAutomatic = state.automatic.try_emplace(edit.position, previousIndex, previousId).second;
     try
     {
+        replaceAsset(selection, edit);
         const LibraryAccess access(selection.dbPath, false);
         if (!access.acquired())
         {
@@ -1371,6 +1419,10 @@ EditorReplaceResult EditorSession::replace(const EditorEdit &edit, RuntimeContex
     }
     catch (...)
     {
+        if (insertedAutomatic)
+        {
+            state.automatic.erase(edit.position);
+        }
         selection.imageIds[edit.position] = previousId;
         selection.indices[edit.position] = previousIndex;
         selection.manualEdits = previousEdits;
@@ -1441,6 +1493,11 @@ EditorCandidatesResult EditorSession::candidates(size_t position, RuntimeContext
         }
     };
     result.imageId = selection.imageIds[position];
+    if (position < selection.decisions.size())
+    {
+        result.automaticRank = selection.decisions[position].rank;
+        result.automaticTopN = selection.decisions[position].topN;
+    }
     bool containsCurrent = false;
     for (const auto &candidate : row.candidates)
     {
@@ -1454,8 +1511,44 @@ EditorCandidatesResult EditorSession::candidates(size_t position, RuntimeContext
     {
         append(result.imageId, std::nullopt);
     }
+    std::vector<PreviewTileScore> scores;
+    if (result.imageId > 0 && evaluatePreview(state.request, selection, {{position}}, false, scores, &runtime).ok && !scores.empty())
+    {
+        result.error = scores.front().score;
+    }
     result.status = runtimeResult(std::move(result.status), runtime);
     return result;
+}
+
+EditorHeatmapResult EditorSession::heatmap(RuntimeContext &runtime)
+{
+    auto &state = *m_state;
+    state.requirePreview();
+    const auto &selection = state.selection;
+    const auto columns = std::min(96, selection.columns);
+    const auto rows = std::min(96, selection.rows);
+    // 大网格按等距区域中心采样，避免诊断重算所有格子。
+    std::vector<PreviewProbe> probes;
+    probes.reserve(size_t(columns) * rows);
+    for (int row = 0; row < rows; ++row)
+    {
+        for (int col = 0; col < columns; ++col)
+        {
+            const auto y = (2LL * row + 1) * selection.rows / (2 * rows);
+            const auto x = (2LL * col + 1) * selection.columns / (2 * columns);
+            probes.push_back({size_t(y * selection.columns + x)});
+        }
+    }
+    runtime.stage("checking_preview");
+    std::vector<PreviewTileScore> measured;
+    auto status = evaluatePreview(state.request, selection, probes, false, measured, &runtime);
+    std::vector<float> scores;
+    scores.reserve(measured.size());
+    for (const auto &sample : measured)
+    {
+        scores.push_back(float(sample.score.value_or(-1.0)));
+    }
+    return {std::move(status), columns, rows, std::move(scores)};
 }
 
 } // namespace mosaicraft

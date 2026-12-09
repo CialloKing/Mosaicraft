@@ -30,7 +30,8 @@ struct DesktopToolResult
 };
 
 using DesktopTaskResult = std::variant<mosaicraft::ServiceResult, mosaicraft::EditorPreviewResult,
-    mosaicraft::EditorCandidatesResult, mosaicraft::EditorReplaceResult, mosaicraft::DesktopLibraryResult, DesktopCapabilities, DesktopToolResult>;
+    mosaicraft::EditorCandidatesResult, mosaicraft::EditorReplaceResult, mosaicraft::DesktopLibraryResult,
+    DesktopCapabilities, DesktopToolResult, mosaicraft::EditorHeatmapResult>;
 
 class DesktopTasks
 {

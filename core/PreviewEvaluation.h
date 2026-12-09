@@ -30,7 +30,7 @@ struct PreviewTileScore
 
 ServiceResult evaluatePreview(const MosaicRequest &request, const MosaicSelection &selection,
                               const std::vector<PreviewProbe> &probes, bool explain,
-                              std::vector<PreviewTileScore> &scores);
+                              std::vector<PreviewTileScore> &scores, RuntimeContext *runtime = nullptr);
 
 struct PreviewComparison
 {
