@@ -524,7 +524,7 @@ void MainWindow::refreshCanvas(bool preserveView)
             const auto ready = image->visibleReady;
             if (image->walk.pending())
             {
-                ui->canvasProgress->setText(tr("高清贴图 · %L1 已就绪").arg(ready));
+                ui->canvasProgress->setText(tr("高清贴图已就绪"));
             }
             else if (total > ready)
             {
