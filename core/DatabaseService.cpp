@@ -430,11 +430,22 @@ DatabaseUsageResult DatabaseService::usage(const DatabaseUsageRequest& request, 
     {
         runtime->stage("summarizing_usage");
     }
+    out.usage.assetKey = db.assetKey();
+    std::unordered_map<int, const std::string *> paths;
+    if (request.complete)
+    {
+        for (const auto &record : all)
+        {
+            paths.emplace(record.id, &record.filePath);
+        }
+    }
     auto top = db.topUsedImages(request.limit, request.sortByTiles);
     out.usage.empty = top.empty();
     for (const auto& item : top)
     {
-        out.usage.top.push_back({std::get<0>(item), std::get<1>(item), std::get<2>(item)});
+        const auto [id, runs, tiles] = item;
+        const auto path = paths.find(id);
+        out.usage.top.push_back({id, runs, tiles, path == paths.end() ? std::string{} : *path->second});
     }
 
     if (request.showUnused)
@@ -447,7 +458,7 @@ DatabaseUsageResult DatabaseService::usage(const DatabaseUsageRequest& request, 
         {
             if (usedIds.count(rec.id)) continue;
             out.usage.unusedCount++;
-            if (out.usage.unusedPreview.size() < 50)
+            if (request.complete || out.usage.unusedPreview.size() < 50)
             {
                 out.usage.unusedPreview.push_back({rec.id, rec.filePath});
             }
@@ -602,6 +613,26 @@ DatabaseUsageExportResult DatabaseService::exportUsage(const DatabaseUsageExport
     return out;
 }
 
+ServiceResult DatabaseService::removeMaterials(const std::string &dbPath, const std::string &assetKey,
+                                               const std::vector<int> &ids, RuntimeContext &runtime) const
+{
+    Database db(resolveDbPathForService(dbPath), Database::OpenMode::ExclusiveExisting);
+    if (!db.isOpen())
+    {
+        return ServiceResult::failure(2, db.error(), db.errorCode(), "dbPath");
+    }
+    if (assetKey.empty() || assetKey != db.assetKey())
+    {
+        return ServiceResult::failure(1, "The library changed. Refresh the material list and try again.");
+    }
+    runtime.checkCanceled();
+    if (!db.removeImages(ids))
+    {
+        return ServiceResult::failure(2, "Could not remove library materials.");
+    }
+    return ServiceResult::success("Library materials removed.");
+}
+
 DatabasePurgeResult DatabaseService::purge(const DatabasePurgeRequest& request, RuntimeContext *runtime) const
 {
     DatabasePurgeResult out;
@@ -617,6 +648,14 @@ DatabasePurgeResult DatabaseService::purge(const DatabasePurgeRequest& request, 
 
     auto all = readMaintenanceRecords(db, runtime);
     out.purge.total = static_cast<int>(all.size());
+    out.purge.assetKey = db.assetKey();
+    if (!request.assetKey.empty() && request.assetKey != out.purge.assetKey)
+    {
+        out.status = ServiceResult::failure(1, "The library changed. Scan for missing materials again.");
+        return out;
+    }
+    const auto approved = request.approvedIds
+        ? std::unordered_set<int>(request.approvedIds->begin(), request.approvedIds->end()) : std::unordered_set<int>{};
 
     std::vector<OrphanRecord> orphans;
     if (runtime)
@@ -627,7 +666,8 @@ DatabasePurgeResult DatabaseService::purge(const DatabasePurgeRequest& request, 
     for (size_t i = 0; i < all.size(); ++i)
     {
         const auto &rec = all[i];
-        if (inspectLibraryFile(rec.filePath) == LibraryFileState::Missing)
+        if ((!request.approvedIds || approved.count(rec.id)) &&
+            inspectLibraryFile(rec.filePath) == LibraryFileState::Missing)
         {
             orphans.push_back({rec.id, rec.filePath});
         }
@@ -640,7 +680,10 @@ DatabasePurgeResult DatabaseService::purge(const DatabasePurgeRequest& request, 
     out.purge.orphanCount = static_cast<int>(orphans.size());
     for (const auto& orphan : orphans)
     {
-        if (out.purge.orphanPreview.size() >= 50) break;
+        if (!request.complete && out.purge.orphanPreview.size() >= 50)
+        {
+            break;
+        }
         out.purge.orphanPreview.push_back(orphan);
     }
 
@@ -671,6 +714,7 @@ DatabasePurgeResult DatabaseService::purge(const DatabasePurgeRequest& request, 
     }
     if (runtime)
     {
+        runtime->checkCanceled();
         runtime->stage("committing_purge");
     }
     if (!db.removeImages(ids))

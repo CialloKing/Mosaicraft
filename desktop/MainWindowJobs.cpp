@@ -471,6 +471,57 @@ void MainWindow::runJob(Job type, const QString &destination)
     });
 }
 
+void MainWindow::runToolTask(bool inLibrary, const QString &message, DesktopTasks::Work work,
+                             std::function<void(const DesktopToolResult &)> done)
+{
+    if (busy())
+    {
+        return;
+    }
+    job.type = inLibrary ? Job::Library : Job::Tool;
+    taskCancel->setEnabled(true);
+    taskCancel->show();
+    setTaskMessage(message);
+    updateEditorControls();
+    updateOutputControls();
+    updateLibraryActions();
+    jobTask = submitTask(std::move(work), [this, inLibrary, done = std::move(done)](quint64 id, DesktopTaskResult result)
+    {
+        if (id != jobTask)
+        {
+            return;
+        }
+        jobTask = 0;
+        if (closing)
+        {
+            finishClosing();
+            return;
+        }
+        const auto completed = std::exchange(job, JobState{});
+        dismissTaskDialog();
+        updateEditorControls();
+        updateOutputControls();
+        updateLibraryActions();
+        const auto *tool = std::get_if<DesktopToolResult>(&result);
+        const auto &status = tool ? tool->status : std::get<mosaicraft::ServiceResult>(result);
+        QWidget *parent = inLibrary ? static_cast<QWidget *>(libraryWindow) : this;
+        if (completed.cancelRequested && !status.ok)
+        {
+            appendLog(tr("任务已取消。"));
+        }
+        else if (!status.ok)
+        {
+            const auto error = libraryFailure(status, QString::fromStdString(status.message));
+            appendLog(error);
+            QMessageBox::warning(parent, windowTitle(), error);
+        }
+        else
+        {
+            done(*tool);
+        }
+    });
+}
+
 void MainWindow::finishJob(quint64 id, DesktopTaskResult result)
 {
     if (id != jobTask)
@@ -535,11 +586,11 @@ void MainWindow::finishJob(quint64 id, DesktopTaskResult result)
 
 void MainWindow::cancelLibraryTask()
 {
-    if (job.type == Job::Library && jobTask && !job.cancelRequested)
+    if ((job.type == Job::Library || job.type == Job::Tool) && jobTask && !job.cancelRequested)
     {
         tasks.cancel(jobTask);
         job.cancelRequested = true;
         taskCancel->setEnabled(false);
-        setTaskMessage(tr("正在取消图库任务…"));
+        setTaskMessage(tr("正在取消任务…"));
     }
 }

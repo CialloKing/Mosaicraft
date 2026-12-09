@@ -61,7 +61,7 @@ protected:
 
 private:
     enum class Workspace { Edit, Export };
-    enum class Job { None, Export, PortablePreview, Library };
+    enum class Job { None, Export, PortablePreview, Library, Tool };
     enum class ViewMode { Target, Result, Compare };
 
     struct Document
@@ -189,6 +189,12 @@ private:
     void runExport(const QString &destination);
     void finishExport(const JobState &completed, bool ok, const mosaicraft::ServiceResult &body);
     void runJob(Job type, const QString &destination);
+    void runToolTask(bool inLibrary, const QString &message, DesktopTasks::Work work,
+                     std::function<void(const DesktopToolResult &)> done);
+    void showLibraryMaterials();
+    void normalizeLibraryImages();
+    void purgeLibraryRecords();
+    void libraryMaterialsChanged(const LibraryEntry &entry, const QString &notice);
     void finishJob(quint64 id, DesktopTaskResult result);
     void refreshLibraryPage(const QString &select = {});
     void updateLibraryActions();

@@ -72,6 +72,8 @@ void MainWindow::setupLibraryWindow()
     connect(libraryUi->librarySettingsButton, &QPushButton::clicked, this, &MainWindow::editLibrary);
     connect(libraryUi->libraryAppendButton, &QPushButton::clicked, this, &MainWindow::appendLibrary);
     connect(libraryUi->librarySyncButton, &QPushButton::clicked, this, &MainWindow::syncLibrary);
+    connect(libraryUi->libraryMaterialsButton, &QPushButton::clicked, this, &MainWindow::showLibraryMaterials);
+    connect(libraryUi->libraryPurgeButton, &QPushButton::clicked, this, &MainWindow::purgeLibraryRecords);
     connect(libraryUi->libraryReportButton, &QPushButton::clicked, this, &MainWindow::showLibraryReport);
     connect(libraryUi->libraryCheckButton, &QPushButton::clicked, this, &MainWindow::checkSelectedLibrary);
     connect(libraryUi->libraryList->selectionModel(), &QItemSelectionModel::currentChanged,
@@ -237,6 +239,8 @@ void MainWindow::updateLibraryActions()
     libraryUi->libraryNewButton->setEnabled(!busy() && management);
     libraryUi->libraryImportButton->setEnabled(!busy() && management);
     const bool available = enabled && !libraryDatabaseAt(entry->root, entry->managed).isEmpty();
+    libraryUi->libraryMaterialsButton->setEnabled(available);
+    libraryUi->libraryPurgeButton->setEnabled(available);
     libraryUi->libraryReportButton->setEnabled(available && management);
     libraryUi->libraryCheckButton->setEnabled(available);
 }

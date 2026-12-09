@@ -9,6 +9,7 @@
 #include <thread>
 #include <variant>
 
+#include <QJsonObject>
 #include <QtGlobal>
 
 class QObject;
@@ -22,8 +23,14 @@ struct DesktopCapabilities
     bool smartCropCudaVulkan = false;
 };
 
+struct DesktopToolResult
+{
+    mosaicraft::ServiceResult status;
+    QJsonObject data;
+};
+
 using DesktopTaskResult = std::variant<mosaicraft::ServiceResult, mosaicraft::EditorPreviewResult,
-    mosaicraft::EditorCandidatesResult, mosaicraft::EditorReplaceResult, mosaicraft::DesktopLibraryResult, DesktopCapabilities>;
+    mosaicraft::EditorCandidatesResult, mosaicraft::EditorReplaceResult, mosaicraft::DesktopLibraryResult, DesktopCapabilities, DesktopToolResult>;
 
 class DesktopTasks
 {

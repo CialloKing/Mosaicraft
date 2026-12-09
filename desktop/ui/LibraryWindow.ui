@@ -89,6 +89,14 @@
             <property name="sectionTitle" stdset="0"><bool>true</bool></property>
            </widget>
           </item>
+          <item><widget class="QPushButton" name="libraryMaterialsButton">
+           <property name="text"><string>素材与使用统计…</string></property>
+           <property name="autoDefault"><bool>false</bool></property>
+          </widget></item>
+          <item><widget class="QPushButton" name="libraryPurgeButton">
+           <property name="text"><string>清理缺失记录…</string></property>
+           <property name="autoDefault"><bool>false</bool></property>
+          </widget></item>
           <item>
            <widget class="QPushButton" name="libraryReportButton">
             <property name="text"><string>图库报告</string></property>

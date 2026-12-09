@@ -24,6 +24,7 @@ struct DatabaseUsageRequest
     int limit = 50;
     bool showUnused = false;
     bool sortByTiles = false;
+    bool complete = false;
 };
 
 struct DatabaseUsageExportRequest
@@ -39,6 +40,9 @@ struct DatabasePurgeRequest
     std::string dbPath = "library/mosaicraft.db";
     bool dryRun = true;
     bool confirm = false;
+    bool complete = false;
+    std::string assetKey;
+    std::optional<std::vector<int>> approvedIds;
 };
 
 struct HistogramBin
@@ -90,6 +94,7 @@ struct UsageItem
     int id = 0;
     int runs = 0;
     int tiles = 0;
+    std::string filePath;
 };
 
 struct UnusedItem
@@ -102,6 +107,7 @@ struct DatabaseUsage
 {
     bool empty = true;
     int total = 0;
+    std::string assetKey;
     std::vector<UsageItem> top;
     int unusedCount = 0;
     std::vector<UnusedItem> unusedPreview;
@@ -138,6 +144,7 @@ struct DatabasePurge
     bool dryRun = true;
     int total = 0;
     int orphanCount = 0;
+    std::string assetKey;
     int removedCount = 0;
     int failedCount = 0;
     std::vector<OrphanRecord> orphanPreview;
@@ -182,6 +189,8 @@ public:
     DatabaseHealthResult health(const DatabaseRequest& request, RuntimeContext *runtime = nullptr) const;
     DatabaseUsageResult usage(const DatabaseUsageRequest& request, RuntimeContext *runtime = nullptr) const;
     DatabaseUsageExportResult exportUsage(const DatabaseUsageExportRequest& request, RuntimeContext *runtime = nullptr) const;
+    ServiceResult removeMaterials(const std::string &dbPath, const std::string &assetKey,
+                                  const std::vector<int> &ids, RuntimeContext &runtime) const;
     DatabasePurgeResult purge(const DatabasePurgeRequest& request, RuntimeContext *runtime = nullptr) const;
 };
 
