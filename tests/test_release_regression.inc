@@ -880,9 +880,11 @@ TEST_CASE("portable HTML stays renderable after relocation and rejects corrupt m
         return (project.*method)(request, runtime).ok;
     };
     REQUIRE(run(&ProjectService::check));
-    REQUIRE(run(&ProjectService::pack));
+    RuntimeContext packRuntime(false);
+    REQUIRE(project.pack(request, packRuntime).ok);
     const auto archive = readBytesUnicode(request.outputPath);
-    CHECK_FALSE(run(&ProjectService::pack));
+    RuntimeContext repeatPackRuntime(false);
+    CHECK_FALSE(project.pack(request, repeatPackRuntime).ok);
     CHECK(readBytesUnicode(request.outputPath) == archive);
     const auto manifestPath = utf8(relocated / "project.json");
     const auto bytes = readBytesUnicode(manifestPath);
