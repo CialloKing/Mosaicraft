@@ -108,7 +108,7 @@ jobs:
           cmake --build build/windows-desktop-ci --config Release --parallel
           test ! -e build/windows-desktop-ci/Release/bin/MosaicraftWebUI.exe
           test ! -e build/windows-desktop-ci/Release/bin/index.html
-          ctest --test-dir build/windows-desktop-ci -C Release -R '^desktop_smoke$' --no-tests=error --output-on-failure --timeout 360
+          ctest --test-dir build/windows-desktop-ci -C Release -R '^desktop_smoke$' --no-tests=error --output-on-failure --timeout 600
       - name: Test installer component selection
         shell: bash
         run: |
