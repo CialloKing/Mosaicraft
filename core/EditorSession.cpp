@@ -10,6 +10,7 @@
 #include "TileCompositor.h"
 #include "UnicodeIO.h"
 #include "WorkerPool.h"
+#include "third_party/picosha2/picosha2.h"
 
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
@@ -350,6 +351,24 @@ std::vector<uint8_t> readCompressed(std::istream &input, size_t bytes)
 
 std::vector<uint8_t> captureMaterial(const PreviewAsset &source)
 {
+    if (source.verifyContent)
+    {
+        // 便携素材的摘要校验与快照共用同一份字节，避免校验后再读一次文件。
+        std::error_code error;
+        if (!source.available || !source.bytes || source.bytes > uintmax_t(INT_MAX) ||
+            std::filesystem::file_size(u8path(source.path), error) != source.bytes || error)
+        {
+            throw std::runtime_error("project material is missing, truncated or has an invalid size: " + source.path);
+        }
+        std::ifstream input(u8path(source.path), std::ios::binary);
+        auto bytes = readCompressed(input, static_cast<size_t>(source.bytes));
+        if (bytes.size() != source.bytes || input.peek() != std::char_traits<char>::eof() || input.bad() ||
+            picosha2::hash256_hex_string(bytes) != source.hash)
+        {
+            throw std::runtime_error("project material checksum mismatch: " + source.path);
+        }
+        return bytes;
+    }
     if (!source.current())
     {
         throw std::runtime_error("a material changed while the preview was being captured");
@@ -554,11 +573,25 @@ struct EditorFrame
     void capture(const MosaicSelection &selection, PreviewMaterialWriter &output, RuntimeContext &runtime,
                  int requestedThreads, int memoryPercent, cv::Size viewport)
     {
+        const auto captureStartedAt = Clock::now();
+        // 首次发布只保留中心工作集，后台高清有自己的调度时机。
+        const auto view = viewport.empty() ? image.size() : viewport;
+        const auto seedCols = std::min<int64_t>(raster->columns, 1 + int64_t(view.width) / raster->width);
+        const auto seedRows = std::min<int64_t>(raster->rows, 1 + int64_t(view.height) / raster->height);
+        const auto startCol = (raster->columns - seedCols) / 2;
+        const auto startRow = (raster->rows - seedRows) / 2;
+        const uint64_t featureBytes = uint64_t(selection.featureWidth) * selection.featureHeight * 3;
+        const auto decodedBytes = [&](const PreviewAsset &asset)
+        {
+            return asset.verifyContent
+                ? uint64_t(asset.expectedWidth) * asset.expectedHeight * 3
+                : featureBytes;
+        };
         struct Material
         {
             const PreviewAsset *source;
             uint32_t key = 0;
-            std::vector<size_t> display;
+            std::vector<size_t> display, seed;
         };
         std::vector<Material> materials;
         std::unordered_map<int, size_t> indices;
@@ -574,13 +607,17 @@ struct EditorFrame
             }
             if (indices.try_emplace(id, materials.size()).second)
             {
-                materials.push_back({&asset->second, 0, {}});
+                materials.push_back({&asset->second, 0, {}, {}});
             }
             const auto column = int(position % raster->columns), row = int(position / raster->columns);
             const auto area = overviewRegion(column, row);
             if (!area.empty())
             {
                 materials[indices.at(id)].display.push_back(position);
+            }
+            if (column >= startCol && column < startCol + seedCols && row >= startRow && row < startRow + seedRows)
+            {
+                materials[indices.at(id)].seed.push_back(position);
             }
         }
 
@@ -597,17 +634,36 @@ struct EditorFrame
         const auto workers = static_cast<unsigned>(std::min<size_t>(cpuLimit(requestedThreads), materials.size()));
         WorkerPool pool(std::max(1u, workers));
         const auto tileBytes = uint64_t(raster->width) * raster->height * 3;
-        // 首次发布只保留中心工作集，后台高清有自己的调度时机。
-        const auto view = viewport.empty() ? image.size() : viewport;
-        const auto seedCols = std::min<int64_t>(raster->columns, 1 + int64_t(view.width) / raster->width);
-        const auto seedRows = std::min<int64_t>(raster->rows, 1 + int64_t(view.height) / raster->height);
-        const auto startCol = (raster->columns - seedCols) / 2;
-        const auto startRow = (raster->rows - seedRows) / 2;
-        const auto originalBytes = uint64_t(selection.featureWidth) * selection.featureHeight * 3;
-        const auto seedBytes = std::min<uint64_t>(overviewCacheBudget(memoryPercent, 0),
-            uint64_t(seedCols) * seedRows * (tileBytes + originalBytes));
         detailTiles = raster->decodedCache();
+        std::vector<size_t> centerMaterials;
+        for (size_t i = 0; i < materials.size(); ++i)
+        {
+            if (!materials[i].seed.empty())
+            {
+                centerMaterials.push_back(i);
+            }
+        }
+        uint64_t seedBytes = 0;
+        for (const auto index : centerMaterials)
+        {
+            const auto demand = tileBytes + decodedBytes(*materials[index].source);
+            seedBytes += std::min(demand, UINT64_MAX - seedBytes);
+        }
+        seedBytes = std::min<uint64_t>(overviewCacheBudget(memoryPercent, 0), seedBytes);
         detailTiles->setBudget(static_cast<size_t>(seedBytes));
+        bool centerReady = centerMaterials.empty();
+        bool overviewReady = composed == total;
+        if (overviewReady)
+        {
+            runtime.metric("editorPreviewOverviewReadyMs", 0);
+        }
+        if (centerReady)
+        {
+            runtime.metric("editorPreviewCenterReadyMs", 0);
+        }
+        std::atomic<uint64_t> materialReadMicros{0};
+        std::atomic<uint64_t> snapshotAppendMicros{0};
+        std::atomic<uint64_t> overviewComposeMicros{0};
 
         size_t concurrency = 1;
         size_t bestConcurrency = 1;
@@ -626,7 +682,8 @@ struct EditorFrame
             {
                 const auto &asset = *materials[last].source;
                 const auto compressed = asset.bytes <= uintmax_t(INT_MAX) ? asset.bytes : 0;
-                const auto demand = compressed + tileBytes + originalBytes;
+                const auto decoded = decodedBytes(asset);
+                const auto demand = compressed + tileBytes + decoded;
                 if (last > first && demand > budget - reserved)
                 {
                     break;
@@ -664,13 +721,26 @@ struct EditorFrame
                         read.bytes.set_value({});
                         return;
                     }
-                    const auto bytes = std::make_shared<const std::vector<uint8_t>>(captureMaterial(*material.source));
+                    const auto readStarted = Clock::now();
+                    auto captured = captureMaterial(*material.source);
+                    materialReadMicros.fetch_add(static_cast<uint64_t>(std::chrono::duration_cast<
+                        std::chrono::microseconds>(Clock::now() - readStarted).count()), std::memory_order_relaxed);
+                    const auto bytes = std::make_shared<const std::vector<uint8_t>>(std::move(captured));
                     // 写入和合成各自持有压缩字节，磁盘素材不需要从快照重读。
                     read.bytes.set_value(bytes);
                     delivered = true;
-                    if (!material.display.empty() && !bytes->empty())
+                    if ((!material.display.empty() || !material.seed.empty() || material.source->verifyContent) &&
+                        !bytes->empty())
                     {
+                        const auto composeStarted = Clock::now();
                         auto pixels = decodeSnapshot(*bytes, {});
+                        if (material.source->verifyContent &&
+                            (pixels.empty() || pixels.cols != material.source->expectedWidth ||
+                             pixels.rows != material.source->expectedHeight))
+                        {
+                            throw std::runtime_error("project material decode or dimension mismatch: " +
+                                                     material.source->path);
+                        }
                         for (const auto position : material.display)
                         {
                             if (stopped.load(std::memory_order_relaxed))
@@ -679,14 +749,14 @@ struct EditorFrame
                             }
                             runtime.checkCanceled();
                             paintPixels(position, pixels);
-                            const auto row = int64_t(position / raster->columns);
-                            const auto column = int64_t(position % raster->columns);
-                            if (!pixels.empty() && row >= startRow && row < startRow + seedRows &&
-                                column >= startCol && column < startCol + seedCols)
-                            {
-                                read.seed = pixels;
-                            }
                         }
+                        if (!pixels.empty() && !material.seed.empty())
+                        {
+                            read.seed = std::move(pixels);
+                        }
+                        overviewComposeMicros.fetch_add(static_cast<uint64_t>(std::chrono::duration_cast<
+                            std::chrono::microseconds>(Clock::now() - composeStarted).count()),
+                            std::memory_order_relaxed);
                     }
                 }
                 catch (...)
@@ -707,7 +777,11 @@ struct EditorFrame
                     auto bytes = ready[index].get();
                     if (bytes)
                     {
+                        const auto appendStarted = Clock::now();
                         materials[first + index].key = appendTile(bytes, output);
+                        snapshotAppendMicros.fetch_add(static_cast<uint64_t>(std::chrono::duration_cast<
+                            std::chrono::microseconds>(Clock::now() - appendStarted).count()),
+                            std::memory_order_relaxed);
                     }
                 }
             }
@@ -739,6 +813,26 @@ struct EditorFrame
                     }
                 }
                 composed += materials[first + index].display.size();
+            }
+            if (!overviewReady && composed >= total)
+            {
+                overviewReady = true;
+                runtime.metric("editorPreviewOverviewReadyMs", std::chrono::duration<double, std::milli>(
+                    Clock::now() - captureStartedAt).count());
+            }
+            if (!centerReady)
+            {
+                centerReady = std::all_of(centerMaterials.begin(), centerMaterials.end(), [&](size_t index)
+                {
+                    const auto key = materials[index].key;
+                    return key && (detailTiles->find(static_cast<int>(key), 0, 0) ||
+                                   detailTiles->find(static_cast<int>(key), tileSize.width, tileSize.height));
+                });
+                if (centerReady)
+                {
+                    runtime.metric("editorPreviewCenterReadyMs", std::chrono::duration<double, std::milli>(
+                        Clock::now() - captureStartedAt).count());
+                }
             }
             // 合并多批样本再试探，避免单张素材的尺寸或文件缓存扰动使并发在最低档反复跳动。
             if (reads.size() == concurrency && workers > 1)
@@ -775,6 +869,17 @@ struct EditorFrame
             }
             first = last;
             runtime.advance("tiles", composed, total, "tiles");
+        }
+
+        runtime.metric("editorPreviewMaterialReadVerifyMs",
+                       double(materialReadMicros.load(std::memory_order_relaxed)) / 1000);
+        runtime.metric("editorPreviewSnapshotAppendMs",
+                       double(snapshotAppendMicros.load(std::memory_order_relaxed)) / 1000);
+        runtime.metric("editorPreviewMaterialComposeMs",
+                       double(overviewComposeMicros.load(std::memory_order_relaxed)) / 1000);
+        if (!centerReady)
+        {
+            runtime.metric("editorPreviewCenterReadyMs", -1);
         }
 
         sharedTiles.reserve(indices.size());
@@ -833,17 +938,24 @@ struct EditorFrame
             {
                 throw std::invalid_argument("editor preview requires an empty temporary directory");
             }
-            const LibraryAccess access(selection.dbPath, false);
-            if (!access.acquired())
+            std::unique_ptr<LibraryAccess> access;
+            if (!selection.dbPath.empty())
             {
-                throw std::runtime_error(access.error());
+                access = std::make_unique<LibraryAccess>(selection.dbPath, false);
+                if (!access->acquired())
+                {
+                    throw std::runtime_error(access->error());
+                }
             }
             const auto captureStarted = Clock::now();
             try
             {
                 PreviewMaterialWriter output(raster->file, *raster->materials, memoryPercent);
                 capture(selection, output, runtime, renderConfig.threads, memoryPercent, viewport);
+                const auto closeStarted = Clock::now();
                 diskBytes = output.close();
+                runtime.metric("editorPreviewSnapshotCloseMs", std::chrono::duration<double, std::milli>(
+                    Clock::now() - closeStarted).count());
                 runtime.checkCanceled();
             }
             catch (...)
@@ -968,6 +1080,81 @@ EditorTileSpan EditorTileSpan::fromMemory(std::vector<uint8_t> &&bytes)
 size_t editorSnapshotResidentBytes()
 {
     return residentMaterials.load(std::memory_order_relaxed);
+}
+
+EditorPreviewResult buildEditorPreview(EditorPreviewLayout layout, RuntimeContext &runtime, int memoryPercent)
+{
+    const auto cellCount = uint64_t(layout.columns) * layout.rows;
+    if (layout.columns <= 0 || layout.rows <= 0 || cellCount > uint64_t(INT_MAX) ||
+        layout.imageIds.size() != cellCount || layout.matchTileWidth <= 0 || layout.matchTileHeight <= 0 ||
+        layout.snapshot.empty())
+    {
+        throw std::invalid_argument("invalid editor preview layout");
+    }
+
+    MosaicSelection selection;
+    selection.columns = layout.columns;
+    selection.rows = layout.rows;
+    selection.featureWidth = layout.matchTileWidth;
+    selection.featureHeight = layout.matchTileHeight;
+    selection.dbPath = layout.libraryPath;
+    selection.imageIds = std::move(layout.imageIds);
+    selection.referencePixels = layout.referencePixels;
+    selection.assets.reserve(layout.materials.size());
+    for (const auto &material : layout.materials)
+    {
+        if (material.id <= 0 || material.path.empty() ||
+            (material.verifyContent && (material.sha256.size() != 64 || material.bytes == 0 ||
+                                         material.width <= 0 || material.height <= 0)) ||
+            !selection.assets.emplace(material.id, PreviewAsset{}).second)
+        {
+            throw std::invalid_argument("invalid editor preview material");
+        }
+        auto &asset = selection.assets.at(material.id);
+        asset.path = material.path;
+        asset.hash = material.sha256;
+        asset.bytes = material.bytes;
+        asset.modified = material.modified;
+        asset.available = material.available;
+        asset.verifyContent = material.verifyContent;
+        asset.expectedWidth = material.width;
+        asset.expectedHeight = material.height;
+    }
+    for (const auto id : layout.imageIds)
+    {
+        if (id < 0 || (id > 0 && !selection.assets.count(id)))
+        {
+            throw std::invalid_argument("editor preview layout references an unknown material");
+        }
+    }
+    if (layout.config.overlayStrength > 0 && !layout.referencePixels)
+    {
+        throw std::invalid_argument("editor preview requires reference pixels for overlay");
+    }
+
+    MosaicRequest request;
+    request.config = layout.config;
+    EditorFrame frame;
+    frame.compose(selection, request, layout.snapshot, runtime, memoryPercent, layout.viewportPixels);
+    runtime.checkCanceled();
+
+    EditorPreviewResult result;
+    result.status = runtimeResult(ServiceResult::success(), runtime);
+    result.overview = std::make_shared<const cv::Mat>(frame.image);
+    result.reference = layout.referencePixels;
+    result.snapshot = frame.raster->file.parent_path();
+    result.raster = std::move(frame.raster);
+    result.detailTiles = std::move(frame.detailTiles);
+    result.cells = std::move(frame.cells);
+    result.imageIds = std::move(selection.imageIds);
+    result.tiles = std::move(frame.tiles);
+    result.seed = layout.seed;
+    result.columns = layout.columns;
+    result.rows = layout.rows;
+    result.tileWidth = frame.tileSize.width;
+    result.tileHeight = frame.tileSize.height;
+    result.layout = std::move(layout.layout);
+    return result;
 }
 
 bool EditorTileRaster::canSpillMaterials() const

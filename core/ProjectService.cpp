@@ -15,6 +15,7 @@
 #include "third_party/picosha2/picosha2.h"
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <fstream>
 #include <set>
 #include <unordered_map>
@@ -927,6 +928,148 @@ ServiceResult ProjectService::pack(const ProjectRequest &request, RuntimeContext
     {
         runtime.discardArtifacts();
         return runtimeResult(runtimeFailure(runtime, 1, error.what(), "project_pack_failed"), runtime);
+    }
+}
+
+EditorPreviewResult ProjectService::preview(const ProjectRequest &request, RuntimeContext &runtime, int memoryPercent,
+                                             cv::Size viewportPixels) const
+{
+    try
+    {
+        std::lock_guard<std::mutex> lock(pipelineMutex());
+        runtime.stage("reading_project");
+        const auto validationStarted = std::chrono::steady_clock::now();
+        const auto project = loadProject(request.projectPath, &runtime);
+        const auto &manifest = project.manifest;
+        auto config = request.config;
+        if (!request.outputTileExplicit)
+        {
+            config.nativeTileW = manifest["outputTile"][0];
+            config.nativeTileH = manifest["outputTile"][1];
+        }
+        if (!request.blendExplicit)
+        {
+            config.overlayStrength = manifest["appearance"]["targetBlend"];
+        }
+        config.seed = config.seed.value_or(manifest["seed"].get<uint32_t>());
+        MosaicRequest validation;
+        validation.inputPath = "target.png";
+        validation.outputPath = request.outputPath;
+        validation.config = config;
+        std::string error;
+        if (!validateMosaicRequest(validation, error))
+        {
+            throw std::invalid_argument(error);
+        }
+        config = validation.config;
+
+        const int columns = manifest["grid"]["columns"];
+        const int rows = manifest["grid"]["rows"];
+        const auto &selection = manifest["layout"];
+        const auto preparation = targetConfig(manifest);
+        config.tileW = preparation.tileW;
+        config.tileH = preparation.tileH;
+        config.outW = preparation.outW;
+        config.outH = preparation.outH;
+
+        const auto targetName = manifest["target"].get<std::string>();
+        std::unordered_map<std::string, const json *> resourcesByName;
+        resourcesByName.reserve(manifest["resources"].size());
+        for (const auto &resource : manifest["resources"])
+        {
+            resourcesByName.emplace(resource["path"].get<std::string>(), &resource);
+        }
+
+        std::unordered_map<std::string, int> materialIds;
+        std::vector<EditorPreviewMaterial> materials;
+        std::vector<int> imageIds;
+        imageIds.reserve(selection.size());
+        for (const auto &cell : selection)
+        {
+            runtime.checkCanceled();
+            const auto index = cell.get<int>();
+            if (index < 0)
+            {
+                imageIds.push_back(0);
+                continue;
+            }
+            const auto path = manifest["assets"][index]["path"].get<std::string>();
+            auto [entry, inserted] = materialIds.try_emplace(path, static_cast<int>(materials.size()) + 1);
+            if (inserted)
+            {
+                const auto &asset = manifest["assets"][index];
+                const auto &resource = *resourcesByName.at(path);
+                materials.push_back({entry->second,
+                    pathToUtf8(resourcePath(project.root, path)),
+                    resource["sha256"].get<std::string>(), resource["bytes"].get<uint64_t>(),
+                    asset["width"].get<int>(), asset["height"].get<int>(), {}, true, true});
+            }
+            imageIds.push_back(entry->second);
+        }
+
+        runtime.stage("validating_project");
+        cv::Mat target;
+        std::set<std::string> usedAssets;
+        for (const auto &material : materialIds)
+        {
+            usedAssets.insert(material.first);
+        }
+        std::vector<ResourceCheck> checks;
+        checks.reserve(manifest["resources"].size());
+        for (const auto &resource : manifest["resources"])
+        {
+            const auto &name = resource["path"].get_ref<const std::string &>();
+            // 已选素材会在快照读取时校验摘要并解码，其余资源在此完整校验。
+            if (name != targetName && usedAssets.count(name))
+            {
+                continue;
+            }
+            checks.push_back({&resource, name == targetName ? &target : nullptr});
+        }
+        verifyResources(project, checks, true, config.threads, runtime);
+        verifySnapshot(project);
+
+        TargetGeometry geometry;
+        if (!resolveTargetGeometry(target.cols, target.rows, config, geometry, error) ||
+            geometry.columns != columns || geometry.rows != rows)
+        {
+            throw std::invalid_argument("prepared target dimensions do not match project grid");
+        }
+        resizeTarget(target, geometry);
+        padTarget(target, config, columns, rows);
+        const auto validationMs = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - validationStarted).count();
+        runtime.metric("portablePreviewValidationMs", validationMs);
+
+        EditorPreviewLayout layout;
+        layout.config = config;
+        layout.snapshot = u8path(request.outputPath);
+        layout.layout = request.projectPath;
+        layout.seed = *config.seed;
+        layout.columns = columns;
+        layout.rows = rows;
+        layout.matchTileWidth = preparation.tileW;
+        layout.matchTileHeight = preparation.tileH;
+        layout.viewportPixels = viewportPixels;
+        layout.referencePixels = std::make_shared<const cv::Mat>(std::move(target));
+        layout.imageIds = std::move(imageIds);
+        layout.materials = std::move(materials);
+        auto result = buildEditorPreview(std::move(layout), runtime, memoryPercent);
+        const auto metrics = runtime.snapshot().metrics;
+        if (const auto found = metrics.find("editorPreviewOverviewReadyMs"); found != metrics.end())
+        {
+            runtime.metric("portablePreviewOverviewReadyMs", validationMs + found->second);
+        }
+        if (const auto found = metrics.find("editorPreviewCenterReadyMs"); found != metrics.end())
+        {
+            runtime.metric("portablePreviewCenterReadyMs", found->second < 0 ? -1 : validationMs + found->second);
+        }
+        result.status.runtime = runtime.snapshot();
+        return result;
+    }
+    catch (const std::exception &error)
+    {
+        return {runtimeResult(runtimeFailure(runtime, 1, error.what(), "project_preview_failed"), runtime)};
     }
 }
 
