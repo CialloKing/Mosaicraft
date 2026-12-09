@@ -502,10 +502,6 @@
         <translation>Tile cache across projects: %1 MiB / automatic budget %2 MiB</translation>
     </message>
     <message>
-        <source>高清贴图已就绪</source>
-        <translation>Full-resolution tiles ready</translation>
-    </message>
-    <message>
         <source>高清贴图 · %L1 / %L2 · %3%</source>
         <translation>Full-resolution tiles · %L1 / %L2 · %3%</translation>
     </message>

@@ -522,11 +522,7 @@ void MainWindow::refreshCanvas(bool preserveView)
             }
             const auto total = image->visibleRegions.size();
             const auto ready = image->visibleReady;
-            if (image->walk.pending())
-            {
-                ui->canvasProgress->setText(tr("高清贴图已就绪"));
-            }
-            else if (total > ready)
+            if (!image->walk.pending() && total > ready)
             {
                 ui->canvasProgress->setText(tr("高清贴图 · %L1 / %L2 · %3%")
                     .arg(ready).arg(total).arg(static_cast<int>(100.0 * ready / total)));
