@@ -230,11 +230,11 @@ bool editLibraryEntry(QWidget *parent, LibraryEntry &entry, bool creating, bool 
     const auto updateRows = [&] {
         const bool managed = kind->currentData().toBool();
         description->setText(managed ? dialogText("从原始素材目录建库，之后在图库页手动同步来源。")
-                                     : dialogText("建库后可从其他目录增量追加素材。"));
+                                     : dialogText("建库后可从其他目录增量追加素材，追加时沿用此处的裁剪设置。"));
         form->setRowVisible(source->parentWidget(), creating || managed);
         form->setRowVisible(dimensions, creating || managed);
-        form->setRowVisible(crop, (creating || managed) && crop->count() > 1);
-        form->setRowVisible(device, (creating || managed) && crop->currentData() != "center");
+        form->setRowVisible(crop, !normalizeOnly && crop->count() > 1);
+        form->setRowVisible(device, !normalizeOnly && crop->currentData() != "center");
     };
     QObject::connect(kind, &QComboBox::currentIndexChanged, &dialog, updateRows);
     QObject::connect(crop, &QComboBox::currentIndexChanged, &dialog, updateRows);
@@ -319,6 +319,9 @@ bool editLibraryEntry(QWidget *parent, LibraryEntry &entry, bool creating, bool 
         {
             entry.source = input;
             entry.options.size = {width->value(), height->value()};
+        }
+        if (!normalizeOnly)
+        {
             entry.options.cropMode = crop->currentData().toString();
             entry.options.cropDevice = device->currentData().toString();
         }
