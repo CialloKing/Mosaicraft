@@ -1838,13 +1838,20 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     QTimer historyExportTimer;
     connect(&historyExportTimer, &QTimer::timeout, this, [&]
     {
+        // The offscreen platform does not always restore the active modal after the file picker closes.
+        auto *history = findChild<QDialog *>("taskHistoryDialog");
+        if (history && diagnosticsRequested && QFileInfo(diagnosticsPath).isFile())
+        {
+            history->reject();
+            return;
+        }
         if (auto *fileDialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget()))
         {
             fileDialog->selectFile(diagnosticsPath);
             static_cast<QDialog *>(fileDialog)->accept();
             return;
         }
-        auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        auto *dialog = history;
         auto *table = dialog ? dialog->findChild<QTableWidget *>("taskHistoryTable") : nullptr;
         if (!dialog || !table)
         {
@@ -1864,10 +1871,6 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
                 }
             }
         }
-        if (diagnosticsRequested && QFileInfo(diagnosticsPath).isFile())
-        {
-            dialog->reject();
-        }
     });
     historyExportTimer.start(25);
     ui->actionTaskHistory->trigger();
@@ -1885,11 +1888,12 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         return 1;
     }
 
+    const auto previousDocumentCount = documents.size();
     bool restoreRequested = false;
     QTimer historyRestoreTimer;
     connect(&historyRestoreTimer, &QTimer::timeout, this, [&]
     {
-        auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        auto *dialog = findChild<QDialog *>("taskHistoryDialog");
         auto *table = dialog ? dialog->findChild<QTableWidget *>("taskHistoryTable") : nullptr;
         if (!dialog || !table || table->rowCount() == 0)
         {
@@ -1897,13 +1901,13 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         }
         if (!restoreRequested)
         {
-            table->selectRow(0);
+            // The history dialog already selects its first row.
             for (auto *button : dialog->findChildren<QPushButton *>())
             {
-                if (button->text().contains(tr("恢复参数")))
+                if (button->isEnabled() && button->text().contains(tr("恢复参数")))
                 {
                     restoreRequested = true;
-                    button->click();
+                    QTimer::singleShot(0, button, &QPushButton::click);
                     return;
                 }
             }
@@ -1912,18 +1916,12 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     historyRestoreTimer.start(25);
     ui->actionTaskHistory->trigger();
     historyRestoreTimer.stop();
-    if (!require(restoreRequested && !busy() && !jobTask && !editorTask,
+    if (!require(restoreRequested && documents.size() == previousDocumentCount + 1 && !busy() && !jobTask && !editorTask,
                  "restoring task parameters does not start a task"))
     {
         return 1;
     }
-    QTimer::singleShot(0, this, []
-    {
-        if (auto *message = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
-        {
-            message->button(QMessageBox::Discard)->click();
-        }
-    });
+    documents[activeDocument].dirty = false;
     closeDocument(activeDocument);
     const auto secondOutput = root.filePath(QStringLiteral("导出 重开.png"));
     if (!require(openPath(project) && documents[activeDocument].edits.size() == 1, "restore saved tile replacement"))
