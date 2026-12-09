@@ -4,6 +4,8 @@
 #include "MainWindow.h"
 #include "PreviewImage.h"
 #include "core/DesktopPreviewMemory.h"
+#include "core/MosaicPlanning.h"
+#include "core/NumericParsing.h"
 #include "ui_MainWindow.h"
 
 #include <QAbstractButton>
@@ -11,6 +13,7 @@
 #include <QCache>
 #include <QFileInfo>
 #include <QGraphicsScene>
+#include <QInputDialog>
 #include <QJsonDocument>
 #include <QLocale>
 #include <QMessageBox>
@@ -146,13 +149,42 @@ void MainWindow::setupEditor()
     connectRatio(ui->tileWidth, ui->tileHeight, ui->tileLock);
     fields = {ui->matchWidth, ui->matchHeight, ui->matchLock, ui->targetWidth, ui->targetHeight, ui->targetLock,
               ui->tileWidth, ui->tileHeight, ui->tileLock, ui->candidates, ui->randomTop, ui->lightnessRange,
-              ui->scoreMode, ui->seedEdit, ui->labWeight, ui->gridWeight, ui->tinyWeight, ui->edgeWeight,
+              ui->scoreMode, ui->seedEdit, ui->labWeight, ui->gridWeight, ui->tinyWeight, ui->edgeWeight, ui->lbpWeight,
               ui->neighborWindow, ui->neighborPenalty, ui->reusePenalty, ui->adaptiveWeights};
 
     connect(ui->projectTabs, &QTabBar::currentChanged, this, &MainWindow::showDocument);
     connect(ui->projectTabs, &QTabBar::tabCloseRequested, this, &MainWindow::closeDocument);
     connect(ui->newTabButton, &QToolButton::clicked, this, &MainWindow::newDocument);
     connect(ui->generatePreviewButton, &QPushButton::clicked, this, &MainWindow::generatePreview);
+    connect(ui->targetScale, &QToolButton::clicked, this, [this]
+    {
+        const auto source = documents[activeDocument].sourceSize;
+        bool accepted = false;
+        const auto input = QInputDialog::getText(this, tr("调整目标图尺寸"),
+            tr("输入百分比或尺寸，例如 50%、1920xauto 或 autox1080。"),
+            QLineEdit::Normal, QStringLiteral("100%"), &accepted);
+        if (!accepted)
+        {
+            return;
+        }
+        mosaicraft::MosaicEngine::Config config;
+        mosaicraft::TargetGeometry geometry;
+        std::string error;
+        if (!mosaicraft::parseTargetSize(input.trimmed().toStdString(), config.outW, config.outH, config.targetPercentMilli) ||
+            !mosaicraft::resolveTargetGeometry(source.width(), source.height(), config, geometry, error))
+        {
+            QMessageBox::warning(this, windowTitle(), tr("目标图尺寸无效或超出范围。"));
+            return;
+        }
+        // 成对更新尺寸，避免宽高锁在更新期间重算另一边。
+        {
+            const QSignalBlocker width(ui->targetWidth), height(ui->targetHeight);
+            ui->targetWidth->setValue(geometry.width);
+            ui->targetHeight->setValue(geometry.height);
+        }
+        updateEditorAspectRatios();
+        formChanged();
+    });
     connect(ui->targetModeButton, &QToolButton::clicked, this, [this] { setViewMode(ViewMode::Target); });
     connect(ui->resultModeButton, &QToolButton::clicked, this, [this] { setViewMode(ViewMode::Result); });
     connect(ui->compareModeButton, &QToolButton::clicked, this, [this] { setViewMode(ViewMode::Compare); });
@@ -242,14 +274,14 @@ void MainWindow::updateEditorControls()
     ui->matchingCard->setEnabled(!portable);
     ui->advancedMatchingCard->setEnabled(!portable);
     for (QWidget *widget : QList<QWidget *>{ui->targetSizeLabel, ui->targetWidth, ui->targetHeight, ui->targetLock,
-                                          ui->matchSizeLabel, ui->matchWidth, ui->matchHeight, ui->matchLock})
+                                          ui->targetScale, ui->matchSizeLabel, ui->matchWidth, ui->matchHeight, ui->matchLock})
     {
         widget->setEnabled(!portable);
     }
     const bool manual = !ui->adaptiveWeights->isChecked();
-    for (QWidget *widget : QList<QWidget *>{ui->labWeight, ui->gridWeight, ui->tinyWeight, ui->edgeWeight,
+    for (QWidget *widget : QList<QWidget *>{ui->labWeight, ui->gridWeight, ui->tinyWeight, ui->edgeWeight, ui->lbpWeight,
                                           ui->neighborWindow, ui->neighborPenalty, ui->reusePenalty,
-                                          ui->labLabel, ui->gridLabel, ui->tinyLabel, ui->edgeLabel,
+                                          ui->labLabel, ui->gridLabel, ui->tinyLabel, ui->edgeLabel, ui->lbpLabel,
                                           ui->neighborWindowLabel, ui->neighborPenaltyLabel, ui->reusePenaltyLabel})
     {
         widget->setEnabled(manual);

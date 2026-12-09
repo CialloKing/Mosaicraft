@@ -238,6 +238,7 @@ mosaicraft::MosaicRequest MainWindow::buildMosaicRequest(const Document &documen
     config.gridWeight = ui->gridWeight->value();
     config.tinyWeight = ui->tinyWeight->value();
     config.edgeWeight = ui->edgeWeight->value();
+    config.lbpWeight = ui->lbpWeight->value();
     config.scoreMode = parseScoreMode(ui->scoreMode->currentData().toString().toStdString());
     config.adaptiveWeights = ui->adaptiveWeights->isChecked();
     config.analyze = ui->analyzeExport->isChecked();
