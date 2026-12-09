@@ -2,6 +2,7 @@
 #include "Dialogs.h"
 #include "DimensionEdit.h"
 #include "MainWindow.h"
+#include "core/ApiJson.h"
 #include "PreviewImage.h"
 #include "core/DesktopPreviewMemory.h"
 #include "core/MosaicPlanning.h"
@@ -1106,16 +1107,23 @@ void MainWindow::startEditorTask(const QString &operation, DesktopTasks::Work wo
         message = tr("正在计算匹配误差…");
     }
     setTaskMessage(message);
-    taskCancel->setVisible(operation == "heatmap" || operation == "restore");
+    taskCancel->setVisible(operation != "candidates" && operation != "replace");
     taskCancel->setEnabled(true);
     updateEditorControls();
     updateOutputControls();
+    std::optional<DesktopTaskRecord> record;
+    if (request && (operation == "preview" || operation == "export"))
+    {
+        const auto destination = operation == "export" ? QString::fromStdString(request->outputPath) : QString{};
+        record = documentTaskRecord(operation == "export" ? "mosaic-export" : "mosaic-preview", destination,
+                                    mosaicraft::mosaicRequestToJson(*request), ui->monitorExport->isChecked());
+    }
     editorTask = submitTask(std::move(work), [this, request = std::move(request), edit = std::move(edit),
                                             nextEdits = std::move(nextEdits), direction]
         (quint64 id, DesktopTaskResult result) mutable
     {
         finishEditorTask(id, std::move(result), std::move(request), std::move(edit), std::move(nextEdits), direction);
-    });
+    }, false, std::move(record));
 }
 
 void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,

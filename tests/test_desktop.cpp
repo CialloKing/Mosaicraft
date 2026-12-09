@@ -22,6 +22,7 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QGraphicsScene>
 #include <QIcon>
@@ -48,6 +49,7 @@
 #include <QTimer>
 #include <QTableWidget>
 #include <QTranslator>
+#include <QInputDialog>
 
 #include <cstdio>
 #include <QWheelEvent>
@@ -1162,7 +1164,17 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
                          taskProgress->maximum() == 100 && value > 0 &&
                          taskCounts->text().contains("3 / 3 张");
     });
-    const bool checked = waitForWork([&] { checkSelectedLibrary(); });
+    const bool checked = waitForWork([&]
+    {
+        QTimer::singleShot(0, this, []
+        {
+            if (auto *mode = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+            {
+                mode->defaultButton()->click();
+            }
+        });
+        checkSelectedLibrary();
+    });
     disconnect(progressConnection);
     if (!require(checked && checkProgress && libraries.find(independent.id)->check["ok"].toBool(),
                  "library check shows completed image counts in its own window"))
@@ -1185,12 +1197,40 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     }
     showLibraryWindow();
     const auto asset = QFileInfo(independentDb).dir().filePath("000000.png");
-    if (!require(QFile::remove(asset) && waitForWork([&] { checkSelectedLibrary(); }) &&
-                 !libraries.find(independent.id)->check["ok"].toBool() &&
-                 libraries.find(independent.id)->check["health"].toObject()["missingFiles"].toInt() == 1 &&
-                 waitForWork([&] { showLibraryReport(); }) && libraryUi->libraryViews->currentWidget() == libraryUi->libraryReportPage,
+    const bool removedAsset = QFile::remove(asset);
+    const bool checkedMissingAsset = removedAsset && waitForWork([&]
+    {
+        QTimer::singleShot(0, this, []
+        {
+            if (auto *mode = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+            {
+                mode->defaultButton()->click();
+            }
+        });
+        checkSelectedLibrary();
+    });
+    const auto *checkedLibrary = libraries.find(independent.id);
+    const bool missingAssetReported = checkedLibrary && !checkedLibrary->check["ok"].toBool() &&
+        checkedLibrary->check["health"].toObject()["missingFiles"].toInt() == 1;
+    bool reportOpened = false;
+    if (checkedMissingAsset && missingAssetReported)
+    {
+        QTimer::singleShot(0, this, []
+        {
+            if (auto *dialog = qobject_cast<QInputDialog *>(QApplication::activeModalWidget()))
+            {
+                dialog->accept();
+            }
+        });
+        reportOpened = waitForWork([&] { showLibraryReport(); });
+    }
+    if (!require(removedAsset && checkedMissingAsset && missingAssetReported && reportOpened &&
+                 libraryUi->libraryViews->currentWidget() == libraryUi->libraryReportPage,
                  "a failed integrity check retains counts and the report opens"))
     {
+        qWarning() << "missing asset check diagnostics" << removedAsset << checkedMissingAsset << missingAssetReported
+                   << (checkedLibrary ? checkedLibrary->check : QJsonObject{}) << reportOpened
+                   << libraryUi->libraryViews->currentWidget()->objectName();
         return 1;
     }
     qint64 covered = 0;
@@ -1721,6 +1761,7 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     }
     const auto output = root.filePath(QStringLiteral("导出 成品.png"));
     ui->outputPath->setText(output);
+    ui->monitorExport->setChecked(true);
     switchWorkspace(Workspace::Export);
     QApplication::processEvents();
     const auto exportZoom = ui->exportPreview->transform().m11();
@@ -1734,10 +1775,11 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         return qAbs(a.red() - b.red()) + qAbs(a.green() - b.green()) + qAbs(a.blue() - b.blue()) <= 18;
     };
     bool exporting = false;
-    if (!require(waitForWork([&] {
+    const bool exportIdle = waitForWork([&] {
                      exportDocument();
                      exporting = ui->exportProgress->maximum() == 0 && ui->summaryState->text() == tr("正在导出作品…");
-                 }) && exporting && ui->exportProgress->value() == 1 && ui->exportProgressPercent->text() == "100%" &&
+                 });
+    if (!require(exportIdle && exporting && ui->exportProgress->value() == 1 && ui->exportProgressPercent->text() == "100%" &&
                  ui->summaryState->text().startsWith(tr("导出完成")) &&
                  matchesReplacement(output) && ui->exportPreview->hasImage(),
                  "export uses the manually selected tile") ||
@@ -1747,6 +1789,130 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         qWarning().noquote() << logOutput->toPlainText();
         return 1;
     }
+
+    nlohmann::json storedHistory;
+    bool historyRecordFound = false;
+    bool historyHasRequest = false;
+    bool historyHasStages = false;
+    bool historyHasResources = false;
+    if (tasks.history(storedHistory) && storedHistory.is_array())
+    {
+        for (const auto &item : storedHistory)
+        {
+            if (!item.is_object() || item.value("type", "") != "mosaic-export")
+            {
+                continue;
+            }
+            historyRecordFound = true;
+            historyHasRequest = item.contains("request") && item["request"].is_object();
+            historyHasStages = item.contains("stages") && item["stages"].is_array() && !item["stages"].empty();
+            historyHasResources = item.contains("runtime") && item["runtime"].is_object() &&
+                item["runtime"].contains("resources") && item["runtime"]["resources"].is_object() &&
+                item["runtime"]["resources"].value("samples", nlohmann::json::array()).is_array() &&
+                !item["runtime"]["resources"]["samples"].empty();
+            if (historyHasRequest && historyHasStages && historyHasResources)
+            {
+                break;
+            }
+        }
+    }
+    if (!require(historyRecordFound && historyHasRequest && historyHasStages && historyHasResources,
+                 "export history stores request, stage timings, and resource samples"))
+    {
+        return 1;
+    }
+
+    const auto diagnosticsPath = root.filePath(QStringLiteral("mosaicraft-diagnostics.json"));
+    bool historyTableShown = false;
+    bool diagnosticsRequested = false;
+    QTimer historyExportTimer;
+    connect(&historyExportTimer, &QTimer::timeout, this, [&]
+    {
+        if (auto *fileDialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget()))
+        {
+            fileDialog->selectFile(diagnosticsPath);
+            static_cast<QDialog *>(fileDialog)->accept();
+            return;
+        }
+        auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        auto *table = dialog ? dialog->findChild<QTableWidget *>("taskHistoryTable") : nullptr;
+        if (!dialog || !table)
+        {
+            return;
+        }
+        historyTableShown = table->rowCount() > 0;
+        if (!diagnosticsRequested)
+        {
+            for (auto *button : dialog->findChildren<QPushButton *>())
+            {
+                if (button->text().contains(tr("导出诊断 JSON")))
+                {
+                    diagnosticsRequested = true;
+                    button->click();
+                    return;
+                }
+            }
+        }
+        if (diagnosticsRequested && QFileInfo(diagnosticsPath).isFile())
+        {
+            dialog->reject();
+        }
+    });
+    historyExportTimer.start(25);
+    ui->actionTaskHistory->trigger();
+    historyExportTimer.stop();
+    bool diagnosticsValid = false;
+    if (QFile diagnostics(diagnosticsPath); diagnostics.open(QIODevice::ReadOnly))
+    {
+        const auto document = QJsonDocument::fromJson(diagnostics.readAll());
+        diagnosticsValid = document.isObject() && document.object()["schemaVersion"].toInt() == 1 &&
+            document.object()["tasks"].isArray() && !document.object()["tasks"].toArray().isEmpty();
+    }
+    if (!require(historyTableShown && diagnosticsRequested && diagnosticsValid,
+                 "task history displays the export and writes diagnostic JSON"))
+    {
+        return 1;
+    }
+
+    bool restoreRequested = false;
+    QTimer historyRestoreTimer;
+    connect(&historyRestoreTimer, &QTimer::timeout, this, [&]
+    {
+        auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        auto *table = dialog ? dialog->findChild<QTableWidget *>("taskHistoryTable") : nullptr;
+        if (!dialog || !table || table->rowCount() == 0)
+        {
+            return;
+        }
+        if (!restoreRequested)
+        {
+            table->selectRow(0);
+            for (auto *button : dialog->findChildren<QPushButton *>())
+            {
+                if (button->text().contains(tr("恢复参数")))
+                {
+                    restoreRequested = true;
+                    button->click();
+                    return;
+                }
+            }
+        }
+    });
+    historyRestoreTimer.start(25);
+    ui->actionTaskHistory->trigger();
+    historyRestoreTimer.stop();
+    if (!require(restoreRequested && !busy() && !jobTask && !editorTask,
+                 "restoring task parameters does not start a task"))
+    {
+        return 1;
+    }
+    QTimer::singleShot(0, this, []
+    {
+        if (auto *message = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+        {
+            message->button(QMessageBox::Discard)->click();
+        }
+    });
     closeDocument(activeDocument);
     const auto secondOutput = root.filePath(QStringLiteral("导出 重开.png"));
     if (!require(openPath(project) && documents[activeDocument].edits.size() == 1, "restore saved tile replacement"))

@@ -494,6 +494,12 @@ void MainWindow::normalizeLibraryImages()
     }
     auto request = libraryBuildRequest(entry);
     request.normalizeOnly = true;
+    runNormalization(std::move(request), entry);
+}
+
+void MainWindow::runNormalization(mosaicraft::BuildRequest request, const LibraryEntry &entry)
+{
+    auto record = buildTaskRecord("normalize-library", request, entry);
     runToolTask(true, tr("正在归一化图片…"), [request = std::move(request)](auto &, auto &runtime) mutable
     {
         mosaicraft::OutputPublication output(request.outputDir, true, false, {request.inputDir});
@@ -507,7 +513,79 @@ void MainWindow::normalizeLibraryImages()
     }, [this, directory = entry.root](const DesktopToolResult &)
     {
         libraryUi->libraryFeedback->setText(tr("图片归一化完成。输出目录为“%1”。").arg(displayPath(directory)));
-    });
+    }, std::move(record));
+}
+
+void MainWindow::restoreLibraryParameters(const QString &type, mosaicraft::BuildRequest request,
+                                          const QString &id, const QString &name)
+{
+    using namespace mosaicraft;
+    const auto source = QString::fromStdString(request.inputDir);
+    if (type == "append-library" || type == "maintain-library")
+    {
+        const auto *entry = libraries.find(id);
+        if (!entry)
+        {
+            return;
+        }
+        auto restored = *entry;
+        const bool append = type == "append-library";
+        const auto operation = append ? tr("追加素材") : tr("同步图库");
+        const auto folder = QFileDialog::getExistingDirectory(libraryWindow, operation, source);
+        if (folder.isEmpty() || QMessageBox::question(libraryWindow, operation,
+            tr("使用历史参数处理图库“%1”？\n素材目录 %2").arg(restored.name, displayPath(folder)),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+        {
+            return;
+        }
+        restored.source = folder;
+        request.inputDir = folder.toStdString();
+        if (append)
+        {
+            request.dbPath = libraryDatabaseAt(restored.root, false).toStdString();
+            if (request.dbPath.empty())
+            {
+                QMessageBox::warning(libraryWindow, operation, libraryDatabaseUnavailable(restored));
+                return;
+            }
+        }
+        runLibraryTask(type, std::move(request), operation, restored);
+        return;
+    }
+
+    auto entry = LibraryRegistry::draft(QString::fromStdString(request.outputDir), type == "create-managed-library");
+    entry.name = name;
+    entry.source = source;
+    entry.options = {{request.normalizeWidth, request.normalizeHeight}, request.recursive,
+                     request.encoding.jpgQuality, request.encoding.pngLevel, request.encoding.webpQuality.value_or(0),
+                     QString::fromStdString(cropModeName(request.cropMode)),
+                     QString::fromStdString(cropDeviceName(request.cropDevice.value_or(CropDevice::Auto)))};
+    bool makeDefault = false;
+    if (!editLibraryEntry(libraryWindow, entry, true, makeDefault, deviceProbe(), request.normalizeOnly))
+    {
+        return;
+    }
+    auto edited = libraryBuildRequest(entry);
+    edited.threads = request.threads;
+    edited.backend = request.backend;
+    edited.device = request.device;
+    edited.resourceMonitor = request.resourceMonitor;
+    edited.benchmark = request.benchmark;
+    edited.normalizeOnly = request.normalizeOnly;
+    if (edited.cropMode == request.cropMode && edited.cropDevice == request.cropDevice)
+    {
+        edited.cudaSessions = request.cudaSessions;
+        edited.cudaRetune = request.cudaRetune;
+    }
+    if (edited.normalizeOnly)
+    {
+        runNormalization(std::move(edited), entry);
+    }
+    else
+    {
+        runLibraryTask(entry.managed ? "create-managed-library" : "build-library", std::move(edited),
+                       tr("正在建库…"), entry, makeDefault);
+    }
 }
 
 void MainWindow::editLibrary()

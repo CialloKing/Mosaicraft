@@ -1342,7 +1342,6 @@ ServiceResult EditorSession::exportSelection(MosaicRequest output, RuntimeContex
     state.requirePreview();
     output.config.seed = state.request.config.seed;
     const DesktopOutputScope memory;
-    TaskResourceMonitor monitor(runtime, output.resourceMonitor);
     return MosaicService().run(output, runtime, &state.selection);
 }
 

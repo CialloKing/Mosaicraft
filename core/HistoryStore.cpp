@@ -27,9 +27,24 @@ HistoryStore::HistoryStore() noexcept
 {
     try
     {
-        const auto directory = std::filesystem::current_path() / ".mosaicraft";
-        std::filesystem::create_directories(directory);
-        const auto path = pathToUtf8(directory / "history.sqlite3");
+        open(std::filesystem::current_path() / ".mosaicraft" / "history.sqlite3");
+    }
+    catch (...)
+    {
+    }
+}
+
+HistoryStore::HistoryStore(const std::filesystem::path &path) noexcept
+{
+    open(path);
+}
+
+void HistoryStore::open(const std::filesystem::path &file) noexcept
+{
+    try
+    {
+        std::filesystem::create_directories(file.parent_path());
+        const auto path = pathToUtf8(file);
         if (sqlite3_open_v2(path.c_str(), &m_db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX,
                             nullptr) == SQLITE_OK)
         {
@@ -62,34 +77,63 @@ HistoryStore::~HistoryStore()
 
 bool HistoryStore::record(const std::string &session, const JobSnapshot &snapshot) noexcept
 {
+    try
+    {
+        return write(session + ":" + snapshot.id, snapshot, false);
+    }
+    catch (...)
+    {
+        return false;
+    }
+}
+
+bool HistoryStore::recordDetails(const std::string &session, const JobSnapshot &snapshot) noexcept
+{
+    try
+    {
+        return write(session + ":" + snapshot.id, snapshot, true);
+    }
+    catch (...)
+    {
+        return false;
+    }
+}
+
+bool HistoryStore::write(const std::string &key, const JobSnapshot &snapshot, bool details) noexcept
+{
     if (!m_db)
     {
         return false;
     }
     try
     {
-        // 任务明细只用于当前会话，历史库只持久化任务摘要。
         auto summary = snapshot;
-        summary.payload.reset();
-        auto record = jobSnapshotToJson(summary);
-        const auto key = session + ":" + snapshot.id;
-        record["key"] = key;
-        auto &outputs = record["outputs"] = nlohmann::json::array();
-        for (const auto &item : snapshot.result.runtime.artifacts)
+        if (!details)
         {
-            if (item.id == "main" || item.id == "preview" || item.id == "library" || item.id == "tiles" || item.id == "manifest")
-            {
-                outputs.push_back({{"id", item.id}, {"path", item.path}, {"bytes", item.bytes}});
-            }
+            summary.payload.reset();
         }
-        record.erase("artifacts");
-        record.erase("progress");
-        record.erase("warnings");
-        auto &runtime = record["runtime"];
-        runtime.erase("build");
-        if (runtime.contains("resources"))
+        auto record = jobSnapshotToJson(summary);
+        record["key"] = key;
+        if (!details)
         {
-            runtime["resources"].erase("samples");
+            // 保持 Web 历史的原有字段和摘要大小。
+            auto &outputs = record["outputs"] = nlohmann::json::array();
+            for (const auto &item : snapshot.result.runtime.artifacts)
+            {
+                if (item.id == "main" || item.id == "preview" || item.id == "library" || item.id == "tiles" || item.id == "manifest")
+                {
+                    outputs.push_back({{"id", item.id}, {"path", item.path}, {"bytes", item.bytes}});
+                }
+            }
+            record.erase("artifacts");
+            record.erase("progress");
+            record.erase("warnings");
+            auto &runtime = record["runtime"];
+            runtime.erase("build");
+            if (runtime.contains("resources"))
+            {
+                runtime["resources"].erase("samples");
+            }
         }
         const auto json = record.dump();
         const std::lock_guard<std::mutex> lock(m_mutex);

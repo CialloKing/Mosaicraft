@@ -1,6 +1,8 @@
 #pragma once
 
 #include "core/EditorSession.h"
+#include "core/HistoryStore.h"
+#include "core/JobManager.h"
 #include "core/LibraryMaintenance.h"
 #include "compute/ComputeBackend.h"
 
@@ -29,6 +31,12 @@ struct DesktopToolResult
     QJsonObject data;
 };
 
+struct DesktopTaskRecord
+{
+    mosaicraft::JobSnapshot job;
+    bool monitor = false;
+};
+
 using DesktopTaskResult = std::variant<mosaicraft::ServiceResult, mosaicraft::EditorPreviewResult,
     mosaicraft::EditorCandidatesResult, mosaicraft::EditorReplaceResult, mosaicraft::DesktopLibraryResult,
     DesktopCapabilities, DesktopToolResult, mosaicraft::EditorHeatmapResult>;
@@ -41,9 +49,11 @@ public:
     using Diagnostic = std::function<void(quint64, const mosaicraft::Diagnostic &)>;
     using Completion = std::function<void(quint64, DesktopTaskResult)>;
 
-    explicit DesktopTasks(QObject &receiver);
+    explicit DesktopTasks(QObject &receiver, const QString &historyPath);
     ~DesktopTasks();
-    quint64 submit(Work work, Completion done, Progress progress = {}, Diagnostic diagnostic = {}, bool background = false);
+    quint64 submit(Work work, Completion done, Progress progress = {}, Diagnostic diagnostic = {}, bool background = false,
+                  std::optional<DesktopTaskRecord> record = {});
+    bool history(nlohmann::json &records) const;
     void cancel(quint64 id);
     void cancelAll();
     void shutdown();
@@ -58,11 +68,14 @@ private:
         Progress progress;
         Diagnostic diagnostic;
         Completion done;
+        std::optional<DesktopTaskRecord> record;
     };
 
     void run();
 
     QObject &m_receiver;
+    mosaicraft::HistoryStore m_history;
+    const std::string m_sessionId;
     std::mutex m_mutex;
     std::condition_variable m_ready;
     std::deque<std::shared_ptr<Task>> m_foreground, m_background;

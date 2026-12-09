@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 
 #include "Dialogs.h"
+#include "core/ApiJson.h"
 #include "core/DesktopPreviewMemory.h"
 #include "ui_LibraryWindow.h"
 #include "ui_MainWindow.h"
@@ -239,7 +240,8 @@ void MainWindow::showTaskProgress(quint64 id, const mosaicraft::ProgressSnapshot
     }
 }
 
-quint64 MainWindow::submitTask(DesktopTasks::Work work, DesktopTasks::Completion done, bool background)
+quint64 MainWindow::submitTask(DesktopTasks::Work work, DesktopTasks::Completion done, bool background,
+                                std::optional<DesktopTaskRecord> record)
 {
     if (!background)
     {
@@ -260,7 +262,7 @@ quint64 MainWindow::submitTask(DesktopTasks::Work work, DesktopTasks::Completion
                 appendLog(QStringLiteral("[%1] %2").arg(QString::fromStdString(event.code),
                                                        QString::fromStdString(event.message)));
             }
-        }, background);
+        }, background, std::move(record));
 }
 
 std::function<void(QDialog &, std::function<void(const DesktopCapabilities &)>)> MainWindow::deviceProbe()
@@ -442,14 +444,15 @@ void MainWindow::runJob(Job type, const QString &destination)
     }
     const auto &document = documents[activeDocument];
     DesktopTasks::Work work;
+    DesktopTaskRecord record;
     const bool zip = type == Job::Export && ui->outputMode->currentData().toString() == "html-zip";
     if (document.manifest.isEmpty())
     {
         auto request = buildMosaicRequest(document, destination);
+        record = documentTaskRecord("mosaic-export", destination, mosaicraft::mosaicRequestToJson(request), request.resourceMonitor);
         work = [request = std::move(request), zip](auto &, auto &runtime)
         {
             const mosaicraft::DesktopOutputScope memory;
-            mosaicraft::TaskResourceMonitor monitor(runtime, request.resourceMonitor);
             if (zip)
             {
                 return runDesktopHtmlArchive(request.outputPath, request.overwrite,
@@ -469,6 +472,8 @@ void MainWindow::runJob(Job type, const QString &destination)
     else
     {
         auto request = buildProjectRequest(document, destination, type == Job::PortablePreview);
+        record = documentTaskRecord(type == Job::Export ? "project-render" : "project-preview", destination,
+                                    mosaicraft::projectRequestToJson(request), request.resourceMonitor);
         work = [request = std::move(request), zip](auto &, auto &runtime)
         {
             const mosaicraft::DesktopOutputScope memory;
@@ -491,14 +496,16 @@ void MainWindow::runJob(Job type, const QString &destination)
     updateEditorControls();
     updateOutputControls();
     setTaskMessage(type == Job::Export ? tr("正在导出作品…") : tr("正在生成预览图…"));
+    taskCancel->setEnabled(true);
+    taskCancel->show();
     jobTask = submitTask(std::move(work), [this](quint64 id, DesktopTaskResult result)
     {
         finishJob(id, std::move(result));
-    });
+    }, false, std::move(record));
 }
 
 void MainWindow::runToolTask(bool inLibrary, const QString &message, DesktopTasks::Work work,
-                             std::function<void(const DesktopToolResult &)> done)
+                             std::function<void(const DesktopToolResult &)> done, std::optional<DesktopTaskRecord> record)
 {
     if (busy())
     {
@@ -545,7 +552,7 @@ void MainWindow::runToolTask(bool inLibrary, const QString &message, DesktopTask
         {
             done(*tool);
         }
-    });
+    }, false, std::move(record));
 }
 
 void MainWindow::finishJob(quint64 id, DesktopTaskResult result)
@@ -600,6 +607,10 @@ void MainWindow::finishJob(quint64 id, DesktopTaskResult result)
     {
         appendLog(completed.type == Job::Export ? tr("导出完成") : tr("预览图已生成"));
     }
+    else if (body.runtime.diagnostic.code == "task_canceled")
+    {
+        appendLog(tr("任务已取消"));
+    }
     else
     {
         appendLog(tr("任务失败") + '\n' + message);
@@ -612,13 +623,13 @@ void MainWindow::finishJob(quint64 id, DesktopTaskResult result)
 
 void MainWindow::cancelLibraryTask()
 {
-    if (editorTask && (editorOperation == "heatmap" || editorOperation == "restore"))
+    if (editorTask && !taskCancel->isHidden())
     {
         tasks.cancel(editorTask);
         taskCancel->setEnabled(false);
         return;
     }
-    if ((job.type == Job::Library || job.type == Job::Tool) && jobTask && !job.cancelRequested)
+    if (jobTask && !job.cancelRequested)
     {
         tasks.cancel(jobTask);
         job.cancelRequested = true;

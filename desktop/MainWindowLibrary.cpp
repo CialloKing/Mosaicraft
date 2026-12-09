@@ -178,13 +178,18 @@ bool MainWindow::runLibraryTask(const QString &operation, mosaicraft::BuildReque
     updateOutputControls();
     updateLibraryActions();
     read.dbPath = request.dbPath;
+    std::optional<DesktopTaskRecord> record;
+    if (*kind == Op::Build || *kind == Op::CreateManaged || *kind == Op::Append || *kind == Op::Maintain)
+    {
+        record = buildTaskRecord(operation, request, entry);
+    }
     jobTask = submitTask([input = mosaicraft::DesktopLibraryRequest{*kind, std::move(request), std::move(read)}](auto &, auto &runtime)
     {
         return mosaicraft::runDesktopLibrary(input, runtime);
     }, [this](quint64 id, DesktopTaskResult result)
     {
         finishJob(id, std::move(result));
-    });
+    }, false, std::move(record));
     if (operation == "library-summary")
     {
         showTaskProgress(jobTask, {"reading_library"});

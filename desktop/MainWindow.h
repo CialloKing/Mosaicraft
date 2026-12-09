@@ -130,7 +130,17 @@ private:
     void updateLogWindow();
     void appendLog(const QString &text, bool completeLine = true);
     void showTaskProgress(quint64 id, const mosaicraft::ProgressSnapshot &progress);
-    quint64 submitTask(DesktopTasks::Work work, DesktopTasks::Completion done, bool background = false);
+    quint64 submitTask(DesktopTasks::Work work, DesktopTasks::Completion done, bool background = false,
+                       std::optional<DesktopTaskRecord> record = {});
+    DesktopTaskRecord documentTaskRecord(const QString &type, const QString &destination,
+                                         nlohmann::json request, bool monitor) const;
+    static DesktopTaskRecord buildTaskRecord(const QString &type, const mosaicraft::BuildRequest &request,
+                                             const LibraryEntry &entry);
+    void showTaskHistory();
+    void restoreTaskParameters(const QJsonObject &record);
+    void restoreLibraryTask(const QString &type, const QJsonObject &request);
+    void restoreLibraryParameters(const QString &type, mosaicraft::BuildRequest request,
+                                  const QString &id, const QString &name);
     void yieldStartupCheck();
     std::function<void(QDialog &, std::function<void(const DesktopCapabilities &)>)> deviceProbe();
     void probeCapabilities(QDialog &dialog, std::function<void(const DesktopCapabilities &)> done);
@@ -143,7 +153,7 @@ private:
     void finishClosing();
     void switchWorkspace(Workspace workspace);
     void newDocument();
-    bool openBoundPath(const QString &path, const LibraryEntry *binding);
+    bool openBoundPath(const QString &path, const LibraryEntry *binding, bool previewPortable = true);
     void addDocument(Document document);
     void showDocument(int index);
     QString documentName(const Document &document) const;
@@ -203,7 +213,8 @@ private:
     void finishExport(const JobState &completed, bool ok, const mosaicraft::ServiceResult &body);
     void runJob(Job type, const QString &destination);
     void runToolTask(bool inLibrary, const QString &message, DesktopTasks::Work work,
-                     std::function<void(const DesktopToolResult &)> done);
+                     std::function<void(const DesktopToolResult &)> done, std::optional<DesktopTaskRecord> record = {});
+    void runNormalization(mosaicraft::BuildRequest request, const LibraryEntry &entry);
     void showLibraryMaterials();
     void normalizeLibraryImages();
     void purgeLibraryRecords();

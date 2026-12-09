@@ -1,15 +1,20 @@
 #include "DesktopTasks.h"
+#include "core/ApiJson.h"
 #include "core/OutputPublication.h"
 #include "core/ProjectService.h"
+#include "core/UnicodeIO.h"
 
 #include <QDir>
 #include <QTemporaryDir>
+#include <QUuid>
 
 #include <QObject>
 
 using namespace mosaicraft;
 
-DesktopTasks::DesktopTasks(QObject &receiver) : m_receiver(receiver), m_worker(&DesktopTasks::run, this)
+DesktopTasks::DesktopTasks(QObject &receiver, const QString &historyPath)
+    : m_receiver(receiver), m_history(std::filesystem::path(historyPath.toStdWString())),
+      m_sessionId(QUuid::createUuid().toString(QUuid::WithoutBraces).toStdString()), m_worker(&DesktopTasks::run, this)
 {
 }
 
@@ -18,13 +23,19 @@ DesktopTasks::~DesktopTasks()
     shutdown();
 }
 
-quint64 DesktopTasks::submit(Work work, Completion done, Progress progress, Diagnostic diagnostic, bool background)
+quint64 DesktopTasks::submit(Work work, Completion done, Progress progress, Diagnostic diagnostic, bool background,
+                             std::optional<DesktopTaskRecord> record)
 {
     auto task = std::make_shared<Task>();
     task->work = std::move(work);
     task->done = std::move(done);
     task->progress = std::move(progress);
     task->diagnostic = std::move(diagnostic);
+    task->record = std::move(record);
+    if (task->record)
+    {
+        task->record->job.createdAt = std::chrono::system_clock::now();
+    }
     {
         std::lock_guard lock(m_mutex);
         task->id = ++m_nextId;
@@ -32,6 +43,11 @@ quint64 DesktopTasks::submit(Work work, Completion done, Progress progress, Diag
     }
     m_ready.notify_one();
     return task->id;
+}
+
+bool DesktopTasks::history(nlohmann::json &records) const
+{
+    return m_history.list(records);
 }
 
 void DesktopTasks::cancel(quint64 id)
@@ -105,7 +121,10 @@ void DesktopTasks::run()
         std::shared_ptr<Task> task;
         {
             std::unique_lock lock(m_mutex);
-            m_ready.wait(lock, [&] { return m_stopping || !m_foreground.empty() || !m_background.empty(); });
+            m_ready.wait(lock, [&]
+            {
+                return m_stopping || !m_foreground.empty() || !m_background.empty();
+            });
             if (m_stopping)
             {
                 return;
@@ -115,23 +134,43 @@ void DesktopTasks::run()
             queue.pop_front();
         }
 
+        auto *record = task->record ? &*task->record : nullptr;
+        const auto started = std::chrono::steady_clock::now();
+        if (record)
+        {
+            record->job.startedAt = std::chrono::system_clock::now();
+        }
+        std::vector<std::pair<std::string, double>> stages;
+        uint32_t stageIndex = 0;
         // The window owns delivery. Queued callbacks are discarded when their receiver is destroyed.
         RuntimeContext runtime(false, {}, [&](const ProgressSnapshot &progress)
         {
+            if (record && stageIndex != progress.stageIndex)
+            {
+                stageIndex = progress.stageIndex;
+                stages.emplace_back(progress.stage, progress.elapsedSeconds);
+            }
             if (task->progress)
             {
-                QMetaObject::invokeMethod(&m_receiver, [task, progress] { task->progress(task->id, progress); },
+                QMetaObject::invokeMethod(&m_receiver, [task, progress]
+                {
+                    task->progress(task->id, progress);
+                },
                                           Qt::QueuedConnection);
             }
         }, &task->canceled, [&](const mosaicraft::Diagnostic &event)
         {
             if (task->diagnostic && event.code != "stage_started")
             {
-                QMetaObject::invokeMethod(&m_receiver, [task, event] { task->diagnostic(task->id, event); },
+                QMetaObject::invokeMethod(&m_receiver, [task, event]
+                {
+                    task->diagnostic(task->id, event);
+                },
                                           Qt::QueuedConnection);
             }
         });
 
+        TaskResourceMonitor monitor(runtime, record && record->monitor);
         DesktopTaskResult result;
         try
         {
@@ -145,6 +184,65 @@ void DesktopTasks::run()
         catch (const std::exception &error)
         {
             result = runtimeResult(runtimeFailure(runtime, 1, error.what()), runtime);
+        }
+        const auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+        monitor.stop();
+        if (record)
+        {
+            try
+            {
+                auto &job = record->job;
+                job.id = std::to_string(task->id);
+                job.finishedAt = std::chrono::system_clock::now();
+                std::visit([&](auto &value)
+                {
+                    using T = std::decay_t<decltype(value)>;
+                    if constexpr (std::is_same_v<T, ServiceResult>)
+                    {
+                        job.result = value;
+                    }
+                    else if constexpr (!std::is_same_v<T, DesktopCapabilities>)
+                    {
+                        job.result = value.status;
+                    }
+                    if constexpr (std::is_same_v<T, EditorPreviewResult>)
+                    {
+                        if (value.status.ok)
+                        {
+                            auto request = nlohmann::json::parse(job.requestJson);
+                            request["seed"] = value.seed;
+                            request["desktopOptions"]["seedEdit"] = std::to_string(value.seed);
+                            job.requestJson = request.dump();
+                        }
+                    }
+                }, result);
+                // The last resource sample is published during stop(), after the service has returned.
+                auto snapshot = runtime.snapshot();
+                if (snapshot.diagnostic.code.empty())
+                {
+                    snapshot.diagnostic = job.result.runtime.diagnostic;
+                }
+                job.result.runtime = std::move(snapshot);
+                job.state = job.result.ok ? JobState::Succeeded :
+                    job.result.runtime.diagnostic.code == "task_canceled" ? JobState::Canceled : JobState::Failed;
+                auto timings = nlohmann::json::array();
+                for (size_t i = 0; i < stages.size(); ++i)
+                {
+                    const auto &[name, start] = stages[i];
+                    const auto end = i + 1 < stages.size() ? stages[i + 1].second : elapsed;
+                    timings.push_back({{"stage", name}, {"seconds", std::max(0.0, end - start)}});
+                }
+                job.payload = std::make_shared<nlohmann::json>(nlohmann::json{
+                    {"elapsedSeconds", elapsed}, {"stages", std::move(timings)}, {"events", eventPageToJson(runtime.events(0, 200))}});
+                if (!m_history.recordDetails(m_sessionId, job))
+                {
+                    runtime.emit("warning", "desktop_history_write_failed", "Could not save desktop task history");
+                }
+            }
+            catch (const std::exception &error)
+            {
+                runtime.emit("warning", "desktop_history_write_failed", error.what());
+            }
         }
         {
             std::lock_guard lock(m_mutex);
@@ -184,5 +282,8 @@ mosaicraft::ServiceResult runDesktopHtmlArchive(const std::string &destination, 
     pack.outputPath = destination;
     pack.overwrite = overwrite;
     // 素材使用记录随最终 ZIP 提交，压缩失败或取消时不计为导出成功。
-    return ProjectService().pack(pack, runtime, [&] { runtime.commitUsage(); });
+    return ProjectService().pack(pack, runtime, [&]
+    {
+        runtime.commitUsage();
+    });
 }

@@ -118,7 +118,8 @@ QPixmap loadPreviewImage(const QString &path, QSize limit, QSize *sourceSize)
 MainWindow::MainWindow(QSettings &settings, QWidget *parent)
     : QMainWindow(parent), ui(std::make_unique<Ui::MainWindow>()), settings(settings), libraries(settings),
       canvasScene(new QGraphicsScene(this)), compareScene(new QGraphicsScene(this)),
-      network(new QNetworkAccessManager(this)), tasks(*this)
+      network(new QNetworkAccessManager(this)),
+      tasks(*this, QFileInfo(settings.fileName()).dir().filePath("desktop-task-history.sqlite3"))
 {
     ui->setupUi(this);
     ui->brandMark->setPixmap(windowIcon().pixmap(ui->brandMark->size(), ui->brandMark->devicePixelRatioF()));
@@ -156,6 +157,7 @@ void MainWindow::setupMenu()
     connect(ui->actionSaveAs, &QAction::triggered, this, [this] { saveDocument(activeDocument, true); });
     connect(ui->actionProjectTools, &QAction::triggered, this, &MainWindow::managePortableProject);
     connect(ui->actionInspectTarget, &QAction::triggered, this, &MainWindow::inspectTarget);
+    connect(ui->actionTaskHistory, &QAction::triggered, this, &MainWindow::showTaskHistory);
     connect(ui->actionExport, &QAction::triggered, this, [this] { switchWorkspace(Workspace::Export); });
     const auto openSettings = [this](SettingsPage page) {
         if (editSettings(this, settings, page, deviceProbe()))
@@ -363,7 +365,7 @@ bool MainWindow::openPath(const QString &path)
     return openBoundPath(path, nullptr);
 }
 
-bool MainWindow::openBoundPath(const QString &path, const LibraryEntry *binding)
+bool MainWindow::openBoundPath(const QString &path, const LibraryEntry *binding, bool previewPortable)
 {
     if (busy())
     {
@@ -486,7 +488,10 @@ bool MainWindow::openBoundPath(const QString &path, const LibraryEntry *binding)
     }
     addDocument(std::move(document));
     rememberFile(absolute);
-    if (restorePreview) generatePreview();
+    if (restorePreview && previewPortable)
+    {
+        generatePreview();
+    }
     return true;
 }
 

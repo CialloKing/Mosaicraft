@@ -137,7 +137,6 @@ void MainWindow::updateOutputControls()
     ui->writeMode->setVisible(image);
     ui->exportThumbnail->setVisible(image);
     ui->analyzeExport->setVisible(!portable);
-    ui->monitorExport->setVisible(!portable);
     ui->outputPath->setPlaceholderText(QDir::toNativeSeparators(suggestedOutput()));
     ui->outputPlanButton->setEnabled(!busy() && document && !portable && QFileInfo(document->target).isFile());
     ui->exportControls->setEnabled(!busy() && document && QFileInfo(document->target).isFile());
@@ -296,6 +295,7 @@ mosaicraft::ProjectRequest MainWindow::buildProjectRequest(const Document &docum
     request.outputTileExplicit = true;
     request.blendExplicit = true;
     request.overwrite = !preview && ui->allowOverwrite->isChecked();
+    request.resourceMonitor = ui->monitorExport->isChecked();
     return request;
 }
 

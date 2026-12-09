@@ -520,6 +520,7 @@ QProgressBar::chunk { background: #a0a0a0; }
     <addaction name="actionNew"/><addaction name="actionOpen"/><addaction name="recentMenu"/><addaction name="separator"/>
     <addaction name="actionSave"/><addaction name="actionSaveAs"/><addaction name="separator"/><addaction name="actionExport"/>
     <addaction name="actionProjectTools"/><addaction name="actionInspectTarget"/>
+    <addaction name="actionTaskHistory"/>
    </widget>
    <widget class="QMenu" name="settingsMenu">
     <property name="title"><string>设置</string></property>
@@ -538,6 +539,7 @@ QProgressBar::chunk { background: #a0a0a0; }
   <action name="actionSaveAs"><property name="text"><string>另存为…</string></property><property name="shortcut"><string notr="true">Ctrl+Shift+S</string></property></action>
   <action name="actionProjectTools"><property name="text"><string>便携工程工具…</string></property></action>
   <action name="actionInspectTarget"><property name="text"><string>分析目标及图库覆盖…</string></property></action>
+  <action name="actionTaskHistory"><property name="text"><string>任务详情与历史…</string></property></action>
   <action name="actionExport"><property name="text"><string>导出…</string></property><property name="shortcut"><string notr="true">Ctrl+E</string></property></action>
   <action name="actionNoRecent"><property name="text"><string>没有最近记录</string></property><property name="enabled"><bool>false</bool></property></action>
   <action name="actionGeneralSettings"><property name="text"><string>通用设置…</string></property></action>
