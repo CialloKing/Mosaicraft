@@ -926,7 +926,7 @@ void MainWindow::generatePreview()
     }
     if (!document.manifest.isEmpty())
     {
-        const auto path = pendingPreview->filePath("pyramid");
+        const auto path = pendingPreview->path();
         runJob(Job::PortablePreview, path);
         if (!busy()) pendingPreview.reset();
         return;
@@ -954,18 +954,23 @@ void MainWindow::generatePreview()
     }, request);
 }
 
-bool MainWindow::finishPortablePreview(const JobState &completed, bool ok, QString &message)
+bool MainWindow::finishPortablePreview(const JobState &completed, mosaicraft::EditorPreviewResult &result,
+                                       QString &message)
 {
     auto files = std::exchange(pendingPreview, {});
-    auto preview = ok ? PreviewImage::openPyramid(std::move(files)) : nullptr;
+    const auto preview = result.status.ok ? PreviewImage::openMosaic(std::move(files),
+        {result.columns, result.rows}, {result.tileWidth, result.tileHeight},
+        QPixmap::fromImage(displayPixels(result.overview)), std::move(result.raster), std::move(result.cells),
+        std::move(result.tiles), std::move(result.detailTiles)) : nullptr;
     if (!preview)
     {
-        if (ok) message = tr("无法读取生成的预览图。");
+        if (result.status.ok) message = tr("无法读取生成的预览图。");
         return false;
     }
 
     auto &document = documents[completed.documentIndex];
     document.preview = std::move(preview);
+    document.previewIds = std::make_shared<std::vector<int>>(std::move(result.imageIds));
     refreshPreviewMemory();
     document.view = ViewMode::Result;
     refreshCanvas();

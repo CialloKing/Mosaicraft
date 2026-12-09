@@ -35,7 +35,6 @@ public:
                                                   std::vector<uint32_t> cells,
                                                   std::vector<mosaicraft::EditorTileSpan> spans,
                                                   std::shared_ptr<mosaicraft::ImageCache> detail = {});
-    static std::shared_ptr<PreviewImage> openPyramid(std::shared_ptr<QTemporaryDir> directory);
 
     QSize size() const { return dimensions; }
     qsizetype cachedKiB() const;
@@ -78,8 +77,6 @@ private:
         int radius = 0, lastRadius = -1, side = 0;
     };
 
-    bool isMosaic() const { return bool(raster); }
-    QImage loadTile(const QString &name) const;
     quint32 tileKey(int column, int row) const;
     quint32 assetKey(quint32 key) const;
     QRect tileBounds(QRectF area) const;
@@ -105,8 +102,6 @@ private:
     std::vector<uint32_t> tileKeys;
     std::vector<mosaicraft::EditorTileSpan> spans;
     quint64 tileCount = 0;
-    int topLevel = 0;
-    mutable QCache<QString, QImage> tiles{0};
     QCache<quint32, QImage> mosaicTiles{0};
     // A small working set can paint the current viewport even with the reusable cache disabled.
     QCache<quint32, QImage> visibleTiles{0};

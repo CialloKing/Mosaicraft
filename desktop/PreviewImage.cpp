@@ -1,18 +1,15 @@
 #include "PreviewImage.h"
 
-#include "core/DeepZoomLayout.h"
 #include "core/ImageCache.h"
 #include "core/DesktopPreviewMemory.h"
 #include "core/ProcessResources.h"
 
 #include <QCoreApplication>
-#include <QFile>
 #include <QPainter>
 #include <QTemporaryDir>
 #include <QThread>
 #include <QThreadPool>
 #include <QTimer>
-#include <QXmlStreamReader>
 
 #include <algorithm>
 #include <array>
@@ -410,34 +407,6 @@ std::shared_ptr<PreviewImage> PreviewImage::openMosaic(std::shared_ptr<QTemporar
     return image;
 }
 
-std::shared_ptr<PreviewImage> PreviewImage::openPyramid(std::shared_ptr<QTemporaryDir> directory)
-{
-    if (!directory) return {};
-    QFile descriptor(directory->filePath("pyramid/index.dzi"));
-    if (!descriptor.open(QIODevice::ReadOnly) || descriptor.size() > 4096) return {};
-    QXmlStreamReader xml(descriptor.readAll());
-    if (!xml.readNextStartElement() || xml.name() != QStringLiteral("Image")) return {};
-    const auto attributes = xml.attributes();
-    const int edge = attributes.value("TileSize").toInt();
-    if (edge != mosaicraft::deepZoomTileSize || attributes.value("Format") != QStringLiteral("jpg") ||
-        attributes.value("Overlap") != QStringLiteral("0") || !xml.readNextStartElement() ||
-        xml.name() != QStringLiteral("Size")) return {};
-    const QSize size(xml.attributes().value("Width").toInt(), xml.attributes().value("Height").toInt());
-    if (size.isEmpty()) return {};
-
-    auto image = std::make_shared<PreviewImage>();
-    image->dimensions = size;
-    image->tileSize = {edge, edge};
-    const auto levels = mosaicraft::deepZoomLevels(size.width(), size.height());
-    image->topLevel = int(levels.size()) - 1;
-    for (const auto &level : levels)
-    {
-        image->tileCount += level.files();
-    }
-    image->directory = std::move(directory);
-    return image;
-}
-
 qsizetype PreviewImage::cachedKiB() const
 {
     const auto baseBytes = baseTiles ? baseTiles->cachedBytes() : 0;
@@ -463,13 +432,12 @@ qsizetype PreviewImage::cachedKiB() const
         countShared(mosaicTiles);
         countShared(visibleTiles);
     }
-    return tiles.totalCost() + visibleTiles.totalCost() + mosaicTiles.totalCost() - shared +
-        qsizetype((baseBytes + 1023) / 1024);
+    return visibleTiles.totalCost() + mosaicTiles.totalCost() - shared + qsizetype((baseBytes + 1023) / 1024);
 }
 
 qsizetype PreviewImage::setCacheLimitKiB(qsizetype limit)
 {
-    // 素材重复引用不会增加解码工作集；金字塔边缘块按完整块估算上界。
+    // 素材重复引用不会增加解码工作集，边缘格按完整格估算上界。
     const quint64 tileKiB = (quint64(tileSize.width()) * tileSize.height() + 255) / 256;
     const auto baseCount = raster && raster->reference && baseTiles ? spans.size() - 1 : 0;
     const auto displayCount = tileCount + baseCount;
@@ -477,49 +445,42 @@ qsizetype PreviewImage::setCacheLimitKiB(qsizetype limit)
     {
         limit = qsizetype(displayCount * tileKiB);
     }
-    if (isMosaic())
+    const auto demand = [limit, tile = detailTileKiB](quint64 count)
     {
-        const auto demand = [limit, tile = detailTileKiB](quint64 count)
-        {
-            return count > quint64(limit / tile) ? limit : qsizetype(count * tile);
-        };
-        const auto baseDemand = demand(spans.size() - 1);
-        const auto displayDemand = demand(tileCount);
-        // 全部工作集放得下时给原尺寸素材留足空间。只放得下部分时给当前视口和方向预取留出大头。
-        const auto baseLimit = raster->decodedCache() ? std::min(baseDemand, std::max(limit / 4, limit - displayDemand)) : 0;
-        const auto detailLimit = limit - baseLimit;
-        const auto previous = mosaicTiles.maxCost();
-        if (detailLimit < mosaicTiles.totalCost())
-        {
-            keepVisibleRecent();
-        }
-        baseTiles->setBudget(size_t(baseLimit) * 1024);
-        mosaicTiles.setMaxCost(detailLimit);
-        if (previous != detailLimit)
-        {
-            warmCursor = 0;
-            if (viewportAttached && !requestedRect.isEmpty())
-            {
-                // Reconsider demand after eviction or after the temporary cache gains space.
-                walk = TileWalk();
-                requestTiles(requestedRect, requestedViewport, requestedDensity);
-            }
-            else if (viewportAttached && (canPrefetch() || canWarmMaterials()))
-            {
-                PreviewTileLoader::instance().request(shared_from_this());
-            }
-        }
+        return count > quint64(limit / tile) ? limit : qsizetype(count * tile);
+    };
+    const auto baseDemand = demand(spans.size() - 1);
+    const auto displayDemand = demand(tileCount);
+    // 全部工作集放得下时给原尺寸素材留足空间。只放得下部分时给当前视口和方向预取留出大头。
+    const auto baseLimit = raster->decodedCache() ? std::min(baseDemand, std::max(limit / 4, limit - displayDemand)) : 0;
+    const auto detailLimit = limit - baseLimit;
+    const auto previous = mosaicTiles.maxCost();
+    if (detailLimit < mosaicTiles.totalCost())
+    {
+        keepVisibleRecent();
     }
-    else
+    baseTiles->setBudget(size_t(baseLimit) * 1024);
+    mosaicTiles.setMaxCost(detailLimit);
+    if (previous != detailLimit)
     {
-        tiles.setMaxCost(limit);
+        warmCursor = 0;
+        if (viewportAttached && !requestedRect.isEmpty())
+        {
+            // Reconsider demand after eviction or after the temporary cache gains space.
+            walk = TileWalk();
+            requestTiles(requestedRect, requestedViewport, requestedDensity);
+        }
+        else if (viewportAttached && (canPrefetch() || canWarmMaterials()))
+        {
+            PreviewTileLoader::instance().request(shared_from_this());
+        }
     }
     return limit;
 }
 
 bool PreviewImage::replaceTile(int position, quint32 key, mosaicraft::EditorTileSpan span, QPixmap newOverview)
 {
-    if (!isMosaic() || position < 0 || size_t(position) >= tileKeys.size() || !key || key > spans.size() || newOverview.isNull())
+    if (position < 0 || size_t(position) >= tileKeys.size() || !key || key > spans.size() || newOverview.isNull())
     {
         return false;
     }
@@ -551,22 +512,6 @@ bool PreviewImage::replaceTile(int position, quint32 key, mosaicraft::EditorTile
         requestTiles(requestedRect, requestedViewport, requestedDensity);
     }
     return true;
-}
-
-QImage PreviewImage::loadTile(const QString &name) const
-{
-    if (const auto cached = tiles.object(name)) return *cached;
-    QImage tile(directory->filePath(name));
-    if (!tile.isNull())
-    {
-        const auto bytes = tile.sizeInBytes();
-        const auto cost = bytes / 1024 + (bytes % 1024 != 0);
-        if (cost <= tiles.maxCost())
-        {
-            tiles.insert(name, new QImage(tile), cost);
-        }
-    }
-    return tile;
 }
 
 quint32 PreviewImage::tileKey(int column, int row) const
@@ -1113,23 +1058,15 @@ void PreviewImage::paint(QPainter *painter, QRectF visible, qreal density, const
     const QRectF bounds{QPointF(), QSizeF(dimensions)};
     visible = visible.intersected(bounds);
     if (visible.isEmpty() || density <= 0) return;
-    const bool mosaic = isMosaic();
-    if (mosaic && density < qMin(qreal(overview.width()) / dimensions.width(),
-                                  qreal(overview.height()) / dimensions.height()))
+    if (density < qMin(qreal(overview.width()) / dimensions.width(), qreal(overview.height()) / dimensions.height()))
     {
         requestTiles(demand.isEmpty() ? visible : demand.intersected(bounds), viewport, density, false);
         painter->drawPixmap(bounds, overview, QRectF(overview.rect()));
         return;
     }
-    if (mosaic)
-    {
-        requestTiles(demand.isEmpty() ? visible : demand.intersected(bounds), viewport, density);
-    }
+    requestTiles(demand.isEmpty() ? visible : demand.intersected(bounds), viewport, density);
 
-    // Deep Zoom levels are powers of two. The highest level is always the native raster.
-    const int reduction = mosaic || density >= 1 ? 0 : qMin(topLevel, int(std::floor(std::log2(1 / density))));
-    const qreal scale = std::ldexp(1.0, reduction);
-    const QSizeF span(tileSize.width() * scale, tileSize.height() * scale);
+    const QSizeF span(tileSize);
     const int firstColumn = int(std::floor(visible.left() / span.width()));
     const int lastColumn = int(std::ceil(visible.right() / span.width()));
     const int firstRow = int(std::floor(visible.top() / span.height()));
@@ -1141,40 +1078,27 @@ void PreviewImage::paint(QPainter *painter, QRectF visible, qreal density, const
         for (int column = firstColumn; column < lastColumn; ++column)
         {
             const QPointF origin(column * span.width(), row * span.height());
-            if (mosaic)
+            const auto key = tileKey(column, row);
+            const auto *tile = mosaicTiles.object(key);
+            if (!tile)
             {
-                const auto key = tileKey(column, row);
-                const auto *tile = mosaicTiles.object(key);
-                if (!tile)
-                {
-                    tile = visibleTiles.object(key);
-                }
-                const QRectF cell(origin, span);
-                if (tile)
-                {
-                    painter->drawImage(cell, *tile, QRectF(tile->rect()));
-                }
-                else if (key && !failed.contains(key))
-                {
-                    const qreal sx = qreal(overview.width()) / dimensions.width();
-                    const qreal sy = qreal(overview.height()) / dimensions.height();
-                    painter->drawPixmap(cell, overview, QRectF(cell.x() * sx, cell.y() * sy, cell.width() * sx, cell.height() * sy));
-                }
-                else
-                {
-                    painter->fillRect(cell, Qt::black);
-                }
-                continue;
+                tile = visibleTiles.object(key);
             }
-            const auto tile = loadTile(QString("pyramid/index_files/%1/%2_%3.jpg").arg(topLevel - reduction).arg(column).arg(row));
-            if (tile.isNull())
+            const QRectF cell(origin, span);
+            if (tile)
             {
-                painter->fillRect(QRectF(origin, span), Qt::black);
+                painter->drawImage(cell, *tile, QRectF(tile->rect()));
+            }
+            else if (key && !failed.contains(key))
+            {
+                const qreal sx = qreal(overview.width()) / dimensions.width();
+                const qreal sy = qreal(overview.height()) / dimensions.height();
+                painter->drawPixmap(cell, overview,
+                    QRectF(cell.x() * sx, cell.y() * sy, cell.width() * sx, cell.height() * sy));
             }
             else
             {
-                painter->drawImage(QRectF(origin, QSizeF(tile.width() * scale, tile.height() * scale)),
-                                   tile, QRectF(tile.rect()));
+                painter->fillRect(cell, Qt::black);
             }
         }
     }

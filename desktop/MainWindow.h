@@ -180,7 +180,8 @@ private:
     void distributePreviewMemory(qsizetype budgetKiB);
     void closePreviewSession();
     void generatePreview();
-    bool finishPortablePreview(const JobState &completed, bool ok, QString &message);
+    bool finishPortablePreview(const JobState &completed, mosaicraft::EditorPreviewResult &result,
+                               QString &message);
     void selectTile(QGraphicsView *view, const QPoint &point);
     void replaceTile(QListWidgetItem *item);
     void loadSelectedTile();
