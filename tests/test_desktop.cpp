@@ -19,6 +19,7 @@
 #include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QDirIterator>
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
@@ -92,6 +93,15 @@ QImage nativePreviewTile(PreviewImage &preview, QSize size, QPoint origin = {})
             return {};
         }
     }
+    return image;
+}
+
+QImage previewOverview(PreviewImage &preview)
+{
+    QImage image(preview.size(), QImage::Format_RGB32);
+    image.fill(Qt::black);
+    QPainter painter(&image);
+    preview.paint(&painter, QRectF(QPointF(), QSizeF(preview.size())), 0.01);
     return image;
 }
 
@@ -1926,10 +1936,18 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         qWarning().noquote() << logOutput->toPlainText();
         return 1;
     }
+    ui->targetBlend->setValue(0.35);
+    if (!require(waitForWork([&] { generatePreview(); }) && documents[activeDocument].preview,
+                 "refresh the direct preview with the portable project blend"))
+    {
+        qWarning().noquote() << logOutput->toPlainText();
+        return 1;
+    }
+    const auto directOverview = previewOverview(*documents[activeDocument].preview);
+    const auto directTile = nativePreviewTile(*documents[activeDocument].preview, {24, 32});
     const auto portableExport = root.filePath("portable");
     ui->outputMode->setCurrentIndex(ui->outputMode->findData("html"));
     ui->outputPath->setText(portableExport);
-    ui->targetBlend->setValue(0.35);
     const auto manifest = QDir(portableExport).filePath("project.json");
     const auto entry = QDir(portableExport).filePath("index.html");
     if (!require(waitForWork([&] { exportDocument(); }) && QFileInfo::exists(manifest),
@@ -1947,6 +1965,9 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         return finished && previewStarted && document.manifest == manifest &&
             QFileInfo(document.target).dir() == QDir(portableExport) && document.view == ViewMode::Result &&
             document.preview && document.preview->size() == QSize(192, 160) && ui->exportPreview->hasImage() &&
+            previewOverview(*document.preview) == directOverview &&
+            nativePreviewTile(*document.preview, {24, 32}) == directTile &&
+            !QFileInfo::exists(document.preview->snapshotDirectory()->filePath("pyramid/index.dzi")) &&
             ui->targetWidth->value() == 96 && ui->targetHeight->value() == 72 &&
             ui->matchWidth->value() == 12 && ui->matchHeight->value() == 16 &&
             ui->tileWidth->value() == 24 && ui->tileHeight->value() == 32 &&
@@ -1955,6 +1976,76 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     if (!require(openPortable(entry), "open index.html with saved parameters and automatic preview"))
     {
         qWarning().noquote() << logOutput->toPlainText();
+        return 1;
+    }
+    QDirIterator assetIterator(QDir(portableExport).filePath("assets"), QDir::Files, QDirIterator::Subdirectories);
+    const auto materialPath = assetIterator.hasNext() ? assetIterator.next() : QString{};
+    QFile materialFile(materialPath);
+    if (!require(!materialPath.isEmpty() && materialFile.open(QIODevice::ReadOnly),
+                 "locate a portable project material for integrity checks"))
+    {
+        return 1;
+    }
+    const auto materialBytes = materialFile.readAll();
+    materialFile.close();
+    const auto runProjectPreview = [&](QTemporaryDir &directory)
+    {
+        auto request = buildProjectRequest(documents[activeDocument], directory.path(), true);
+        mosaicraft::RuntimeContext runtime(false);
+        return mosaicraft::ProjectService().preview(request, runtime, previewMemoryPercent(settings), {320, 240});
+    };
+    const auto failedPreviewCleansSnapshot = [&](const QString &name)
+    {
+        QTemporaryDir directory(root.filePath(name + "-XXXXXX"));
+        const auto result = runProjectPreview(directory);
+        return !result.status.ok && !QFileInfo::exists(directory.filePath("materials.bin"));
+    };
+    if (!require(materialBytes.size() > 1, "portable project has nonempty material bytes"))
+    {
+        return 1;
+    }
+    auto damagedBytes = materialBytes;
+    damagedBytes[0] = char(damagedBytes[0] ^ 0x01);
+    if (!materialFile.open(QIODevice::WriteOnly | QIODevice::Truncate) ||
+        materialFile.write(damagedBytes) != damagedBytes.size())
+    {
+        return 1;
+    }
+    materialFile.close();
+    const bool checksumRejected = failedPreviewCleansSnapshot("checksum-preview");
+    if (!materialFile.open(QIODevice::WriteOnly | QIODevice::Truncate) ||
+        materialFile.write(materialBytes) != materialBytes.size())
+    {
+        return 1;
+    }
+    materialFile.close();
+    if (!require(checksumRejected, "checksum failure rejects the import and removes its snapshot"))
+    {
+        return 1;
+    }
+    const auto missingPath = materialPath + ".missing";
+    const bool moved = QFile::rename(materialPath, missingPath);
+    const bool missingRejected = moved && failedPreviewCleansSnapshot("missing-preview");
+    const bool restored = moved && QFile::rename(missingPath, materialPath);
+    if (!require(missingRejected && restored, "missing material rejects the import and removes its snapshot"))
+    {
+        return 1;
+    }
+    if (!materialFile.open(QIODevice::ReadWrite))
+    {
+        return 1;
+    }
+    const bool truncated = materialFile.resize(materialBytes.size() - 1);
+    materialFile.close();
+    const bool sizeRejected = truncated && failedPreviewCleansSnapshot("size-preview");
+    if (!materialFile.open(QIODevice::WriteOnly | QIODevice::Truncate) ||
+        materialFile.write(materialBytes) != materialBytes.size())
+    {
+        return 1;
+    }
+    materialFile.close();
+    if (!require(sizeRejected, "size mismatch rejects the import and removes its snapshot"))
+    {
         return 1;
     }
     const auto htmlPreview = nativePreviewTile(*documents[activeDocument].preview, {24, 32});
