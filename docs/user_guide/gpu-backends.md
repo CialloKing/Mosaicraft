@@ -1,6 +1,8 @@
 # GPU 后端与精度模式
 
-v1.15.32 的 Windows/Linux 双后端包可选 CPU、CUDA、Vulkan，智能裁剪可选 CUDA + Vulkan 混合推理。macOS ARM64 包支持 CPU 智能裁剪。Metal 可从源码启用。实际设备及驱动状态可用 `mosaicraft devices --json` 检查。[下载与运行](quick-start.md#下载与运行)
+v1.15.32 的 Windows/Linux 双后端包可选 CPU、CUDA、Vulkan，智能裁剪可选 CUDA + Vulkan 混合推理。macOS ARM64 包支持 CPU 智能裁剪。Metal 可从源码启用。实际设备及驱动状态可用 `mosaicraft devices --json` 检查。[下载与运行](quick-start.md#download-and-run)
+
+<a id="select-backend-and-device"></a>
 
 ## 选择后端与设备
 
@@ -30,7 +32,7 @@ v1.15.32 的 Windows/Linux 双后端包可选 CPU、CUDA、Vulkan，智能裁剪
 ./mosaicraft library normalize photos -o normalized --size 180x320 --crop smart-anime --crop-device vulkan
 ```
 
-第二条命令使用双后端智能裁剪包的 Vulkan 推理。独立归一化也可使用实验选项 `--crop-device cuda+vulkan`。 [智能裁剪设备与双 GPU 条件](smart-crop.md#推理设备)
+第二条命令使用双后端智能裁剪包的 Vulkan 推理。独立归一化也可使用实验选项 `--crop-device cuda+vulkan`。 [智能裁剪设备与双 GPU 条件](smart-crop.md#inference-device)
 
 ## 精度模式
 

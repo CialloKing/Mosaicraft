@@ -1,6 +1,6 @@
 # 智能裁剪
 
-新建图库或仅归一化时，可以让程序根据人脸和主体移动裁剪窗口。`smart-real` 适合真人照片，`smart-anime` 适合动漫图。省略裁剪模式时使用中心裁剪。请选带有智能裁剪模型的发行包。 [下载与运行](quick-start.md#下载与运行)
+新建图库或仅归一化时，可以让程序根据人脸和主体移动裁剪窗口。`smart-real` 适合真人照片，`smart-anime` 适合动漫图。省略裁剪模式时使用中心裁剪。请选带有智能裁剪模型的发行包。 [下载与运行](quick-start.md#download-and-run)
 
 ## Web UI
 
@@ -10,7 +10,7 @@
 
 在图库管理中打开「新建图库」，选好素材目录和归一化尺寸，再选择智能裁剪方式和推理设备。独立图库和托管图库都调用核心建库服务，保存裁剪后的素材，并根据保存的图片提取特征写入 `mosaicraft.db`。建库完成后，可在日志中查看 CPU、CUDA 和 Vulkan 各自处理的图片数。
 
-托管图库手动同步来源时沿用保存的裁剪方式和推理设备。模型或指定设备不可用时，客户端显示核心报错，已发布的图库可以继续使用。 [Qt 桌面](quick-start.md#qt-桌面)
+托管图库手动同步来源时沿用保存的裁剪方式和推理设备。模型或指定设备不可用时，客户端显示核心报错，已发布的图库可以继续使用。 [Qt 桌面](quick-start.md#qt-desktop)
 
 ## 命令行
 
@@ -22,6 +22,8 @@
 ```
 
 加 `--json` 可查看实际推理设备、检测到脸的图片数和移动过裁剪框的图片数。设备选择只作用于裁剪推理，建库的特征提取用 `--backend` 和 `--device` 单独设置。 [命令行参数](cli.md) · [计算后端](gpu-backends.md)
+
+<a id="inference-device"></a>
 
 ## 推理设备
 
@@ -39,4 +41,4 @@ macOS ARM64 Qt 版内置真人和动漫模型。在「新建图库」选择智�
 
 显式 Vulkan 和双 GPU 策略在预检失败时终止。双 GPU 可以通过 `MOSAICRAFT_SMART_CROP_VULKAN_DEVICE` 指定 ncnn 的设备索引。设备索引以本机枚举结果为准。
 
-Windows x64 CUTLASS 构建在 `--crop-device auto` 选中 CUDA 或显式指定 `--crop-device cuda` 时，可以用 `--crop-cuda-sessions 1` 固定单会话，或用 `2` 至 `8` 为同一显卡请求固定会话数。自动档在少于 128 张时使用单会话，较大批次按实际吞吐选档。`--crop-cuda-retune` 可跳过缓存提示。显式 CUDA 在无法完成 CUDA 推理时返回错误。 [会话调优](../development/architecture/smart-crop.md#同卡-cuda-会话调优)
+Windows x64 CUTLASS 构建在 `--crop-device auto` 选中 CUDA 或显式指定 `--crop-device cuda` 时，可以用 `--crop-cuda-sessions 1` 固定单会话，或用 `2` 至 `8` 为同一显卡请求固定会话数。自动档在少于 128 张时使用单会话，较大批次按实际吞吐选档。`--crop-cuda-retune` 可跳过缓存提示。显式 CUDA 在无法完成 CUDA 推理时返回错误。 [会话调优](../development/architecture/smart-crop.md#cuda-session-tuning)

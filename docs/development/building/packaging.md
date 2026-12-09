@@ -2,6 +2,8 @@
 
 完成 [1. 开发环境搭建](environment.md) 后，你已拥有配置好的构建目录（下文沿用 `build/dev-cpu` 和 `build/dev-desktop`）。本文前半部分覆盖**日常开发构建、测试与本地安装**，后半部分覆盖**正式发布级归档与安装包制作**。所有命令均在仓库根目录执行。
 
+<a id="build-and-test"></a>
+
 ## 构建和测试
 
 ```sh
@@ -45,7 +47,7 @@ cmake --install build/dev-desktop --config Release --prefix "$installDir"
 & "$installDir/MosaicraftDesktop.exe"
 ```
 
-- 手动删除安装目录前，先执行 `"$installDir/MosaicraftDesktop.exe" --unregister-project-file` 清理关联；仅临时检查安装树时可设 `MOSAICRAFT_STAGE_INSTALL=1` 跳过关联注册。Linux / macOS 的可搬移桌面目录按下方[Qt 桌面发布包](#qt-桌面发布包)生成。
+- 手动删除安装目录前，先执行 `"$installDir/MosaicraftDesktop.exe" --unregister-project-file` 清理关联；仅临时检查安装树时可设 `MOSAICRAFT_STAGE_INSTALL=1` 跳过关联注册。Linux / macOS 的可搬移桌面目录按下方[Qt 桌面发布包](#qt-desktop-packages)生成。
 - **Windows 本地离线安装器**：配置时传 `-DINSTALLER=ON`（自装工具时加 `-DQT_IFW_BIN_DIR="C:/Qt/Tools/QtInstallerFramework/4.11/bin"`）后执行：
   ```powershell
   cmake --build build/dev-desktop --config Release --target mosaicraft_desktop_installer --parallel 4
@@ -61,6 +63,8 @@ cmake -P cmake/CleanDependencies.cmake
 清理 `build/` 下的 vcpkg 编译树、包暂存、下载目录、二进制缓存与构建状态；保留 `third_party/vcpkg_installed/` 中的已安装库、`build/tools/` 中的工具链与 SDK 及项目构建产物。
 
 ---
+
+<a id="cmake-release-entry"></a>
 
 ## CMake 发布入口
 
@@ -137,7 +141,9 @@ cmake -DRUNTIME=cuda-vulkan -DSMART_CROP=ON -DSMART_CROP_CUDA=ON \
   -P cmake/Release.cmake
 ```
 
-产物默认输出至 `build/archives/`。CUDA 打包会核对七架构及七种 PTX 并执行 CTest、Web UI/API 与解包验收；传入 `-DSMART_CROP_FIXTURE_ROOT=<目录>` 可额外用锁定标注正例验收主脸覆盖。[CUDA 配置与验收](cuda.md) · [发布附件](releasing.md#发布附件) · [标注验收](releasing.md#使用原生验包器)
+产物默认输出至 `build/archives/`。CUDA 打包会核对七架构及七种 PTX 并执行 CTest、Web UI/API 与解包验收；传入 `-DSMART_CROP_FIXTURE_ROOT=<目录>` 可额外用锁定标注正例验收主脸覆盖。[CUDA 配置与验收](cuda.md) · [发布附件](releasing.md#release-assets) · [标注验收](releasing.md#native-package-verifier)
+
+<a id="qt-desktop-packages"></a>
 
 ### Qt 桌面发布包
 

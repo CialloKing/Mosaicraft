@@ -24,13 +24,15 @@
 
 长时间输出会在条带或分块边界根据可用物理内存收缩缓存。`cacheFinalBudgetBytes` 是回收后的预算，`verifiedOutputTileBytes` 和 `verifiedOutputTileBytesKept` 分别记录回导校验交接前后的贴图字节数。Deep Zoom 的金字塔源图缓存独立记录 `deepZoomSourceCacheBudgetBytes`、`deepZoomSourceCacheFinalBudgetBytes` 和 `deepZoomSourceCachePeakBytes`。在 `--benchmark` 下用 `MOSAICRAFT_BENCH_DEEP_ZOOM_CACHE=32` 仅对照 32 MiB 的金字塔源图缓存。
 
+<a id="webui-preview-metrics"></a>
+
 ## Web UI 交互预览
 
 `POST /api/mosaic/preview` 的 `request.benchmark: true` 在成功结果的 `preview.metrics` 中增加缓存诊断。`previewScoresReused`、`previewTileFeaturesReused` 和 `previewCandidatesReused` 保留原口径：直接重放评分时也会报候选已复用（不访问原始 ANN 缓存），不报告目标特征查找结果。
 
 | 指标 | 含义 |
 | --- | --- |
-| `previewCacheTier` | `0`：内存余量不足，不保留这三类缓存；`1`：标准；`2`：采用[扩容档](../web-ui.md#预览缓存)，具体档位看合计上限。不知道可用内存时使用标准档，不自动扩容。 |
+| `previewCacheTier` | `0`：内存余量不足，不保留这三类缓存；`1`：标准；`2`：采用[扩容档](../web-ui.md#preview-cache)，具体档位看合计上限。不知道可用内存时使用标准档，不自动扩容。 |
 | `previewCacheBudgetBytes`、`previewCacheReservedBytes` | 本任务可用的合计上限、汇总时进程内三类缓存的预约。仍被 A/B 或推荐列表持有的评分表算在其中；共享引用不重复计费。 |
 | `previewScoresBytes`、`previewTileFeaturesBytes`、`previewCandidatesBytes` | 当前评分对象、工作区内目标特征和原始候选的预约。分配按对象和容器容量核算，不是 RSS，也不包含分配器元数据、图库索引、目标位图和临时匹配缓冲。 |
 | `previewScoresMissReason`、`previewTileFeaturesMissReason`、`previewCandidatesMissReason` | `0` 命中；`1` 物理内存余量不足；`2` 活对象占用进程预算；`3` 单项超限；`4` 特征源版本不可用或变化；`5` 首次/键不同，正常计算；`6` 可选缓存分配失败。不查的缓存不报告原因。 |
@@ -63,6 +65,8 @@
 | `smartCropCudaTuningCacheHit`、`smartCropCudaTuningProfileHit` | 复用档位提示或可信档案，以及其中直接采用可信档案进行短窗验证的情况。 |
 
 Windows x64 CUTLASS 的真人智能建库在至少 128 张且资源允许多会话时采用短窗口和 SQLite v2 档案。Ada 显卡上的动漫智能建库在 128–1,023 张时也适用。可用 `MOSAICRAFT_BENCH_CROP_TUNER=legacy|progressive` 强制对照，`MOSAICRAFT_BENCH_CROP_PIPELINE_SINGLE=1` 配合 `--crop-cuda-sessions 1` 构造同流水线单会话对照。
+
+<a id="library-append-metrics"></a>
 
 ## 图库追加
 

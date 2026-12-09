@@ -1,12 +1,14 @@
 # 智能裁剪实现
 
-归一化先由显著性模型与人脸检测模型确定裁剪区域，再按目标尺寸写出图片。建库从归一化结果提取特征，特征后端与裁剪推理设备分别选择。 [本地构建](../building/smart-crop.md#本地构建) · [用户教程](../../user_guide/smart-crop.md)
+归一化先由显著性模型与人脸检测模型确定裁剪区域，再按目标尺寸写出图片。建库从归一化结果提取特征，特征后端与裁剪推理设备分别选择。 [本地构建](../building/smart-crop.md#smart-crop-build) · [用户教程](../../user_guide/smart-crop.md)
+
+<a id="device-policy"></a>
 
 ## 设备策略
 
 中心裁剪仍为默认，且不接受设备选项。选择 `smart-real` 或 `smart-anime` 后，`--crop-device`（HTTP 请求中的 `cropDevice`）可取 `auto`、`cpu`、`cuda`，省略等同于 `auto`。
 
-双后端构建在新建图库和独立归一化中提供 `vulkan` 和 `cuda+vulkan`。 [设备选项](../../user_guide/smart-crop.md#推理设备)
+双后端构建在新建图库和独立归一化中提供 `vulkan` 和 `cuda+vulkan`。 [设备选项](../../user_guide/smart-crop.md#inference-device)
 
 | 策略 | 行为 |
 |---|---|
@@ -37,6 +39,8 @@ Vulkan 使用 ncnn 运行显著性模型与人脸检测模型。DeepGHS 的预�
 Windows x64 CUDA 智能版的 `smart-real` 和 `smart-anime` 默认使用流水线。设 `MOSAICRAFT_SMART_CROP_PIPELINE=1` 可显式请求流水线，`=0` 为两类强制串行。流水线要求启动时预检选中 CUDA、至少 8 个输入且应用线程预算至少为 3。单会话流水线中，读图解码和输出保存各使用一条线程，原图按输入顺序推理。`auto` 遇到可恢复的 CUDA 故障时可改用 CPU。读、写接力槽各保留一张、各有 128 MiB 缓冲额度。超额度图片独占处理。额度不含编解码临时内存、DNN 工作区或显存。
 
 运行流水线或显式设置开发开关时，`smartCropPipeline` 报告实际路径（0 或 1）。`smartCropReadDecodeMs`、`smartCropCropMs`（含推理）、`smartCropEncodeWriteMs` 是各阶段累计时间，`smartCropWaitInputMs`／`smartCropWaitOutputMs` 是协调线程的等待时间；阶段时间有重叠，不能相加作为墙钟。
+
+<a id="cuda-session-tuning"></a>
 
 ### 同卡 CUDA 会话调优
 

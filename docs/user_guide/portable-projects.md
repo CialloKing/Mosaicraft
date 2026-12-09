@@ -21,6 +21,8 @@ HTML 输出是完整目录：`project.json`、`index.html`、保留原名的目�
 
 Web UI 的「便携工程」页支持信息、检查、回导与打包，全部复用现有任务队列。HTML 下载需先打包；单独下载入口文件会被拒绝。Deep Zoom 继续保留。
 
+<a id="command-migration"></a>
+
 ## 命令迁移
 
 以下对照用于迁移旧版 CLI 脚本。HTTP 字段兼容性见 API 参考，例如旧 `upscale` 已改用 `targetSize`。[HTTP API](reference/api.md)

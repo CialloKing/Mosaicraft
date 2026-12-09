@@ -9,7 +9,7 @@
 ./mosaicraft create target.jpg -l library -o result.png --output-tile 18x32 --thumbnail
 ```
 
-每个命令支持 `--help`，完整选项用 `--help-all`。维护旧版脚本时可按命令对照表迁移。[旧命令映射](portable-projects.md#命令迁移)
+每个命令支持 `--help`，完整选项用 `--help-all`。维护旧版脚本时可按命令对照表迁移。[旧命令映射](portable-projects.md#command-migration)
 `--json` 使 stdout 只输出一个 JSON 结果，进度和诊断写入 stderr；`--quiet` 隐藏普通进度，保留结果和错误。
 
 ## 性能诊断
@@ -46,7 +46,7 @@
 
 先检查裁剪效果时，使用 `library normalize photos -o normalized --size 180x320 --crop smart-anime` 生成图片副本。确认结果后，再按同样尺寸建库，或用归一化结果作为建库输入。
 
-`--crop-mode` 也是裁剪模式选项。`--crop-device` 用于智能裁剪推理，建库特征提取设备由 `--backend` 和 `--device` 控制。 [推理设备、同卡会话与双 GPU](smart-crop.md#推理设备)
+`--crop-mode` 也是裁剪模式选项。`--crop-device` 用于智能裁剪推理，建库特征提取设备由 `--backend` 和 `--device` 控制。 [推理设备、同卡会话与双 GPU](smart-crop.md#inference-device)
 
 建库归一化尺寸默认 180×320，每轴 1～8192。`library build` 和 `library add` 保留 JPG/JPEG、PNG、WebP 的格式及后缀拼写，将 BMP 和 TIFF/TIF 转为 PNG。同尺寸的 JPG/JPEG、PNG、WebP 通常直接复制原字节。若 PNG 含超过解码器上限的 `iTXt` 文本块，建库、追加或单独归一化时会先在内存中的副本移除这些块；移除文本不改变像素，原图不改动；此类素材需要使用独立输出目录。原地建库要求新素材已经符合目标尺寸及格式，需要转换或缩放时请使用独立输出目录。历史图库素材继续可读。
 
@@ -79,7 +79,7 @@
 | `--format jpg\|png\|webp\|tiff` | 图片编码；HTML 与编码参数互斥，Deep Zoom/分块固定使用 JPEG。 |
 | `--target-blend 0..1` | 目标叠加，默认 0。 |
 | `--seed N` | 无符号 32 位种子；未指定时生成并记录。 |
-| `--backend auto\|cpu\|cuda\|vulkan\|metal` | 建库和匹配后端；显式 GPU 请求不可用时失败；自动优先级由[发布包](gpu-backends.md#选择后端与设备)决定。 |
+| `--backend auto\|cpu\|cuda\|vulkan\|metal` | 建库和匹配后端；显式 GPU 请求不可用时失败；自动优先级由[发布包](gpu-backends.md#select-backend-and-device)决定。 |
 | `--device auto\|<设备标识>` | 建库、追加和生成使用同一 GPU；运行 `mosaicraft devices --json` 查看实际设备与不可用原因。 |
 | `--score-mode fast\|compatible` | 默认 fast：CPU、CUDA、Vulkan、Metal 以 FP32 计算热路径，历史与邻域在主机合成。`compatible` 显式恢复各后端原有计算路径。 |
 | `--threads N` | CPU 工作上限，0 自动，各阶段可进一步收缩。 |

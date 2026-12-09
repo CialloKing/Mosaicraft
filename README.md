@@ -4,7 +4,7 @@
 
 Mosaicraft 用图库里的照片拼出一张目标图，提供 Qt 桌面应用、本地 Web UI 和命令行，支持交互预览、逐格换图、超大图流式输出与离线 HTML 工程。
 
-（本项目纯AI生成，绝无手写代码）
+（本项目纯AI生成，~~绝无手写代码~~部分文档SteveYu000人工修订了的）
 
 [下载稳定版](https://github.com/CialloKing/Mosaicraft/releases/latest) · [快速开始](docs/user_guide/quick-start.md) · [文档中心](docs/README.md) · [开发环境搭建](docs/development/building/environment.md)
 
@@ -18,7 +18,7 @@ Mosaicraft 用图库里的照片拼出一张目标图，提供 Qt 桌面应用�
 | Linux x64 | `_linux-x64_cuda-vulkan-smart-crop.tar.gz` | `_linux-x64_qt_cuda-vulkan.tar.gz` |
 | macOS ARM64 | `_macos-arm64_cpu-only-smart-crop.tar.gz` | `_macos-arm64_qt.tar.gz` |
 
-Windows 和 Linux 的智能裁剪包内置真人与动漫模型，支持 CPU、CUDA 和 Vulkan 推理。Vulkan 推理可用于命令行的新建图库和仅归一化，也可用于 Qt 桌面端新建图库。macOS 智能裁剪使用 CPU。桌面版解压后启动 `MosaicraftDesktop`（macOS 打开 `.app`）。[智能裁剪用法](docs/user_guide/smart-crop.md) · [桌面包说明](docs/development/building/packaging.md#qt-桌面发布包)
+Windows 和 Linux 的智能裁剪包内置真人与动漫模型，支持 CPU、CUDA 和 Vulkan 推理。Vulkan 推理可用于命令行的新建图库和仅归一化，也可用于 Qt 桌面端新建图库。macOS 智能裁剪使用 CPU。桌面版解压后启动 `MosaicraftDesktop`（macOS 打开 `.app`）。[智能裁剪用法](docs/user_guide/smart-crop.md) · [桌面包说明](docs/development/building/packaging.md#qt-desktop-packages)
 
 ## 快速开始
 
@@ -45,7 +45,7 @@ Windows PowerShell 使用 ./mosaicraft.exe。完整步骤见[快速开始](docs/
 | 管理图库、调整尺寸、选择输出格式 | [命令行指南](docs/user_guide/cli.md) |
 | 选择显卡、后端与精度模式 | [GPU 后端](docs/user_guide/gpu-backends.md) |
 | 复制图库、离线浏览或回导工程 | [搬移图库](docs/user_guide/portable-libraries.md) · [便携工程](docs/user_guide/portable-projects.md) |
-| 接入服务、构建、测试与打包 | [HTTP API](docs/user_guide/reference/api.md) · [开发文档](docs/README.md#development) |
+| 接入服务、构建、测试与打包 | [HTTP API](docs/user_guide/reference/api.md) · [开发文档](docs/README.md#section-development) |
 | 查找旧版验收、性能样本与研究 | [历史档案](docs/archive/README.md) · [原始数据](docs/archive/test_results/performance/README.md) |
 
 ## Star 历史

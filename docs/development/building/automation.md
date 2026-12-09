@@ -16,10 +16,12 @@ node tests/test_command_shell.js
 
 | 专项检查 | 说明 |
 | --- | --- |
-| 文档导航、相对链接与锚点 | 包含于 CTest `documentation_native`；单独检查见 [文档检查](../../STRUCTURE.md#检查与打包) |
+| 文档导航、相对链接与锚点 | 包含于 CTest `documentation_native`；单独检查见 [文档检查](../../STRUCTURE.md#check-and-packaging) |
 | Web UI 启动与接口冒烟 | 构建包含 Web UI 时自动纳入 CTest `webui_native_smoke` |
-| Qt 桌面端冒烟 | 改动 Qt 工作模式后运行 `desktop_smoke`（见[构建和测试](packaging.md#构建和测试)） |
+| Qt 桌面端冒烟 | 改动 Qt 工作模式后运行 `desktop_smoke`（见[构建和测试](packaging.md#build-and-test)） |
 | Windows 安装向导组件 | 改动安装向导时参照 `ci.yml` 的 `Test installer component selection` 构建 `SetupWizardTests` |
+
+<a id="ci-workflows"></a>
 
 ## GitHub Actions
 
@@ -35,7 +37,7 @@ node tests/test_command_shell.js
 
 ## CI 运行环境与依赖缓存
 
-- **Runner 基线**：日常 CPU 作业使用 Windows（VS 2026）、Ubuntu 22.04 与 macOS ARM64。发布归档中，Linux 原生包用 Ubuntu 22.04（glibc 2.35），Qt 桌面包用 Ubuntu 24.04。本地复现 Linux Qt 无头冒烟时，在 [1. 开发环境搭建](environment.md#linux) 依赖基础上补装：
+- **Runner 基线**：日常 CPU 作业使用 Windows（VS 2026）、Ubuntu 22.04 与 macOS ARM64。发布归档中，Linux 原生包用 Ubuntu 22.04（glibc 2.35），Qt 桌面包用 Ubuntu 24.04。本地复现 Linux Qt 无头冒烟时，在 [1. 开发环境搭建](environment.md#route-b-linux) 依赖基础上补装：
   ```sh
   sudo apt-get install -y --no-install-recommends xvfb xauth
   ```

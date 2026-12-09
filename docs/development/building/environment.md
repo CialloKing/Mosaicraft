@@ -2,22 +2,24 @@
 
 本文带你完成本地开发环境的配置，并生成可直接编译的 CMake 构建目录。配置完成后，直接进入 [2. 构建、打包和安装流程](packaging.md) 编译与运行测试。
 
-根据本机情况选择一条搭建路线，按所选路线从上往下执行即可，无需在多节之间反复跳转：
+根据本机情况选择一条搭建路线：
 
-- **路线 A：[自行安装编译器、Qt 和 CUDA](#路线-a自行安装编译器qt-和-cuda)** — 适合已安装或希望自行管理 IDE、Qt 与 CUDA 的开发者。所有可在编译器或 Qt 安装器中顺带勾选的组件（如 Visual Studio 集成的 vcpkg、Qt 附加模块与安装器工具）都在安装步骤一次选齐。
-- **路线 B：[从零开始自动搭建](#路线-b从零开始自动搭建)** — 适合干净机器。只安装最小系统工具链，由 `cmake/PrepareDevelopment.cmake` 自动下载并校验仓库锁定的 vcpkg、Qt、CUDA、Vulkan、ncnn 与智能裁剪模型。
+- **路线 A：[自行安装编译器、Qt 和 CUDA](#route-a-manual-install)** — 适合已安装或希望自行管理 IDE、Qt 与 CUDA 的开发者。
+- **路线 B：[从零开始自动搭建](#route-b-auto-setup)** — 适合干净机器。只安装最小系统工具链，由 `cmake/PrepareDevelopment.cmake` 自动下载并校验仓库锁定的 vcpkg、Qt、CUDA、Vulkan、ncnn 与智能裁剪模型。
+
+**附录**：[后端参数组合与选项速查](#backend-options) 、[进阶配置](#advanced-config)
 
 ## 准备工作：平台要求与获取源码
 
 | 平台 | 编译器与构建工具 | 最低 CMake 版本 | 自动环境支持 |
 | --- | --- | --- | --- |
-| Windows x64 / ARM64 | Visual Studio 2026（MSVC + Windows SDK） | 4.2+ | 两种架构均支持 vcpkg；自动下载 Qt、CUDA、Vulkan、GPU 智能裁剪与离线安装器仅支持 Windows x64 |
+| Windows x64 / ARM64 | Visual Studio 2026（MSVC + Windows SDK） | 4.2+ | 自动脚本仅支持 Windows x64。arm仅能下载安装vcpkg |
 | Linux x64 | GCC 或 Clang + Ninja | 3.21+ | vcpkg、Qt、CUDA、Vulkan、GPU 智能裁剪 |
 | macOS ARM64 | Apple Clang + macOS SDK + Ninja | 3.21+ | vcpkg、Qt、CPU 智能裁剪（Metal 需完整 Xcode 及 Metal Toolchain） |
 
 所有平台要求 **C++17** 与 **Git**。默认配置仅构建 CPU 版 CLI 和 Web UI；构建桌面端需 Qt，运行 GPU 功能还需对应显卡驱动。`CMakePresets.json` 另提供 `linux-arm64` 和 `macos-x64` 预设，需直接调用 CMake 并自备目标架构依赖。
 
-首次检出后，本文与后续文档中的所有 CMake 命令均在仓库根目录执行：
+**克隆源码命令：**
 
 ```sh
 git clone https://github.com/CialloKing/Mosaicraft.git
@@ -26,15 +28,17 @@ cd Mosaicraft
 
 ---
 
+<a id="route-a-manual-install"></a>
+
 ## 路线 A：自行安装编译器、Qt 和 CUDA
 
 ### 第 1 步：安装系统编译器与构建组件
 
 - **Windows（[Visual Studio 2026](https://learn.microsoft.com/en-us/visualstudio/releases/2026/release-history)）**：在安装程序中一次性勾选：
   - 工作负载：**使用 C++ 的桌面开发**（MSVC 编译器 + Windows SDK）；
-  - 单个组件：**vcpkg 包管理器**（`Microsoft.VisualStudio.Component.Vcpkg`），勾选后构建脚本会自动通过 `VSINSTALLDIR` 或 `vswhere` 发现并复用 VS 自带的 vcpkg；
+  - 单个组件：**vcpkg 包管理器**（`Microsoft.VisualStudio.Component.Vcpkg`），勾选后构建脚本会自动通过 `VSINSTALLDIR` 或 `vswhere` 发现并复用 VS 自带的 vcpkg；**用于Windows的C++ Cmake工具**（`Microsoft.VisualStudio.Component.VC.CMake.Project`）。
   - 按需勾选：**MSVC ARM64 生成工具**（仅构建 Windows ARM64 时）。
-  - 如本机未装 Git 或 `cmake --version` 低于 4.2，请单独安装 Git 与 Kitware CMake 4.2+。
+  - 如本机未装 Git 或 `cmake --version` 低于 4.2，请单独安装 Git 与 CMake 4.2+。
 - **Linux（Ubuntu / Debian）**：一次装齐基础工具及按需的 Vulkan / Qt 图形库（如需指定编译器，配置前设置 `CC`、`CXX`）：
   ```sh
   sudo apt-get update
@@ -53,9 +57,9 @@ cd Mosaicraft
   ```
 - **macOS（Apple Silicon）**：执行 `xcode-select --install`（需 Metal 时安装完整 Xcode 及 Metal Toolchain），安装 [Homebrew](https://brew.sh/) 后运行 `brew install cmake ninja`。
 
-### 第 2 步：按需安装 Qt（仅构建桌面端）
+### 第 2 步：按需安装 Qt（用于构建桌面端）
 
-打开 [Qt 安装程序](https://doc.qt.io/qt-6/get-and-install-qt.html)，选择与目标架构和编译器匹配的套件（Windows x64 选 MSVC 64-bit，ARM64 选 MSVC ARM64，Linux 选 Desktop gcc 64-bit，macOS 选桌面套件），一次勾齐：
+打开 [Qt 安装程序](https://doc.qt.io/qt-6/get-and-install-qt.html)，选择与目标架构和编译器匹配的套件（Windows x64 选 MSVC 64-bit，ARM64 选 MSVC ARM64，Linux 选 Desktop gcc 64-bit，macOS 选桌面套件），按需勾选以下组件：
 - **基础开发（Qt 6.5+）**：**Qt Base**、**Qt Tools（Linguist Tools）**；
 - **部署或本地安装（Qt 6.10+）**：加选 **Qt Image Formats**（WebP、TIFF）；
 - **Windows 离线安装器**：加选 **Qt SVG** 及 Tools 下的 **[Qt Installer Framework](https://doc.qt.io/qtinstallerframework/) 4.11+**。
@@ -66,7 +70,7 @@ cd Mosaicraft
 
 ### 第 4 步：生成构建目录
 
-在仓库根目录执行配置命令，将 SDK 路径替换为本机路径。计算后端（`CUDA`、`VULKAN`）与智能裁剪后端（`SMART_CROP`、`SMART_CROP_CUDA`、`SMART_CROP_VULKAN`）可按需自由组合：
+在仓库根目录执行配置命令，将 SDK 路径替换为本机路径。计算后端（`CUDA`、`VULKAN`）与智能裁剪后端（`SMART_CROP`（仅CPU）、`SMART_CROP_CUDA`、`SMART_CROP_VULKAN`）可按需自由组合，注意启用对应组件后需要填写组件的路径依赖：
 
 ```powershell
 # Windows（PowerShell）：桌面端 + CUDA + Vulkan + 双后端 GPU 智能裁剪
@@ -93,6 +97,8 @@ cmake -DDESKTOP=ON -DQT_ROOT="$HOME/Qt/6.12.0/macos" \
 > **Windows vcpkg 与 ARM64**：脚本按 `-DVCPKG_ROOT` → `VCPKG_ROOT` 环境变量 → Visual Studio 2026 集成的 `VC/vcpkg` → 自动在 `build/tools/vcpkg` 准备锁定版本的顺序解析 vcpkg；同一构建目录切换 vcpkg 来源时自动刷新缓存。构建 ARM64 时追加 `-DTARGET_ARCH=arm64` 并将 `-DQT_ROOT` 指向 ARM64 套件。
 
 ---
+
+<a id="route-b-auto-setup"></a>
 
 ## 路线 B：从零开始自动搭建
 
@@ -121,6 +127,8 @@ cmake -DDESKTOP=ON -DQT_ROOT="$HOME/Qt/6.12.0/macos" \
      "-DBUILD_DIR=build/dev-desktop" -P cmake/PrepareDevelopment.cmake
    ```
 
+<a id="route-b-linux"></a>
+
 ### Linux
 
 Ubuntu 22.04 可用于原生 CLI / Web UI，锁定 Qt 桌面包的 CI 基线为 Ubuntu 24.04。先按路线 A 第 1 步的 `apt-get` 命令装齐基础工具与按需依赖，再在仓库根目录配置：
@@ -146,9 +154,9 @@ cmake -DDESKTOP=ON -DBUILD_DIR=build/dev-desktop -P cmake/PrepareDevelopment.cma
 
 ---
 
-<a id="gpu-后端与编译配置"></a>
+<a id="backend-options"></a>
 
-## 后端自由组合与选项速查
+## 后端参数组合与选项速查
 
 `cmake/PrepareDevelopment.cmake` 支持自由组合计算后端与智能裁剪后端，自动匹配独立的 vcpkg 依赖树与默认构建目录：
 
@@ -156,7 +164,7 @@ cmake -DDESKTOP=ON -DBUILD_DIR=build/dev-desktop -P cmake/PrepareDevelopment.cma
 | --- | --- | --- |
 | Qt 桌面端 | `-DDESKTOP=ON`（自装加 `-DQT_ROOT=...`） | 对应 `MOSAICRAFT_BUILD_DESKTOP=ON` |
 | 桌面端附带 Web UI / 部署 Qt | `-DDESKTOP_WEBUI=ON` / `-DDEPLOY_QT=ON` | 需同时启用 `DESKTOP` |
-| Windows 离线安装器 | `-DINSTALLER=ON`（自装加 `-DQT_IFW_BIN_DIR=...`） | 自动启用 `DESKTOP` 与 `DEPLOY_QT` |
+| Windows 离线安装器 | `-DINSTALLER=ON`（自装加 `-DQT_IFW_BIN_DIR=...`） | 启用后会自动启用 `DESKTOP` 与 `DEPLOY_QT` |
 | NVIDIA CUDA 计算 | `-DCUDA=ON`（自装加 `-DCUDAToolkit_ROOT=...`） | 对应 `MOSAICRAFT_CUDA=ON` |
 | Vulkan 计算 | `-DVULKAN=ON`（Linux 需 `glslang-tools`） | 对应 `MOSAICRAFT_VULKAN=ON` |
 | Metal 计算 | 需完整 Xcode + Metal Toolchain | 直接配置时传 `-DMOSAICRAFT_METAL=ON` |
@@ -169,6 +177,8 @@ cmake -DDESKTOP=ON -DBUILD_DIR=build/dev-desktop -P cmake/PrepareDevelopment.cma
 - **并发与日志**：本地安装依赖按逻辑处理器数自动并发，可通过 `VCPKG_MAX_CONCURRENCY` 限制上限（GitHub Actions 在 Windows/Linux 为 4，macOS 为 2）。详细依赖构建日志位于 `build/vcpkg-buildtrees/`。
 
 ---
+
+<a id="advanced-config"></a>
 
 ## 进阶配置（按需查阅）
 

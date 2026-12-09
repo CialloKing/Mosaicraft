@@ -26,7 +26,9 @@
 
 compatible 模式下 Vulkan/Metal 使用 GPU 特征统计与 CPU FP64 评分，两个阶段显示不同计算路径属于正常执行。auto 在准备阶段可能回退到 CPU；应以任务实际状态及原因判断，不能只看表单选项。切换后端、设备或评分模式后应重新计算预览，新的运行身份参与缓存复用校验。
 
-在双后端智能裁剪包的「建库 → 仅归一化」中，真人和动漫均可选「仅 Vulkan」或「CUDA + Vulkan 双 GPU」。所选策略会写入生成的命令及任务参数。 [智能裁剪设备与双 GPU 条件](smart-crop.md#推理设备)
+在双后端智能裁剪包的「建库 → 仅归一化」中，真人和动漫均可选「仅 Vulkan」或「CUDA + Vulkan 双 GPU」。所选策略会写入生成的命令及任务参数。 [智能裁剪设备与双 GPU 条件](smart-crop.md#inference-device)
+
+<a id="preview-cache"></a>
 
 ## 预览缓存
 
@@ -39,7 +41,7 @@ compatible 模式下 Vulkan/Metal 使用 GPU 特征统计与 CPU FP64 评分，�
 | 小 | 256 MiB | 128 MiB | 64 MiB | 448 MiB |
 | 标准 | 128 MiB | 64 MiB | 64 MiB | 256 MiB |
 
-选档先为匹配工作区及系统留出余量。无法测得可用内存时用标准档；余量不足时缩减总预算。缓存按实际对象大小保留。实际选档可查看[预览缓存诊断](reference/benchmark-metrics.md#web-ui-交互预览)。
+选档先为匹配工作区及系统留出余量。无法测得可用内存时用标准档；余量不足时缩减总预算。缓存按实际对象大小保留。实际选档可查看[预览缓存诊断](reference/benchmark-metrics.md#webui-preview-metrics)。
 
 ## 复制命令
 

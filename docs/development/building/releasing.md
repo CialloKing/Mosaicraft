@@ -4,12 +4,12 @@
 
 `① 更新版本并推送标签 → ② 获取云端附件 → ③ Windows 实机补打正式 GPU 包 → ④ 校验附件集与单包验收 → ⑤ 发布 GitHub Release → ⑥ 发布后在线复核`
 
-打包底层复用 [2. 构建、打包和安装流程](packaging.md#cmake-发布入口) 的 CMake 入口，GitHub Actions 负责多平台构建、验包与上传产物，维护者负责实机验收与正式发布。
+打包底层复用 [2. 构建、打包和安装流程](packaging.md#cmake-release-entry) 的 CMake 入口，GitHub Actions 负责多平台构建、验包与上传产物，维护者负责实机验收与正式发布。
 
 ## 第 1 步：更新版本并推送标签
 
 1. 更新 `contracts.json` 中的 `softwareVersion`，并在 [版本记录](../../archive/history/releases.md) 中新增 `## vX.Y.Z` 标题与变更摘要（涉及接口或格式变更时同步契约、用户指南与 API 参考）。
-2. 确认主分支 CI、[文档检查](../../STRUCTURE.md#检查与打包) 及变更涉及的回归均已通过。
+2. 确认主分支 CI、[文档检查](../../STRUCTURE.md#check-and-packaging) 及变更涉及的回归均已通过。
 3. 提交后确保工作区干净，创建附注标签并推送（自动触发 `Native packages` 工作流）：
 
 ```powershell
@@ -27,6 +27,8 @@ git push origin "refs/tags/$tag"
 
 等待该标签触发的 `Native packages` 完成后，下载汇总产物 `verified-release-set`。
 
+<a id="release-assets"></a>
+
 ### 发布附件
 
 `cmake/release-packages.json` 定义了正式发布所需的 **6 个归档 + 1 个 Windows 离线安装器**：
@@ -41,7 +43,7 @@ git push origin "refs/tags/$tag"
 
 ## 第 3 步：在 Windows x64 实机生成正式 GPU 产物
 
-在有 NVIDIA CUDA 与 Vulkan 驱动的 Windows x64 实机检出同一 `$tag` 提交，按 [2. 构建、打包和安装流程](packaging.md#cmake-发布入口) 准备 `CUDA`、`Vulkan`、`SmartCropVulkan`、`Models`、`SmartCropVulkanModels`、`Qt`、`QtIfw`（并导出 `MOSAICRAFT_NCNN_DIR` / `MOSAICRAFT_NCNN_LICENSE` 等 SDK 路径）及 `smart-crop-cutlass` 依赖树后，依次生成正式包：
+在有 NVIDIA CUDA 与 Vulkan 驱动的 Windows x64 实机检出同一 `$tag` 提交，按 [2. 构建、打包和安装流程](packaging.md#cmake-release-entry) 准备 `CUDA`、`Vulkan`、`SmartCropVulkan`、`Models`、`SmartCropVulkanModels`、`Qt`、`QtIfw`（并导出 `MOSAICRAFT_NCNN_DIR` / `MOSAICRAFT_NCNN_LICENSE` 等 SDK 路径）及 `smart-crop-cutlass` 依赖树后，依次生成正式包：
 
 ```powershell
 # 1. 正式 CLI / Web UI 归档（输出至 build/archives/）
@@ -70,6 +72,8 @@ cmake "-DTAG=$tag" -DREQUIRE_DESKTOP_INSTALLER=ON "-DARCHIVE_DIR=build/final-rel
 - 安装器推出前的历史标签可省略 `-DREQUIRE_DESKTOP_INSTALLER=ON`；核对云端候选集合加 `-DHOSTED=ON`。
 - 发布后仅复查附件名称时，执行 `gh release view "$tag" --json assets > build/release-assets.json`，再以 `-DASSETS_FILE=build/release-assets.json` 替代 `ARCHIVE_DIR`。
 
+<a id="native-package-verifier"></a>
+
 ### 使用原生验包器
 
 先用同标签源码构建平台原生的 `mosaicraft_release_check`（Windows 位于 `build/check-tool/Release/mosaicraft_release_check.exe`，Linux/macOS 位于 `build/check-tool/mosaicraft_release_check`）：
@@ -95,7 +99,7 @@ cmake "-DARCHIVE=$desktopArchive" "-DEXPECTED_SHA256=$desktopSha256" "-DEXPECTED
 ```
 
 - `VerifyPackage.cmake` 也接受 `ARCHIVE_DIR`（读取唯一归档与 `.sha256`），或传 `TAG` + `ASSET` 通过 `gh` 拉取已发布附件；旧包按历史契约验收。
-- **标注正例像素验收**：同提交构建 `mosaicraft_fixture_check`（独立构建在提供 libpng 时加 `-DMOSAICRAFT_BUILD_FIXTURE_CHECK=ON`），验包时传 `SMART_CROP_FIXTURE_ROOT`（默认在验包器同目录查找像素工具，也可用 `SMART_CROP_FIXTURE_CHECK_TOOL` 指定）。[模型锁与发布条件](smart-crop.md#模型锁与发布条件)
+- **标注正例像素验收**：同提交构建 `mosaicraft_fixture_check`（独立构建在提供 libpng 时加 `-DMOSAICRAFT_BUILD_FIXTURE_CHECK=ON`），验包时传 `SMART_CROP_FIXTURE_ROOT`（默认在验包器同目录查找像素工具，也可用 `SMART_CROP_FIXTURE_CHECK_TOOL` 指定）。[模型锁与发布条件](smart-crop.md#model-lock-and-release-gate)
 
 ## 第 5 步：创建并发布 GitHub Release
 
@@ -103,5 +107,5 @@ cmake "-DARCHIVE=$desktopArchive" "-DEXPECTED_SHA256=$desktopSha256" "-DEXPECTED
 
 ## 第 6 步：发布后复核与桌面包补发
 
-- **在线复核**：手动运行 `Verify published release` 并填写 `tag`，核对公网下载的归档、安装器与摘要；发布前可传 `artifact_run`（`Native packages` 运行 ID）提前复核云端候选集合。[工作流说明](automation.md#github-actions)
+- **在线复核**：手动运行 `Verify published release` 并填写 `tag`，核对公网下载的归档、安装器与摘要；发布前可传 `artifact_run`（`Native packages` 运行 ID）提前复核云端候选集合。[工作流说明](automation.md#ci-workflows)
 - **补发双后端桌面归档**：手动运行 `Native packages` 并填写 `desktop_release_tag`（源码与依赖锁取自原标签），Windows 正式包仍在同标签实机验收；核对提交哈希后追加附件并更新 `SHA256SUMS.txt` 与发布说明，保持原标签指向及 [版本记录](../../archive/history/releases.md) 不变。

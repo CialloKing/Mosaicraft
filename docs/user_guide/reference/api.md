@@ -27,7 +27,7 @@ API **1.6** keeps major version **1** but removes `upscale` from mosaic requests
 
 建库、追加和生成请求的 `backend` 支持 `auto|cpu|cuda|vulkan|metal`，`device` 缺省 `auto`，也可使用设备发现返回的标识（例如 `vulkan:1`）。后端、设备与 `useGpu` 冲突会拒绝请求。显式 GPU 请求不切换到其他 GPU 后端。
 
-生成和预览增加 `scoreMode=fast|compatible`，新请求缺省 `fast`。显式 `compatible` 保留各后端原有计算行为；Vulkan/Metal 的兼容评分在 CPU FP64 执行。快速模式在所选计算后端计算 FP32 加权基础分，再由 CPU 顺序执行历史和邻域规则。当前 Windows/Linux 双后端包的 `auto` 优先 CUDA，并在准备阶段不可用时回退 CPU。[设备选择](../gpu-backends.md#选择后端与设备)
+生成和预览增加 `scoreMode=fast|compatible`，新请求缺省 `fast`。显式 `compatible` 保留各后端原有计算行为；Vulkan/Metal 的兼容评分在 CPU FP64 执行。快速模式在所选计算后端计算 FP32 加权基础分，再由 CPU 顺序执行历史和邻域规则。当前 Windows/Linux 双后端包的 `auto` 优先 CUDA，并在准备阶段不可用时回退 CPU。[设备选择](../gpu-backends.md#select-backend-and-device)
 
 运行结果 `runtime` 新增实际 `device`、`scoreMode`、`kernelVersion`。`gpuComputeWaitMs` 是主机提交、执行及等待的合计，不能当作纯内核事件时间；其他便携 GPU 指标包括分配、上传、下载、库常驻及峰值缓冲。`gpuSharedMemoryBytes` 是共享 GPU 缓冲的同一份分配，不应再次加到 CPU RSS 作为物理内存总量。NVML 指标只适用于实际 CUDA 设备，其他不可取得值继续使用不可用语义。
 
@@ -254,7 +254,7 @@ render 接受 outputMode、format、nativeTileW/H、quality、pngLevel、writeMo
 
 `backend` 控制加速策略；`threads: 0` 自动，正数为应用 CPU 工作线程上限。纯归一化使用 `normalizeOnly: true`，不创建数据库，拒绝输入输出重叠。输出保留源文件名，`recursive: true` 时也保留相对子目录。CLI `library build` 不覆盖已有素材，可重试结构有效且不含记录和重排日志的图库。`library add` 继承现有尺寸；显式 `dbPath` 指定图库，追加文件写在该数据库所在目录。未指定 `dbPath` 时使用 `outputDir` 下的 `mosaicraft.db`。
 
-可选 `benchmark: true` 仅用于 `appendMode: true` 且非 `normalizeOnly` 的请求；其他模式开启时返回 `400`，`diagnostic.field` 为 `benchmark`。默认为 `false`，与 `resourceMonitor` 独立。成功后在 `job.runtime.metrics` 返回[图库追加分段指标](benchmark-metrics.md#图库追加)。
+可选 `benchmark: true` 仅用于 `appendMode: true` 且非 `normalizeOnly` 的请求；其他模式开启时返回 `400`，`diagnostic.field` 为 `benchmark`。默认为 `false`，与 `resourceMonitor` 独立。成功后在 `job.runtime.metrics` 返回[图库追加分段指标](benchmark-metrics.md#library-append-metrics)。
 
 新建图库和仅归一化接受可选 `cropMode`，取值为 `center`（默认）、`smart-real` 或 `smart-anime`。追加请求携带该字段或提交无效值时返回 `400`，`diagnostic.field` 为 `cropMode`。`GET /api/info` 的 `features` 通过 `smart-crop-build` 和 `smart-crop` 分别声明新建图库和归一化的智能裁剪能力。模型或推理异常会使异步任务失败。
 

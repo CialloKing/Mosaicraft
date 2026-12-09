@@ -18,7 +18,7 @@ Under **Assets** on GitHub Releases, choose the package for your platform. Smart
 | Linux x64 | `_linux-x64_cuda-vulkan-smart-crop.tar.gz` | `_linux-x64_qt_cuda-vulkan.tar.gz` |
 | macOS ARM64 | `_macos-arm64_cpu-only-smart-crop.tar.gz` | `_macos-arm64_qt.tar.gz` |
 
-The Windows and Linux smart crop packages include models for photos of people and anime artwork, with CPU, CUDA, and Vulkan inference. Vulkan inference is available when building a library or normalizing images from the command line, and when creating a library in the Qt desktop app. Smart crop on macOS uses the CPU. To use the desktop app, extract the package and launch `MosaicraftDesktop` (open `MosaicraftDesktop.app` on macOS). [Smart crop guide](docs/user_guide/smart-crop.md) · [Qt desktop packages](docs/development/building/packaging.md#qt-桌面发布包)
+The Windows and Linux smart crop packages include models for photos of people and anime artwork, with CPU, CUDA, and Vulkan inference. Vulkan inference is available when building a library or normalizing images from the command line, and when creating a library in the Qt desktop app. Smart crop on macOS uses the CPU. To use the desktop app, extract the package and launch `MosaicraftDesktop` (open `MosaicraftDesktop.app` on macOS). [Smart crop guide](docs/user_guide/smart-crop.md) · [Qt desktop packages](docs/development/building/packaging.md#qt-desktop-packages)
 
 ## Quick start
 
@@ -47,7 +47,7 @@ The guides below are in Chinese.
 | Manage libraries, adjust dimensions, and choose output formats | [CLI guide](docs/user_guide/cli.md) |
 | Choose a GPU, backend, and precision mode | [GPU backends](docs/user_guide/gpu-backends.md) |
 | Move libraries, browse projects offline, or reimport projects | [Portable libraries](docs/user_guide/portable-libraries.md) · [Portable projects](docs/user_guide/portable-projects.md) |
-| Integrate with the service, build, test, and package | [HTTP API](docs/user_guide/reference/api.md) · [Developer documentation](docs/README.md#development) |
+| Integrate with the service, build, test, and package | [HTTP API](docs/user_guide/reference/api.md) · [Developer documentation](docs/README.md#section-development) |
 | Find past release validation, performance samples, and research | [Archive](docs/archive/README.md) · [Raw performance data](docs/archive/test_results/performance/README.md) |
 
 ## Star history
