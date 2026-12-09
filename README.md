@@ -4,7 +4,7 @@
 
 Mosaicraft 用图库里的照片拼出一张目标图，提供 Qt 桌面应用、本地 Web UI 和命令行，支持交互预览、逐格换图、超大图流式输出与离线 HTML 工程。
 
-（本项目纯AI生成，~~绝无手写代码~~部分文档SteveYu000人工修订了的）
+（本项目纯AI生成，~~绝无手写代码~~部分文档SteveYu000人工修订了的，包括这句）
 
 [下载稳定版](https://github.com/CialloKing/Mosaicraft/releases/latest) · [快速开始](docs/user_guide/quick-start.md) · [文档中心](docs/README.md) · [开发环境搭建](docs/development/building/environment.md)
 
