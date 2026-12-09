@@ -6,7 +6,6 @@
 #include "core/ApiRequestParser.h"
 #include "ui_MainWindow.h"
 
-#include <QApplication>
 #include <QDateTime>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -310,14 +309,8 @@ void MainWindow::showTaskHistory()
     connect(table, &QTableWidget::itemSelectionChanged, &dialog, refresh);
     connect(exportJson, &QPushButton::clicked, &dialog, [&]
     {
-        QFileDialog::Options options;
-        if (QApplication::platformName() == QStringLiteral("offscreen"))
-        {
-            // Keep the picker inside Qt so headless runs can interact with it.
-            options |= QFileDialog::DontUseNativeDialog;
-        }
         const auto path = QFileDialog::getSaveFileName(&dialog, tr("导出诊断 JSON"), "mosaicraft-diagnostics.json",
-                                                       tr("JSON 文件 (*.json)"), nullptr, options);
+                                                       tr("JSON 文件 (*.json)"));
         if (path.isEmpty())
         {
             return;

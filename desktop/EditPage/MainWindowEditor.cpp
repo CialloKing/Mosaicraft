@@ -1077,6 +1077,7 @@ void MainWindow::setupPreviewSession()
     connect(qApp, &QGuiApplication::applicationStateChanged, this, &MainWindow::updatePreviewPrefetch);
     // 即使用户停在当前视图，也要能因其他应用占用内存而回收缓存；不在 paint() 中查询系统。
     auto memoryTimer = new QTimer(this);
+    memoryTimer->setObjectName("previewMemoryTimer");
     connect(memoryTimer, &QTimer::timeout, this, &MainWindow::refreshPreviewMemory);
     memoryTimer->start(1000);
     ui->candidateList->setLayoutMode(QListView::Batched);

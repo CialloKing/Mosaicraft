@@ -43,6 +43,7 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSettings>
+#include <QSignalBlocker>
 #include <QSlider>
 #include <QSpinBox>
 #include <QStatusBar>
@@ -1632,6 +1633,8 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     }
     // 严格的小预算可复现多标签页的回收，不依赖测试机器的空闲内存。
     {
+        // The automatic budget must not replace the explicit test budget while the probe loads tiles.
+        const QSignalBlocker memoryTimer(findChild<QTimer *>("previewMemoryTimer"));
         auto &old = *previousPreview;
         auto &current = *documents[activeDocument].preview;
         auto *const views = ui->canvasViews;
@@ -1872,9 +1875,12 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
             }
         }
     });
+    // Drive the Qt file picker even when the package is tested on a native windowing platform.
+    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     historyExportTimer.start(25);
     ui->actionTaskHistory->trigger();
     historyExportTimer.stop();
+    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, false);
     bool diagnosticsValid = false;
     if (QFile diagnostics(diagnosticsPath); diagnostics.open(QIODevice::ReadOnly))
     {
