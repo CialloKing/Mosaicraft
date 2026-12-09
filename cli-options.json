@@ -130,8 +130,8 @@
     "short": "",
     "type": "string",
     "field": "cropMode",
-    "commands": "build normalize",
-    "help": "Crop mode: center (default), smart-real or smart-anime",
+    "commands": "build add normalize",
+    "help": "Crop mode for library build, add and normalize: center (default), smart-real or smart-anime",
     "advanced": false
   },
   {
@@ -139,8 +139,8 @@
     "short": "",
     "type": "string",
     "field": "cropDevice",
-    "commands": "build normalize",
-    "help": "Smart crop device for library build and normalize: auto (CUDA preferred), cpu, cuda, vulkan or cuda+vulkan",
+    "commands": "build add normalize",
+    "help": "Smart crop device for library build, add and normalize: auto (CUDA preferred), cpu, cuda, vulkan or cuda+vulkan",
     "advanced": false
   },
   {
@@ -148,7 +148,7 @@
     "short": "",
     "type": "string",
     "field": "cudaSessions",
-    "commands": "build normalize",
+    "commands": "build add normalize",
     "help": "Same-device CUDA sessions (auto or 1..8) for smart-real and smart-anime with crop device auto or cuda",
     "advanced": false
   },
@@ -157,7 +157,7 @@
     "short": "",
     "type": "bool",
     "field": "cudaRetune",
-    "commands": "build normalize",
+    "commands": "build add normalize",
     "help": "Start online CUDA session tuning without a cached candidate",
     "advanced": true
   },

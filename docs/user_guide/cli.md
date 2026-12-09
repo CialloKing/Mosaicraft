@@ -36,17 +36,18 @@
 ./mosaicraft library normalize photos -o normalized --size 180x320
 ```
 
-`library build` 和 `library normalize` 支持 `--crop center|smart-real|smart-anime`，默认中心裁剪。建库时，裁剪后的素材按图库编码设置保存，再提取特征并入库。
+`library build`、`library add` 和 `library normalize` 支持 `--crop center|smart-real|smart-anime`，默认中心裁剪。建库和追加时，裁剪后的素材按图库编码设置保存，再提取特征并入库。
 
 ```sh
 ./mosaicraft library build photos -o library/180x320 --crop smart-real --crop-device auto
+./mosaicraft library add new_photos -l library/180x320 --crop smart-anime --crop-device auto
 ```
 
 两种智能模式都使用 U²-NetP 保留主体，并分别以原图尺寸检测真人或动漫脸。每批选择一种裁剪模式。大图会增加耗时和内存用量。同尺寸快路径仍然适用。固定比例容不下主体时，裁剪框仍可能切掉部分内容。智能模式需要支持该功能的构建及本地模型。
 
 先检查裁剪效果时，使用 `library normalize photos -o normalized --size 180x320 --crop smart-anime` 生成图片副本。确认结果后，再按同样尺寸建库，或用归一化结果作为建库输入。
 
-`--crop-mode` 也是裁剪模式选项。`--crop-device` 用于智能裁剪推理，建库特征提取设备由 `--backend` 和 `--device` 控制。 [推理设备、同卡会话与双 GPU](smart-crop.md#inference-device)
+`--crop-mode` 也是裁剪模式选项。`--crop-device` 用于智能裁剪推理，建库特征提取设备由 `--backend` 和 `--device` 控制。追加继承图库尺寸，输入与图库目录相同时要求素材已归一化，此路径不会再次裁剪。[推理设备、同卡会话与双 GPU](smart-crop.md#inference-device)
 
 建库归一化尺寸默认 180×320，每轴 1～8192。`library build` 和 `library add` 保留 JPG/JPEG、PNG、WebP 的格式及后缀拼写，将 BMP 和 TIFF/TIF 转为 PNG。同尺寸的 JPG/JPEG、PNG、WebP 通常直接复制原字节。若 PNG 含超过解码器上限的 `iTXt` 文本块，建库、追加或单独归一化时会先在内存中的副本移除这些块；移除文本不改变像素，原图不改动；此类素材需要使用独立输出目录。原地建库要求新素材已经符合目标尺寸及格式，需要转换或缩放时请使用独立输出目录。历史图库素材继续可读。
 

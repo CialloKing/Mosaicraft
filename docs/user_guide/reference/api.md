@@ -256,13 +256,13 @@ render 接受 outputMode、format、nativeTileW/H、quality、pngLevel、writeMo
 
 可选 `benchmark: true` 仅用于 `appendMode: true` 且非 `normalizeOnly` 的请求；其他模式开启时返回 `400`，`diagnostic.field` 为 `benchmark`。默认为 `false`，与 `resourceMonitor` 独立。成功后在 `job.runtime.metrics` 返回[图库追加分段指标](benchmark-metrics.md#library-append-metrics)。
 
-新建图库和仅归一化接受可选 `cropMode`，取值为 `center`（默认）、`smart-real` 或 `smart-anime`。追加请求携带该字段或提交无效值时返回 `400`，`diagnostic.field` 为 `cropMode`。`GET /api/info` 的 `features` 通过 `smart-crop-build` 和 `smart-crop` 分别声明新建图库和归一化的智能裁剪能力。模型或推理异常会使异步任务失败。
+新建图库、追加素材和仅归一化接受可选 `cropMode`，取值为 `center`（默认）、`smart-real` 或 `smart-anime`。提交无效值时返回 `400`，`diagnostic.field` 为 `cropMode`。`GET /api/info` 的 `features` 通过 `smart-crop-build` 和 `smart-crop` 分别声明图库导入和归一化的智能裁剪能力。模型或推理异常会使异步任务失败。
 
 `smart-real` 和 `smart-anime` 接受 `cropDevice`，可选 `auto`（默认）、`cpu` 或 `cuda`。`cpu` 跳过 CUDA 探测，`cuda` 要求 CUDA 推理成功。中心裁剪请求携带此字段时返回 `400`，`diagnostic.field` 为 `cropDevice`。`smart-crop-device-auto` 表示支持设备策略，`smart-crop-cuda` 表示编译了 CUDA 推理。与仅支持 CPU 的旧版智能归一化服务交换请求时，可省略该字段以沿用旧服务的 CPU 默认策略。
 
-新建图库和独立归一化也支持 `vulkan` 和 `cuda+vulkan`，两者均接受真人或动漫，对应构建功能标记 `smart-crop-vulkan` 和 `smart-crop-cuda-vulkan`。运行时会检查所需适配器和模型，预检失败会报告错误。
+新建图库、追加素材和独立归一化也支持 `vulkan` 和 `cuda+vulkan`，两者均接受真人或动漫，对应构建功能标记 `smart-crop-vulkan` 和 `smart-crop-cuda-vulkan`。运行时会检查所需适配器和模型，预检失败会报告错误。
 
-声明 `smart-crop-cuda-sessions` 的服务在新建图库和独立归一化请求中接受 `cudaSessions`（`"auto"` 或整数 `1..8`）与 `cudaRetune`（布尔值）。请求可选择 `cropMode: "smart-real"` 或 `"smart-anime"`，并使用 `cropDevice: "auto"` 或 `"cuda"`。省略 `cropDevice` 等同于 `"auto"`。显式请求优先于服务进程的 `MOSAICRAFT_SMART_CROP_CUDA_LANES`，两者均省略时默认自动选档。`cudaRetune: true` 用于自动选档并跳过缓存读取。实际会话并发通过 `job.runtime.metrics` 查询，任务回读保留显式请求。
+声明 `smart-crop-cuda-sessions` 的服务在新建图库、追加素材和独立归一化请求中接受 `cudaSessions`（`"auto"` 或整数 `1..8`）与 `cudaRetune`（布尔值）。请求可选择 `cropMode: "smart-real"` 或 `"smart-anime"`，并使用 `cropDevice: "auto"` 或 `"cuda"`。省略 `cropDevice` 等同于 `"auto"`。显式请求优先于服务进程的 `MOSAICRAFT_SMART_CROP_CUDA_LANES`，两者均省略时默认自动选档。`cudaRetune: true` 用于自动选档并跳过缓存读取。实际会话并发通过 `job.runtime.metrics` 查询，任务回读保留显式请求。
 
 自动模式优先用 CUDA。可捕获的 CUDA 故障触发 CPU 回退，并在后台探测恢复，随后从下一张需推理的图片切回 CUDA。模型错误和 CPU 推理错误会终止任务。`job.request.cropDevice` 保存请求策略。仅归一化时 `job.runtime.device` 报告实际推理设备，混用批次完成时为 `mixed`。建库时 `job.runtime.device` 仍表示特征提取设备，推理设备用 `smartCropCpuImages`、`smartCropCudaImages` 查看。两项图片计数均跳过预检推理。`smartCropCudaFallbacks` 和 `smartCropCudaRecoveries` 统计设备切换。
 
@@ -272,7 +272,7 @@ render 接受 outputMode、format、nativeTileW/H、quality、pngLevel、writeMo
 
 新写入的素材使用 JPG/JPEG、PNG 或 WebP。符合尺寸的支持格式原样复制，BMP 和 TIFF/TIF 转为 PNG。重新编码可选 `jpgQuality`（`1..100`，默认 `100`）、`webpQuality`（省略为无损，显式 `1..100` 为有损）和 `pngLevel`（`0..9`，默认 `9`）。`normalizeOnly: true` 时提交这些字段会返回 `400`。
 
-默认对全库按平均颜色的 HSV 色相和明暗排序并从 `000000` 连续编号，`appendMode: true` 也会重新排列旧图片。输入与输出同目录时，新素材必须符合图库尺寸及格式，否则须使用独立输出目录。符合条件的新素材仍会改名，字节保持原样。图片 ID、使用统计保持不变；`normalizeOnly: true` 不执行全库重排。
+默认对全库按平均颜色的 HSV 色相和明暗排序并从 `000000` 连续编号，`appendMode: true` 也会重新排列旧图片。输入与输出同目录时，新素材必须符合图库尺寸及格式，否则须使用独立输出目录；原地追加已归一化素材，不执行智能裁剪。符合条件的新素材仍会改名，字节保持原样。图片 ID、使用统计保持不变；`normalizeOnly: true` 不执行全库重排。
 Builds order the entire library by mean-color HSV hue and lightness and number files consecutively from `000000`, including append and same-directory builds. New in-place inputs must already match the library dimensions and storage formats. Their names can change, but their bytes, IDs and prior usage are preserved. `normalizeOnly: true` skips reordering.
 
 排序复用数据库平均 LAB，色度 `C < 0.5` 的图片按灰度亮度排列，彩色每 15° 分段并从 345° 开始。CPU/CUDA 独立建库可能因均值精度不同产生顺序差异，同一数据库重复排序保持稳定。

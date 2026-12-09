@@ -360,9 +360,9 @@ DesktopLibraryResult runDesktopLibrary(DesktopLibraryRequest input, RuntimeConte
     }
     if (input.operation == Op::Append)
     {
-        if (request.inputDir.empty() || request.dbPath.empty() || request.cropMode != CropMode::Center)
+        if (request.inputDir.empty() || request.dbPath.empty())
         {
-            throw std::invalid_argument("append requires a source, an existing library and center cropping");
+            throw std::invalid_argument("append requires a source and an existing library");
         }
         protectOutput(pathToUtf8(u8path(request.dbPath).parent_path()), {request.inputDir});
         return {BuildService().run(request, runtime)};
