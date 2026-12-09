@@ -87,7 +87,10 @@ static ServiceResult runMosaic(const MosaicRequest &request, RuntimeContext &run
                 publication->commit(runtime, [&]()
                 {
                     const auto usageStart = Clock::now();
-                    runtime.commitUsage();
+                    if (!request.deferUsageUntilPublication)
+                    {
+                        runtime.commitUsage();
+                    }
                     if (validated.config.benchmark)
                     {
                         runtime.metric("usageCommitMs", std::chrono::duration<double, std::milli>(Clock::now() - usageStart).count());

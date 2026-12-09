@@ -842,7 +842,8 @@ ServiceResult ProjectService::check(const ProjectRequest &request, RuntimeContex
     }
 }
 
-ServiceResult ProjectService::pack(const ProjectRequest &request, RuntimeContext &runtime) const
+ServiceResult ProjectService::pack(const ProjectRequest &request, RuntimeContext &runtime,
+                                   const std::function<void()> &beforeFinalize) const
 {
     try
     {
@@ -919,7 +920,7 @@ ServiceResult ProjectService::pack(const ProjectRequest &request, RuntimeContext
             throw std::runtime_error("ZIP64 write failed");
         }
         runtime.artifact("archive", "project-archive", publication.workPath(), "application/zip");
-        publication.commit(runtime);
+        publication.commit(runtime, beforeFinalize);
         return runtimeResult(ServiceResult::success("project packed"), runtime);
     }
     catch (const std::exception &error)

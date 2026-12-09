@@ -111,6 +111,11 @@ private:
 #endif
     void setupEditor();
     void setupExport();
+    void showOutputPlan();
+    void inspectTarget();
+    void managePortableProject();
+    void showToolReport(const QString &title, const QString &report);
+    QString outputDestination() const;
     void setupDocumentOptions();
     void setupLibraryWindow();
     void showLibraryWindow();

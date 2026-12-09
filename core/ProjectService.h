@@ -18,7 +18,8 @@ class ProjectService
   public:
     nlohmann::json info(const std::string &input) const;
     ServiceResult check(const ProjectRequest &request, RuntimeContext &runtime) const;
-    ServiceResult pack(const ProjectRequest &request, RuntimeContext &runtime) const;
+    ServiceResult pack(const ProjectRequest &request, RuntimeContext &runtime,
+                       const std::function<void()> &beforeFinalize = {}) const;
     ServiceResult render(const ProjectRequest &request, RuntimeContext &runtime) const;
 };
 

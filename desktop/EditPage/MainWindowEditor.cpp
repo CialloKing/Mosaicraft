@@ -258,6 +258,7 @@ void MainWindow::updateEditorControls()
     ui->actionOpen->setEnabled(available);
     ui->actionSave->setEnabled(available && document);
     ui->actionSaveAs->setEnabled(available && document);
+    ui->actionInspectTarget->setEnabled(open && available && !portable);
     ui->actionExport->setEnabled(open && available);
     ui->newTabButton->setEnabled(available);
     ui->projectTabs->setEnabled(available);

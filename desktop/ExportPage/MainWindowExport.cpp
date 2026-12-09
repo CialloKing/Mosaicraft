@@ -40,7 +40,7 @@ void MainWindow::setupExport()
         label->setTextFormat(Qt::PlainText);
     }
     ui->exportRightSplitter->setSizes({height(), ui->exportDetailsPanel->sizeHint().height()});
-    initializeCombo(ui->outputMode, {"image", "html", "deepzoom", "tiles"});
+    initializeCombo(ui->outputMode, {"image", "html", "deepzoom", "tiles", "html-zip"});
     initializeCombo(ui->outputFormat, {"png", "jpg", "webp", "tiff"});
     initializeCombo(ui->writeMode, {"auto", "stream", "batch"});
 
@@ -57,6 +57,7 @@ void MainWindow::setupExport()
     connect(view, &ImagePreviewView::zoomChanged, this, [this](qreal scale) {
         ui->exportZoomLevel->setText(scale > 0 ? QLocale().toString(scale * 100, 'f', scale < 0.1 ? 1 : 0) + "%" : QString{});
     });
+    connect(ui->outputPlanButton, &QPushButton::clicked, this, &MainWindow::showOutputPlan);
     connect(ui->chooseOutputButton, &QPushButton::clicked, this, &MainWindow::chooseOutput);
     connect(ui->startExportButton, &QPushButton::clicked, this, &MainWindow::exportDocument);
     connect(ui->revealExportButton, &QPushButton::clicked, this, [this] {
@@ -87,6 +88,10 @@ QString MainWindow::suggestedOutput() const
     {
         base += "." + ui->outputFormat->currentData().toString();
     }
+    else if (mode == "html-zip")
+    {
+        base += ".zip";
+    }
     else if (mode != "html")
     {
         base += "_" + mode;
@@ -98,8 +103,11 @@ void MainWindow::chooseOutput()
 {
     const auto initial = ui->outputPath->text().isEmpty() ? suggestedOutput() : ui->outputPath->text();
     const bool image = ui->outputMode->currentData().toString() == "image";
-    const auto destination = QFileDialog::getSaveFileName(this, image ? tr("保存成品图片") : tr("指定输出目录名称"),
-        initial, image ? tr("图片 (*.png *.jpg *.jpeg *.webp *.tif *.tiff);;所有文件 (*)") : tr("所有文件 (*)"),
+    const bool archive = ui->outputMode->currentData().toString() == "html-zip";
+    const auto destination = QFileDialog::getSaveFileName(this, image ? tr("保存成品图片")
+        : archive ? tr("保存 HTML ZIP 工程") : tr("指定输出目录名称"),
+        initial, image ? tr("图片 (*.png *.jpg *.jpeg *.webp *.tif *.tiff);;所有文件 (*)")
+                       : archive ? tr("ZIP 工程 (*.zip)") : tr("所有文件 (*)"),
         nullptr, QFileDialog::DontConfirmOverwrite);
     if (!destination.isEmpty())
     {
@@ -111,7 +119,7 @@ void MainWindow::updateOutputControls()
 {
     const auto mode = ui->outputMode->currentData().toString();
     const bool image = mode == "image";
-    const bool html = mode == "html";
+    const bool html = mode == "html" || mode == "html-zip";
     const auto document = activeDocument >= 0 ? &documents[activeDocument] : nullptr;
     const bool portable = document && !document->manifest.isEmpty();
     const auto format = ui->outputFormat->currentData().toString();
@@ -131,6 +139,7 @@ void MainWindow::updateOutputControls()
     ui->analyzeExport->setVisible(!portable);
     ui->monitorExport->setVisible(!portable);
     ui->outputPath->setPlaceholderText(QDir::toNativeSeparators(suggestedOutput()));
+    ui->outputPlanButton->setEnabled(!busy() && document && !portable && QFileInfo(document->target).isFile());
     ui->exportControls->setEnabled(!busy() && document && QFileInfo(document->target).isFile());
 
     const bool preparing = !pendingExport.isEmpty() && editorOperation == "preview";
@@ -221,7 +230,9 @@ mosaicraft::MosaicRequest MainWindow::buildMosaicRequest(const Document &documen
         request.dbPath = QFileInfo(library).absoluteFilePath().toStdString();
     }
     auto &config = request.config;
-    config.outputMode = preview ? OutputMode::Image : parseOutputMode(ui->outputMode->currentData().toString().toStdString());
+    const auto mode = ui->outputMode->currentData().toString();
+    config.outputMode = preview ? OutputMode::Image
+        : mode == "html-zip" ? OutputMode::Html : parseOutputMode(mode.toStdString());
     request.atomicOutput = true;
     request.directoryOutput = config.outputMode != OutputMode::Image;
     config.tileW = ui->matchWidth->value();
@@ -270,7 +281,9 @@ mosaicraft::ProjectRequest MainWindow::buildProjectRequest(const Document &docum
     request.projectPath = document.manifest.toStdString();
     request.outputPath = destination.toStdString();
     auto &config = request.config;
-    config.outputMode = preview ? OutputMode::DeepZoom : parseOutputMode(ui->outputMode->currentData().toString().toStdString());
+    const auto mode = ui->outputMode->currentData().toString();
+    config.outputMode = preview ? OutputMode::DeepZoom
+        : mode == "html-zip" ? OutputMode::Html : parseOutputMode(mode.toStdString());
     applyExecutionOptions(config, false);
     config.nativeTileW = ui->tileWidth->value();
     config.nativeTileH = ui->tileHeight->value();
@@ -311,6 +324,17 @@ void MainWindow::applyEncodingOptions(mosaicraft::MosaicEngine::Config &config) 
     }
 }
 
+QString MainWindow::outputDestination() const
+{
+    auto destination = ui->outputPath->text().trimmed();
+    destination = QFileInfo(destination.isEmpty() ? suggestedOutput() : destination).absoluteFilePath();
+    if (ui->outputMode->currentData().toString() == "html-zip" && !destination.endsWith(".zip", Qt::CaseInsensitive))
+    {
+        destination += ".zip";
+    }
+    return destination;
+}
+
 void MainWindow::exportDocument()
 {
     if (busy() || activeDocument < 0 || !QFileInfo(documents[activeDocument].target).isFile()) return;
@@ -325,8 +349,7 @@ void MainWindow::exportDocument()
         QMessageBox::warning(this, windowTitle(), tr("随机种子需在 0 到 4294967295 之间。"));
         return;
     }
-    auto destination = ui->outputPath->text().trimmed();
-    destination = QFileInfo(destination.isEmpty() ? suggestedOutput() : destination).absoluteFilePath();
+    const auto destination = outputDestination();
     if (ui->allowOverwrite->isChecked() && settings.value("preferences/confirmOverwrite", true).toBool() &&
         QMessageBox::question(this, tr("确认导出"), tr("允许替换最终编码路径上的兼容输出？\n%1").arg(QDir::toNativeSeparators(destination)),
                               QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
@@ -349,8 +372,22 @@ void MainWindow::runExport(const QString &destination)
     if (previewCurrent())
     {
         auto request = buildMosaicRequest(document, destination);
-        startEditorTask("export", [request](auto &session, auto &runtime)
+        const bool zip = ui->outputMode->currentData().toString() == "html-zip";
+        startEditorTask("export", [request, zip](auto &session, auto &runtime)
         {
+            if (zip)
+            {
+                return runDesktopHtmlArchive(request.outputPath, request.overwrite,
+                    {request.inputPath, QFileInfo(QString::fromStdString(request.dbPath)).absolutePath().toStdString()},
+                    runtime, [&](const std::string &html)
+                {
+                    auto staged = request;
+                    staged.outputPath = html;
+                    staged.overwrite = false;
+                    staged.deferUsageUntilPublication = true;
+                    return session.exportSelection(staged, runtime);
+                });
+            }
             return session.exportSelection(request, runtime);
         }, request);
     }

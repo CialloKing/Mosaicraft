@@ -70,3 +70,7 @@ private:
     bool m_stopping = false;
     std::thread m_worker;
 };
+
+mosaicraft::ServiceResult runDesktopHtmlArchive(const std::string &destination, bool overwrite,
+    const std::vector<std::string> &inputs, mosaicraft::RuntimeContext &runtime,
+    const std::function<mosaicraft::ServiceResult(const std::string &)> &render);

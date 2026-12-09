@@ -154,6 +154,8 @@ void MainWindow::setupMenu()
     connect(ui->actionOpen, &QAction::triggered, this, &MainWindow::chooseDocument);
     connect(ui->actionSave, &QAction::triggered, this, [this] { saveDocument(activeDocument, false); });
     connect(ui->actionSaveAs, &QAction::triggered, this, [this] { saveDocument(activeDocument, true); });
+    connect(ui->actionProjectTools, &QAction::triggered, this, &MainWindow::managePortableProject);
+    connect(ui->actionInspectTarget, &QAction::triggered, this, &MainWindow::inspectTarget);
     connect(ui->actionExport, &QAction::triggered, this, [this] { switchWorkspace(Workspace::Export); });
     const auto openSettings = [this](SettingsPage page) {
         if (editSettings(this, settings, page, deviceProbe()))

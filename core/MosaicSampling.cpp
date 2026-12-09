@@ -9,7 +9,7 @@
 namespace mosaicraft
 {
 ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelection &selection,
-                               const std::atomic_bool &canceled, FileSizeSample &sample, RuntimeContext *runtime)
+                               FileSizeSample &sample, RuntimeContext *runtime)
 {
     if (runtime)
     {
@@ -110,7 +110,7 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
             {
                 for (int x = 0; x < regionW; ++x)
                 {
-                    if (canceled.load())
+                    if (runtime && runtime->cancellationRequested())
                     {
                         return ServiceResult::failure(1, "sampling canceled", "preview_canceled");
                     }
@@ -150,7 +150,7 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
                 // 按层分别测有效负载，以该层的实际 JPEG 数量补回固定开销。
                 for (size_t level = 0; level < levels.size(); ++level)
                 {
-                    if (canceled.load())
+                    if (runtime && runtime->cancellationRequested())
                     {
                         return ServiceResult::failure(1, "sampling canceled", "preview_canceled");
                     }

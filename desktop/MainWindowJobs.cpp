@@ -442,22 +442,48 @@ void MainWindow::runJob(Job type, const QString &destination)
     }
     const auto &document = documents[activeDocument];
     DesktopTasks::Work work;
+    const bool zip = type == Job::Export && ui->outputMode->currentData().toString() == "html-zip";
     if (document.manifest.isEmpty())
     {
         auto request = buildMosaicRequest(document, destination);
-        work = [request = std::move(request)](auto &, auto &runtime)
+        work = [request = std::move(request), zip](auto &, auto &runtime)
         {
             const mosaicraft::DesktopOutputScope memory;
             mosaicraft::TaskResourceMonitor monitor(runtime, request.resourceMonitor);
+            if (zip)
+            {
+                return runDesktopHtmlArchive(request.outputPath, request.overwrite,
+                    {request.inputPath, QFileInfo(QString::fromStdString(request.dbPath)).absolutePath().toStdString()},
+                    runtime, [&](const std::string &html)
+                {
+                    auto staged = request;
+                    staged.outputPath = html;
+                    staged.overwrite = false;
+                    staged.deferUsageUntilPublication = true;
+                    return mosaicraft::MosaicService().run(staged, runtime);
+                });
+            }
             return mosaicraft::MosaicService().run(request, runtime);
         };
     }
     else
     {
         auto request = buildProjectRequest(document, destination, type == Job::PortablePreview);
-        work = [request = std::move(request)](auto &, auto &runtime)
+        work = [request = std::move(request), zip](auto &, auto &runtime)
         {
             const mosaicraft::DesktopOutputScope memory;
+            if (zip)
+            {
+                return runDesktopHtmlArchive(request.outputPath, request.overwrite,
+                    {QFileInfo(QString::fromStdString(request.projectPath)).absolutePath().toStdString()},
+                    runtime, [&](const std::string &html)
+                {
+                    auto staged = request;
+                    staged.outputPath = html;
+                    staged.overwrite = false;
+                    return mosaicraft::ProjectService().render(staged, runtime);
+                });
+            }
             return mosaicraft::ProjectService().render(request, runtime);
         };
     }

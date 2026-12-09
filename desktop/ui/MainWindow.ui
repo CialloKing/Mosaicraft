@@ -416,7 +416,7 @@ QProgressBar::chunk { background: #a0a0a0; }
                <property name="title"><string>输出与位置</string></property>
                <layout class="QFormLayout" name="exportLocationForm">
                 <item row="0" column="0"><widget class="QLabel" name="outputModeLabel"><property name="text"><string>输出类型</string></property><property name="buddy"><cstring>outputMode</cstring></property></widget></item>
-                <item row="0" column="1"><widget class="QComboBox" name="outputMode"><item><property name="text"><string>单张图片</string></property></item><item><property name="text"><string>HTML 便携工程</string></property></item><item><property name="text"><string>可缩放大图（Deep Zoom）</string></property></item><item><property name="text"><string>分块图片（每格一张）</string></property></item></widget></item>
+                <item row="0" column="1"><widget class="QComboBox" name="outputMode"><item><property name="text"><string>单张图片</string></property></item><item><property name="text"><string>HTML 便携工程</string></property></item><item><property name="text"><string>可缩放大图（Deep Zoom）</string></property></item><item><property name="text"><string>分块图片（每格一张）</string></property></item><item><property name="text"><string>HTML ZIP 工程</string></property></item></widget></item>
                 <item row="1" column="0"><widget class="QLabel" name="outputPathLabel"><property name="text"><string>保存位置</string></property><property name="buddy"><cstring>outputPath</cstring></property></widget></item>
                 <item row="1" column="1"><layout class="QHBoxLayout" name="outputPathRow"><item><widget class="QLineEdit" name="outputPath"><property name="placeholderText"><string>指定文件或输出目录</string></property></widget></item><item><widget class="QPushButton" name="chooseOutputButton"><property name="text"><string>浏览…</string></property></widget></item></layout></item>
                 <item row="3" column="0" colspan="2"><widget class="QCheckBox" name="allowOverwrite"><property name="text"><string>允许替换已有输出</string></property></widget></item>
@@ -449,6 +449,7 @@ QProgressBar::chunk { background: #a0a0a0; }
                </layout>
               </widget>
              </item>
+             <item><widget class="QPushButton" name="outputPlanButton"><property name="text"><string>输出规划详情…</string></property></widget></item>
              <item><widget class="QPushButton" name="startExportButton"><property name="minimumSize"><size><width>0</width><height>36</height></size></property><property name="text"><string>开始导出</string></property><property name="primary" stdset="0"><bool>true</bool></property></widget></item>
              <item><spacer name="exportCardSpacer"><property name="orientation"><enum>Qt::Orientation::Vertical</enum></property><property name="sizeHint" stdset="0"><size><width>0</width><height>4</height></size></property></spacer></item>
             </layout>
@@ -511,6 +512,7 @@ QProgressBar::chunk { background: #a0a0a0; }
     <widget class="QMenu" name="recentMenu"><property name="title"><string>最近打开的文件</string></property><addaction name="actionNoRecent"/></widget>
     <addaction name="actionNew"/><addaction name="actionOpen"/><addaction name="recentMenu"/><addaction name="separator"/>
     <addaction name="actionSave"/><addaction name="actionSaveAs"/><addaction name="separator"/><addaction name="actionExport"/>
+    <addaction name="actionProjectTools"/><addaction name="actionInspectTarget"/>
    </widget>
    <widget class="QMenu" name="settingsMenu">
     <property name="title"><string>设置</string></property>
@@ -527,6 +529,8 @@ QProgressBar::chunk { background: #a0a0a0; }
   <action name="actionOpen"><property name="text"><string>打开…</string></property><property name="shortcut"><string notr="true">Ctrl+O</string></property></action>
   <action name="actionSave"><property name="text"><string>保存</string></property><property name="shortcut"><string notr="true">Ctrl+S</string></property></action>
   <action name="actionSaveAs"><property name="text"><string>另存为…</string></property><property name="shortcut"><string notr="true">Ctrl+Shift+S</string></property></action>
+  <action name="actionProjectTools"><property name="text"><string>便携工程工具…</string></property></action>
+  <action name="actionInspectTarget"><property name="text"><string>分析目标及图库覆盖…</string></property></action>
   <action name="actionExport"><property name="text"><string>导出…</string></property><property name="shortcut"><string notr="true">Ctrl+E</string></property></action>
   <action name="actionNoRecent"><property name="text"><string>没有最近记录</string></property><property name="enabled"><bool>false</bool></property></action>
   <action name="actionGeneralSettings"><property name="text"><string>通用设置…</string></property></action>

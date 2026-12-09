@@ -22,6 +22,7 @@ struct MosaicRequest
     bool directoryOutput = false;
     bool atomicOutput = false;
     bool overwrite = false;
+    bool deferUsageUntilPublication = false;
 };
 
 struct ServiceResult

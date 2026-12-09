@@ -23,6 +23,7 @@ qt_add_executable(MosaicraftDesktop WIN32 MACOSX_BUNDLE
     ExportPage/ImagePreviewView.cpp
     ExportPage/ImagePreviewView.h
     ExportPage/MainWindowExport.cpp
+    ExportPage/MainWindowPlanning.cpp
     main.cpp
     MainWindow.cpp
     MainWindow.h

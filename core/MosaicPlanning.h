@@ -50,5 +50,5 @@ struct FileSizeSample
 };
 
 ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelection &selection,
-                               const std::atomic_bool &canceled, FileSizeSample &sample, RuntimeContext *runtime = nullptr);
+                               FileSizeSample &sample, RuntimeContext *runtime = nullptr);
 } // namespace mosaicraft

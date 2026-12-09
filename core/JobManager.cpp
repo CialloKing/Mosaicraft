@@ -243,7 +243,7 @@ void JobManager::runPreview(const std::shared_ptr<PreviewJob> &job)
         }
         else if (job->source)
         {
-            result = sampleMosaicSize(job->snapshot.request, *job->source, job->canceled, fileSample, job->runtime.get());
+            result = sampleMosaicSize(job->snapshot.request, *job->source, fileSample, job->runtime.get());
         }
         else
         {

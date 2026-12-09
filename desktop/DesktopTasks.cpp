@@ -1,4 +1,9 @@
 #include "DesktopTasks.h"
+#include "core/OutputPublication.h"
+#include "core/ProjectService.h"
+
+#include <QDir>
+#include <QTemporaryDir>
 
 #include <QObject>
 
@@ -153,4 +158,31 @@ void DesktopTasks::run()
             }, Qt::QueuedConnection);
         }
     }
+}
+
+mosaicraft::ServiceResult runDesktopHtmlArchive(const std::string &destination, bool overwrite,
+    const std::vector<std::string> &inputs, mosaicraft::RuntimeContext &runtime,
+    const std::function<mosaicraft::ServiceResult(const std::string &)> &render)
+{
+    using namespace mosaicraft;
+    protectOutput(destination, inputs);
+    QTemporaryDir staging;
+    if (!staging.isValid())
+    {
+        return runtimeResult(runtimeFailure(runtime, 2, staging.errorString().toStdString(), "output_unavailable"), runtime);
+    }
+    // 保留临时 HTML 目录直到校验和 ZIP64 写入结束。
+    const auto html = QDir(staging.path()).filePath("project").toStdString();
+    auto status = render(html);
+    runtime.discardArtifacts();
+    if (!status.ok)
+    {
+        return runtimeResult(std::move(status), runtime);
+    }
+    ProjectRequest pack;
+    pack.projectPath = html;
+    pack.outputPath = destination;
+    pack.overwrite = overwrite;
+    // 素材使用记录随最终 ZIP 提交，压缩失败或取消时不计为导出成功。
+    return ProjectService().pack(pack, runtime, [&] { runtime.commitUsage(); });
 }
