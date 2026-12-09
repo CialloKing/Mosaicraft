@@ -14,6 +14,7 @@ struct DesktopLibraryRequest
 {
     DesktopLibraryOperation operation;
     BuildRequest build;
+    DatabaseRequest read;
 };
 
 struct DesktopLibraryResult

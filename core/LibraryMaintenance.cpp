@@ -277,6 +277,7 @@ DesktopLibraryResult runDesktopLibrary(DesktopLibraryRequest input, RuntimeConte
 {
     using Op = DesktopLibraryOperation;
     auto &request = input.build;
+    input.read.dbPath = request.dbPath;
     runtime.checkCanceled();
     if (input.operation == Op::Summary || input.operation == Op::Import)
     {
@@ -301,7 +302,7 @@ DesktopLibraryResult runDesktopLibrary(DesktopLibraryRequest input, RuntimeConte
     if (input.operation == Op::Report)
     {
         runtime.stage("reading_colors");
-        auto report = DatabaseService().stats({request.dbPath}, &runtime);
+        auto report = DatabaseService().stats(input.read, &runtime);
         DesktopLibraryResult result{std::move(report.status)};
         result.stats = std::move(report.stats);
         return result;
@@ -309,7 +310,7 @@ DesktopLibraryResult runDesktopLibrary(DesktopLibraryRequest input, RuntimeConte
     if (input.operation == Op::Check)
     {
         runtime.stage("checking_library");
-        auto check = DatabaseService().health({request.dbPath}, &runtime);
+        auto check = DatabaseService().health(input.read, &runtime);
         DesktopLibraryResult result{std::move(check.status)};
         if (result.status.ok || result.status.runtime.diagnostic.code == "library_integrity_failed")
         {

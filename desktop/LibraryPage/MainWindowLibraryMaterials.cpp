@@ -56,6 +56,7 @@ protected:
 
 void setupTable(QTableView &table)
 {
+    table.setSelectionMode(QAbstractItemView::ExtendedSelection);
     table.setSelectionBehavior(QAbstractItemView::SelectRows);
     table.setEditTriggers(QAbstractItemView::NoEditTriggers);
     table.verticalHeader()->setVisible(false);

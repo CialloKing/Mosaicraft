@@ -5,4 +5,4 @@
 class QWidget;
 
 bool editLibraryEntry(QWidget *parent, LibraryEntry &entry, bool creating, bool &makeDefault,
-                      const DeviceProbe &probe);
+                      const DeviceProbe &probe, bool normalizeOnly = false);

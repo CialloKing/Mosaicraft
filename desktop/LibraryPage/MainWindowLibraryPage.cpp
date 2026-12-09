@@ -5,6 +5,7 @@
 #include "LibraryLocation.h"
 #include "LibraryDialog.h"
 #include "core/ManagedLibrary.h"
+#include "core/OutputPublication.h"
 #include "ui_LibraryWindow.h"
 
 #include <QDateTime>
@@ -15,6 +16,7 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QInputDialog>
 #include <QItemSelectionModel>
 #include <QLabel>
 #include <QListView>
@@ -72,6 +74,8 @@ void MainWindow::setupLibraryWindow()
     connect(libraryUi->librarySettingsButton, &QPushButton::clicked, this, &MainWindow::editLibrary);
     connect(libraryUi->libraryAppendButton, &QPushButton::clicked, this, &MainWindow::appendLibrary);
     connect(libraryUi->librarySyncButton, &QPushButton::clicked, this, &MainWindow::syncLibrary);
+    connect(libraryUi->normalizeImagesButton, &QPushButton::clicked, this, &MainWindow::normalizeLibraryImages);
+    connect(libraryUi->reportCharts, &QPushButton::clicked, this, &MainWindow::showLibraryCharts);
     connect(libraryUi->libraryMaterialsButton, &QPushButton::clicked, this, &MainWindow::showLibraryMaterials);
     connect(libraryUi->libraryPurgeButton, &QPushButton::clicked, this, &MainWindow::purgeLibraryRecords);
     connect(libraryUi->libraryReportButton, &QPushButton::clicked, this, &MainWindow::showLibraryReport);
@@ -239,6 +243,7 @@ void MainWindow::updateLibraryActions()
     libraryUi->libraryNewButton->setEnabled(!busy() && management);
     libraryUi->libraryImportButton->setEnabled(!busy() && management);
     const bool available = enabled && !libraryDatabaseAt(entry->root, entry->managed).isEmpty();
+    libraryUi->normalizeImagesButton->setEnabled(!busy());
     libraryUi->libraryMaterialsButton->setEnabled(available);
     libraryUi->libraryPurgeButton->setEnabled(available);
     libraryUi->libraryReportButton->setEnabled(available && management);
@@ -479,6 +484,32 @@ void MainWindow::createLibrary()
                    tr("正在建库…"), entry, makeDefault);
 }
 
+void MainWindow::normalizeLibraryImages()
+{
+    LibraryEntry entry;
+    bool makeDefault = false;
+    if (!editLibraryEntry(libraryWindow, entry, true, makeDefault, deviceProbe(), true))
+    {
+        return;
+    }
+    auto request = libraryBuildRequest(entry);
+    request.normalizeOnly = true;
+    runToolTask(true, tr("正在归一化图片…"), [request = std::move(request)](auto &, auto &runtime) mutable
+    {
+        mosaicraft::OutputPublication output(request.outputDir, true, false, {request.inputDir});
+        request.outputDir = output.workPath();
+        auto status = mosaicraft::BuildService().run(request, runtime);
+        if (status.ok)
+        {
+            output.commit(runtime);
+        }
+        return DesktopToolResult{std::move(status), {}};
+    }, [this, directory = entry.root](const DesktopToolResult &)
+    {
+        libraryUi->libraryFeedback->setText(tr("图片归一化完成。输出目录为“%1”。").arg(displayPath(directory)));
+    });
+}
+
 void MainWindow::editLibrary()
 {
     const auto *entry = libraries.find(selection(libraryUi->libraryList));
@@ -697,8 +728,20 @@ void MainWindow::checkSelectedLibrary()
         const auto database = libraryDatabaseAt(entry->root, entry->managed);
         if (!database.isEmpty())
         {
-            runLibraryTask("check-library", libraryReadRequest(database, entry->root),
-                           tr("正在检查图库文件和特征…"), *entry);
+            QMessageBox mode(QMessageBox::Question, tr("图库完整性检查"),
+                tr("深度检查会解码图片并验证已记录的像素摘要。"),
+                QMessageBox::Cancel, libraryWindow);
+            auto *basic = mode.addButton(tr("普通检查"), QMessageBox::AcceptRole);
+            auto *deep = mode.addButton(tr("深度检查"), QMessageBox::ActionRole);
+            mode.setDefaultButton(basic);
+            mode.exec();
+            if (mode.clickedButton() == basic || mode.clickedButton() == deep)
+            {
+                mosaicraft::DatabaseRequest read;
+                read.deep = mode.clickedButton() == deep;
+                runLibraryTask("check-library", libraryReadRequest(database, entry->root),
+                               tr("正在检查图库文件和特征…"), *entry, false, read);
+            }
         }
     }
 }
@@ -713,12 +756,22 @@ void MainWindow::showLibraryReport()
             return;
         }
         const auto cached = libraryReports.value(entry->id);
-        if (cached["stamp"] == libraryStamp(database))
+        const auto saved = cached["stats"].toObject()["colors"].toObject()["neutralChroma"];
+        const int previous = saved.toInt(mosaicraft::ColorDistribution::defaultNeutralChroma);
+        bool accepted = false;
+        mosaicraft::DatabaseRequest read;
+        read.neutralChroma = QInputDialog::getInt(libraryWindow, tr("图库报告"), tr("中性色阈值"), previous,
+            mosaicraft::ColorDistribution::minNeutralChroma, mosaicraft::ColorDistribution::chromaLimits[0], 1, &accepted);
+        if (!accepted)
+        {
+            return;
+        }
+        if (cached["stamp"] == libraryStamp(database) && read.neutralChroma == previous)
         {
             renderLibraryReport(*entry, cached["stats"].toObject());
             updateLibraryActions();
             return;
         }
-        runLibraryTask("report-library", libraryReadRequest(database), tr("正在统计图库覆盖…"), *entry);
+        runLibraryTask("report-library", libraryReadRequest(database), tr("正在统计图库覆盖…"), *entry, false, read);
     }
 }

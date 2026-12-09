@@ -89,6 +89,10 @@
             <property name="sectionTitle" stdset="0"><bool>true</bool></property>
            </widget>
           </item>
+          <item><widget class="QPushButton" name="normalizeImagesButton">
+           <property name="text"><string>批量图片归一化…</string></property>
+           <property name="autoDefault"><bool>false</bool></property>
+          </widget></item>
           <item><widget class="QPushButton" name="libraryMaterialsButton">
            <property name="text"><string>素材与使用统计…</string></property>
            <property name="autoDefault"><bool>false</bool></property>
@@ -182,6 +186,10 @@
               <property name="wordWrap"><bool>true</bool></property>
              </widget>
             </item>
+            <item><widget class="QPushButton" name="reportCharts">
+             <property name="text"><string>LAB 色域与色度分布…</string></property>
+             <property name="autoDefault"><bool>false</bool></property>
+            </widget></item>
             <item>
              <layout class="QHBoxLayout" name="reportPlotsLayout" stretch="1,2">
               <item>

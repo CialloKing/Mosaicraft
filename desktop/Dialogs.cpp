@@ -111,6 +111,21 @@ bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const
     }
     form.useGpu->setChecked(backend != "cpu");
     chooseData(form.defaultBackend, {"auto", "cuda", "vulkan", "metal"}, backend);
+    const bool cudaSessions = mosaicraft::smartCropCudaSessionsAvailable();
+    form.cropSessions->setEnabled(cudaSessions);
+    form.cropSessions->setValue(settings.value("preferences/cropSessions", 0).toInt());
+    form.cropRetune->setChecked(settings.value("preferences/cropRetune", false).toBool() && !form.cropSessions->value());
+    form.cropRetune->setEnabled(cudaSessions && !form.cropSessions->value());
+    QObject::connect(form.cropSessions, &QSpinBox::valueChanged, &dialog, [&, cudaSessions](int value)
+    {
+        form.cropRetune->setEnabled(cudaSessions && !value);
+        if (value)
+        {
+            form.cropRetune->setChecked(false);
+        }
+    });
+    form.monitorLibrary->setChecked(settings.value("preferences/monitorLibrary", false).toBool());
+    form.benchmarkAppend->setChecked(settings.value("preferences/benchmarkAppend", false).toBool());
     form.defaultThreads->setValue(settings.value("preferences/threads", 0).toInt());
     form.previewMemoryPercent->setValue(previewMemoryPercent(settings));
     form.confirmOverwrite->setChecked(settings.value("preferences/confirmOverwrite", true).toBool());
@@ -210,6 +225,10 @@ bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const
     settings.setValue("general/recentLimit", form.recentLimit->value());
     settings.setValue("preferences/backend", backend);
     settings.setValue("preferences/device", device);
+    settings.setValue("preferences/cropSessions", form.cropSessions->value());
+    settings.setValue("preferences/cropRetune", form.cropRetune->isChecked());
+    settings.setValue("preferences/monitorLibrary", form.monitorLibrary->isChecked());
+    settings.setValue("preferences/benchmarkAppend", form.benchmarkAppend->isChecked());
     settings.setValue("preferences/threads", form.defaultThreads->value());
     settings.setValue(previewMemoryPercentKey, form.previewMemoryPercent->value());
     settings.setValue(legacyPreviewMemoryPercentKey, false);

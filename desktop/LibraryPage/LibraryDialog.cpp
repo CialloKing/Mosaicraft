@@ -62,10 +62,11 @@ void addSizePresets(QComboBox &presets)
 }
 }
 
-bool editLibraryEntry(QWidget *parent, LibraryEntry &entry, bool creating, bool &makeDefault, const DeviceProbe &probe)
+bool editLibraryEntry(QWidget *parent, LibraryEntry &entry, bool creating, bool &makeDefault, const DeviceProbe &probe, bool normalizeOnly)
 {
     QDialog dialog(parent);
-    dialog.setWindowTitle(creating ? dialogText("新建图库") : dialogText("图库设置"));
+    dialog.setWindowTitle(normalizeOnly ? dialogText("批量图片归一化") :
+        creating ? dialogText("新建图库") : dialogText("图库设置"));
     dialog.setMinimumWidth(520);
     auto *layout = new QVBoxLayout(&dialog);
     auto *form = new QFormLayout;
@@ -83,6 +84,9 @@ bool editLibraryEntry(QWidget *parent, LibraryEntry &entry, bool creating, bool 
     auto *description = new QLabel(&dialog);
     description->setWordWrap(true);
     form->addRow(description);
+    form->setRowVisible(name, !normalizeOnly);
+    form->setRowVisible(kind, !normalizeOnly);
+    form->setRowVisible(description, !normalizeOnly);
     const auto directoryRow = [&](const QString &label, const QString &path, const char *key, bool enabled,
                                    bool chooseParent) {
         auto *fieldWidget = new QWidget(&dialog);
@@ -103,14 +107,15 @@ bool editLibraryEntry(QWidget *parent, LibraryEntry &entry, bool creating, bool 
             {
                 const auto folder = name->text().trimmed();
                 const auto subdirectory = folder.isEmpty() || folder == "." || folder == ".." ||
-                    folder.contains('/') || folder.contains('\\') || folder.contains(':') ? QString("library") : folder;
+                    folder.contains('/') || folder.contains('\\') || folder.contains(':') ? (normalizeOnly ? QString("normalized") : QString("library")) : folder;
                 field->setText(QDir::toNativeSeparators(chooseParent ? QDir(selected).filePath(subdirectory) : selected));
             }
         });
         return field;
     };
     auto *source = directoryRow(dialogText("原始素材目录"), entry.source, "librarySource", true, false);
-    auto *root = directoryRow(creating ? dialogText("新图库目录") : dialogText("图库目录"),
+    auto *root = directoryRow(normalizeOnly ? dialogText("图片输出目录") :
+                              creating ? dialogText("新图库目录") : dialogText("图库目录"),
                               entry.root, "libraryDirectory", creating, true);
     if (creating)
     {
@@ -216,10 +221,11 @@ bool editLibraryEntry(QWidget *parent, LibraryEntry &entry, bool creating, bool 
     auto *startupCheck = new QCheckBox(dialogText("启动时在后台检查完整性"), &dialog);
     startupCheck->setObjectName("libraryCheckOnStartup");
     startupCheck->setChecked(entry.checkOnStartup);
+    startupCheck->setVisible(!normalizeOnly);
     layout->addWidget(startupCheck);
     auto *setDefault = new QCheckBox(dialogText("建库完成后设为默认图库"), &dialog);
     layout->addWidget(setDefault);
-    setDefault->setVisible(creating);
+    setDefault->setVisible(creating && !normalizeOnly);
 
     const auto updateRows = [&] {
         const bool managed = kind->currentData().toBool();
@@ -272,7 +278,7 @@ bool editLibraryEntry(QWidget *parent, LibraryEntry &entry, bool creating, bool 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
     if (creating)
     {
-        buttons->button(QDialogButtonBox::Save)->setText(dialogText("开始建库"));
+        buttons->button(QDialogButtonBox::Save)->setText(normalizeOnly ? dialogText("开始归一化") : dialogText("开始建库"));
     }
     layout->addWidget(buttons);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -281,7 +287,7 @@ bool editLibraryEntry(QWidget *parent, LibraryEntry &entry, bool creating, bool 
         const auto directory = normalizedLibraryPath(root->text().trimmed());
         const auto input = normalizedLibraryPath(source->text().trimmed());
         const bool managed = kind->currentData().toBool();
-        if (title.isEmpty())
+        if (!normalizeOnly && title.isEmpty())
         {
             error->setText(dialogText("请输入图库名称。"));
             return;
@@ -295,7 +301,7 @@ bool editLibraryEntry(QWidget *parent, LibraryEntry &entry, bool creating, bool 
         }
         if (creating && directory.isEmpty())
         {
-            error->setText(dialogText("请选择新图库的存放路径。"));
+            error->setText(normalizeOnly ? dialogText("请选择图片输出目录。") : dialogText("请选择新图库的存放路径。"));
             return;
         }
         if (creating && QFileInfo::exists(directory))

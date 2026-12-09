@@ -148,7 +148,7 @@ bool MainWindow::ensureDocumentLibrary(Document &document)
 }
 
 bool MainWindow::runLibraryTask(const QString &operation, mosaicraft::BuildRequest request, const QString &message,
-                                const LibraryEntry &entry, bool makeDefault)
+                                const LibraryEntry &entry, bool makeDefault, mosaicraft::DatabaseRequest read)
 {
     if (busy())
     {
@@ -177,7 +177,8 @@ bool MainWindow::runLibraryTask(const QString &operation, mosaicraft::BuildReque
     updateEditorControls();
     updateOutputControls();
     updateLibraryActions();
-    jobTask = submitTask([input = mosaicraft::DesktopLibraryRequest{*kind, std::move(request)}](auto &, auto &runtime)
+    read.dbPath = request.dbPath;
+    jobTask = submitTask([input = mosaicraft::DesktopLibraryRequest{*kind, std::move(request), std::move(read)}](auto &, auto &runtime)
     {
         return mosaicraft::runDesktopLibrary(input, runtime);
     }, [this](quint64 id, DesktopTaskResult result)
@@ -221,6 +222,8 @@ mosaicraft::BuildRequest MainWindow::libraryBuildRequest(const LibraryEntry &ent
         request.encoding.webpQuality = options.webpQuality;
     }
     request.appendMode = append;
+    request.resourceMonitor = settings.value("preferences/monitorLibrary", false).toBool();
+    request.benchmark = append && settings.value("preferences/benchmarkAppend", false).toBool();
     if (append)
     {
         request.dbPath = libraryDatabaseAt(entry.root, false).toStdString();
@@ -233,6 +236,16 @@ mosaicraft::BuildRequest MainWindow::libraryBuildRequest(const LibraryEntry &ent
         if (request.cropMode != CropMode::Center)
         {
             request.cropDevice = parseCropDevice(options.cropDevice.toStdString());
+            const auto policy = request.cropDevice.value_or(CropDevice::Auto);
+            if (smartCropCudaSessionsAvailable() && (policy == CropDevice::Auto || policy == CropDevice::Cuda))
+            {
+                const auto sessions = qBound(0, settings.value("preferences/cropSessions", 0).toInt(), 8);
+                if (sessions)
+                {
+                    request.cudaSessions = sessions;
+                }
+                request.cudaRetune = !sessions && settings.value("preferences/cropRetune", false).toBool();
+            }
         }
     }
     return request;

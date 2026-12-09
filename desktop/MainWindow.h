@@ -212,13 +212,14 @@ private:
                                const QString &reason) const;
     QString libraryDatabaseUnavailable(const LibraryEntry &entry) const;
     void showLibraryReport();
+    void showLibraryCharts();
     void renderLibraryReport(const LibraryEntry &entry, const QJsonObject &stats);
     static mosaicraft::BuildRequest libraryReadRequest(const QString &database, const QString &root = {});
     mosaicraft::BuildRequest libraryBuildRequest(const LibraryEntry &entry, bool append = false) const;
     void invalidateLibraryPreviews(const QString &root);
     void cancelLibraryTask();
     bool runLibraryTask(const QString &operation, mosaicraft::BuildRequest request, const QString &message,
-                        const LibraryEntry &entry = {}, bool makeDefault = false);
+                        const LibraryEntry &entry = {}, bool makeDefault = false, mosaicraft::DatabaseRequest read = {});
     void finishLibraryTask(const JobState &task, const mosaicraft::DesktopLibraryResult &result, const QString &message);
     void bindLibrary(Document &document, const LibraryEntry &entry) const;
     QString documentLibraryRoot(const Document &document) const;

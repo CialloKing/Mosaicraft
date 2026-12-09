@@ -1,7 +1,14 @@
 #include "MainWindow.h"
 #include "ui_LibraryWindow.h"
 
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
 #include <QJsonArray>
+#include <QListView>
+#include <QPainter>
+#include <QProgressBar>
+#include <QVBoxLayout>
 #include <QLabel>
 #include <QLocale>
 #include <QStackedWidget>
@@ -128,4 +135,83 @@ void MainWindow::renderLibraryReport(const LibraryEntry &entry, const QJsonObjec
             .arg(health["invalidFeatures"].toInteger()).arg(health["usage"].toObject()["unusedCount"].toInteger()));
     }
     libraryUi->libraryViews->setCurrentWidget(libraryUi->libraryReportPage);
+}
+
+void MainWindow::showLibraryCharts()
+{
+    const auto selected = libraryUi->libraryList->currentIndex().data(Qt::UserRole).toString();
+    const auto colors = libraryReports.value(selected)["stats"].toObject()["colors"].toObject();
+    const auto bins = colors["ab"].toArray();
+    constexpr int axis = mosaicraft::ColorDistribution::axes;
+    if (bins.size() != axis * axis)
+    {
+        return;
+    }
+    QDialog dialog(libraryWindow);
+    dialog.setWindowTitle(tr("LAB 色域与色度分布"));
+    auto *layout = new QVBoxLayout(&dialog);
+    QPixmap plot(420, 407);
+    plot.fill(dialog.palette().color(QPalette::Base));
+    QPainter painter(&plot);
+    painter.setRenderHint(QPainter::Antialiasing);
+    const QRectF area(41, 12, 352, 352);
+    painter.setPen(dialog.palette().color(QPalette::Mid));
+    painter.drawRect(area);
+    painter.drawLine(area.left(), area.center().y(), area.right(), area.center().y());
+    painter.drawLine(area.center().x(), area.top(), area.center().x(), area.bottom());
+    qint64 peak = 1;
+    for (const auto &bin : bins)
+    {
+        peak = std::max(peak, bin.toInteger());
+    }
+    painter.setPen(Qt::NoPen);
+    for (int b = 0; b < axis; ++b)
+    {
+        for (int a = 0; a < axis; ++a)
+        {
+            const auto count = bins[b * axis + a].toInteger();
+            if (count > 0)
+            {
+                const auto hue = (std::atan2(b + 0.5 - axis / 2, a + 0.5 - axis / 2) + 6.283185307) / 6.283185307;
+                painter.setBrush(QColor::fromHsvF(std::fmod(hue, 1.0), 0.67, 0.85, 0.82));
+                const QPointF center(area.left() + area.width() * (a + 0.5) / axis,
+                    area.bottom() - area.height() * (b + 0.5) / axis);
+                const double radius = 1 + 11 * std::sqrt(double(count) / peak);
+                painter.drawEllipse(center, radius, radius);
+            }
+        }
+    }
+    painter.setPen(dialog.palette().color(QPalette::Text));
+    painter.drawText(QRectF(0, 0, 37, area.height()), Qt::AlignVCenter | Qt::AlignRight, QStringLiteral("b*"));
+    painter.drawText(QRectF(0, area.bottom() + 6, plot.width(), 30), Qt::AlignCenter, QStringLiteral("a*"));
+    painter.end();
+    auto *image = new QLabel(&dialog);
+    image->setPixmap(plot);
+    image->setAlignment(Qt::AlignCenter);
+    image->setAccessibleName(tr("LAB a*/b* 分布，圆面积随素材数量增加"));
+    layout->addWidget(image);
+    layout->addWidget(new QLabel(tr("色度分布"), &dialog));
+    std::array<qint64, 4> chroma{colors["gray"].toInteger(), 0, 0, 0};
+    const auto hueChroma = colors["hueChroma"].toArray();
+    for (qsizetype i = 0; i < hueChroma.size(); ++i)
+    {
+        chroma[1 + i % 3] += hueChroma[i].toInteger();
+    }
+    const QStringList labels{tr("中性色"), tr("低色度"), tr("中色度"), tr("高色度")};
+    const auto total = colors["total"].toInteger();
+    auto *form = new QFormLayout;
+    for (int i = 0; i < int(chroma.size()); ++i)
+    {
+        auto *bar = new QProgressBar(&dialog);
+        const auto share = total ? 100.0 * chroma[i] / total : 0.0;
+        bar->setRange(0, 1000);
+        bar->setValue(qRound(10 * share));
+        bar->setFormat(tr("%L1 张 · %L2%").arg(chroma[i]).arg(share, 0, 'f', 1));
+        form->addRow(labels[i], bar);
+    }
+    layout->addLayout(form);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+    dialog.exec();
 }
