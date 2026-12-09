@@ -16,9 +16,9 @@ node tests/test_command_shell.js
 
 | 专项检查 | 说明 |
 | --- | --- |
-| 文档导航、相对链接与锚点 | 包含于 CTest `documentation_native`；单独检查见 [文档检查](https://www.google.com/search?q=..%2F..%2FSTRUCTURE.md%23%E6%A3%80%E6%9F%A5%E4%B8%8E%E6%89%93%E5%8C%85) |
+| 文档导航、相对链接与锚点 | 包含于 CTest `documentation_native`；单独检查见 [文档检查](../../STRUCTURE.md#检查与打包) |
 | Web UI 启动与接口冒烟 | 构建包含 Web UI 时自动纳入 CTest `webui_native_smoke` |
-| Qt 桌面端冒烟 | 改动 Qt 工作模式后运行 `desktop_smoke`（见[构建和测试](https://www.google.com/search?q=packaging.md%23%E6%9E%84%E5%BB%BA%E5%92%8C%E6%B5%8B%E8%AF%95)） |
+| Qt 桌面端冒烟 | 改动 Qt 工作模式后运行 `desktop_smoke`（见[构建和测试](packaging.md#构建和测试)） |
 | Windows 安装向导组件 | 改动安装向导时参照 `ci.yml` 的 `Test installer component selection` 构建 `SetupWizardTests` |
 
 ## GitHub Actions
@@ -27,15 +27,15 @@ node tests/test_command_shell.js
 | --- | --- | --- |
 | `CI`（`ci.yml`） | PR、推送 `main`、手动 | Windows x64、Linux x64、macOS ARM64 CPU 版 CLI/Web UI 构建与 Unix 启动检查；命令转义、文档检查、Windows `desktop_smoke` 与安装向导测试 |
 | `Portable GPU candidates`（`portable-gpu.yml`） | PR、手动 | Windows/Linux Vulkan 与 macOS Metal 候选包，执行 CTest、冒烟、归档与解包验收 |
-| `Native packages`（`packages.yml`） | 推送 `v*` 标签、手动 | 按 `cmake/release-packages.json` 并行生成原生与 Qt 归档并校验摘要，上传 `release-native-*`、`release-qt-*` 与 `verified-release-set` |
+| `Native packages`（`packages.yml`） | 推送 `v*` 标签、手动 | 按 `cmake/release-packages.json` 并行生成原生与 Qt 归档并校验摘要（Windows/Linux GPU 桌面包默认启用 CUDA + Vulkan 智能裁剪，macOS 桌面包默认启用 CPU 智能裁剪），上传 `release-native-*`、`release-qt-*` 与 `verified-release-set` |
 | `Audit CMake release packages`（`release-migration.yml`） | 手动 | 用 `phase=cpu|portable|cuda` 审计包；`cold` 跳过缓存；`published-tag` 对照已发布附件 |
 | `Verify published release`（`verify-release.yml`） | 手动 | 按 `tag` 复核已发布文件；传 `artifact_run` 则下载指定工作流产物重新验包 |
 
-> `Native packages` 的 `desktop_release_tag` 输入用于为既有标签补发双后端 Qt 归档；分发 Windows GPU 正式包前仍需在同标签完成实机验收（见 [4. 发布流程](releasing.md)）。
+> `Native packages` 的 `desktop_release_tag` 输入用于为既有标签补发双后端 Qt 归档（会自动检测原标签的 `ReleaseDesktop.cmake` 是否支持 CUDA / Vulkan 智能裁剪并按需开启）；分发 Windows GPU 正式包前仍需在同标签完成实机验收（见 [4. 发布流程](releasing.md)）。
 
 ## CI 运行环境与依赖缓存
 
-- **Runner 基线**：日常 CPU 作业使用 Windows（VS 2026）、Ubuntu 22.04 与 macOS ARM64。发布归档中，Linux 原生包用 Ubuntu 22.04（glibc 2.35），Qt 桌面包用 Ubuntu 24.04。本地复现 Linux Qt 无头冒烟时，在 [1. 开发环境搭建](https://www.google.com/search?q=environment.md%23linux) 依赖基础上补装：
+- **Runner 基线**：日常 CPU 作业使用 Windows（VS 2026）、Ubuntu 22.04 与 macOS ARM64。发布归档中，Linux 原生包用 Ubuntu 22.04（glibc 2.35），Qt 桌面包用 Ubuntu 24.04。本地复现 Linux Qt 无头冒烟时，在 [1. 开发环境搭建](environment.md#linux) 依赖基础上补装：
   ```sh
   sudo apt-get install -y --no-install-recommends xvfb xauth
   ```

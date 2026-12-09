@@ -13,7 +13,7 @@
 | --- | --- | --- | --- |
 | Windows x64 / ARM64 | Visual Studio 2026（MSVC + Windows SDK） | 4.2+ | 两种架构均支持 vcpkg；自动下载 Qt、CUDA、Vulkan、GPU 智能裁剪与离线安装器仅支持 Windows x64 |
 | Linux x64 | GCC 或 Clang + Ninja | 3.21+ | vcpkg、Qt、CUDA、Vulkan、GPU 智能裁剪 |
-| macOS ARM64 | Apple Clang + macOS SDK + Ninja | 3.21+ | vcpkg、Qt（Metal 需完整 Xcode 及 Metal Toolchain） |
+| macOS ARM64 | Apple Clang + macOS SDK + Ninja | 3.21+ | vcpkg、Qt、CPU 智能裁剪（Metal 需完整 Xcode 及 Metal Toolchain） |
 
 所有平台要求 **C++17** 与 **Git**。默认配置仅构建 CPU 版 CLI 和 Web UI；构建桌面端需 Qt，运行 GPU 功能还需对应显卡驱动。`CMakePresets.json` 另提供 `linux-arm64` 和 `macos-x64` 预设，需直接调用 CMake 并自备目标架构依赖。
 
@@ -30,7 +30,7 @@ cd Mosaicraft
 
 ### 第 1 步：安装系统编译器与构建组件
 
-- **Windows（[Visual Studio 2026](https://www.google.com/search?q=https%3A%2F%2Flearn.microsoft.com%2Fen-us%2Fvisualstudio%2Freleases%2F2026%2Frelease-history)）**：在安装程序中一次性勾选：
+- **Windows（[Visual Studio 2026](https://learn.microsoft.com/en-us/visualstudio/releases/2026/release-history)）**：在安装程序中一次性勾选：
   - 工作负载：**使用 C++ 的桌面开发**（MSVC 编译器 + Windows SDK）；
   - 单个组件：**vcpkg 包管理器**（`Microsoft.VisualStudio.Component.Vcpkg`），勾选后构建脚本会自动通过 `VSINSTALLDIR` 或 `vswhere` 发现并复用 VS 自带的 vcpkg；
   - 按需勾选：**MSVC ARM64 生成工具**（仅构建 Windows ARM64 时）。
@@ -51,18 +51,18 @@ cd Mosaicraft
     libxcb-xinput0 libx11-xcb1 libxcb-randr0 libxcb-shape0 libxcb-shm0 libxcb-sync1 \
     libxcb-xfixes0 libwayland-client0 libwayland-cursor0 libwayland-egl1
   ```
-- **macOS（Apple Silicon）**：执行 `xcode-select --install`（需 Metal 时安装完整 Xcode 及 Metal Toolchain），安装 [Homebrew](https://www.google.com/search?q=https%3A%2F%2Fbrew.sh%2F) 后运行 `brew install cmake ninja`。
+- **macOS（Apple Silicon）**：执行 `xcode-select --install`（需 Metal 时安装完整 Xcode 及 Metal Toolchain），安装 [Homebrew](https://brew.sh/) 后运行 `brew install cmake ninja`。
 
 ### 第 2 步：按需安装 Qt（仅构建桌面端）
 
-打开 [Qt 安装程序](https://www.google.com/search?q=https%3A%2F%2Fdoc.qt.io%2Fqt-6%2Fget-and-install-qt.html)，选择与目标架构和编译器匹配的套件（Windows x64 选 MSVC 64-bit，ARM64 选 MSVC ARM64，Linux 选 Desktop gcc 64-bit，macOS 选桌面套件），一次勾齐：
+打开 [Qt 安装程序](https://doc.qt.io/qt-6/get-and-install-qt.html)，选择与目标架构和编译器匹配的套件（Windows x64 选 MSVC 64-bit，ARM64 选 MSVC ARM64，Linux 选 Desktop gcc 64-bit，macOS 选桌面套件），一次勾齐：
 - **基础开发（Qt 6.5+）**：**Qt Base**、**Qt Tools（Linguist Tools）**；
 - **部署或本地安装（Qt 6.10+）**：加选 **Qt Image Formats**（WebP、TIFF）；
-- **Windows 离线安装器**：加选 **Qt SVG** 及 Tools 下的 **[Qt Installer Framework](https://www.google.com/search?q=https%3A%2F%2Fdoc.qt.io%2Fqtinstallerframework%2F) 4.11+**。
+- **Windows 离线安装器**：加选 **Qt SVG** 及 Tools 下的 **[Qt Installer Framework](https://doc.qt.io/qtinstallerframework/) 4.11+**。
 
 ### 第 3 步：按需安装 CUDA（仅构建 NVIDIA GPU）
 
-安装 [CUDA Toolkit 13.5.0](https://www.google.com/search?q=https%3A%2F%2Fdeveloper.nvidia.com%2Fcuda-13-5-0-download-archive)。项目校验 `nvcc` **13.5.37** 且要求位于所指定的 SDK 目录内；发布打包同时需要自带的 `cuobjdump`（架构与驱动说明见 [CUDA 配置与验收](https://www.google.com/search?q=cuda.md)）。
+安装 [CUDA Toolkit 13.5.0](https://developer.nvidia.com/cuda-13-5-0-download-archive)。项目校验 `nvcc` **13.5.37** 且要求位于所指定的 SDK 目录内；发布打包同时需要自带的 `cuobjdump`（架构与驱动说明见 [CUDA 配置与验收](cuda.md)）。
 
 ### 第 4 步：生成构建目录
 
@@ -85,7 +85,7 @@ cmake -DDESKTOP=ON -DCUDA=ON -DVULKAN=ON \
   -DCUDAToolkit_ROOT=/usr/local/cuda-13.5 \
   -DBUILD_DIR=build/dev-desktop -P cmake/PrepareDevelopment.cmake
 
-# macOS（Apple Silicon 本机 ARM64 终端）：桌面端（仅 CPU CLI / Web UI 可省略 -DDESKTOP 与 -DQT_ROOT）
+# macOS（Apple Silicon 本机 ARM64 终端）：桌面端（加 -DSMART_CROP=ON 可启用 CPU 智能裁剪；仅 CPU CLI / Web UI 可省略 -DDESKTOP 与 -DQT_ROOT）
 cmake -DDESKTOP=ON -DQT_ROOT="$HOME/Qt/6.12.0/macos" \
   -DBUILD_DIR=build/dev-desktop -P cmake/PrepareDevelopment.cmake
 ```
@@ -100,7 +100,7 @@ cmake -DDESKTOP=ON -DQT_ROOT="$HOME/Qt/6.12.0/macos" \
 
 ### Windows
 
-1. 在 PowerShell 安装 Git、CMake 与 Visual Studio 2026 Build Tools（顺带勾选 vcpkg 组件），完成后**打开新终端**确认 `git --version` 与 `cmake --version`（4.2+）。[命令行安装参数](https://www.google.com/search?q=https%3A%2F%2Flearn.microsoft.com%2Fen-us%2Fvisualstudio%2Finstall%2Fuse-command-line-parameters-to-install-visual-studio%3Fview%3Dvisualstudio) · [工作负载组件 ID](https://www.google.com/search?q=https%3A%2F%2Flearn.microsoft.com%2Fen-us%2Fvisualstudio%2Finstall%2Fworkload-component-id-vs-build-tools%3Fview%3Dvisualstudio)
+1. 在 PowerShell 安装 Git、CMake 与 Visual Studio 2026 Build Tools（顺带勾选 vcpkg 组件），完成后**打开新终端**确认 `git --version` 与 `cmake --version`（4.2+）。[命令行安装参数](https://learn.microsoft.com/en-us/visualstudio/install/use-command-line-parameters-to-install-visual-studio?view=visualstudio) · [工作负载组件 ID](https://learn.microsoft.com/en-us/visualstudio/install/workload-component-id-vs-build-tools?view=visualstudio)
 
    ```powershell
    winget install --exact --id Git.Git --source winget
@@ -145,6 +145,8 @@ cmake -DDESKTOP=ON -DBUILD_DIR=build/dev-desktop -P cmake/PrepareDevelopment.cma
 ```
 
 ---
+
+<a id="gpu-后端与编译配置"></a>
 
 ## 后端自由组合与选项速查
 

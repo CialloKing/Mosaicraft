@@ -50,7 +50,7 @@ cmake --install build/dev-desktop --config Release --prefix "$installDir"
   ```powershell
   cmake --build build/dev-desktop --config Release --target mosaicraft_desktop_installer --parallel 4
   ```
-  产物为 `build/dev-desktop/Mosaicraft_v<版本>_desktop_setup.exe` 及同名 `.sha256`。开启 `-DDESKTOP_WEBUI=ON` 或 `-DSMART_CROP=ON` 后安装向导提供对应可选组件，支持离线安装、覆盖升级与卸载。[Qt 离线安装器说明](https://www.google.com/search?q=https%3A%2F%2Fdoc.qt.io%2Fqtinstallerframework%2Fifw-offline-installers.html)
+  产物为 `build/dev-desktop/Mosaicraft_v<版本>_desktop_setup.exe` 及同名 `.sha256`。开启 `-DDESKTOP_WEBUI=ON` 或 `-DSMART_CROP=ON` 后安装向导提供对应可选组件，支持离线安装、覆盖升级与卸载。[Qt 离线安装器说明](https://doc.qt.io/qtinstallerframework/ifw-offline-installers.html)
 
 ## 清理依赖构建中间文件
 
@@ -66,8 +66,8 @@ cmake -P cmake/CleanDependencies.cmake
 
 > 面向**正式归档制作与发版验证**。`cmake/Release.cmake`（CLI / Web UI）与 `cmake/ReleaseDesktop.cmake`（Qt 桌面端）要求在干净的 Git 检出上运行，自动完成构建、运行库部署、归档打包、`.sha256` 生成与解包验收。可用 `-DBUILD_DIR` 和 `-DOUTPUT_DIR` 隔离目录。
 
-- **自由组合能力**：`RUNTIME` 支持 `cpu-only`、`cuda`、`vulkan`、`cuda-vulkan`（CLI/Web UI 在 macOS 另支持候选 `metal`），智能裁剪开关（`-DSMART_CROP=ON`、`-DSMART_CROP_CUDA=ON`、`-DSMART_CROP_CUTLASS=ON`、`-DSMART_CROP_VULKAN=ON`）可按平台能力独立组合；未显式传入 `VCPKG_INSTALLED_DIR` 时，脚本自动匹配 `smart-crop-cutlass`、`smart-crop` 或基础依赖树。
-- **归档布局**：Windows 生成 `.zip`，Linux/macOS 生成保留权限与符号链接的 `.tar.gz`，均附带 `.sha256`、`BUILD_INFO.txt`、契约、许可证与 `cmake/ReleaseDocumentation.cmake` 列出的用户文档。
+- **自由组合能力**：`RUNTIME` 支持 `cpu-only`、`cuda`、`vulkan`、`cuda-vulkan`（CLI/Web UI 在 macOS 另支持候选 `metal`），智能裁剪开关（`-DSMART_CROP=ON`、`-DSMART_CROP_CPU=ON/OFF`、`-DSMART_CROP_CUDA=ON/OFF`、`-DSMART_CROP_CUTLASS=ON`、`-DSMART_CROP_VULKAN=ON/OFF`）可按平台能力组合；未显式传入 `VCPKG_INSTALLED_DIR` 时，脚本自动匹配 `smart-crop-cutlass`、`smart-crop` 或基础依赖树。
+- **归档布局**：Windows 生成 `.zip`，Linux/macOS 生成保留权限与符号链接的 `.tar.gz`，均附带 `.sha256`、`BUILD_INFO.txt`、契约、许可证以及 `cmake/ReleaseDocumentation.cmake` 列出的用户文档与中英文 `README`。
 
 ### CLI / Web UI 归档
 
@@ -137,7 +137,7 @@ cmake -DRUNTIME=cuda-vulkan -DSMART_CROP=ON -DSMART_CROP_CUDA=ON \
   -P cmake/Release.cmake
 ```
 
-产物默认输出至 `build/archives/`。CUDA 打包会核对七架构及七种 PTX 并执行 CTest、Web UI/API 与解包验收；传入 `-DSMART_CROP_FIXTURE_ROOT=<目录>` 可额外用锁定标注正例验收主脸覆盖。[CUDA 配置与验收](https://www.google.com/search?q=cuda.md) · [发布附件](https://www.google.com/search?q=releasing.md%23%E5%8F%91%E5%B8%83%E9%99%84%E4%BB%B6) · [标注验收](https://www.google.com/search?q=releasing.md%23%E4%BD%BF%E7%94%A8%E5%8E%9F%E7%94%9F%E9%AA%8C%E5%8C%85%E5%99%A8)
+产物默认输出至 `build/archives/`。CUDA 打包会核对七架构及七种 PTX 并执行 CTest、Web UI/API 与解包验收；传入 `-DSMART_CROP_FIXTURE_ROOT=<目录>` 可额外用锁定标注正例验收主脸覆盖。[CUDA 配置与验收](cuda.md) · [发布附件](releasing.md#发布附件) · [标注验收](releasing.md#使用原生验包器)
 
 ### Qt 桌面发布包
 
@@ -147,24 +147,29 @@ cmake -DRUNTIME=cuda-vulkan -DSMART_CROP=ON -DSMART_CROP_CUDA=ON \
 | Linux x64 | `_linux-x64_qt_cuda-vulkan.tar.gz` | `./bin/MosaicraftDesktop` |
 | macOS ARM64 | `_macos-arm64_qt.tar.gz` | `MosaicraftDesktop.app` |
 
-- **运行基线与便携模式**：归档含锁定 Qt 运行库、插件、Qt Image Formats 与配套 CLI。Windows/Linux GPU 包还内置真人和动漫智能裁剪模型，建库的推理设备按构建能力提供自动、CPU、CUDA、Vulkan 或 CUDA + Vulkan。Windows 基线为 Windows 10 22H2；Linux 在 Ubuntu 24.04 构建；macOS `.app` 使用 ad-hoc 签名。Windows 便携 ZIP 中的 `bin/mosaicraft-portable.flag` 会启用本地配置，首次启动复制用户目录已有配置至 `bin/mosaicraft.ini` 与 `bin/libraries.json`，升级时保留这两个文件并确保 `bin/` 可写。
-- **后端组合**：正式桌面 GPU 包默认 `-DRUNTIME=cuda-vulkan`。如需定制单后端或双后端智能裁剪桌面包，可传入 `-DRUNTIME=cuda|vulkan|cuda-vulkan` 与 `-DSMART_CROP_VULKAN=ON`，并按准备步骤提供 `MOSAICRAFT_NCNN_DIR` / `MOSAICRAFT_NCNN_LICENSE`。特征提取和匹配的自动模式使用可用的 GPU 后端并回退到 CPU。
+- **运行基线与便携模式**：归档含锁定 Qt 运行库、插件、Qt Image Formats 与配套 CLI。Windows/Linux GPU 桌面包默认内置真人和动漫智能裁剪模型（ONNX + Vulkan 转换模型），建库推理设备按构建能力提供自动、CPU、CUDA、Vulkan 或 CUDA + Vulkan；特征提取与匹配的自动模式使用可用 GPU 后端并回退到 CPU。macOS ARM64 桌面包默认启用 CPU 智能裁剪，模型随 `MosaicraftDesktop.app/Contents/Resources/models/` 一起 ad-hoc 签名。Windows 基线为 Windows 10 22H2，便携 ZIP 中的 `bin/mosaicraft-portable.flag` 启用本地配置（首次启动复制用户目录已有配置至 `bin/mosaicraft.ini` 与 `bin/libraries.json`，升级时保留这两个文件并确保 `bin/` 可写）；Linux 在 Ubuntu 24.04 构建。
+- **默认开关与后端组合**：`ReleaseDesktop.cmake` 在 Windows/Linux x64 传入 `-DRUNTIME=cuda-vulkan` 时默认同时启用 `SMART_CROP_CUDA=ON`（CUTLASS）与 `SMART_CROP_VULKAN=ON`（ncnn），写入 `SmartCropCuda`、`SmartCropVulkan`、`SmartCropCudaVulkan` 元数据；在 macOS ARM64 默认启用 `SMART_CROP_CPU=ON` 并写入 `SmartCropCpu`。定制单后端时可传 `-DRUNTIME=cuda` 或 `-DRUNTIME=vulkan`（分别默认联动对应智能裁剪，其中 `SMART_CROP_VULKAN=ON` 要求 `RUNTIME` 含 `vulkan`），显式关闭某项智能裁剪可传 `-DSMART_CROP_CUDA=OFF` / `-DSMART_CROP_VULKAN=OFF` / `-DSMART_CROP_CPU=OFF`（注：启用智能裁剪的正式桌面包受 `cmake/smart-crop-models.json` 的 `releaseApproval` 范围校验）。
 
-使用已准备的 vcpkg 依赖，按 Qt 锁下载 SDK，再运行桌面打包。macOS ARM64 Qt 默认启用 CPU 智能裁剪。为 macOS 归档准备依赖时，给 `Prepare` 和 `Install` 传 `-DSMART_CROP=ON`，并运行 `cmake -DMODE=Models -P cmake/PrepareRelease.cmake`。模型随 `.app` 一起签名，macOS 归档校验会用真人和动漫模型各执行一次 Qt 建库。
-
-#### 1. CPU 桌面归档（如 macOS ARM64）
+#### 1. CPU 桌面归档（macOS ARM64，默认启用 CPU 智能裁剪）
 
 ```sh
 cmake -DMODE=Qt -P cmake/PrepareRelease.cmake
+cmake -DMODE=Models -P cmake/PrepareRelease.cmake
+cmake -DMODE=Prepare -DSMART_CROP=ON -P cmake/PrepareRelease.cmake
+cmake -DMODE=Install -DSMART_CROP=ON -P cmake/PrepareRelease.cmake
 cmake -DRUNTIME=cpu-only -P cmake/ReleaseDesktop.cmake
 ```
 
-#### 2. Windows x64 GPU 桌面归档与正式离线安装器
+模型随 `.app` 一起签名，macOS 归档校验会使用真人和动漫模型各执行一次 Qt 建库。如仅需不含智能裁剪的纯 CPU 桌面归档（或在 Windows/Linux 打包纯 CPU 桌面端），可省略 `MODE=Models` 与 `-DSMART_CROP=ON`，macOS 上追加 `-DSMART_CROP_CPU=OFF`。
 
-Windows/Linux GPU 归档先准备 `MODE=CUDA`、`MODE=Vulkan`、`MODE=Models`、`MODE=SmartCropVulkan` 和 `MODE=SmartCropVulkanModels`。按上节设置 SDK 路径，为 `Prepare` 和 `Install` 传 `-DSMART_CROP=ON -DSMART_CROP_CUTLASS=ON`，再使用 `-DRUNTIME=cuda-vulkan -DGPU_VALIDATION=Required` 打包。需要单后端时改用 `-DRUNTIME=cuda` 或 `-DRUNTIME=vulkan`，并省略不需要的准备步骤。Linux 还需图形库、`xvfb` 与 `xauth`。无 GPU 环境用 `-DGPU_VALIDATION=BuildOnly`，Windows 产物带 `_candidate`，Linux 记录设备实测 `not-run`。
+#### 2. Windows x64 / Linux x64 GPU 桌面归档与正式离线安装器
+
+Windows/Linux GPU 桌面归档默认同时启用 CUDA（CUTLASS）与 Vulkan（ncnn）智能裁剪，需先准备 `CUDA`、`Vulkan`、`SmartCropVulkan`、`Models`、`SmartCropVulkanModels` 与 `Qt`（Windows 生成正式离线安装器另加 `QtIfw`，Web UI 与智能裁剪模型作为安装向导可选组件）。定制单后端（`-DRUNTIME=cuda` 或 `-DRUNTIME=vulkan`）或显式关闭某项智能裁剪时，省略不需要的准备步骤与环境变量即可。
+
+**Windows x64（PowerShell，实机验收）**：
 
 ```powershell
-foreach ($mode in 'CUDA', 'Vulkan', 'Models', 'Qt', 'QtIfw') {
+foreach ($mode in 'CUDA', 'Vulkan', 'SmartCropVulkan', 'Models', 'SmartCropVulkanModels', 'Qt', 'QtIfw') {
     cmake "-DMODE=$mode" -P cmake/PrepareRelease.cmake
     if ($LASTEXITCODE -ne 0) { throw "Preparation failed: $mode" }
 }
@@ -172,6 +177,10 @@ $env:MOSAICRAFT_CUDA_SDK = (Resolve-Path build/tools/cuda-13.5).Path
 $env:CUDAToolkit_ROOT = $env:MOSAICRAFT_CUDA_SDK
 $env:MOSAICRAFT_VULKAN_INCLUDE = (Resolve-Path build/tools/vulkan/Vulkan-Headers/include).Path
 $env:MOSAICRAFT_GLSLANG = (Resolve-Path build/tools/vulkan/glslang/bin/glslang.exe).Path
+$ncnnConfig = Get-ChildItem build/tools/smart-crop-vulkan/sdk-windows -Recurse -Filter ncnnConfig.cmake |
+    Where-Object { $_.DirectoryName -like '*\x64\*' }
+$env:MOSAICRAFT_NCNN_DIR = $ncnnConfig.DirectoryName
+$env:MOSAICRAFT_NCNN_LICENSE = (Resolve-Path build/tools/smart-crop-vulkan/ncnn-LICENSE.txt).Path
 $qtIfwBin = (Get-ChildItem build/tools -Recurse -Filter binarycreator.exe | Select-Object -First 1).DirectoryName
 
 cmake -DMODE=Prepare -DSMART_CROP=ON -DSMART_CROP_CUTLASS=ON -P cmake/PrepareRelease.cmake
@@ -180,16 +189,33 @@ cmake -DRUNTIME=cuda-vulkan -DGPU_VALIDATION=Required `
   "-DQT_IFW_BIN_DIR=$qtIfwBin" -P cmake/ReleaseDesktop.cmake
 ```
 
-生成正式 Windows GPU 安装器时，`MODE=QtIfw` 会启用离线安装器，Web UI 和智能裁剪模型作为可选组件。归档和安装器默认输出到 `build/archives-qt/`，均生成 `.sha256`。
+**Linux x64（Ubuntu 24.04，需已装图形库、`glslang-tools`、`xvfb` 与 `xauth`）**：
 
-- **Linux x64**：在装齐图形库、`xvfb` 与 `xauth` 的 Ubuntu 24.04 环境执行相同步骤（不含 `QtIfw`）。
-- **无 GPU 环境**：改用 `-DGPU_VALIDATION=BuildOnly`（Windows 产物带 `_candidate`，Linux 记录 `not-run`）。归档与安装器默认输出至 `build/archives-qt/`。
+```sh
+set -e
+for mode in CUDA Vulkan SmartCropVulkan Models SmartCropVulkanModels Qt; do
+  cmake "-DMODE=$mode" -P cmake/PrepareRelease.cmake
+done
+export MOSAICRAFT_CUDA_SDK="$(pwd)/build/tools/cuda-13.5"
+export CUDAToolkit_ROOT="$MOSAICRAFT_CUDA_SDK"
+export MOSAICRAFT_VULKAN_INCLUDE="$(pwd)/build/tools/vulkan/Vulkan-Headers/include"
+export MOSAICRAFT_GLSLANG="$(command -v glslangValidator)"
+export MOSAICRAFT_NCNN_DIR="$(dirname "$(find build/tools/smart-crop-vulkan/sdk-linux -name ncnnConfig.cmake | head -n 1)")"
+export MOSAICRAFT_NCNN_LICENSE="$(pwd)/build/tools/smart-crop-vulkan/ncnn-LICENSE.txt"
+
+cmake -DMODE=Prepare -DSMART_CROP=ON -DSMART_CROP_CUTLASS=ON -P cmake/PrepareRelease.cmake
+cmake -DMODE=Install -DSMART_CROP=ON -DSMART_CROP_CUTLASS=ON -P cmake/PrepareRelease.cmake
+# 无 GPU 环境改为 -DGPU_VALIDATION=BuildOnly
+cmake -DRUNTIME=cuda-vulkan -DGPU_VALIDATION=Required -P cmake/ReleaseDesktop.cmake
+```
+
+- **无 GPU 环境与输出位置**：改用 `-DGPU_VALIDATION=BuildOnly`（Windows 产物带 `_candidate`，Linux 记录设备实测 `not-run`）。归档和离线安装器默认输出至 `build/archives-qt/`，均生成 `.sha256`。
 - **复查桌面归档**：
   ```sh
   cmake -DARCHIVE=<桌面归档路径> -DEXPECTED_SHA256=<摘要> -DEXPECTED_COMMIT=<提交哈希> \
     -DRUN_SMOKE=ON -DREQUIRE_GPU=ON -P cmake/VerifyDesktopPackage.cmake
   ```
-  分发时保留包内 Qt 许可证及源码来源说明。
+  验收覆盖目录布局、Qt 库与插件、模型与许可证锁（含 Windows `vcomp140.dll` 及 macOS 签名与真/动漫建库）、以及按 `BUILD_INFO.txt` 启用的 CUDA / Vulkan / CUDA + Vulkan 桌面智能裁剪冒烟。分发时保留包内 Qt 许可证及源码来源说明。
 
 ---
 

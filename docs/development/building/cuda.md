@@ -4,7 +4,7 @@
 
 ## 编译目标与单卡调试
 
-默认正式 CUDA 包编译七种原生机器码与七种前向兼容 PTX（依据 [NVIDIA GPU 列表](https://www.google.com/search?q=https%3A%2F%2Fdeveloper.nvidia.com%2Fcuda%2Fgpus) 与 [NVIDIA 兼容规则](https://www.google.com/search?q=https%3A%2F%2Fdocs.nvidia.com%2Fcuda%2Fblackwell-compatibility-guide%2Findex.html)）：
+默认正式 CUDA 包编译七种原生机器码与七种前向兼容 PTX（依据 [NVIDIA GPU 列表](https://developer.nvidia.com/cuda/gpus) 与 [NVIDIA 兼容规则](https://docs.nvidia.com/cuda/blackwell-compatibility-guide/index.html)）：
 
 - **原生机器码**：`sm_75`（RTX 20 / GTX 16）、`sm_80`（A100 / A30）、`sm_86`（RTX 30）、`sm_89`（RTX 40）、`sm_90`（H100 / H200）、`sm_100`（B200 / GB200）、`sm_120`（RTX 50）。
 - **PTX**：`compute_75/80/86/89/90/100/120`（原生机器码优先，PTX 供更新架构驱动 JIT）。
@@ -19,9 +19,11 @@ cmake -S . -B <构建目录> "-DCUDA_ARCH=sm_86;sm_89"
 
 Release 构建下，`nvcc` 向主机编译器传递 MSVC `/O2` 或 Linux `-O3`；设备端使用默认优化，兼容评分模式关闭 FMA 并启用精确除法、精确平方根与非 FTZ。
 
+<a id="预检及验收信息"></a>
+
 ## 预检、设备端 Canny 与实卡基准
 
-- **预检与回退**：建库与生成前会校验设备、内核、线程数与共享内存限制。`auto` 失败时记录原因并回退 CPU；显式 `--backend cuda` 失败直接报错；`--backend cpu`、CPU-only 构建与仅归一化不执行 CUDA 预检（完整语义见 [GPU 后端指南](https://www.google.com/search?q=..%2F..%2Fuser_guide%2Fgpu-backends.md)）。
+- **预检与回退**：建库与生成前会校验设备、内核、线程数与共享内存限制。`auto` 失败时记录原因并回退 CPU；显式 `--backend cuda` 失败直接报错；`--backend cpu`、CPU-only 构建与仅归一化不执行 CUDA 预检（完整语义见 [GPU 后端指南](../../user_guide/gpu-backends.md)）。
 - **设备端 Canny 触发条件**：通过预检后，在普通 `fast` 单图生成中满足 `180×320` 图库、`9×16` 匹配格且至少 **14,400 格**时，默认尝试原图上传与设备 Canny（准备失败回退原同设备流水线；设 `MOSAICRAFT_BENCH_CUDA_TARGET=legacy` 可强制主机 Canny）。
 - **实卡配对基准与画质门禁**：
   - 吞吐对比：用 `scripts/benchmark_create.py`，令 `--baseline` 与 `--candidate` 指向同一二进制，传入 `--backend cuda --baseline-cuda-target legacy --tiles 900 14400 57600`；另加 `--diagnose` 采样 `deviceCannyTiles`、传输量与 `gpuPeakBufferBytes`（基线与 900 格应为 0，大图候选在预算充足时应覆盖全部格）。
