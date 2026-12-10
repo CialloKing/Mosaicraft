@@ -7,18 +7,16 @@
 ## 构建和测试
 
 ```sh
-# 1. 编译产品目标
+# 编译产品目标
 cmake --build build/dev-cpu --config Release --parallel 4
 
-# 2. 编译当前配置对应的测试及产品目标
-cmake --build build/dev-cpu --config Release --target mosaicraft_test_targets --parallel 4
-
-# 3. 运行单元测试
-ctest --test-dir build/dev-cpu -C Release --no-tests=error --output-on-failure
+# 核心 C++ 改动时，单独构建并运行相关测试
+cmake --build build/dev-cpu --config Release --target mosaicraft_tests mosaicraft_regression_tests --parallel 4
+ctest --test-dir build/dev-cpu -C Release -R '^(mosaicraft_tests|mosaicraft_regression_tests)$' --output-on-failure
 ```
 
 - **默认产物**：普通配置生成 `mosaicraft`（CLI）与 `MosaicraftWebUI`；桌面配置（`-DDESKTOP=ON`）生成进程内调用核心库的 `MosaicraftDesktop` 与独立 `mosaicraft` CLI（加 `-DDESKTOP_WEBUI=ON` 可同时构建 Web UI）。产物位于 `<构建目录>/Release/bin`（macOS 桌面端为 `MosaicraftDesktop.app`）。
-- **构建类型与测试开关**：配置时加 `-DTESTS=ON` 可让普通 `cmake --build` 自动编测试。切换到 `RelWithDebInfo` 时，Windows 在构建/测试传 `--config RelWithDebInfo` / `-C RelWithDebInfo`，Linux/macOS（Ninja）在配置时传 `-DCMAKE_BUILD_TYPE=RelWithDebInfo`。
+- **测试范围**：按改动选择构建目标和 CTest 项，不必每次都构建 `mosaicraft_test_targets` 或运行完整 CTest。各项检查及完整本地复现命令见 [CLI 与 CI 自动化](automation.md#按改动范围运行检查)。配置时加 `-DTESTS=ON` 可让普通 `cmake --build` 自动构建全部测试目标。切换到 `RelWithDebInfo` 时，Windows 在构建/测试传 `--config RelWithDebInfo` / `-C RelWithDebInfo`，Linux/macOS（Ninja）在配置时传 `-DCMAKE_BUILD_TYPE=RelWithDebInfo`。
 - **Windows 桌面端冒烟测试**：覆盖真实建库、预览、换图、保存、重开与导出：
   ```powershell
   ctest --test-dir build/dev-desktop -C Release -R '^desktop_smoke$' --no-tests=error --output-on-failure

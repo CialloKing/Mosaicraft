@@ -1,10 +1,26 @@
 # 3. CLI 与 CI 自动化
 
-本地开发与 GitHub Actions 共用同一套 CMake 脚本、CTest 用例、依赖锁与原生验包器。
+本地开发与 GitHub Actions 共用同一套 CMake 脚本、CTest 用例、依赖锁与原生验包器。日常修改按改动范围选择检查项，不要求每次都构建全部测试目标并运行完整 CTest。
 
-## 本地复现 CI 回归
+## 按改动范围运行检查
 
-装齐系统工具链后，在仓库根目录执行以下命令复现核心 CPU 回归（`tests/test_command_shell.js` 需 Node.js；Windows 用 PowerShell 逐步检查 `$LASTEXITCODE`）：
+以下命令使用已配置的构建目录。只运行覆盖本次变更的检查：
+
+| 改动范围 | 检查项 |
+| --- | --- |
+| 文档、导航或链接 | 构建 `mosaicraft_release_check`，运行 CTest `documentation_native` |
+| Web 命令转义 | 运行 `node tests/test_command_shell.js`（需要 Node.js） |
+| 核心 C++ 逻辑 | 构建 `mosaicraft_tests` 和 `mosaicraft_regression_tests`，只运行这两个 CTest |
+| Web UI 启动或接口 | 构建 `mosaicraft_release_check` 与 `MosaicraftWebUI`，只运行 `webui_native_smoke` |
+| Qt 桌面交互 | 构建桌面目标，只运行 `desktop_smoke` |
+| Windows 安装向导 | 按 CI 的 `Test installer component selection` 构建并运行 `SetupWizardTests` |
+| CUDA 工具链配置 | 只运行与修改项对应的 `cuda_architecture_config`、`cuda_toolkit_config` 或 `cuda_build_info_native` |
+
+CTest 可用 `-R '^测试名$'` 选择单项。只改文档时不需要构建产品或运行功能回归。便携图库和便携工程的 Python 集成检查默认关闭，只有改动对应功能时才配置 `-DMOSAICRAFT_PYTHON_TESTS=ON` 并运行相关测试。性能基准和研究脚本用于性能优化或研究任务，不作为普通开发的固定步骤。
+
+## 按需运行当前配置的完整 CTest
+
+跨多个组件的改动、测试基础设施调整，或需要确认当前构建配置的完整 CTest 时，在仓库根目录执行以下命令。Windows 使用 PowerShell 时逐步检查 `$LASTEXITCODE`：
 
 ```sh
 set -e
@@ -14,12 +30,7 @@ ctest --test-dir build/dev-ci -C Release --no-tests=error --output-on-failure
 node tests/test_command_shell.js
 ```
 
-| 专项检查 | 说明 |
-| --- | --- |
-| 文档导航、相对链接与锚点 | 包含于 CTest `documentation_native`；单独检查见 [文档检查](../../STRUCTURE.md#check-and-packaging) |
-| Web UI 启动与接口冒烟 | 构建包含 Web UI 时自动纳入 CTest `webui_native_smoke` |
-| Qt 桌面端冒烟 | 改动 Qt 工作模式后运行 `desktop_smoke`（见[构建和测试](packaging.md#build-and-test)） |
-| Windows 安装向导组件 | 改动安装向导时参照 `ci.yml` 的 `Test installer component selection` 构建 `SetupWizardTests` |
+文档检查的独立入口见[文档检查](../../STRUCTURE.md#check-and-packaging)，桌面冒烟的命令见[构建和测试](packaging.md#build-and-test)。
 
 <a id="ci-workflows"></a>
 

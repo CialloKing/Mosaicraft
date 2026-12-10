@@ -90,13 +90,13 @@ HTML 界面使用“窗口浏览”。查看器不设置位图缓存大小上限
 
 回导不修改源工程，也不更新图库使用统计。不提供 ZIP 直接导入、unpack、project import 或独立 serve 命令；服务入口仍为 MosaicraftWebUI。
 
-## 验证入口
+## 相关功能的验证入口
 
 ```powershell
-ctest --test-dir build/windows-x64 -C Release --output-on-failure
+ctest --test-dir build/windows-x64 -C Release -R '^portable_project$' --output-on-failure
 node tests/browser_project.cjs <已导出的合成工程目录> [http://localhost:8080]
 ```
 
-浏览器检查使用可选的 Playwright Chromium/Firefox；常规 CTest 运行原生 CLI 和 Web API 回归；启用 `-DMOSAICRAFT_PYTHON_TESTS=ON` 后额外运行 Python 集成测试。`portable_project` 使用运行时合成图片，覆盖移动、原图库不可用、PNG 确定性、损坏资源、路径越界、ZIP 解压回导和覆盖保护。ZIP64 计数流测试覆盖 65,536 项和超过 4 GiB 的偏移，不生成数 GiB 临时文件。
+`portable_project` 是可选 Python 集成测试，需要配置 `-DMOSAICRAFT_PYTHON_TESTS=ON`；只在便携工程导出、校验或回导逻辑变化时运行。浏览器检查使用可选的 Playwright Chromium/Firefox，只在浏览器端交互或导出页面兼容性变化时运行。该集成用运行时合成图片覆盖移动、原图库不可用、PNG 确定性、损坏资源、路径越界、ZIP 解压回导和覆盖保护。ZIP64 计数流检查覆盖 65,536 项和超过 4 GiB 的偏移，不生成数 GiB 临时文件。
 
 平台运行和 GPU 实机验证必须独立记录，不能以编译成功代替运行验收。
