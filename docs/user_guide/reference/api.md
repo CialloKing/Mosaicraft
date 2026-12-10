@@ -283,9 +283,11 @@ An operation lock coordinates builds with library readers and maintenance. Busy 
 
 ### `POST /api/jobs/database`
 
-请求体为 `{"action":"stats","request":{"dbPath":"path/to/mosaicraft.db"}}`。可用的 `action` 为 `stats`、`health`、`usage`、`export` 和 `purge`。其中 `request` 使用对应同步接口的 JSON 参数，分别见 `/api/db/stats`、`/api/db/health`、`/api/db/usage`、`/api/db/usage/export`、`/api/db/purge`。
+请求体为 `{"action":"stats","request":{"dbPath":"path/to/mosaicraft.db"}}`。`stats`、`health`、`usage`、`export` 和 `purge` 使用相应同步接口的 JSON 参数，分别见 `/api/db/stats`、`/api/db/health`、`/api/db/usage`、`/api/db/usage/export`、`/api/db/purge`。
 
 响应为 HTTP 202。用返回的 `job.id` 查询任务详情和阶段进度，完成后从 `job.database[<action>]` 读取结果。
+
+图库拼接任务使用 `action: "stitch"`。`request` 必须提供布局预览返回的 `catalogId`、`outputPath` 和 `format`，可提供 `quality`、`pngLevel`、`thumbnail` 和 `overwrite`。成品和缩略图列在任务的 `artifacts` 中。
 
 ### `POST /api/jobs/mosaic-coverage`
 
@@ -459,6 +461,8 @@ Returns database size, LAB ranges, brightness buckets, and coverage gaps.
 `POST /api/mosaic/coverage` 接受标准生成参数。`coverage.target/library` 使用同一分桶。按补边后的目标工作图块平均 LAB L 和请求的 `lRange` 统计亮度候选。`minimumCandidates` 是每个区域的最小候选数，区域网格最多 256×256。
 
 `POST /api/db/catalog` 接受 `dbPath`、`sort`（`color`、`usage` 或 `similarity`）和相似度参照 `anchor`（素材 ID）。使用 `GET /api/db/catalog/{id}?offset=24` 翻页。缩略图通过 `GET /api/db/catalog/{id}/image/{asset}` 读取，`asset` 为素材 ID、连字符和把冒号换为连字符的 `version`。
+
+图库拼接预览使用 `sort: "number"`。可选择 `aspect`（正整数 `W:H`，默认 `1:1`）或 `columns`（正整数）。返回格数、原尺寸像素和各格式的预检结果。请求 `image/overview` 获取整库概览，或以 `image/{x}-{y}-{columns}-{rows}-{edge}` 获取局部 JPEG。区域坐标和大小以格为单位，`edge` 是预览长边的像素上限。
 
 ### `GET|POST /api/db/health`
 

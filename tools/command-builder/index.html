@@ -341,6 +341,9 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
 .catalog-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(96px,1fr)); gap: 8px; }
 .catalog-grid .btn { padding: 5px; overflow-wrap: anywhere; }
 .catalog-grid img { width: 100%; height: 90px; object-fit: contain; display: block; }
+.stitch-viewport { display: block; width: 100%; height: clamp(260px, 55vh, 680px); background: var(--input-bg); touch-action: none; cursor: grab; }
+.stitch-viewport:active { cursor: grabbing; }
+.stitch-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin: 8px 0; }
 .task-metric-plot { display: block; width: 100%; height: 4rem; background: var(--bg); color: var(--accent); }
 .task-metric-row { display: grid; grid-template-columns: minmax(6rem,1fr) minmax(2rem,2fr) auto; gap: 8px; align-items: center; }
 .ab-overviews { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
@@ -399,6 +402,7 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
   <button class="tab" data-cmd="build">📦 建库</button>
   <button class="tab" data-cmd="inspect">🔍 查询</button>
   <button class="tab" data-cmd="dbstats">📊 图库报告</button>
+  <button class="tab" data-cmd="dbstitch">图库拼接</button>
   <button class="tab" data-cmd="dbpurge">🧹 清理</button>
   <button class="tab" data-cmd="dbusage">📋 使用记录</button>
   <button class="tab" data-cmd="help">📖 使用帮助</button>
@@ -688,6 +692,44 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
 </div>
 
 <!-- ============ DB-PURGE ============ -->
+<div class="panel" id="panel-dbstitch">
+  <section class="card" aria-labelledby="stitch-title">
+    <h2 id="stitch-title">图库拼接</h2>
+    <div class="row">
+      <div class="field field-full"><label for="stitch-db">图库</label>
+        <div class="path-field"><input id="stitch-db" type="text" placeholder="输入图库目录或数据库路径"><button type="button" class="btn btn-secondary" data-browse-path="stitch-db" hidden>浏览</button></div>
+      </div>
+      <div class="field"><label for="stitch-aspect">布局</label>
+        <select id="stitch-aspect"><option value="1:1">1:1</option><option value="16:9">16:9</option><option value="9:16">9:16</option><option value="ratio">自定义比例</option><option value="columns">自定义列数</option></select>
+      </div>
+      <div class="field" id="stitch-custom-row" hidden><label for="stitch-custom">目标宽高比</label><input id="stitch-custom" value="4:3"></div>
+      <div class="field" id="stitch-columns-row" hidden><label for="stitch-columns">列数</label><input id="stitch-columns" type="number" min="1" max="2147483647" step="1" value="3"></div>
+    </div>
+    <div class="stitch-toolbar">
+      <div><button type="button" class="btn btn-secondary" id="stitch-load" disabled>加载预览</button>
+        <button type="button" class="btn btn-secondary" id="stitch-fit" disabled>适应窗口</button>
+      </div>
+      <span id="stitch-info" role="status"></span>
+    </div>
+    <canvas class="stitch-viewport" id="stitch-canvas" tabindex="0" aria-label="图库布局预览。滚轮缩放，拖动画布查看局部。"></canvas>
+    <p id="stitch-status" class="hint" role="status"></p>
+  </section>
+  <section class="card" aria-label="拼接导出">
+    <div class="row">
+      <div class="field field-full"><label for="stitch-output">输出路径</label><input id="stitch-output" value="output/gallery.png"></div>
+      <div class="field"><label for="stitch-format">导出格式</label><select id="stitch-format"><option value="png">PNG</option><option value="jpg">JPEG</option><option value="webp">WebP</option><option value="tiff">TIFF</option></select></div>
+      <div class="field" id="stitch-quality-row" hidden><label for="stitch-quality">质量</label><input id="stitch-quality" type="number" min="1" max="100" value="100"></div>
+      <div class="field" id="stitch-png-row"><label for="stitch-png">压缩级别</label><input id="stitch-png" type="number" min="1" max="9" value="6"></div>
+    </div>
+    <div class="stitch-toolbar">
+      <div class="chk-row"><label><input id="stitch-thumbnail" type="checkbox"> 保存结果预览图</label><label><input id="stitch-overwrite" type="checkbox"> 替换已有输出</label></div>
+      <button type="button" class="btn btn-primary" id="stitch-export" disabled>导出拼接图</button>
+    </div>
+    <p id="stitch-format-error" class="hint" role="status"></p>
+    <div id="stitch-result" role="status"></div>
+  </section>
+</div>
+
 <div class="panel" id="panel-dbpurge">
   <div class="card"><h3>参数</h3><div class="row"><div class="field field-full"><label>图库 --library（默认 ./library/mosaicraft.db）</label><input type="text" id="p-db" placeholder="粘贴目录或.db文件路径"></div></div><div class="chk-row" style="margin-top:8px"><label><input type="checkbox" id="p-force"> 实际清理 --apply（默认仅报告）</label></div></div>
 </div>
@@ -1080,7 +1122,7 @@ function generateCommand() {
   syncPreviewOption();
   const tab = document.querySelector('.tab.active').dataset.cmd;
   interactivePreview.sync(tab);
-  const hasForm = tab !== 'help' && tab !== 'preview';
+  const hasForm = tab !== 'help' && tab !== 'preview' && tab !== 'dbstitch';
   const area = document.getElementById('command-area');
   area.hidden = !hasForm;
   const mosaic = tab === 'mosaic';
@@ -1405,7 +1447,7 @@ async function runResultJob(endpoint, request, type, status) {
 
 async function runCommand() {
   const tab = document.querySelector('.tab.active').dataset.cmd;
-  if (tab === 'help' || tab === 'preview') return;
+  if (tab === 'help' || tab === 'preview' || tab === 'dbstitch') return;
   if (tab === 'mosaic') mosaicTargetTouched = true;
   const status = document.getElementById('run-status');
   if (submitting) return;
@@ -1706,7 +1748,7 @@ function jobTypeLabel(type)
 {
   if (['render','project-check','project-pack'].includes(type)) return {render:'工程回导渲染','project-check':'工程检查','project-pack':'工程打包'}[type];
   const databaseLabels = {'db-stats':'图库统计','db-health':'图库完整性检查','db-usage':'素材使用统计',
-    'db-export':'导出素材','db-purge':'检查或清理孤立记录'};
+    'db-export':'导出素材','db-purge':'检查或清理孤立记录','db-stitch':'导出图库拼接图'};
   if (Object.hasOwn(databaseLabels, type)) return databaseLabels[type];
   if (type === 'mosaic-coverage') return '目标与图库覆盖分析';
   if (type === 'mosaic')
@@ -2142,6 +2184,7 @@ function hasFeature(name) {
 }
 function updateRunButton() {
   localPathBrowser.update();
+  libraryStitch.update();
   document.getElementById('s-neutral-chroma').disabled = !serverAvailable || !apiEndpoints.some(endpoint =>
     endpoint.operation === 'databaseStats' && endpoint.queryKeys?.includes('neutralChroma'));
   const button = document.getElementById('btn-run');
@@ -2681,7 +2724,8 @@ function updateMosaicSettings() {
 const PATH_FIELDS = {
   'm-input': 'images', 'i-input': 'images', 'm-db': 'databases',
   'i-db': 'databases', 's-db': 'databases', 'h-db': 'databases', 'p-db': 'databases', 'u-db': 'databases',
-  'r-project': 'directories', 'r-output': 'outputs', 'm-output': 'outputs', 'b-input': 'inputs', 'b-output': 'directories', 'u-export': 'directories'
+  'r-project': 'directories', 'r-output': 'outputs', 'm-output': 'outputs', 'b-input': 'inputs', 'b-output': 'directories', 'u-export': 'directories',
+  'stitch-db': 'databases', 'stitch-output': 'outputs'
 };
 function normalizePath(value) {
   const text = String(value || '').trim();
@@ -2994,7 +3038,11 @@ function useTaskLibrary() {
   const job = taskStore.detail;
   const artifact = job && (job.artifacts || []).find(item => item.id === 'library');
   if (!artifact) return;
-  for (const id of ['m-db','i-db','s-db','h-db','p-db','u-db']) document.getElementById(id).value = artifact.path;
+  for (const id of ['m-db','i-db','s-db','h-db','p-db','u-db','stitch-db']) {
+    const field = document.getElementById(id);
+    field.value = artifact.path;
+    if (id === 'stitch-db') field.dispatchEvent(new Event('input'));
+  }
   rememberPath('m-db');
   openTab('mosaic');
   document.getElementById('m-input').focus();
@@ -3057,6 +3105,7 @@ document.addEventListener('click', event => {
 @taskResultAnalysisScript@
 @mosaicOutputPlanningScript@
 @libraryVisualsUiScript@
+@libraryStitchUiScript@
 @comparisonUiScript@
 @localPathUiScript@
 
