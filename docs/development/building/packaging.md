@@ -7,23 +7,22 @@
 ## 构建和测试
 
 ```sh
-# 1. 编译产品目标
+# 编译产品目标
 cmake --build build/dev-cpu --config Release --parallel 4
 
-# 2. 编译当前配置对应的测试及产品目标
-cmake --build build/dev-cpu --config Release --target mosaicraft_test_targets --parallel 4
-
-# 3. 运行单元测试
-ctest --test-dir build/dev-cpu -C Release --no-tests=error --output-on-failure
+# 核心 C++ 改动时，单独构建并运行相关测试
+cmake --build build/dev-cpu --config Release --target mosaicraft_tests mosaicraft_regression_tests --parallel 4
+ctest --test-dir build/dev-cpu -C Release -R '^(mosaicraft_tests|mosaicraft_regression_tests)$' --output-on-failure
 ```
 
 - **默认产物**：普通配置生成 `mosaicraft`（CLI）与 `MosaicraftWebUI`；桌面配置（`-DDESKTOP=ON`）生成进程内调用核心库的 `MosaicraftDesktop` 与独立 `mosaicraft` CLI（加 `-DDESKTOP_WEBUI=ON` 可同时构建 Web UI）。产物位于 `<构建目录>/Release/bin`（macOS 桌面端为 `MosaicraftDesktop.app`）。
-- **构建类型与测试开关**：配置时加 `-DTESTS=ON` 可让普通 `cmake --build` 自动编测试。切换到 `RelWithDebInfo` 时，Windows 在构建/测试传 `--config RelWithDebInfo` / `-C RelWithDebInfo`，Linux/macOS（Ninja）在配置时传 `-DCMAKE_BUILD_TYPE=RelWithDebInfo`。
+- **测试范围**：按改动选择构建目标和 CTest 项，不必每次都构建 `mosaicraft_test_targets` 或运行完整 CTest。各项检查及完整本地复现命令见 [CLI 与 CI 自动化](automation.md#按改动范围运行检查)。配置时加 `-DTESTS=ON` 可让普通 `cmake --build` 自动构建全部测试目标。切换到 `RelWithDebInfo` 时，Windows 在构建/测试传 `--config RelWithDebInfo` / `-C RelWithDebInfo`，Linux/macOS（Ninja）在配置时传 `-DCMAKE_BUILD_TYPE=RelWithDebInfo`。
 - **Windows 桌面端冒烟测试**：覆盖真实建库、预览、换图、保存、重开与导出：
   ```powershell
+  cmake --build build/dev-desktop --config Release --target MosaicraftDesktopSmoke --parallel 4
   ctest --test-dir build/dev-desktop -C Release -R '^desktop_smoke$' --no-tests=error --output-on-failure
   ```
-  桌面归档验收时会先独立检查 CLI，再隐藏 CLI 路径以验证 Qt 进程内执行；历史归档沿用对应版本的 worker 流程。
+  测试辅助程序与 `MosaicraftDesktop` 共用桌面逻辑目标，并且不会安装进客户端归档。桌面归档验收会启动发布客户端，再由测试辅助程序检查交互流程。历史归档沿用对应版本的 worker 流程。
 
 <a id="local-windows-installer"></a>
 
@@ -229,9 +228,10 @@ cmake -DRUNTIME=cuda-vulkan -DGPU_VALIDATION=Required -P cmake/ReleaseDesktop.cm
 - **复查桌面归档**：
   ```sh
   cmake -DARCHIVE=<桌面归档路径> -DEXPECTED_SHA256=<摘要> -DEXPECTED_COMMIT=<提交哈希> \
+    "-DSMOKE_EXECUTABLE=$smoke_executable" \
     -DRUN_SMOKE=ON -DREQUIRE_GPU=ON -P cmake/VerifyDesktopPackage.cmake
   ```
-  验收覆盖目录布局、Qt 库与插件、模型与许可证锁（含 Windows `vcomp140.dll` 及 macOS 签名与真/动漫建库）、以及按 `BUILD_INFO.txt` 启用的 CUDA / Vulkan / CUDA + Vulkan 桌面智能裁剪冒烟。分发时保留包内 Qt 许可证及源码来源说明。
+  `smoke_executable` 取自本次打包的 `<构建目录>/native/Release/bin/MosaicraftDesktopSmoke`（Windows 加 `.exe`）。验收覆盖目录布局、Qt 库与插件、模型与许可证锁，以及按 `BUILD_INFO.txt` 启用的智能裁剪后端。macOS 在打包时校验签名并执行桌面端真人和动漫建库，单独复查下载包时通过包内 CLI 验证两个模型。分发时保留包内 Qt 许可证及源码来源说明。
 
 ---
 

@@ -229,6 +229,21 @@ mosaicraft::BuildRequest MainWindow::libraryBuildRequest(const LibraryEntry &ent
     request.appendMode = append;
     request.resourceMonitor = settings.value("preferences/monitorLibrary", false).toBool();
     request.benchmark = append && settings.value("preferences/benchmarkAppend", false).toBool();
+    request.cropMode = parseCropMode(options.cropMode.toStdString()).value_or(CropMode::Center);
+    if (request.cropMode != CropMode::Center)
+    {
+        request.cropDevice = parseCropDevice(options.cropDevice.toStdString());
+        const auto policy = request.cropDevice.value_or(CropDevice::Auto);
+        if (smartCropCudaSessionsAvailable() && (policy == CropDevice::Auto || policy == CropDevice::Cuda))
+        {
+            const auto sessions = qBound(0, settings.value("preferences/cropSessions", 0).toInt(), 8);
+            if (sessions)
+            {
+                request.cudaSessions = sessions;
+            }
+            request.cudaRetune = !sessions && settings.value("preferences/cropRetune", false).toBool();
+        }
+    }
     if (append)
     {
         request.dbPath = libraryDatabaseAt(entry.root, false).toStdString();
@@ -237,21 +252,6 @@ mosaicraft::BuildRequest MainWindow::libraryBuildRequest(const LibraryEntry &ent
     {
         request.normalizeWidth = options.size.width();
         request.normalizeHeight = options.size.height();
-        request.cropMode = parseCropMode(options.cropMode.toStdString()).value_or(CropMode::Center);
-        if (request.cropMode != CropMode::Center)
-        {
-            request.cropDevice = parseCropDevice(options.cropDevice.toStdString());
-            const auto policy = request.cropDevice.value_or(CropDevice::Auto);
-            if (smartCropCudaSessionsAvailable() && (policy == CropDevice::Auto || policy == CropDevice::Cuda))
-            {
-                const auto sessions = qBound(0, settings.value("preferences/cropSessions", 0).toInt(), 8);
-                if (sessions)
-                {
-                    request.cudaSessions = sessions;
-                }
-                request.cudaRetune = !sessions && settings.value("preferences/cropRetune", false).toBool();
-            }
-        }
     }
     return request;
 }

@@ -522,11 +522,7 @@ void MainWindow::refreshCanvas(bool preserveView)
             }
             const auto total = image->visibleRegions.size();
             const auto ready = image->visibleReady;
-            if (image->walk.pending())
-            {
-                ui->canvasProgress->setText(tr("高清贴图 · %L1 已就绪").arg(ready));
-            }
-            else if (total > ready)
+            if (!image->walk.pending() && total > ready)
             {
                 ui->canvasProgress->setText(tr("高清贴图 · %L1 / %L2 · %3%")
                     .arg(ready).arg(total).arg(static_cast<int>(100.0 * ready / total)));
@@ -930,7 +926,7 @@ void MainWindow::generatePreview()
     }
     if (!document.manifest.isEmpty())
     {
-        const auto path = pendingPreview->filePath("pyramid");
+        const auto path = pendingPreview->path();
         runJob(Job::PortablePreview, path);
         if (!busy()) pendingPreview.reset();
         return;
@@ -958,18 +954,23 @@ void MainWindow::generatePreview()
     }, request);
 }
 
-bool MainWindow::finishPortablePreview(const JobState &completed, bool ok, QString &message)
+bool MainWindow::finishPortablePreview(const JobState &completed, mosaicraft::EditorPreviewResult &result,
+                                       QString &message)
 {
     auto files = std::exchange(pendingPreview, {});
-    auto preview = ok ? PreviewImage::openPyramid(std::move(files)) : nullptr;
+    const auto preview = result.status.ok ? PreviewImage::openMosaic(std::move(files),
+        {result.columns, result.rows}, {result.tileWidth, result.tileHeight},
+        QPixmap::fromImage(displayPixels(result.overview)), std::move(result.raster), std::move(result.cells),
+        std::move(result.tiles), std::move(result.detailTiles)) : nullptr;
     if (!preview)
     {
-        if (ok) message = tr("无法读取生成的预览图。");
+        if (result.status.ok) message = tr("无法读取生成的预览图。");
         return false;
     }
 
     auto &document = documents[completed.documentIndex];
     document.preview = std::move(preview);
+    document.previewIds = std::make_shared<std::vector<int>>(std::move(result.imageIds));
     refreshPreviewMemory();
     document.view = ViewMode::Result;
     refreshCanvas();
@@ -1076,6 +1077,7 @@ void MainWindow::setupPreviewSession()
     connect(qApp, &QGuiApplication::applicationStateChanged, this, &MainWindow::updatePreviewPrefetch);
     // 即使用户停在当前视图，也要能因其他应用占用内存而回收缓存；不在 paint() 中查询系统。
     auto memoryTimer = new QTimer(this);
+    memoryTimer->setObjectName("previewMemoryTimer");
     connect(memoryTimer, &QTimer::timeout, this, &MainWindow::refreshPreviewMemory);
     memoryTimer->start(1000);
     ui->candidateList->setLayoutMode(QListView::Batched);

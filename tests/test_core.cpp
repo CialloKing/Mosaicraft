@@ -2993,14 +2993,19 @@ TEST_CASE("smart crop requests round-trip for build and normalize")
         CHECK(parsed.cropMode == CropMode::Center);
         CHECK_FALSE(buildRequestToJson(parsed).contains("cropMode"));
     }
-    for (const auto *body : {R"({"inputDir":"photos","cropMode":"auto"})",
-                             R"({"inputDir":"photos","appendMode":true,"cropMode":"center"})",
-                             R"({"inputDir":"photos","appendMode":true,"cropMode":"smart-anime"})"})
     {
         BuildRequest parsed;
         RequestError detail;
-        CHECK_FALSE(parseBuildRequestJson(body, parsed, detail));
+        CHECK_FALSE(parseBuildRequestJson(R"({"inputDir":"photos","cropMode":"auto"})", parsed, detail));
         CHECK(detail.field == "cropMode");
+    }
+    {
+        BuildRequest parsed;
+        RequestError detail;
+        REQUIRE(parseBuildRequestJson(R"({"inputDir":"photos","appendMode":true,"cropMode":"smart-anime"})",
+                                      parsed, detail));
+        CHECK(parsed.cropMode == CropMode::SmartAnime);
+        CHECK(buildRequestToJson(parsed).at("cropMode") == "smart-anime");
     }
     for (const auto *body : {R"({"inputDir":"photos","normalizeOnly":true,"cropDevice":"cpu"})",
                              R"({"inputDir":"photos","cropDevice":"cuda"})",

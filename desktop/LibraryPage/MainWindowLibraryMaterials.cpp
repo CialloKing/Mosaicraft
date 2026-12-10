@@ -81,8 +81,7 @@ void MainWindow::showLibraryMaterials()
             rows.append(QJsonObject{{"id", item.id}, {"path", QString::fromStdString(item.filePath)},
                                     {"targets", item.runs}, {"tiles", item.tiles}});
         }
-        return DesktopToolResult{std::move(result.status), {{"rows", rows},
-            {"key", QString::fromStdString(result.usage.assetKey)}, {"total", result.usage.total},
+        return DesktopToolResult{std::move(result.status), {{"rows", rows}, {"total", result.usage.total},
             {"used", int(result.usage.top.size())}, {"unused", result.usage.unusedCount}}};
     }, [this, entry = *entry, database](const DesktopToolResult &result)
     {
@@ -95,6 +94,15 @@ void MainWindow::showLibraryMaterials()
         layout->addWidget(new QLabel(tr("共 %L1 张 · 已使用 %L2 张 · 未使用 %L3 张 · 使用率 %L4%")
             .arg(total).arg(used).arg(result.data["unused"].toInt())
             .arg(total ? 100.0 * used / total : 0.0, 0, 'f', 1), &dialog));
+        auto *removeNotice = new QLabel(
+            tr("删除素材时，请先在文件夹中删除对应图片，再在图库页使用“清理缺失记录”同步数据库。"), &dialog);
+        if (entry.managed)
+        {
+            removeNotice->setText(removeNotice->text() +
+                tr("托管图库还需从同步来源中删除对应图片，避免后续同步重新加入。"));
+        }
+        removeNotice->setWordWrap(true);
+        layout->addWidget(removeNotice);
         auto *filter = new QComboBox(&dialog);
         filter->setAccessibleName(tr("素材使用情况"));
         filter->addItems({tr("全部素材"), tr("已使用素材"), tr("未使用素材")});
@@ -131,46 +139,24 @@ void MainWindow::showLibraryMaterials()
         });
 
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
-        auto *remove = buttons->addButton(tr("删除选中素材…"), QDialogButtonBox::ActionRole);
+        auto *openFolder = buttons->addButton(tr("打开素材所在文件夹"), QDialogButtonBox::ActionRole);
         auto *exportButton = buttons->addButton(tr("导出当前筛选…"), QDialogButtonBox::ActionRole);
-        remove->setEnabled(false);
-        connect(table->selectionModel(), &QItemSelectionModel::selectionChanged, &dialog, [table, remove]
+        openFolder->setEnabled(false);
+        connect(table->selectionModel(), &QItemSelectionModel::selectionChanged, &dialog, [table, openFolder]
         {
-            remove->setEnabled(table->selectionModel()->hasSelection());
+            openFolder->setEnabled(table->selectionModel()->hasSelection());
         });
         connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-        connect(remove, &QPushButton::clicked, &dialog, [&]
+        connect(openFolder, &QPushButton::clicked, &dialog, [table]
         {
-            std::vector<int> ids;
             const auto selected = table->selectionModel()->selectedRows();
-            QStringList paths;
-            for (const auto &index : selected)
-            {
-                ids.push_back(index.data(Qt::UserRole).toInt());
-                paths.append(index.data(Qt::ToolTipRole).toString());
-            }
-            QMessageBox confirm(QMessageBox::Warning, tr("删除图库素材"),
-                tr("从图库删除 %L1 条素材及其使用记录？磁盘上的图片会保留。").arg(ids.size()),
-                QMessageBox::Yes | QMessageBox::No, &dialog);
-            if (entry.managed)
-            {
-                confirm.setInformativeText(tr("同步来源时会重新加入仍在来源目录中的素材。"));
-            }
-            confirm.setDetailedText(paths.join('\n'));
-            confirm.setDefaultButton(QMessageBox::No);
-            if (confirm.exec() != QMessageBox::Yes)
+            if (selected.isEmpty())
             {
                 return;
             }
-            const auto key = result.data["key"].toString().toStdString();
-            dialog.accept();
-            runToolTask(true, tr("正在删除选中的图库素材…"), [database, key, ids = std::move(ids)](auto &, auto &runtime)
-            {
-                return DesktopToolResult{DatabaseService().removeMaterials(database.toStdString(), key, ids, runtime), {}};
-            }, [this, entry, count = selected.size()](const DesktopToolResult &)
-            {
-                libraryMaterialsChanged(entry, tr("已删除 %L1 条图库素材记录。").arg(count));
-            });
+            const auto path = selected.first().data(Qt::ToolTipRole).toString();
+            const auto folder = QFileInfo(QDir::fromNativeSeparators(path)).absolutePath();
+            QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
         });
         connect(exportButton, &QPushButton::clicked, &dialog, [&]
         {

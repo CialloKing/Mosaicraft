@@ -31,6 +31,30 @@ struct EditorPreviewRequest
     cv::Size viewportPixels;
 };
 
+struct EditorPreviewMaterial
+{
+    int id = 0;
+    std::string path, sha256;
+    uint64_t bytes = 0;
+    int width = 0, height = 0;
+    std::filesystem::file_time_type modified{};
+    bool available = false, verifyContent = false;
+};
+
+struct EditorPreviewLayout
+{
+    MosaicEngine::Config config;
+    std::string libraryPath, layout;
+    std::filesystem::path snapshot;
+    uint32_t seed = 0;
+    int columns = 0, rows = 0;
+    int matchTileWidth = 0, matchTileHeight = 0;
+    cv::Size viewportPixels;
+    std::shared_ptr<const cv::Mat> referencePixels;
+    std::vector<int> imageIds;
+    std::vector<EditorPreviewMaterial> materials;
+};
+
 // BGR pixels share storage with the published frame. Replacements create a new overview.
 using EditorPixels = std::shared_ptr<const cv::Mat>;
 
@@ -80,6 +104,9 @@ struct EditorPreviewResult
     int columns = 0, rows = 0, tileWidth = 0, tileHeight = 0;
     std::string layout;
 };
+
+EditorPreviewResult buildEditorPreview(EditorPreviewLayout layout, RuntimeContext &runtime,
+                                       int memoryPercent = defaultEditorMemoryPercent);
 
 struct EditorCandidate
 {

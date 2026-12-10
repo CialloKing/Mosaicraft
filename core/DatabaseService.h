@@ -189,8 +189,6 @@ public:
     DatabaseHealthResult health(const DatabaseRequest& request, RuntimeContext *runtime = nullptr) const;
     DatabaseUsageResult usage(const DatabaseUsageRequest& request, RuntimeContext *runtime = nullptr) const;
     DatabaseUsageExportResult exportUsage(const DatabaseUsageExportRequest& request, RuntimeContext *runtime = nullptr) const;
-    ServiceResult removeMaterials(const std::string &dbPath, const std::string &assetKey,
-                                  const std::vector<int> &ids, RuntimeContext &runtime) const;
     DatabasePurgeResult purge(const DatabasePurgeRequest& request, RuntimeContext *runtime = nullptr) const;
 };
 

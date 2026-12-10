@@ -841,12 +841,6 @@ bool parseBuildRequestJson(const std::string &body, BuildRequest &request, Reque
     }
     if (values.contains("cropMode") && error.empty())
     {
-        if (request.appendMode)
-        {
-            error.field = "cropMode";
-            error = "cropMode is only available for library build or normalize";
-            return false;
-        }
         const auto &value = values.at("cropMode");
         const auto crop = value.is_string() ? parseCropMode(value.get<std::string>()) : std::nullopt;
         if (!crop)

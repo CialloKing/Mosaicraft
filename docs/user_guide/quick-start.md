@@ -1,6 +1,6 @@
 # 快速开始
 
-以下步骤适用于 v1.15.32 的发布包。使用旧版本时可查看对应的附件及包内 `BUILD_INFO.txt`。[版本历史](../archive/history/releases.md)
+以下步骤适用于 v1.15.33 的发布包。使用旧版本时可查看对应的附件及包内 `BUILD_INFO.txt`。[版本历史](../archive/history/releases.md)
 
 <a id="download-and-run"></a>
 

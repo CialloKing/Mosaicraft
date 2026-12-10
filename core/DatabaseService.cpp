@@ -613,26 +613,6 @@ DatabaseUsageExportResult DatabaseService::exportUsage(const DatabaseUsageExport
     return out;
 }
 
-ServiceResult DatabaseService::removeMaterials(const std::string &dbPath, const std::string &assetKey,
-                                               const std::vector<int> &ids, RuntimeContext &runtime) const
-{
-    Database db(resolveDbPathForService(dbPath), Database::OpenMode::ExclusiveExisting);
-    if (!db.isOpen())
-    {
-        return ServiceResult::failure(2, db.error(), db.errorCode(), "dbPath");
-    }
-    if (assetKey.empty() || assetKey != db.assetKey())
-    {
-        return ServiceResult::failure(1, "The library changed. Refresh the material list and try again.");
-    }
-    runtime.checkCanceled();
-    if (!db.removeImages(ids))
-    {
-        return ServiceResult::failure(2, "Could not remove library materials.");
-    }
-    return ServiceResult::success("Library materials removed.");
-}
-
 DatabasePurgeResult DatabaseService::purge(const DatabasePurgeRequest& request, RuntimeContext *runtime) const
 {
     DatabasePurgeResult out;

@@ -502,10 +502,6 @@
         <translation>Tile cache across projects: %1 MiB / automatic budget %2 MiB</translation>
     </message>
     <message>
-        <source>高清贴图 · %L1 已就绪</source>
-        <translation>Full-resolution tiles · %L1 ready</translation>
-    </message>
-    <message>
         <source>高清贴图 · %L1 / %L2 · %3%</source>
         <translation>Full-resolution tiles · %L1 / %L2 · %3%</translation>
     </message>
@@ -1502,6 +1498,18 @@ A local Qt Widgets workspace.</translation>
     <message>
         <source>黄色</source>
         <translation>Yellow</translation>
+    </message>
+    <message>
+        <source>删除素材时，请先在文件夹中删除对应图片，再在图库页使用“清理缺失记录”同步数据库。</source>
+        <translation>To remove a material, delete its image file from the folder first, then use “Clean missing records” on the library page to sync the database.</translation>
+    </message>
+    <message>
+        <source>托管图库还需从同步来源中删除对应图片，避免后续同步重新加入。</source>
+        <translation>For managed libraries, also delete the image from the sync source to prevent it from being added again.</translation>
+    </message>
+    <message>
+        <source>打开素材所在文件夹</source>
+        <translation>Open material folder</translation>
     </message>
 </context>
 <context>

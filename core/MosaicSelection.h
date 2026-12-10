@@ -68,6 +68,8 @@ struct PreviewAsset
     uintmax_t bytes = 0;
     std::filesystem::file_time_type modified{};
     bool available = false;
+    bool verifyContent = false;
+    int expectedWidth = 0, expectedHeight = 0;
 
     bool current() const;
     std::string version() const;

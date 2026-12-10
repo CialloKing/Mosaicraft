@@ -474,9 +474,18 @@ void MainWindow::runJob(Job type, const QString &destination)
         auto request = buildProjectRequest(document, destination, type == Job::PortablePreview);
         record = documentTaskRecord(type == Job::Export ? "project-render" : "project-preview", destination,
                                     mosaicraft::projectRequestToJson(request), request.resourceMonitor);
-        work = [request = std::move(request), zip](auto &, auto &runtime)
+        const auto viewport = ui->editorImageView->viewport();
+        const auto viewportPixels = viewport->size() * viewport->devicePixelRatioF();
+        const cv::Size pixels{viewportPixels.width(), viewportPixels.height()};
+        const auto memoryPercent = previewMemoryPercent(settings);
+        work = [request = std::move(request), zip, type, memoryPercent, pixels](auto &, auto &runtime)
+            -> DesktopTaskResult
         {
             const mosaicraft::DesktopOutputScope memory;
+            if (type == Job::PortablePreview)
+            {
+                return mosaicraft::ProjectService().preview(request, runtime, memoryPercent, pixels);
+            }
             if (zip)
             {
                 return runDesktopHtmlArchive(request.outputPath, request.overwrite,
@@ -570,7 +579,9 @@ void MainWindow::finishJob(quint64 id, DesktopTaskResult result)
     const auto completed = std::exchange(job, JobState{});
     dismissTaskDialog();
     const auto *library = std::get_if<mosaicraft::DesktopLibraryResult>(&result);
-    const auto &body = library ? library->status : std::get<mosaicraft::ServiceResult>(result);
+    auto *portablePreview = std::get_if<mosaicraft::EditorPreviewResult>(&result);
+    const auto &body = library ? library->status : portablePreview ? portablePreview->status :
+        std::get<mosaicraft::ServiceResult>(result);
     bool ok = body.ok;
     auto message = QString::fromStdString(body.message);
     const auto detail = QString::fromStdString(body.runtime.diagnostic.message);
@@ -597,7 +608,15 @@ void MainWindow::finishJob(quint64 id, DesktopTaskResult result)
     }
     if (completed.type == Job::PortablePreview)
     {
-        ok = finishPortablePreview(completed, ok, message);
+        ok = portablePreview && finishPortablePreview(completed, *portablePreview, message);
+        if (!portablePreview)
+        {
+            pendingPreview.reset();
+        }
+        if (ok)
+        {
+            message.clear();
+        }
     }
     if (completed.type == Job::Export)
     {

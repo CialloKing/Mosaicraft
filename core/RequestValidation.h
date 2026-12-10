@@ -49,15 +49,6 @@ inline bool validateDevice(BackendPolicy backend, const std::string &device, boo
 
 inline bool validateBuildRequest(const BuildRequest &request, std::string &error, std::string *field = nullptr)
 {
-    if (request.appendMode && request.cropMode != CropMode::Center)
-    {
-        if (field)
-        {
-            *field = "cropMode";
-        }
-        error = "smart crop is only available for library build or normalize";
-        return false;
-    }
     if (request.cropDevice && request.cropMode == CropMode::Center)
     {
         if (field)
@@ -72,14 +63,14 @@ inline bool validateBuildRequest(const BuildRequest &request, std::string &error
         const auto sessions = request.cudaSessions.value_or(0);
         const auto device = request.cropDevice.value_or(CropDevice::Auto);
         if (sessions < 0 || sessions > detail::kCudaCropMaxSessions || (request.cudaRetune && sessions != 0) ||
-            request.appendMode || request.cropMode == CropMode::Center ||
+            request.cropMode == CropMode::Center ||
             (device != CropDevice::Auto && device != CropDevice::Cuda) || !smartCropCudaSessionsAvailable())
         {
             if (field)
             {
                 *field = request.cudaRetune && sessions != 0 ? "cudaRetune" : request.cudaSessions ? "cudaSessions" : "cudaRetune";
             }
-            error = "CUDA sessions require Windows CUTLASS smart-real or smart-anime build or normalization with cropDevice auto or cuda and auto or 1..8 sessions; retune requires auto sessions";
+            error = "CUDA sessions require Windows CUTLASS smart-real or smart-anime build, add or normalization with cropDevice auto or cuda and auto or 1..8 sessions; retune requires auto sessions";
             return false;
         }
     }

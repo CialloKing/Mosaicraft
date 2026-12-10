@@ -4,6 +4,13 @@
 
 本页区分当前源码与公开安装包，详细历史记录见[历史档案](../README.md)。软件与数据版本的唯一来源是根目录 contracts.json；安装后的实际能力以该包 BUILD_INFO.txt、contracts.json 和 --help-all 为准。
 
+## v1.15.33
+
+- Qt 导入便携 HTML 工程时复用原生画布预览和已保存布局，跳过 Deep Zoom 金字塔生成；素材仍逐项校验，任务取消与阶段进度保持可用。
+- 图库追加素材支持智能裁剪，CLI、Web UI/API 与 Qt 共用核心流程，支持真人、动漫及 CPU、CUDA、Vulkan、CUDA + Vulkan 推理策略。
+- HTTP API 升至 1.15，追加请求开放 `cropMode`、`cropDevice`、`cudaSessions` 和 `cudaRetune`。图库格式仍为 1。
+- Qt 统一图库素材删除操作，并移除高清贴图就绪提示和数量显示。
+
 ## v1.15.32
 
 - Qt 基础设置实时显示原图分辨率、分块格数和成品尺寸。目标图预览以原始分辨率加载，与对比模式一致。目标图缩放的总像素上限提高到 100 亿。

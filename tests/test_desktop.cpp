@@ -1,4 +1,5 @@
 #include "CanvasImageItem.h"
+#include "DesktopApplication.h"
 #include "Dialogs.h"
 #include "LibraryLocation.h"
 #include "LibraryPage/LibraryDialog.h"
@@ -7,6 +8,7 @@
 #include "core/DesktopPreviewMemory.h"
 #include "core/ImageCache.h"
 #include "core/MosaicSelection.h"
+#include "core/ProcessResources.h"
 #include "ui_LibraryWindow.h"
 #include "ui_MainWindow.h"
 
@@ -17,8 +19,10 @@
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QCommandLineParser>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QDirIterator>
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
@@ -42,6 +46,7 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSettings>
+#include <QSignalBlocker>
 #include <QSlider>
 #include <QSpinBox>
 #include <QStatusBar>
@@ -95,6 +100,15 @@ QImage nativePreviewTile(PreviewImage &preview, QSize size, QPoint origin = {})
     return image;
 }
 
+QImage previewOverview(PreviewImage &preview)
+{
+    QImage image(preview.size(), QImage::Format_RGB32);
+    image.fill(Qt::black);
+    QPainter painter(&image);
+    preview.paint(&painter, QRectF(QPointF(), QSizeF(preview.size())), 0.01);
+    return image;
+}
+
 void scrollPreview(QGraphicsView *view)
 {
     const auto position = view->viewport()->rect().center();
@@ -126,7 +140,41 @@ QImage makeFixture(int index, const QSize &size)
 
 }
 
-int MainWindow::smokeTest(const QString &captureDirectory, const QString &backend)
+class DesktopSmokeWindow : public MainWindow
+{
+public:
+    using MainWindow::MainWindow;
+    int run(const QString &captureDirectory, const QString &backend);
+};
+
+int main(int argc, char *argv[])
+{
+    mosaicraft::configureOpenCvScheduling();
+    QApplication app(argc, argv);
+    configureDesktopApplication(app);
+    QCommandLineParser parser;
+    parser.addHelpOption();
+    parser.addOption({"smoke-test", "Run the desktop interaction checks (default)."});
+    parser.addOption({"smoke-backend", "Exercise a specific preview or inference backend.", "backend"});
+    parser.addOption({"capture-dir", "Save UI captures in this directory.", "directory"});
+    parser.process(app);
+
+    // Keep settings and task history in the writable smoke workspace on every platform.
+    QTemporaryDir scratch(QDir::current().filePath("desktop-settings-XXXXXX"));
+    if (!scratch.isValid())
+    {
+        qCritical() << scratch.errorString();
+        return 1;
+    }
+    QSettings settings(scratch.filePath("smoke.ini"), QSettings::IniFormat);
+    QTranslator translator;
+    installDesktopLanguage(app, settings, translator);
+    DesktopSmokeWindow window(settings);
+    window.show();
+    return window.run(parser.value("capture-dir"), parser.value("smoke-backend"));
+}
+
+int DesktopSmokeWindow::run(const QString &captureDirectory, const QString &backend)
 {
     mosaicraft::setDesktopMemoryTestSample({16 * mosaicraft::hostGiB, 12 * mosaicraft::hostGiB});
     const auto require = [](bool passed, const char *label) {
@@ -1622,6 +1670,8 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     }
     // 严格的小预算可复现多标签页的回收，不依赖测试机器的空闲内存。
     {
+        // The automatic budget must not replace the explicit test budget while the probe loads tiles.
+        const QSignalBlocker memoryTimer(findChild<QTimer *>("previewMemoryTimer"));
         auto &old = *previousPreview;
         auto &current = *documents[activeDocument].preview;
         auto *const views = ui->canvasViews;
@@ -1828,13 +1878,20 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     QTimer historyExportTimer;
     connect(&historyExportTimer, &QTimer::timeout, this, [&]
     {
+        // The offscreen platform does not always restore the active modal after the file picker closes.
+        auto *history = findChild<QDialog *>("taskHistoryDialog");
+        if (history && diagnosticsRequested && QFileInfo(diagnosticsPath).isFile())
+        {
+            history->reject();
+            return;
+        }
         if (auto *fileDialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget()))
         {
             fileDialog->selectFile(diagnosticsPath);
             static_cast<QDialog *>(fileDialog)->accept();
             return;
         }
-        auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        auto *dialog = history;
         auto *table = dialog ? dialog->findChild<QTableWidget *>("taskHistoryTable") : nullptr;
         if (!dialog || !table)
         {
@@ -1848,19 +1905,19 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
                 if (button->text().contains(tr("导出诊断 JSON")))
                 {
                     diagnosticsRequested = true;
-                    button->click();
+                    // Let this timer return before the save dialog enters its own event loop.
+                    QTimer::singleShot(0, button, &QPushButton::click);
                     return;
                 }
             }
         }
-        if (diagnosticsRequested && QFileInfo(diagnosticsPath).isFile())
-        {
-            dialog->reject();
-        }
     });
+    // Drive the Qt file picker even when the package is tested on a native windowing platform.
+    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     historyExportTimer.start(25);
     ui->actionTaskHistory->trigger();
     historyExportTimer.stop();
+    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, false);
     bool diagnosticsValid = false;
     if (QFile diagnostics(diagnosticsPath); diagnostics.open(QIODevice::ReadOnly))
     {
@@ -1874,11 +1931,12 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         return 1;
     }
 
+    const auto previousDocumentCount = documents.size();
     bool restoreRequested = false;
     QTimer historyRestoreTimer;
     connect(&historyRestoreTimer, &QTimer::timeout, this, [&]
     {
-        auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        auto *dialog = findChild<QDialog *>("taskHistoryDialog");
         auto *table = dialog ? dialog->findChild<QTableWidget *>("taskHistoryTable") : nullptr;
         if (!dialog || !table || table->rowCount() == 0)
         {
@@ -1886,13 +1944,13 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         }
         if (!restoreRequested)
         {
-            table->selectRow(0);
+            // The history dialog already selects its first row.
             for (auto *button : dialog->findChildren<QPushButton *>())
             {
-                if (button->text().contains(tr("恢复参数")))
+                if (button->isEnabled() && button->text().contains(tr("恢复参数")))
                 {
                     restoreRequested = true;
-                    button->click();
+                    QTimer::singleShot(0, button, &QPushButton::click);
                     return;
                 }
             }
@@ -1901,18 +1959,12 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     historyRestoreTimer.start(25);
     ui->actionTaskHistory->trigger();
     historyRestoreTimer.stop();
-    if (!require(restoreRequested && !busy() && !jobTask && !editorTask,
+    if (!require(restoreRequested && documents.size() == previousDocumentCount + 1 && !busy() && !jobTask && !editorTask,
                  "restoring task parameters does not start a task"))
     {
         return 1;
     }
-    QTimer::singleShot(0, this, []
-    {
-        if (auto *message = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
-        {
-            message->button(QMessageBox::Discard)->click();
-        }
-    });
+    documents[activeDocument].dirty = false;
     closeDocument(activeDocument);
     const auto secondOutput = root.filePath(QStringLiteral("导出 重开.png"));
     if (!require(openPath(project) && documents[activeDocument].edits.size() == 1, "restore saved tile replacement"))
@@ -1926,10 +1978,18 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         qWarning().noquote() << logOutput->toPlainText();
         return 1;
     }
+    ui->targetBlend->setValue(0.35);
+    if (!require(waitForWork([&] { generatePreview(); }) && documents[activeDocument].preview,
+                 "refresh the direct preview with the portable project blend"))
+    {
+        qWarning().noquote() << logOutput->toPlainText();
+        return 1;
+    }
+    const auto directOverview = previewOverview(*documents[activeDocument].preview);
+    const auto directTile = nativePreviewTile(*documents[activeDocument].preview, {24, 32});
     const auto portableExport = root.filePath("portable");
     ui->outputMode->setCurrentIndex(ui->outputMode->findData("html"));
     ui->outputPath->setText(portableExport);
-    ui->targetBlend->setValue(0.35);
     const auto manifest = QDir(portableExport).filePath("project.json");
     const auto entry = QDir(portableExport).filePath("index.html");
     if (!require(waitForWork([&] { exportDocument(); }) && QFileInfo::exists(manifest),
@@ -1947,6 +2007,9 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
         return finished && previewStarted && document.manifest == manifest &&
             QFileInfo(document.target).dir() == QDir(portableExport) && document.view == ViewMode::Result &&
             document.preview && document.preview->size() == QSize(192, 160) && ui->exportPreview->hasImage() &&
+            previewOverview(*document.preview) == directOverview &&
+            nativePreviewTile(*document.preview, {24, 32}) == directTile &&
+            !QFileInfo::exists(document.preview->snapshotDirectory()->filePath("pyramid/index.dzi")) &&
             ui->targetWidth->value() == 96 && ui->targetHeight->value() == 72 &&
             ui->matchWidth->value() == 12 && ui->matchHeight->value() == 16 &&
             ui->tileWidth->value() == 24 && ui->tileHeight->value() == 32 &&
@@ -1955,6 +2018,76 @@ int MainWindow::smokeTest(const QString &captureDirectory, const QString &backen
     if (!require(openPortable(entry), "open index.html with saved parameters and automatic preview"))
     {
         qWarning().noquote() << logOutput->toPlainText();
+        return 1;
+    }
+    QDirIterator assetIterator(QDir(portableExport).filePath("assets"), QDir::Files, QDirIterator::Subdirectories);
+    const auto materialPath = assetIterator.hasNext() ? assetIterator.next() : QString{};
+    QFile materialFile(materialPath);
+    if (!require(!materialPath.isEmpty() && materialFile.open(QIODevice::ReadOnly),
+                 "locate a portable project material for integrity checks"))
+    {
+        return 1;
+    }
+    const auto materialBytes = materialFile.readAll();
+    materialFile.close();
+    const auto runProjectPreview = [&](QTemporaryDir &directory)
+    {
+        auto request = buildProjectRequest(documents[activeDocument], directory.path(), true);
+        mosaicraft::RuntimeContext runtime(false);
+        return mosaicraft::ProjectService().preview(request, runtime, previewMemoryPercent(settings), {320, 240});
+    };
+    const auto failedPreviewCleansSnapshot = [&](const QString &name)
+    {
+        QTemporaryDir directory(root.filePath(name + "-XXXXXX"));
+        const auto result = runProjectPreview(directory);
+        return !result.status.ok && !QFileInfo::exists(directory.filePath("materials.bin"));
+    };
+    if (!require(materialBytes.size() > 1, "portable project has nonempty material bytes"))
+    {
+        return 1;
+    }
+    auto damagedBytes = materialBytes;
+    damagedBytes[0] = char(damagedBytes[0] ^ 0x01);
+    if (!materialFile.open(QIODevice::WriteOnly | QIODevice::Truncate) ||
+        materialFile.write(damagedBytes) != damagedBytes.size())
+    {
+        return 1;
+    }
+    materialFile.close();
+    const bool checksumRejected = failedPreviewCleansSnapshot("checksum-preview");
+    if (!materialFile.open(QIODevice::WriteOnly | QIODevice::Truncate) ||
+        materialFile.write(materialBytes) != materialBytes.size())
+    {
+        return 1;
+    }
+    materialFile.close();
+    if (!require(checksumRejected, "checksum failure rejects the import and removes its snapshot"))
+    {
+        return 1;
+    }
+    const auto missingPath = materialPath + ".missing";
+    const bool moved = QFile::rename(materialPath, missingPath);
+    const bool missingRejected = moved && failedPreviewCleansSnapshot("missing-preview");
+    const bool restored = moved && QFile::rename(missingPath, materialPath);
+    if (!require(missingRejected && restored, "missing material rejects the import and removes its snapshot"))
+    {
+        return 1;
+    }
+    if (!materialFile.open(QIODevice::ReadWrite))
+    {
+        return 1;
+    }
+    const bool truncated = materialFile.resize(materialBytes.size() - 1);
+    materialFile.close();
+    const bool sizeRejected = truncated && failedPreviewCleansSnapshot("size-preview");
+    if (!materialFile.open(QIODevice::WriteOnly | QIODevice::Truncate) ||
+        materialFile.write(materialBytes) != materialBytes.size())
+    {
+        return 1;
+    }
+    materialFile.close();
+    if (!require(sizeRejected, "size mismatch rejects the import and removes its snapshot"))
+    {
         return 1;
     }
     const auto htmlPreview = nativePreviewTile(*documents[activeDocument].preview, {24, 32});

@@ -374,7 +374,7 @@ nlohmann::json buildRequestToJson(const BuildRequest &request)
                             {"normalizeHeight", request.normalizeHeight},
                             {"resourceMonitor", request.resourceMonitor},
                             {"benchmark", request.benchmark}};
-    if (!request.appendMode && (request.normalizeOnly || request.cropMode != CropMode::Center))
+    if (request.normalizeOnly || request.cropMode != CropMode::Center)
     {
         value["cropMode"] = cropModeName(request.cropMode);
         if (request.cropMode != CropMode::Center)
