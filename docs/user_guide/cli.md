@@ -31,10 +31,13 @@
 ./mosaicraft library report library/270x480 --deep
 ./mosaicraft library usage library/270x480 --sort tiles --limit 0 --unused
 ./mosaicraft library export library/270x480 -o used_photos --selection used
+./mosaicraft library stitch library/270x480 -o gallery.png --aspect 16:9 --thumbnail
 ./mosaicraft library purge library/270x480
 ./mosaicraft library purge library/270x480 --apply
 ./mosaicraft library normalize photos -o normalized --size 180x320
 ```
+
+`library stitch` 按图库文件编号，从左到右、从上到下拼接全部素材。默认选最接近 `1:1` 的整格布局，也可用 `--aspect W:H` 或 `--columns N`。每格保留图库素材的像素尺寸，末行未占用的格位留空。支持 PNG、JPEG、WebP、TIFF。选择超限格式时，请按提示改选兼容格式。`--thumbnail` 随主图保存一张 `<成品名>_preview.jpg`。
 
 `library build`、`library add` 和 `library normalize` 支持 `--crop center|smart-real|smart-anime`，默认中心裁剪。建库和追加时，裁剪后的素材按图库编码设置保存，再提取特征并入库。
 

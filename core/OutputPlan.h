@@ -32,7 +32,8 @@ bool resolveOutputFormat(const std::string &inputPath, const std::string &output
 std::string outputPathForFormat(const std::string &path, const std::string &format);
 std::string mosaicOutputBase(const std::string &path, bool directoryOutput, OutputMode mode);
 bool makeOutputPlan(const OutputFormat &format, const std::string &path, int tilesX, int tilesY,
-                    int tileWidth, int tileHeight, bool singleImage, OutputPlan &result, std::string &error);
+                    int tileWidth, int tileHeight, bool singleImage, OutputPlan &result, std::string &error,
+                    bool preserveTileSize = false);
 
 } // namespace detail
 } // namespace mosaicraft

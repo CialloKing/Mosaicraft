@@ -1,10 +1,28 @@
 [
   {
+    "name": "aspect",
+    "short": "",
+    "type": "string",
+    "field": "",
+    "commands": "stitch",
+    "help": "Target sheet aspect ratio W:H (default 1:1)",
+    "advanced": false
+  },
+  {
+    "name": "columns",
+    "short": "",
+    "type": "int",
+    "field": "",
+    "commands": "stitch",
+    "help": "Sheet columns; use instead of --aspect",
+    "advanced": false
+  },
+  {
     "name": "output",
     "short": "o",
     "type": "string",
     "field": "outputPath",
-    "commands": "create render build normalize export pack",
+    "commands": "create render build normalize export pack stitch",
     "help": "Output file or complete output directory",
     "advanced": false
   },
@@ -31,7 +49,7 @@
     "short": "",
     "type": "string",
     "field": "format",
-    "commands": "create render",
+    "commands": "create render stitch",
     "help": "jpg | png | webp | tiff; image encoding only",
     "advanced": false
   },
@@ -112,7 +130,7 @@
     "short": "j",
     "type": "int",
     "field": "threads",
-    "commands": "create render build add normalize",
+    "commands": "create render build add normalize stitch",
     "help": "Application CPU worker limit 0..256; 0 is automatic",
     "advanced": false
   },
@@ -175,7 +193,7 @@
     "short": "",
     "type": "int",
     "field": "quality",
-    "commands": "create render",
+    "commands": "create render stitch",
     "help": "JPEG/WebP quality 1..100 (default 100)",
     "advanced": true
   },
@@ -202,7 +220,7 @@
     "short": "",
     "type": "int",
     "field": "pngLevel",
-    "commands": "create render build add",
+    "commands": "create render build add stitch",
     "help": "PNG compression: build/add 0..9 (default 9), create/render 1..9 (default 6)",
     "advanced": true
   },
@@ -220,7 +238,7 @@
     "short": "",
     "type": "bool",
     "field": "generatePreview",
-    "commands": "create render",
+    "commands": "create render stitch",
     "help": "Also save an area-averaged JPEG (image mode only)",
     "advanced": false
   },
@@ -364,7 +382,7 @@
     "short": "",
     "type": "bool",
     "field": "overwrite",
-    "commands": "create render pack",
+    "commands": "create render pack stitch",
     "help": "Replace a compatible owned output with rollback",
     "advanced": false
   },

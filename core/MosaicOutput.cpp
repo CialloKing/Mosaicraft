@@ -19,6 +19,7 @@
 #include <functional>
 #include <iostream>
 #include <limits>
+#include <numeric>
 #include <optional>
 #include <unordered_map>
 #ifdef __linux__
@@ -121,7 +122,8 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                         int requestedTileW, int requestedTileH, const std::function<const ImageRecord &(size_t)> &recordAt,
                         const std::vector<int> &selected, OutputStats &stats, const cv::Mat &target,
                         RuntimeContext *runtime,
-                        const detail::OutputPlan *prepared = nullptr, std::vector<VerifiedOutputTile> verifiedTiles = {})
+                        const detail::OutputPlan *prepared = nullptr, std::vector<VerifiedOutputTile> verifiedTiles = {},
+                        bool exactTiles = false)
 {
     try
     {
@@ -157,6 +159,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         {
             throw std::invalid_argument("selection count does not match output grid");
         }
+        const auto blank = exactTiles ? std::count(selected.begin(), selected.end(), -1) : 0;
         if (!std::isfinite(config.overlayStrength) || config.overlayStrength < 0 || config.overlayStrength > 1)
         {
             throw std::invalid_argument("overlayStrength must be finite and between 0 and 1");
@@ -182,7 +185,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         uint64_t reusableTiles = 0, verifiedBytes = 0;
         for (size_t i = 0; i < count; ++i)
         {
-            if (selected[i] >= 0)
+            if (!exactTiles && selected[i] >= 0)
             {
                 const auto id = recordAt(i).id;
                 reusableTiles += ++useCounts[id] == 2;
@@ -238,7 +241,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         verifiedTiles.clear();
         auto finish = [&](size_t i)
         {
-            if (selected[i] >= 0)
+            if (!exactTiles && selected[i] >= 0)
             {
                 cache.finishUse(recordAt(i).id, tileW, tileH);
             }
@@ -264,8 +267,28 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             if (runtime) runtime->checkCanceled();
             if (selected[i] < 0)
             {
-                ++failures;
+                if (!exactTiles)
+                {
+                    ++failures;
+                }
                 return {};
+            }
+            if (exactTiles)
+            {
+                // 图库拼接的每张图只有一个格位，解码后直接写入，保留已入库素材尺寸。
+                const auto &file = recordAt(i).filePath;
+                auto image = imreadUnicode(file, cv::IMREAD_COLOR);
+                if (image.empty())
+                {
+                    throw std::runtime_error("cannot decode library image: " + file);
+                }
+                if (image.cols != tileW || image.rows != tileH)
+                {
+                    throw std::runtime_error("library image has size " + std::to_string(image.cols) + " x " +
+                        std::to_string(image.rows) + ", expected " + std::to_string(tileW) + " x " +
+                        std::to_string(tileH) + ": " + file);
+                }
+                return std::make_shared<const cv::Mat>(std::move(image));
             }
             const auto loadStart = now();
             ImageCache::LoadTimes times;
@@ -723,7 +746,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         stats.encodingMs += elapsed(closeStart);
         if (runtime)
         {
-            runtime->output(width, height, format, static_cast<int>(count) - failures.load(), failures.load());
+            runtime->output(width, height, format, static_cast<int>(count - blank) - failures.load(), failures.load());
             runtime->artifact("main", "image", stats.path, "image/" + (format == "jpg" ? std::string("jpeg") : format));
         }
         if (preview)
@@ -786,7 +809,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         stats.decodeMs = decodeNs.load() / 1000000.0;
         stats.resizeMs = resizeNs.load() / 1000000.0;
         stats.failed = failures;
-        stats.matched = static_cast<int>(count) - stats.failed;
+        stats.matched = static_cast<int>(count - blank) - stats.failed;
         finishOverlayStats();
         return true;
     }
@@ -849,6 +872,23 @@ bool writeIndexedMosaicOutput(const MosaicEngine::Config &config, const detail::
             return selected.at(i) < 0 ? missing : library.at(selected[i]);
         },
         selected, stats, target, runtime, &plan);
+}
+
+bool writeLibraryGridOutput(const MosaicEngine::Config &config, const detail::OutputPlan &plan,
+                            const std::vector<ImageRecord> &ordered, OutputStats &stats, RuntimeContext &runtime)
+{
+    std::vector<int> selected(static_cast<size_t>(plan.tilesX) * plan.tilesY, -1);
+    if (ordered.size() > selected.size())
+    {
+        throw std::invalid_argument("library does not fit the output grid");
+    }
+    std::iota(selected.begin(), selected.begin() + ordered.size(), 0);
+    return writeOutput(config, plan.path, plan.tilesX, plan.tilesY, plan.tileWidth, plan.tileHeight,
+        [&](size_t i) -> const ImageRecord &
+        {
+            return ordered[i];
+        },
+        selected, stats, cv::Mat(), &runtime, &plan, {}, true);
 }
 
 } // namespace mosaicraft

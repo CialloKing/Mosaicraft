@@ -97,7 +97,8 @@ std::string mosaicOutputBase(const std::string &path, bool directoryOutput, Outp
 }
 
 bool makeOutputPlan(const OutputFormat &format, const std::string &path, int tilesX, int tilesY,
-                    int tileWidth, int tileHeight, bool singleImage, OutputPlan &result, std::string &error)
+                    int tileWidth, int tileHeight, bool singleImage, OutputPlan &result, std::string &error,
+                    bool preserveTileSize)
 {
     result = {};
     if (tilesX <= 0 || tilesY <= 0 || tileWidth <= 0 || tileHeight <= 0 || !supported(format.format))
@@ -117,6 +118,13 @@ bool makeOutputPlan(const OutputFormat &format, const std::string &path, int til
     const int64_t longest = std::max(result.originalWidth, result.originalHeight);
     if (singleImage && limit && longest > limit)
     {
+        if (preserveTileSize)
+        {
+            error = std::to_string(result.originalWidth) + " x " + std::to_string(result.originalHeight) +
+                    " exceeds the " + format.format + " limit of " + std::to_string(limit) +
+                    " pixels per side. Choose a compatible format such as PNG or TIFF.";
+            return false;
+        }
         if (format.source != "explicit")
         {
             result.format = "png";

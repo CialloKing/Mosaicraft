@@ -81,4 +81,7 @@ bool writeIndexedMosaicOutput(const MosaicEngine::Config &config, const detail::
                               OutputStats &stats,
                               const cv::Mat &target = cv::Mat(), RuntimeContext *runtime = nullptr);
 
+bool writeLibraryGridOutput(const MosaicEngine::Config &config, const detail::OutputPlan &plan,
+                            const std::vector<ImageRecord> &ordered, OutputStats &stats, RuntimeContext &runtime);
+
 } // namespace mosaicraft

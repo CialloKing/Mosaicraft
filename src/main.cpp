@@ -5,6 +5,7 @@
 #include "core/ConsoleGuard.h"
 #include "core/CudaCropTuning.h"
 #include "core/LibraryVisuals.h"
+#include "core/LibraryStitch.h"
 #include "core/NumericParsing.h"
 #include "core/NormalizeService.h"
 #include "core/ProjectService.h"
@@ -52,6 +53,7 @@ void help(const std::string &group, const std::string &command, bool all)
                      "  library report <library>   Statistics; --check / --deep for integrity\n"
                      "  library usage <library>    Recorded targets and cumulative tile counts\n"
                      "  library export <library>   Copy used, unused or all images\n"
+                     "  library stitch <library>   Arrange all images at their native size\n"
                      "  library purge <library>    Report missing records; --apply removes them\n"
                      "  library normalize <source> Normalize and copy images without a database\n"
                      "  project info <project>     Read project metadata\n"
@@ -117,7 +119,7 @@ Arguments parse(const std::vector<std::string> &argv)
         }
         args.command = argv[i++];
     }
-    const std::string commands = args.group == "library"   ? " build add report usage export purge normalize "
+    const std::string commands = args.group == "library"   ? " build add report usage export stitch purge normalize "
                                  : args.group == "project" ? " info check pack "
                                                            : " create render inspect devices ";
     if (commands.find(" " + args.command + " ") == std::string::npos)
@@ -473,6 +475,32 @@ ServiceResult execute(const Arguments &args, json &data, RuntimeContext &runtime
     }
     if (args.group == "library")
     {
+        if (cmd == "stitch")
+        {
+            LibraryStitchRequest request;
+            request.dbPath = args.input;
+            request.outputPath = args.get("output");
+            request.format = args.get("format");
+            request.layout = {args.get("aspect"), integer(args.get("columns", "0"))};
+            if (args.has("columns") && request.layout.columns <= 0)
+            {
+                throw std::invalid_argument("--columns requires a positive integer");
+            }
+            request.quality = integer(args.get("quality", "100"));
+            request.pngLevel = integer(args.get("png-compression", "6"));
+            request.threads = integer(args.get("threads", "0"));
+            request.thumbnail = args.has("thumbnail");
+            request.overwrite = args.has("overwrite");
+            LibraryStitchLayout layout;
+            const auto result = exportLibraryStitch(request, runtime, &layout);
+            if (result.ok)
+            {
+                data = {{"images", layout.ordered.size()}, {"columns", layout.columns}, {"rows", layout.rows},
+                        {"tileWidth", layout.tileWidth}, {"tileHeight", layout.tileHeight},
+                        {"width", layout.width()}, {"height", layout.height()}};
+            }
+            return result;
+        }
         DatabaseService service;
         if (cmd == "report")
         {
