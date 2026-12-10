@@ -50,7 +50,7 @@
     "type": "string",
     "field": "format",
     "commands": "create render stitch",
-    "help": "jpg | png | webp | tiff; image encoding only",
+    "help": "jpg | png | webp | tiff | jxl | avif; JXL/AVIF in create/render image mode only",
     "advanced": false
   },
   {
@@ -194,7 +194,7 @@
     "type": "int",
     "field": "quality",
     "commands": "create render stitch",
-    "help": "JPEG/WebP quality 1..100 (default 100)",
+    "help": "Image quality 1..100 (default 100); 100 is lossless for JXL/AVIF",
     "advanced": true
   },
   {

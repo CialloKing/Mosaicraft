@@ -436,8 +436,8 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
   <details class="card mosaic-fold" data-mosaic-settings>
     <summary>输出与画面<span class="changed-settings" hidden></span></summary>
     <div class="row">
-      <div class="field"><label>输出格式 --format</label><select id="m-format" title="自动：输出后缀优先，否则使用输入后缀"><option value="">自动：输出后缀优先，否则使用输入后缀</option><option value="jpg">JPG</option><option value="png">PNG</option><option value="webp">WebP</option><option value="tiff">TIFF</option></select></div>
-      <div class="field"><label>JPEG/WebP 质量 --quality</label><input type="number" id="m-quality" value="100" min="1" max="100"></div>
+      <div class="field"><label>输出格式 --format</label><select id="m-format" title="自动：输出后缀优先，否则使用输入后缀"><option value="">自动：输出后缀优先，否则使用输入后缀</option><option value="jpg">JPG</option><option value="png">PNG</option><option value="webp">WebP</option><option value="tiff">TIFF</option><option value="jxl">JPEG XL</option><option value="avif">AVIF</option></select></div>
+      <div class="field"><label for="m-quality">编码质量 --quality</label><input type="number" id="m-quality" value="100" min="1" max="100" title="JPEG XL 和 AVIF 的 100 为无损"></div>
       <div class="field"><label>PNG 压缩级别 --png-compression</label><select id="m-pnglevel"><option value="">默认(6)</option><option value="1">1 最快</option><option value="3">3 平衡</option><option value="6">6 较小</option><option value="9">9 最小</option></select></div>
       <div class="field"><label>写入模式 --write-mode</label><select id="m-writemode"><option value="">auto(自动)</option><option value="stream">stream(流式低内存)</option><option value="batch">batch(全量缓冲)</option></select></div>
     </div>
@@ -753,12 +753,12 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
   </section>
   <section class="card"><h3>输出与外观</h3><div class="row">
     <div class="field"><label>输出模式</label><select id="r-mode"><option value="image">单图</option><option value="html">新的 HTML 工程</option><option value="deepzoom">Deep Zoom</option><option value="tiles">分块</option></select></div>
-    <div class="field"><label>图片格式</label><select id="r-format"><option value="">由文件后缀确定</option><option value="png">PNG</option><option value="jpg">JPEG</option><option value="webp">WebP</option><option value="tiff">TIFF</option></select></div>
+    <div class="field"><label>图片格式</label><select id="r-format"><option value="">由文件后缀确定</option><option value="png">PNG</option><option value="jpg">JPEG</option><option value="webp">WebP</option><option value="tiff">TIFF</option><option value="jxl">JPEG XL</option><option value="avif">AVIF</option></select></div>
     <div class="field"><label>输出图块 WxH</label><input id="r-tile" placeholder="留空继承工程尺寸"></div>
     <div class="field"><label>目标叠加 0～1</label><input id="r-blend" type="number" min="0" max="1" step="0.05" placeholder="继承工程"></div>
     <div class="field"><label>工程种子</label><input id="r-seed" type="number" min="0" max="4294967295" placeholder="继承工程"></div>
     <div class="field"><label>线程上限</label><input id="r-threads" type="number" min="0" max="256" value="0"></div>
-    <div class="field"><label>JPEG/WebP 质量</label><input id="r-quality" type="number" min="1" max="100" placeholder="100"></div>
+    <div class="field"><label for="r-quality">编码质量</label><input id="r-quality" type="number" min="1" max="100" placeholder="100" title="JPEG XL 和 AVIF 的 100 为无损"></div>
     <div class="field"><label>PNG 压缩</label><input id="r-png" type="number" min="1" max="9" placeholder="6"></div>
     <div class="field"><label>写入模式</label><select id="r-write"><option value="">自动</option><option value="stream">流式</option><option value="batch">全量</option></select></div>
     </div><div class="chk-row"><label><input id="r-thumbnail" type="checkbox">附加单图缩略图</label><label><input id="r-overwrite" type="checkbox">覆盖已有输出</label><label><input id="r-deep" type="checkbox">深度检查</label></div>
@@ -823,7 +823,7 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
           <tr><td>输出 Tile 尺寸<br><code>--output-tile</code></td><td>每个入选素材在最终图中占用的像素，写成 <code>宽x高</code>。留空时默认 <code>180x320</code>，横向图库使用 <code>320x180</code>；手动填写的尺寸不自动旋转。需要较小文件时可按相同比例缩小，如 <code>32x18</code>；放大会使素材更易看清，但不会增加匹配块数。比例与匹配 Tile 不同时，整体画面比例也会改变。</td></tr>
           <tr><td>输出格式<br><code>--format</code></td><td>默认自动：先看输出文件后缀，再看目标图后缀，否则用 PNG；显式选择优先，并调整不一致的输出后缀。JPG 适合照片和较小文件，PNG 适合无损保存，WebP 适合需要该格式的场景，TIFF 适合支持它的后续流程。不支持的输出后缀会报错，除非显式选择支持的格式。</td></tr>
           <tr><td>格式尺寸上限</td><td>JPG 单轴最多 65,500 像素，WebP 为 16,383。自动推导的 JPG/WebP 超限时改存 PNG 并保留尺寸；显式选定时缩小输出 Tile 以适配。若网格某轴的块数本身超限，需改用 PNG/TIFF 或分块输出。任务“输出计划”显示适配，结果区显示实际文件。</td></tr>
-          <tr><td>JPEG/WebP 质量<br><code>--quality</code></td><td>默认 100，范围 1～100；数值较低通常减小文件，但压缩损失更明显。照片输出过大时可适当降低并检查画质；不控制 PNG、TIFF 或单独保存的结果预览。分块 JPEG 也使用此质量。</td></tr>
+          <tr><td>编码质量<br><code>--quality</code></td><td>默认 100，范围 1～100。JPEG XL 和 AVIF 的 100 为逐像素无损，1～99 为有损。分块 JPEG 也使用此质量，JPEG 缩略图单独编码。</td></tr>
           <tr><td>PNG 压缩级别<br><code>--png-compression</code></td><td>默认 1，范围 1～9。提高级别通常更省空间、保存更慢，不改变 PNG 像素；经常分享或归档时可尝试较高级别，频繁试图可保留 1。自动改存 PNG 时也使用此值。</td></tr>
           <tr><td>写入模式<br><code>--write-mode</code></td><td><code>auto</code> 按估计内存自动选；<code>stream</code> 逐行分段写入，适合内存紧张的大图；<code>batch</code> 使用整图缓冲，适合内存充足的情况。流式仍需缓冲小块行，WebP 仍使用整图编码；分块输出另按小块保存。</td></tr>
         </tbody>
@@ -1635,7 +1635,7 @@ function renderApiErrorSuggestion(data) {
     tileW: 'Tile 宽度不能小于 4。',
     tileH: 'Tile 高度不能小于 4。',
     candidates: '候选数不能小于 10。',
-    quality: 'JPEG/WebP 质量必须在 1 到 100 之间。',
+    quality: '编码质量必须在 1 到 100 之间。',
     pngLevel: 'PNG 压缩级别必须在 1 到 9 之间。',
     overlayStrength: '基础图叠加强度必须在 0 到 1 之间。',
     threads: '线程数必须为 0 或正整数。',
@@ -2014,7 +2014,7 @@ function buildMosaicPayload(previewOnly = false) {
       if (!document.getElementById('m-preview').disabled) setIfChecked(payload, 'generatePreview', 'm-preview');
     }
     if (payload.outputMode !== 'html') {
-      setIfNumber(payload, 'quality', 'm-quality', 'JPEG/WebP 质量', { integer: true, min: 1, max: 100 });
+      setIfNumber(payload, 'quality', 'm-quality', '编码质量', { integer: true, min: 1, max: 100 });
     }
     setIfNumber(payload, 'overlayStrength', 'm-overlaystr', '基础图叠加强度', { min: 0, max: 1 });
 
@@ -2052,7 +2052,7 @@ function buildProjectPayload() {
   setIfNumber(payload, 'seed', 'r-seed', '工程种子', {integer:true,min:0,max:4294967295});
   setIfNumber(payload, 'threads', 'r-threads', '线程上限', {integer:true,min:0,max:256});
   if (payload.outputMode !== 'html') {
-    setIfNumber(payload, 'quality', 'r-quality', 'JPEG/WebP 质量', {integer:true,min:1,max:100});
+    setIfNumber(payload, 'quality', 'r-quality', '编码质量', {integer:true,min:1,max:100});
     if (payload.outputMode === 'image') {
       setIfValue(payload, 'format', 'r-format'); setIfValue(payload, 'writeMode', 'r-write');
       setIfNumber(payload, 'pngLevel', 'r-png', 'PNG 压缩', {integer:true,min:1,max:9});
@@ -2890,7 +2890,9 @@ function syncPreviewOption() {
     ? '目录输出包含全部产物。HTML 复制唯一素材，可离线浏览及回导；Deep Zoom 和分块使用 JPEG。'
     : serverAvailable && !hasFeature('output-format-policy')
     ? '当前服务使用旧版格式规则；新格式优先级与超限适配需要更新服务。'
-    : '自动推导的 JPG/WebP 超限时改存 PNG，保留完整尺寸；显式选择 JPG/WebP 时缩小输出 Tile。';
+    : ({jxl: 'JPEG XL 按矩形合成和编码，保留完整尺寸。',
+        avif: 'AVIF 保留原尺寸，超过编码尺寸或内存预算时停止导出。'}[val('m-format')] ||
+       '自动推导的 JPG/WebP 超限时改存 PNG，保留完整尺寸；显式选择 JPG/WebP 时缩小输出 Tile。');
   preview.disabled = incompatible || unsupported;
   document.getElementById('preview-hint').textContent = incompatible
     ? 'HTML、分块和 Deep Zoom 模式不生成附加单图缩略图。' : unsupported

@@ -819,7 +819,7 @@ std::vector<std::string> apiFeatureList()
             "job-artifacts",        "result-preview",   "interactive-preview",
             "preview-editing",      "inspect",          "database-stats",
             "database-health",      "database-usage",   "database-maintenance",
-            "output-format-policy", "portable-project", "project-render",
+            "output-format-policy", "jxl-avif-output", "portable-project", "project-render",
             "project-check",        "project-pack",     "local-path-browser"};
     if (smartCropModelsInstalled())
     {

@@ -74,6 +74,7 @@ private:
         QString libraryRoot;
         bool libraryManaged = false;
         QString resultImage;
+        QPixmap resultThumbnail;
         QString outputLocation;
         QString resultMessage;
         QSize sourceSize;

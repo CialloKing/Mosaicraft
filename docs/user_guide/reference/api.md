@@ -184,9 +184,11 @@ Base-image overlay is enabled by `overlayStrength`; `0.2` blends 80% tile pixels
 
 ### 单图格式策略 / Single-image output policy
 
-同步 `/api/mosaic`、异步 `/api/jobs/mosaic` 和 CLI 使用相同编码规则（新 CLI 必填输出，非图片后缀必填模式）：有效的显式 `format` 优先于输出后缀，其次输入后缀，最后回退 PNG。省略 `outputPath` 默认使用无后缀的 `output/output`，无后缀文件名会追加最终后缀；显式空路径仍失败，新输出目标会按需创建父目录。支持的格式为 JPG/JPEG、PNG、WebP、TIFF/TIF，忽略大小写。输入后缀无法推导时可回退 PNG，无法读取的输入仍失败；未知输出后缀在没有显式格式时返回 HTTP 400，`diagnostic.field` 为 `outputPath`。未知显式格式的字段为 `format`。
+同步 `/api/mosaic`、异步 `/api/jobs/mosaic` 和 CLI 使用相同编码规则（新 CLI 必填输出，非图片后缀必填模式）：有效的显式 `format` 优先于输出后缀，其次输入后缀，最后回退 PNG。省略 `outputPath` 默认使用无后缀的 `output/output`，无后缀文件名会追加最终后缀；显式空路径仍失败，新输出目标会按需创建父目录。支持的单图格式为 JPG/JPEG、PNG、WebP、TIFF/TIF、JXL、AVIF，忽略大小写。输入后缀无法推导时可回退 PNG，无法读取的输入仍失败；未知输出后缀在没有显式格式时返回 HTTP 400，`diagnostic.field` 为 `outputPath`。未知显式格式的字段为 `format`。
 
 推导的 JPG（单轴上限 65,500）或 WebP（16,383）超限时保留尺寸，改存 PNG；显式 `format: "jpg"/"webp"` 超限时缩小输出 Tile，保留格式。整数取整可能改变比例；网格任一轴的块数已超编码上限时，显式模式失败，需要 PNG/TIFF 或分块。PNG/TIFF 仍检查现有尺寸和资源上限。分块和 DeepZoom 继续使用原分片规则。
+
+JXL 与 AVIF 支持主拼图单图输出和工程单图重渲。JXL 直接合成矩形写出原尺寸成品。AVIF 超过单轴、像素总数或内存预算时返回诊断，用户可选择其他原尺寸输出格式。两种格式的 `quality: 100`（默认）为逐像素无损，`1..99` 为有损。附件 MIME 分别为 `image/jxl` 与 `image/avif`，预览附件仍是 JPEG。
 
 格式改变会发布 `output_format_changed` 警告，尺寸缩小会发布 `output_scaled` 警告。输入后缀回退 PNG 与显式格式调整后缀分别发布信息级 `output_format_defaulted`、`output_extension_adjusted`。兼容的后缀别名与大小写保留；冲突或回退时替换后缀。主图、预览和报告均使用实际路径。
 
@@ -375,7 +377,7 @@ Cancels a queued job. Running jobs are not interrupted and return HTTP 409.
 
 ### `POST /api/mosaic/plan` 与 `POST /api/mosaic/sample-size`
 
-规划接受标准生成参数，返回 `plan` 中的工作图、网格、成品尺寸、有效 Tile、实际格式、路径、文件数量上界及警告。`rawBytes` 为未压缩 RGB 体积，`matchingRam`、`matchingVram`、`writingRam`、`fileBytes` 为 `{low, high}` 字节估算。CPU 构建或强制 CPU 时显存项为空。规划不执行匹配或写入输出。
+规划接受标准生成参数，返回 `plan` 中的工作图、网格、成品尺寸、有效 Tile、实际格式、路径、文件数量上界及警告。`rawBytes` 为未压缩 RGB 体积，`matchingRam`、`matchingVram`、`writingRam`、`fileBytes` 为 `{low, high}` 字节估算。CPU 构建或强制 CPU 时显存项为空。JXL、AVIF 的 `fileBytes` 为 `null`，可通过选图抽样估算实际体积。规划不执行匹配或写入输出。
 
 采样额外接受 `previewId` 和可选 `previewEdits`，返回 202。通过现有预览 GET/DELETE 接口查询或取消。成功状态含 `preview.fileSample`，记录 `bytes`、`pixels` 和 `regions`。最多抽取 16 个区域、编码 400 万像素。分块按 JPEG 文件数外推，DeepZoom 按各层的像素和 JPEG 文件数外推。采样成功后返回估算区间。
 

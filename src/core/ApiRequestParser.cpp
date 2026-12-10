@@ -418,7 +418,7 @@ bool parseProjectRequestJson(const std::string &body, ApiOperation operation, Pr
         {
             const auto suffix = std::filesystem::u8path(request.outputPath).extension().u8string();
             const auto extension = detail::normalizeOutputFormat(suffix.empty() ? "" : suffix.substr(1));
-            if (extension != "png" && extension != "jpg" && extension != "webp" && extension != "tiff")
+            if (!detail::isSingleImageFormat(extension))
             {
                 throw std::invalid_argument("outputMode is required without a recognized image suffix");
             }

@@ -81,7 +81,8 @@ void MainWindow::showOutputPlan()
             tr("匹配内存估算 %1").arg(sizeRange(plan.matchingRam)),
             tr("写出内存估算 %1").arg(sizeRange(plan.writingRam)),
             zip ? tr("打包前 HTML 工程体积估算 %1").arg(sizeRange(plan.fileBytes))
-                : tr("输出文件体积估算 %1 · 约 %L2 个文件").arg(sizeRange(plan.fileBytes)).arg(plan.files)
+                : tr("输出文件体积估算 %1 · 约 %L2 个文件")
+                    .arg(plan.fileBytes.high ? sizeRange(plan.fileBytes) : tr("需抽样")).arg(plan.files)
         };
         if (plan.matchingVram)
         {

@@ -282,7 +282,7 @@ OutputMode modeFor(const Arguments &args)
         extension.erase(0, 1);
     }
     extension = detail::normalizeOutputFormat(extension);
-    if (extension == "jpg" || extension == "png" || extension == "webp" || extension == "tiff")
+    if (detail::isSingleImageFormat(extension))
     {
         return OutputMode::Image;
     }

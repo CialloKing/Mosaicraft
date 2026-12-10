@@ -44,7 +44,7 @@ const outputPlanning = (() => {
       ['匹配 RAM', range(plan.matchingRam)],
       ['匹配显存', range(plan.matchingVram)],
       ['写入 RAM', `${range(plan.writingRam)} · ${plan.writeMode}`],
-      ['预计文件体积', `${range(plan.fileBytes)} · 最多 ${plan.files.toLocaleString()} 个文件`]
+      ['预计文件体积', `${plan.fileBytes ? range(plan.fileBytes) : '需抽样'} · 最多 ${plan.files.toLocaleString()} 个文件`]
     ];
     result.innerHTML = `<dl>${rows.map(([label, value]) => `<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`).join('')}</dl>` +
       plan.warnings.map(code => `<p class="hint">${escapeHtml(warningLabels[code] || code)}</p>`).join('');

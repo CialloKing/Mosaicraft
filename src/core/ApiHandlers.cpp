@@ -71,7 +71,8 @@ ApiResponse mosaicPlanResponse(const std::string &body)
          {"mode", plan.mode}, {"writeMode", plan.writeMode}, {"files", plan.files}, {"rawBytes", plan.rawBytes},
          {"matchingRam", byteRangeJson(plan.matchingRam)}, {"writingRam", byteRangeJson(plan.writingRam)},
          {"matchingVram", plan.matchingVram ? byteRangeJson(*plan.matchingVram) : nlohmann::json(nullptr)},
-         {"fileBytes", byteRangeJson(plan.fileBytes)}, {"warnings", plan.warnings}})};
+         {"fileBytes", plan.fileBytes.high ? byteRangeJson(plan.fileBytes) : nlohmann::json(nullptr)},
+         {"warnings", plan.warnings}})};
 }
 
 ServiceResult mosaicCoverageResult(const MosaicRequest &request, nlohmann::json &data, RuntimeContext *runtime)

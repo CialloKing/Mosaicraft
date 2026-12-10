@@ -9,6 +9,7 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QImage>
 #include <QLocale>
 #include <QMessageBox>
 #include <QSettings>
@@ -41,7 +42,7 @@ void MainWindow::setupExport()
     }
     ui->exportRightSplitter->setSizes({height(), ui->exportDetailsPanel->sizeHint().height()});
     initializeCombo(ui->outputMode, {"image", "html", "deepzoom", "tiles", "html-zip"});
-    initializeCombo(ui->outputFormat, {"png", "jpg", "webp", "tiff"});
+    initializeCombo(ui->outputFormat, {"png", "jpg", "webp", "tiff", "jxl", "avif"});
     initializeCombo(ui->writeMode, {"auto", "stream", "batch"});
 
     fields += {ui->outputMode,
@@ -106,7 +107,7 @@ void MainWindow::chooseOutput()
     const bool archive = ui->outputMode->currentData().toString() == "html-zip";
     const auto destination = QFileDialog::getSaveFileName(this, image ? tr("保存成品图片")
         : archive ? tr("保存 HTML ZIP 工程") : tr("指定输出目录名称"),
-        initial, image ? tr("图片 (*.png *.jpg *.jpeg *.webp *.tif *.tiff);;所有文件 (*)")
+        initial, image ? tr("图片 (*.png *.jpg *.jpeg *.webp *.tif *.tiff *.jxl *.avif);;所有文件 (*)")
                        : archive ? tr("ZIP 工程 (*.zip)") : tr("所有文件 (*)"),
         nullptr, QFileDialog::DontConfirmOverwrite);
     if (!destination.isEmpty())
@@ -123,18 +124,20 @@ void MainWindow::updateOutputControls()
     const auto document = activeDocument >= 0 ? &documents[activeDocument] : nullptr;
     const bool portable = document && !document->manifest.isEmpty();
     const auto format = ui->outputFormat->currentData().toString();
-    const bool quality = !html && (!image || format == "jpg" || format == "webp");
+    const bool fixedWriter = image && mosaicraft::detail::isSingleImageOnlyFormat(format.toStdString());
+    const bool quality = !html && (!image || format == "jpg" || format == "webp" || fixedWriter);
     const bool png = image && format == "png";
     ui->encodingCard->setVisible(!html);
     ui->formatLabel->setVisible(image);
     ui->outputFormat->setVisible(image);
     ui->qualityLabel->setVisible(quality);
-    ui->qualityLabel->setText(image && format == "webp" ? tr("WebP 质量") : tr("JPEG 质量"));
+    ui->qualityLabel->setText(fixedWriter ? tr("质量（100 为无损）")
+        : image && format == "webp" ? tr("WebP 质量") : tr("JPEG 质量"));
     ui->outputQuality->setVisible(quality);
     ui->pngLabel->setVisible(png);
     ui->outputPng->setVisible(png);
-    ui->writeModeLabel->setVisible(image);
-    ui->writeMode->setVisible(image);
+    ui->writeModeLabel->setVisible(image && !fixedWriter);
+    ui->writeMode->setVisible(image && !fixedWriter);
     ui->exportThumbnail->setVisible(image);
     ui->analyzeExport->setVisible(!portable);
     ui->outputPath->setPlaceholderText(QDir::toNativeSeparators(suggestedOutput()));
@@ -206,7 +209,11 @@ void MainWindow::refreshExportPreview()
     if (document && document->preview) ui->exportPreview->setPreview(document->preview);
     else
     {
-        auto image = document ? loadPreviewImage(document->resultImage, {}) : QPixmap{};
+        auto image = document ? document->resultThumbnail : QPixmap{};
+        if (document && image.isNull())
+        {
+            image = loadPreviewImage(document->resultImage, {});
+        }
         if (document && image.isNull() && !document->resultImage.isEmpty())
             image = loadPreviewImage(document->resultImage, {4096, 4096});
         ui->exportPreview->setImage(image);
@@ -313,7 +320,8 @@ void MainWindow::applyEncodingOptions(mosaicraft::MosaicEngine::Config &config) 
         {
             config.pngCompressionLevel = ui->outputPng->value();
         }
-        else if (config.outputFormat == "jpg" || config.outputFormat == "webp")
+        else if (config.outputFormat == "jpg" || config.outputFormat == "webp" ||
+                 mosaicraft::detail::isSingleImageOnlyFormat(config.outputFormat))
         {
             config.jpegQuality = ui->outputQuality->value();
         }
@@ -375,6 +383,7 @@ void MainWindow::runExport(const QString &destination)
         const bool zip = ui->outputMode->currentData().toString() == "html-zip";
         startEditorTask("export", [request, zip](auto &session, auto &runtime)
         {
+            runtime.requestOutputPreview();
             if (zip)
             {
                 return runDesktopHtmlArchive(request.outputPath, request.overwrite,
@@ -419,7 +428,14 @@ void MainWindow::finishExport(const JobState &completed, bool ok, const mosaicra
     if (ok)
     {
         document.resultImage.clear();
+        document.resultThumbnail = {};
         document.outputLocation = completed.destination;
+        const auto &runtime = body.runtime;
+        if (const auto &pixels = runtime.outputPreview)
+        {
+            document.resultThumbnail = QPixmap::fromImage(QImage(pixels->data, pixels->cols, pixels->rows,
+                static_cast<qsizetype>(pixels->step[0]), QImage::Format_BGR888).copy());
+        }
         QString thumbnail;
         for (const auto &artifact : body.runtime.artifacts)
         {
@@ -434,11 +450,11 @@ void MainWindow::finishExport(const JobState &completed, bool ok, const mosaicra
                 thumbnail = path;
             }
         }
-        if (document.resultImage.isEmpty() && QFileInfo(thumbnail).isFile())
+        if ((document.resultImage.isEmpty() || mosaicraft::detail::isSingleImageOnlyFormat(runtime.format)) &&
+            QFileInfo(thumbnail).isFile())
         {
             document.resultImage = thumbnail;
         }
-        const auto &runtime = body.runtime;
         document.resultSize = {int(runtime.width), int(runtime.height)};
         const auto backend = QString::fromStdString(runtime.featureBackend);
         const auto device = QString::fromStdString(runtime.computeDevice);

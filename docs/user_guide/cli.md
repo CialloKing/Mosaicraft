@@ -80,7 +80,7 @@
 | `--output-tile WxH` | 输出每格像素，默认 180×320；横向图库默认取 320×180。放大仅重采样包内素材。 |
 | `--target-size WxH 或 P%` | 匹配前缩放一次。像素写法允许单轴 `auto`，双轴指定可改变比例；百分比按原图等比计算。不指定则用原尺寸。 |
 | `--mode image\|html\|deepzoom\|tiles` | 决定单图或完整目录结构。已知图片后缀可推导 image，其他路径必须指定模式。 |
-| `--format jpg\|png\|webp\|tiff` | 图片编码；HTML 与编码参数互斥，Deep Zoom/分块固定使用 JPEG。 |
+| `--format jpg\|png\|webp\|tiff\|jxl\|avif` | 单图编码。JXL 与 AVIF 可用于 `create` 和 `render`，分块和 Deep Zoom 使用 JPEG。 |
 | `--target-blend 0..1` | 目标叠加，默认 0。 |
 | `--seed N` | 无符号 32 位种子；未指定时生成并记录。 |
 | `--backend auto\|cpu\|cuda\|vulkan\|metal` | 建库和匹配后端；显式 GPU 请求不可用时失败；自动优先级由[发布包](gpu-backends.md#select-backend-and-device)决定。 |
@@ -101,7 +101,9 @@
 
 旧 `--target-upscale` 已移除。以前只用 `--target-upscale 2` 的命令可改为 `--target-size 200%` 以获得同样的工作图尺寸，但缩放后的像素或选图可能不同。如果旧命令还指定了中间尺寸，请改用最终工作图的像素尺寸，或重新选择百分比；不再模拟先缩放再放大的效果。
 
-单图 `--format` 优先于后缀；JPG/WebP 超限时继续使用既有策略：推导格式转等尺寸 PNG，显式格式缩小输出图块。JPEG/WebP `--quality` 默认 100，PNG `--png-compression` 默认 6、范围 1～9。`--overwrite` 允许替换已有文件；目录只允许覆盖可识别且没有额外文件的 Mosaicraft 输出。工程与 ZIP 先暂存后发布，失败保留旧输出。
+单图 `--format` 优先于后缀。JPG/WebP 超限时，推导格式转等尺寸 PNG，显式格式缩小输出图块。JXL 按编码器请求直接合成矩形，保留原尺寸。AVIF 超出编码尺寸或内存预算时停止导出并提示原因。
+
+JPEG、WebP、JXL 和 AVIF 的 `--quality` 范围为 1～100，默认 100。JXL 和 AVIF 的 100 为逐像素无损，1～99 为有损。`--thumbnail` 可另外保存 JPEG 预览。`--png-compression` 默认 6、范围 1～9。`--overwrite` 允许替换已有文件，目录只允许覆盖可识别且没有额外文件的 Mosaicraft 输出。工程与 ZIP 先暂存后发布，失败保留旧输出。
 
 成品 PNG 的压缩等级 1～9 都支持多线程，适用于 `create` / `render` 的流式和整图写出。`--threads 0` 默认以进程可用的逻辑 CPU 数为上限，优先分配尽可能多的压缩工作线程，再按行数和缓冲预算确定分块大小。显式 `--threads N` 设上限；没有足够行数、数据量或内存支撑两个压缩块时使用单线程，`--threads 1` 可强制单线程。并行分块不改变解码像素，但文件字节和大小可能与单线程不同。
 

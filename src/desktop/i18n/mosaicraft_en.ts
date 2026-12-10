@@ -1078,8 +1078,8 @@
         <translation>Name Output Folder</translation>
     </message>
     <message>
-        <source>图片 (*.png *.jpg *.jpeg *.webp *.tif *.tiff);;所有文件 (*)</source>
-        <translation>Images (*.png *.jpg *.jpeg *.webp *.tif *.tiff);;All Files (*)</translation>
+        <source>图片 (*.png *.jpg *.jpeg *.webp *.tif *.tiff *.jxl *.avif);;所有文件 (*)</source>
+        <translation>Images (*.png *.jpg *.jpeg *.webp *.tif *.tiff *.jxl *.avif);;All Files (*)</translation>
     </message>
     <message>
         <source>所有文件 (*)</source>
@@ -1088,6 +1088,14 @@
     <message>
         <source>WebP 质量</source>
         <translation>WebP quality</translation>
+    </message>
+    <message>
+        <source>质量（100 为无损）</source>
+        <translation>Quality (100 is lossless)</translation>
+    </message>
+    <message>
+        <source>需抽样</source>
+        <translation>Sampling required</translation>
     </message>
     <message>
         <source>JPEG 质量</source>

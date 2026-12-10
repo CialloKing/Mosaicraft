@@ -453,6 +453,7 @@ void MainWindow::runJob(Job type, const QString &destination)
         work = [request = std::move(request), zip](auto &, auto &runtime)
         {
             const mosaicraft::DesktopOutputScope memory;
+            runtime.requestOutputPreview();
             if (zip)
             {
                 return runDesktopHtmlArchive(request.outputPath, request.overwrite,
@@ -486,6 +487,7 @@ void MainWindow::runJob(Job type, const QString &destination)
             {
                 return mosaicraft::ProjectService().preview(request, runtime, memoryPercent, pixels);
             }
+            runtime.requestOutputPreview();
             if (zip)
             {
                 return runDesktopHtmlArchive(request.outputPath, request.overwrite,

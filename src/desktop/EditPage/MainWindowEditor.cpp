@@ -470,7 +470,11 @@ void MainWindow::refreshCanvas(bool preserveView)
         if (mode != ViewMode::Target)
         {
             preview = document->preview;
-            if (!preview) output = loadPreviewImage(document->resultImage, {});
+            if (!preview)
+            {
+                output = document->resultThumbnail.isNull() ? loadPreviewImage(document->resultImage, {})
+                                                            : document->resultThumbnail;
+            }
         }
         if (mode == ViewMode::Target || comparing)
         {
