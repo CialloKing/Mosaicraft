@@ -25,6 +25,21 @@ ctest --test-dir build/dev-cpu -C Release --no-tests=error --output-on-failure
   ```
   桌面归档验收时会先独立检查 CLI，再隐藏 CLI 路径以验证 Qt 进程内执行；历史归档沿用对应版本的 worker 流程。
 
+<a id="local-windows-installer"></a>
+
+## 构建 Windows 本地离线安装器
+
+面向本地开发打包 `.exe` 安装向导（不要求干净的 Git 工作区；正式发布级安装包见下方 [Qt 桌面发布包](#qt-desktop-packages)）。
+
+配置时须启用 `-DINSTALLER=ON`（会自动启用 `DESKTOP` 与 `DEPLOY_QT`，无需重复传入）；开启 `-DDESKTOP_WEBUI=ON` 或智能裁剪开关后，安装向导会提供对应可选组件。[后端参数组合与选项速查](environment.md#backend-options)
+
+构建命令
+```powershell
+cmake --build build/dev-desktop --config Release --target mosaicraft_desktop_installer --parallel 4
+```
+
+产物为 `build/dev-desktop/Mosaicraft_v<版本>_desktop_setup.exe` 及同名 `.sha256`，支持离线安装、覆盖升级与卸载。[Qt 离线安装器说明](https://doc.qt.io/qtinstallerframework/ifw-offline-installers.html)
+
 ## 本地源码安装
 
 ### CLI / Web UI 本地安装
@@ -35,7 +50,7 @@ cmake --install build/dev-cpu --config Release --prefix build/install-cpu
 
 程序与 Web UI 资源安装到 `--prefix` 根目录；开启 `MOSAICRAFT_BUNDLE_RUNTIME` 时一并部署依赖运行库（Linux 需 `patchelf`）。运行 `./mosaicraft.exe --version`（Windows）或 `./mosaicraft --version`（Linux/macOS）即可验证。
 
-### Windows 桌面端本地安装与离线安装器
+### Windows 桌面端本地安装
 
 Windows 桌面版需在配置时开启 `DEPLOY_QT` 或 `INSTALLER`（Qt 须含 **Qt Image Formats**），也可对已有构建目录追加 `MOSAICRAFT_DEPLOY_QT=ON`。以下命令将 Qt 运行库、插件、CLI 与桌面程序安装到用户目录并注册 `.mscproj` 文件关联：
 
@@ -48,11 +63,6 @@ cmake --install build/dev-desktop --config Release --prefix "$installDir"
 ```
 
 - 手动删除安装目录前，先执行 `"$installDir/MosaicraftDesktop.exe" --unregister-project-file` 清理关联；仅临时检查安装树时可设 `MOSAICRAFT_STAGE_INSTALL=1` 跳过关联注册。Linux / macOS 的可搬移桌面目录按下方[Qt 桌面发布包](#qt-desktop-packages)生成。
-- **Windows 本地离线安装器**：配置时传 `-DINSTALLER=ON`（自装工具时加 `-DQT_IFW_BIN_DIR="C:/Qt/Tools/QtInstallerFramework/4.11/bin"`）后执行：
-  ```powershell
-  cmake --build build/dev-desktop --config Release --target mosaicraft_desktop_installer --parallel 4
-  ```
-  产物为 `build/dev-desktop/Mosaicraft_v<版本>_desktop_setup.exe` 及同名 `.sha256`。开启 `-DDESKTOP_WEBUI=ON` 或 `-DSMART_CROP=ON` 后安装向导提供对应可选组件，支持离线安装、覆盖升级与卸载。[Qt 离线安装器说明](https://doc.qt.io/qtinstallerframework/ifw-offline-installers.html)
 
 ## 清理依赖构建中间文件
 
