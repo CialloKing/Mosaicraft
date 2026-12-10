@@ -97,6 +97,10 @@
            <property name="text"><string>素材与使用统计…</string></property>
            <property name="autoDefault"><bool>false</bool></property>
           </widget></item>
+          <item><widget class="QPushButton" name="libraryStitchButton">
+           <property name="text"><string>预览与拼接导出…</string></property>
+           <property name="autoDefault"><bool>false</bool></property>
+          </widget></item>
           <item><widget class="QPushButton" name="libraryPurgeButton">
            <property name="text"><string>清理缺失记录…</string></property>
            <property name="autoDefault"><bool>false</bool></property>

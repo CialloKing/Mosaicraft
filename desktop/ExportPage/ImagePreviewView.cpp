@@ -27,7 +27,10 @@ ImagePreviewView::ImagePreviewView(QWidget *parent) : QGraphicsView(new QGraphic
 
 void ImagePreviewView::setImage(const QPixmap &pixmap)
 {
-    if (!tiled && pixmapKey == pixmap.cacheKey()) return;
+    if (!tiled && pixmapKey == pixmap.cacheKey() && (pixmapKey || !item))
+    {
+        return;
+    }
     tiled.reset();
     pixmapKey = pixmap.cacheKey();
     setItem(pixmap.isNull() ? nullptr : new CanvasImageItem(pixmap, true));
@@ -35,7 +38,7 @@ void ImagePreviewView::setImage(const QPixmap &pixmap)
 
 void ImagePreviewView::setPreview(std::shared_ptr<PreviewImage> preview)
 {
-    if (tiled == preview && !pixmapKey)
+    if (tiled == preview && !pixmapKey && (tiled || !item))
     {
         viewport()->update();
         return;
@@ -45,7 +48,14 @@ void ImagePreviewView::setPreview(std::shared_ptr<PreviewImage> preview)
     setItem(tiled ? new CanvasImageItem(tiled, true) : nullptr);
 }
 
-void ImagePreviewView::setItem(CanvasImageItem *next)
+void ImagePreviewView::setCanvasItem(QGraphicsItem *canvas)
+{
+    tiled.reset();
+    pixmapKey = 0;
+    setItem(canvas);
+}
+
+void ImagePreviewView::setItem(QGraphicsItem *next)
 {
     scene()->clear();
     item = next;

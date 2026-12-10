@@ -6,7 +6,10 @@
 #include "ui_LibraryWindow.h"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QDialogButtonBox>
+#include <QFileDialog>
+#include <QGraphicsView>
 #include <QInputDialog>
 #include <QJsonDocument>
 #include <QLockFile>
@@ -240,6 +243,45 @@ int DesktopSmokeWindow::library()
         return 1;
     }
     showLibraryWindow();
+    libraryUi->libraryStitchButton->click();
+    auto *stitch = libraryWindow->findChild<QDialog *>("libraryStitchDialog");
+    if (!require(stitch != nullptr, "the library stitch action opens its preview"))
+    {
+        return 1;
+    }
+    auto *stitchAspect = stitch->findChild<QComboBox *>("libraryStitchAspect");
+    auto *stitchColumns = stitch->findChild<QSpinBox *>("libraryStitchColumns");
+    auto *stitchExport = stitch->findChild<QPushButton *>("libraryStitchExport");
+    auto *stitchView = stitch->findChild<QGraphicsView *>("libraryStitchPreview");
+    stitchAspect->setCurrentIndex(stitchAspect->findData("columns"));
+    stitchColumns->setValue(2);
+    if (!require(waitUntil([] {}, [&] { return stitchExport->isEnabled(); }) &&
+                 stitchView->sceneRect().size() == QSizeF(360, 640), "the preview uses the selected integer grid"))
+    {
+        return 1;
+    }
+    stitch->findChild<QCheckBox *>("libraryStitchThumbnail")->setChecked(true);
+    const auto stitchPath = root.filePath("library-stitch.png");
+    const auto thumbPath = root.filePath("library-stitch_preview.jpg");
+    if (!require(waitUntil([&]
+    {
+        QTimer::singleShot(0, this, [&]
+        {
+            if (auto *dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget()))
+            {
+                dialog->selectFile(stitchPath);
+                QMetaObject::invokeMethod(dialog, "accept");
+            }
+        });
+        stitchExport->click();
+    }, [&] { return stitchExport->isEnabled() && QFileInfo::exists(stitchPath); }) &&
+                 QImage(stitchPath).size() == QSize(360, 640) &&
+                 QImage(stitchPath).pixelColor(270, 480) == QColor(64, 64, 64) &&
+                 QFileInfo::exists(thumbPath), "Qt exports the preview layout, its blank slot and the thumbnail"))
+    {
+        return 1;
+    }
+    stitch->reject();
     bool checkProgress = false;
     const auto progressConnection = connect(taskProgress, &QProgressBar::valueChanged, this, [&](int value)
     {

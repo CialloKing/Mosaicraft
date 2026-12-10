@@ -217,6 +217,7 @@ private:
                      std::function<void(const DesktopToolResult &)> done, std::optional<DesktopTaskRecord> record = {});
     void runNormalization(mosaicraft::BuildRequest request, const LibraryEntry &entry);
     void showLibraryMaterials();
+    void showLibraryStitch();
     void normalizeLibraryImages();
     void purgeLibraryRecords();
     void libraryMaterialsChanged(const LibraryEntry &entry, const QString &notice);

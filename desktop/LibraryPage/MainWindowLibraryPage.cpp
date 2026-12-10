@@ -77,6 +77,7 @@ void MainWindow::setupLibraryWindow()
     connect(libraryUi->normalizeImagesButton, &QPushButton::clicked, this, &MainWindow::normalizeLibraryImages);
     connect(libraryUi->reportCharts, &QPushButton::clicked, this, &MainWindow::showLibraryCharts);
     connect(libraryUi->libraryMaterialsButton, &QPushButton::clicked, this, &MainWindow::showLibraryMaterials);
+    connect(libraryUi->libraryStitchButton, &QPushButton::clicked, this, &MainWindow::showLibraryStitch);
     connect(libraryUi->libraryPurgeButton, &QPushButton::clicked, this, &MainWindow::purgeLibraryRecords);
     connect(libraryUi->libraryReportButton, &QPushButton::clicked, this, &MainWindow::showLibraryReport);
     connect(libraryUi->libraryCheckButton, &QPushButton::clicked, this, &MainWindow::checkSelectedLibrary);
@@ -245,6 +246,7 @@ void MainWindow::updateLibraryActions()
     const bool available = enabled && !libraryDatabaseAt(entry->root, entry->managed).isEmpty();
     libraryUi->normalizeImagesButton->setEnabled(!busy());
     libraryUi->libraryMaterialsButton->setEnabled(available);
+    libraryUi->libraryStitchButton->setEnabled(available);
     libraryUi->libraryPurgeButton->setEnabled(available);
     libraryUi->libraryReportButton->setEnabled(available && management);
     libraryUi->libraryCheckButton->setEnabled(available);
