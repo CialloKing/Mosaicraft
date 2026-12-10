@@ -609,7 +609,7 @@ void scenarios(Api &api, const fs::path &root, const Json &contracts, bool vulka
                 "Missing JXL/AVIF output feature");
         for (const std::string format : {"jxl", "avif"})
         {
-            const auto checkCodec = [&](const Json &job)
+            const auto checkCodec = [&](const char *operation, const Json &job)
             {
                 const auto reply = api.request("GET", "/api/jobs/" + job.at("id").get<std::string>() + "/artifacts/main");
                 const auto &bytes = reply.body;
@@ -618,15 +618,18 @@ void scenarios(Api &api, const fs::path &root, const Json &contracts, bool vulka
                     : bytes.size() >= 12 && bytes.compare(4, 8, "ftypavif") == 0;
                 require(reply.status == 200 && reply.get_header_value("Content-Type") == "image/" + format && signature,
                         "Exported file is not downloadable as " + format);
+                const auto &runtime = job.at("runtime");
+                std::cout << "Verified " << operation << ' ' << format << ' ' << runtime.at("width") << 'x'
+                          << runtime.at("height") << ", " << bytes.size() << " bytes\n";
             };
             auto request = mosaic;
             request["format"] = format;
             const auto codecPath = output("codec." + format);
             request["outputPath"] = codecPath;
-            checkCodec(api.job("mosaic", request, target.u8string(), codecPath));
+            checkCodec("mosaic", api.job("mosaic", request, target.u8string(), codecPath));
             const auto renderPath = output("render." + format);
-            checkCodec(api.job("render", {{"projectPath", output("portable-artwork")}, {"outputPath", renderPath}},
-                               output("portable-artwork"), renderPath));
+            checkCodec("render", api.job("render", {{"projectPath", output("portable-artwork")}, {"outputPath", renderPath}},
+                                         output("portable-artwork"), renderPath));
         }
         auto oversized = mosaic;
         oversized.erase("format");

@@ -281,6 +281,10 @@ if(CMAKE_HOST_APPLE AND smart_crop_cpu STREQUAL "enabled")
         else()
             execute_process(COMMAND "${smoke_runner}" --smoke-backend cpu -platform cocoa
                 WORKING_DIRECTORY "${work}" TIMEOUT 120 COMMAND_ERROR_IS_FATAL ANY)
+            if(RUN_EXPORT_SMOKE)
+                execute_process(COMMAND "${smoke_runner}" --suite export -platform cocoa
+                    WORKING_DIRECTORY "${work}" TIMEOUT 180 COMMAND_ERROR_IS_FATAL ANY)
+            endif()
         endif()
     endif()
 endif()

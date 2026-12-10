@@ -4,6 +4,10 @@ on:
     tags: ['v*']
   workflow_dispatch:
     inputs:
+      unix_only:
+        description: Build and verify Linux x64 and macOS arm64 native and Qt archives
+        type: boolean
+        default: false
       desktop_release_tag:
         description: Rebuild the CUDA + Vulkan Qt packages from an existing release tag
         required: false
@@ -23,11 +27,15 @@ jobs:
       - id: packages
         env:
           SUPPLEMENT: ${{ inputs.desktop_release_tag }}
+          UNIX_ONLY: ${{ inputs.unix_only }}
         run: |
-          echo "native=$(jq -c '{include: [.include[] | select(.kind == "native")]}' cmake/release-packages.json)" >> "$GITHUB_OUTPUT"
+          matrix=$(jq -c --arg unix "$UNIX_ONLY" '
+            {include: [.include[] | select($unix != "true" or .platform == "linux-x64" or .platform == "macos-arm64")]}
+          ' cmake/release-packages.json)
+          echo "native=$(jq -c '{include: [.include[] | select(.kind == "native")]}' <<< "$matrix")" >> "$GITHUB_OUTPUT"
           echo "qt=$(jq -c --arg tag "$SUPPLEMENT" \
             '{include: [.include[] | select(.kind == "qt" and ($tag == "" or .runtime == "cuda-vulkan"))]}' \
-            cmake/release-packages.json)" >> "$GITHUB_OUTPUT"
+            <<< "$matrix")" >> "$GITHUB_OUTPUT"
   native-package:
     if: ${{ !inputs.desktop_release_tag }}
     needs: matrix
@@ -203,7 +211,7 @@ jobs:
           compression-level: 0
           if-no-files-found: error
   release-set:
-    if: ${{ !inputs.desktop_release_tag }}
+    if: ${{ !inputs.desktop_release_tag && !inputs.unix_only }}
     needs: [native-package, qt-package]
     runs-on: ubuntu-22.04
     steps:
