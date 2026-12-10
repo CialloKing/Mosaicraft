@@ -1,10 +1,29 @@
 # 3. CLI 与 CI 自动化
 
-本地开发与 GitHub Actions 共用同一套 CMake 脚本、CTest 用例、依赖锁与原生验包器。
+本地开发与 GitHub Actions 共用同一套 CMake 脚本、CTest 用例、依赖锁与原生验包器。日常开发按改动范围选择对应检查，无需每次全量构建全部测试目标。
 
-## 本地复现 CI 回归
+<a id="scoped-checks"></a>
 
-装齐系统工具链后，在仓库根目录执行以下命令复现核心 CPU 回归（`tests/test_command_shell.js` 需 Node.js；Windows 用 PowerShell 逐步检查 `$LASTEXITCODE`）：
+## 本地复现与按改动范围检查
+
+### 按改动范围选择检查
+
+| 改动范围 | 构建与检查方式 |
+| --- | --- |
+| 文档、导航与锚点 | 构建 `mosaicraft_release_check`，运行 CTest `documentation_native`（独立入口见 [文档检查](../../STRUCTURE.md#check-and-packaging)） |
+| Web 命令转义 | 运行 `node tests/test_command_shell.js`（需 Node.js） |
+| 核心 C++ 逻辑 | 按需构建 `mosaicraft_tests`（单项规则）或 `mosaicraft_regression_tests`（跨步骤回归），可用 CTest `-R` 或直接传 doctest `--test-case` 筛选用例 |
+| Web UI 启动与接口 | 构建 `mosaicraft_release_check` 与 `MosaicraftWebUI`，运行 CTest `webui_native_smoke` |
+| Qt 文案、图标或布局 | 检查差异，按需增量构建 `MosaicraftDesktop` |
+| Qt 桌面交互与运行行为 | 构建独立测试目标 `MosaicraftDesktopSmoke`，按分组运行 `desktop_workspace` / `desktop_canvas` / `desktop_library` / `desktop_preview` / `desktop_export`，或用 `-L '^desktop$'` 跑全部 5 组（命令见 [构建和测试](packaging.md#build-and-test)） |
+| Windows 安装向导组件 | 参照 `ci.yml` 的 `Test installer component selection` 构建并运行 `SetupWizardTests` |
+| CUDA 工具链配置 | 运行对应的 `cuda_architecture_config`、`cuda_toolkit_config` 或 `cuda_build_info_native` |
+
+> 便携图库与便携工程的 Python 集成检查默认关闭，改动对应功能时配置 `-DMOSAICRAFT_PYTHON_TESTS=ON` 后运行相关 CTest。
+
+### 完整本地回归（跨组件改动或发版前）
+
+装齐系统工具链后，在仓库根目录执行以下命令复现当前配置的完整 CTest 与命令转义检查（Windows 用 PowerShell 逐步检查 `$LASTEXITCODE`）：
 
 ```sh
 set -e
@@ -14,21 +33,14 @@ ctest --test-dir build/dev-ci -C Release --no-tests=error --output-on-failure
 node tests/test_command_shell.js
 ```
 
-| 专项检查 | 说明 |
-| --- | --- |
-| 文档导航、相对链接与锚点 | 包含于 CTest `documentation_native`；单独检查见 [文档检查](../../STRUCTURE.md#check-and-packaging) |
-| Web UI 启动与接口冒烟 | 构建包含 Web UI 时自动纳入 CTest `webui_native_smoke` |
-| Qt 桌面端冒烟 | 改动 Qt 工作模式后运行 `desktop_smoke`（见[构建和测试](packaging.md#build-and-test)） |
-| Windows 安装向导组件 | 改动安装向导时参照 `ci.yml` 的 `Test installer component selection` 构建 `SetupWizardTests` |
-
 <a id="ci-workflows"></a>
 
 ## GitHub Actions
 
 | 工作流 | 触发方式 | 检查与产物 |
 | --- | --- | --- |
-| `CI`（`ci.yml`） | PR、推送 `main`、手动 | Windows x64、Linux x64、macOS ARM64 CPU 版 CLI/Web UI 构建与 Unix 启动检查；命令转义、文档检查、Windows `desktop_smoke` 与安装向导测试 |
-| `Portable GPU candidates`（`portable-gpu.yml`） | PR、手动 | Windows/Linux Vulkan 与 macOS Metal 候选包，执行 CTest、冒烟、归档与解包验收 |
+| `CI`（`ci.yml`） | PR、推送 `main` 按路径筛选作业；手动运行全部 | 通过 `.github/ci_paths.py` 按改动路径选择作业：纯文档改动只跑文档检查；按需运行三平台 CPU CLI/Web UI 构建、命令转义、Windows Qt 客户端与受影响的桌面冒烟分组及安装向导测试 |
+| `Portable GPU candidates`（`portable-gpu.yml`） | 改动原生源码、构建输入或相关测试的 PR；手动运行 | Windows/Linux Vulkan 与 macOS Metal 候选包，执行 CTest、冒烟、归档与解包验收 |
 | `Native packages`（`packages.yml`） | 推送 `v*` 标签、手动 | 按 `cmake/release-packages.json` 并行生成原生与 Qt 归档并校验摘要（Windows/Linux GPU 桌面包默认启用 CUDA + Vulkan 智能裁剪，macOS 桌面包默认启用 CPU 智能裁剪），上传 `release-native-*`、`release-qt-*` 与 `verified-release-set` |
 | `Audit CMake release packages`（`release-migration.yml`） | 手动 | 用 `phase=cpu|portable|cuda` 审计包；`cold` 跳过缓存；`published-tag` 对照已发布附件 |
 | `Verify published release`（`verify-release.yml`） | 手动 | 按 `tag` 复核已发布文件；传 `artifact_run` 则下载指定工作流产物重新验包 |

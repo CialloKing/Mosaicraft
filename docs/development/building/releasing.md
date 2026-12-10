@@ -93,7 +93,7 @@ $commit = git rev-parse "refs/tags/$tag^{commit}"
 cmake "-DARCHIVE=$archive" "-DEXPECTED_SHA256=$sha256" "-DEXPECTED_COMMIT=$commit" `
   "-DCHECK_TOOL=$check" -P cmake/VerifyPackage.cmake
 
-# Qt 桌面归档（覆盖目录布局、Qt 库与插件、提交、SHA-256 及 macOS 签名）
+# Qt 桌面归档（覆盖目录布局、Qt 库与插件、提交、SHA-256 及 macOS 签名；如需同时执行交互冒烟，另加 -DRUN_SMOKE=ON "-DSMOKE_EXECUTABLE=<MosaicraftDesktopSmoke路径>"）
 cmake "-DARCHIVE=$desktopArchive" "-DEXPECTED_SHA256=$desktopSha256" "-DEXPECTED_COMMIT=$commit" `
   -P cmake/VerifyDesktopPackage.cmake
 ```
