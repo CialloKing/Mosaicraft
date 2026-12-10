@@ -41,6 +41,10 @@ vcpkg_replace_string("${source}/cmake/OpenCVFindWebP.cmake" "NAMES webp)" "NAMES
 vcpkg_replace_string("${source}/cmake/OpenCVFindWebP.cmake" "NAMES webpmux)" "NAMES webpmux libwebpmux)")
 vcpkg_replace_string("${source}/cmake/OpenCVFindWebP.cmake" "NAMES webpdemux)" "NAMES webpdemux libwebpdemux)")
 
+# libavif 1.4 启用 16 位分支。MSVC 上 size_t 和 long 混用会使 CV_CheckEQ 重载歧义。
+vcpkg_replace_string("${source}/modules/imgcodecs/src/grfmt_avif.cpp"
+    "CV_CheckEQ(animation.frames.size(), 1L," "CV_CheckEQ(animation.frames.size(), size_t{1},")
+
 string(COMPARE EQUAL "${VCPKG_CRT_LINKAGE}" "static" static_crt)
 string(COMPARE EQUAL "${VCPKG_TARGET_ARCHITECTURE}" "arm64" aarch64)
 string(COMPARE EQUAL "${VCPKG_TARGET_ARCHITECTURE}" "x64" x64)
@@ -135,7 +139,7 @@ vcpkg_cmake_configure(SOURCE_PATH "${source}" OPTIONS
     -DWITH_VA=OFF -DWITH_VA_INTEL=OFF
     -DWITH_EIGEN=OFF -DWITH_LAPACK=OFF -DWITH_HARFBUZZ=OFF -DWITH_VTK=OFF
     -DWITH_FFMPEG=OFF -DWITH_GSTREAMER=OFF -DWITH_OBSENSOR=OFF
-    -DWITH_AVIF=OFF -DWITH_JASPER=OFF -DWITH_OPENEXR=OFF -DWITH_OPENJPEG=OFF -DWITH_SPNG=OFF
+    -DWITH_AVIF=ON -DWITH_JPEGXL=OFF -DWITH_JASPER=OFF -DWITH_OPENEXR=OFF -DWITH_OPENJPEG=OFF -DWITH_SPNG=OFF
     -DWITH_JPEG=ON -DWITH_PNG=ON -DWITH_TIFF=ON -DWITH_WEBP=ON
     -DBUILD_JPEG=OFF -DBUILD_PNG=OFF -DBUILD_TIFF=OFF -DBUILD_WEBP=OFF -DBUILD_ZLIB=OFF
     "-DWITH_PROTOBUF=${dnn}" "-DPROTOBUF_UPDATE_FILES=${dnn}" -DBUILD_PROTOBUF=OFF

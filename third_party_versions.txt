@@ -8,6 +8,8 @@ OpenCV       5.1.0     https://github.com/opencv/opencv; commit and SHA-512 in c
                        core/imgproc/imgcodecs; optional dnn/objdetect for smart crop
 opencv_contrib 5.1.0    https://github.com/opencv/opencv_contrib; cudev for CUDA DNN
 libjpeg-turbo 3.1.4.1
+libjxl       0.11.2    https://github.com/libjxl/libjxl
+libavif      1.4.2     https://github.com/AOMediaCodec/libavif; libaom encoder
 libpng       1.6.58
 libwebp      1.6.0#2
 libtiff      4.7.1      JPEG/LZMA/ZIP

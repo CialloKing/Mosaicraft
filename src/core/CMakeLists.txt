@@ -48,6 +48,7 @@ add_library(mosaicraft_core SHARED
     DatabaseSchema.cpp
     LibraryColorOrder.cpp
     MosaicOutput.cpp
+    JxlWriter.cpp
     ParallelPngWriter.cpp
     OutputPlan.cpp
     MosaicPlanning.cpp
@@ -146,6 +147,13 @@ target_include_directories(mosaicraft_core PUBLIC
     "${CMAKE_SOURCE_DIR}/third_party/nlohmann-json"
     ${TIFF_INCLUDE_DIR}
 )
+
+# libjxl 提供分块编码回调，vcpkg 安装头文件和库但没有 CMake 配置。
+find_path(MOSAICRAFT_JXL_INCLUDE_DIR jxl/encode.h REQUIRED)
+find_library(MOSAICRAFT_JXL_LIBRARY NAMES jxl libjxl REQUIRED)
+find_library(MOSAICRAFT_JXL_THREADS_LIBRARY NAMES jxl_threads libjxl_threads REQUIRED)
+target_include_directories(mosaicraft_core PRIVATE "${MOSAICRAFT_JXL_INCLUDE_DIR}")
+target_link_libraries(mosaicraft_core PRIVATE "${MOSAICRAFT_JXL_LIBRARY}" "${MOSAICRAFT_JXL_THREADS_LIBRARY}")
 
 target_link_libraries(mosaicraft_core PUBLIC
     mosaicraft_archive

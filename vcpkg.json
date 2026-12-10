@@ -4,7 +4,7 @@
   "builtin-baseline": "a0400024711b283056538ac19ced80b91a83c24c",
   "dependencies": [
     "opencv5",
-    "sqlite3", "tiff", "libpng", "libjpeg-turbo", "zlib"
+    "sqlite3", "tiff", "libpng", "libjpeg-turbo", "libjxl", "zlib"
   ],
   "features": {
     "smart-crop-cutlass": {

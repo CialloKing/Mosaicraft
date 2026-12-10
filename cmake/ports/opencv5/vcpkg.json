@@ -7,6 +7,7 @@
   "dependencies": [
     { "name": "vcpkg-cmake", "host": true },
     { "name": "vcpkg-cmake-config", "host": true },
+    { "name": "libavif", "default-features": false, "features": ["aom"] },
     "libjpeg-turbo", "libpng", "libwebp", "tiff", "zlib"
   ],
   "features": {
