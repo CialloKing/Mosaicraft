@@ -1,0 +1,175 @@
+# ============================================================
+# 共享核心及归档库
+# ============================================================
+add_library(mosaicraft_archive SHARED
+    "${CMAKE_SOURCE_DIR}/third_party/miniz/miniz.c"
+    "${CMAKE_SOURCE_DIR}/third_party/miniz/miniz_zip.c"
+    "${CMAKE_SOURCE_DIR}/third_party/miniz/miniz_tdef.c"
+    "${CMAKE_SOURCE_DIR}/third_party/miniz/miniz_tinfl.c"
+)
+target_include_directories(mosaicraft_archive PUBLIC "${CMAKE_SOURCE_DIR}/third_party/miniz")
+target_compile_definitions(mosaicraft_archive PRIVATE MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
+
+add_library(mosaicraft_core SHARED
+    OutputPublication.cpp
+    ProjectService.cpp
+    RuntimeContext.cpp
+    TaskResources.cpp
+    HistoryStore.cpp
+    AnalysisReport.cpp
+    ApiHandlers.cpp
+    ApiJson.cpp
+    ApiMetadata.cpp
+    ApiRequestParser.cpp
+    ImageNormalizer.cpp
+    SmartCropInference.cpp
+    SmartCropSession.cpp
+    LibraryPng.cpp
+    BatchProcessor.cpp
+    NormalizeService.cpp
+    CudaCropPipeline.cpp
+    CudaCropTuning.cpp
+    CudaCropCache.cpp
+    BuildService.cpp
+    ColorOrder.cpp
+    Database.cpp
+    DatabaseService.cpp
+    FeatureExtractor.cpp
+    LibraryFeatureStore.cpp
+    DesktopPreviewMemory.cpp
+    ProcessResources.cpp
+    EditorSession.cpp
+    ExecutablePath.cpp
+    InspectService.cpp
+    JobManager.cpp
+    LibraryAccess.cpp
+    LibraryPaths.cpp
+    LibraryMaintenance.cpp
+    DatabaseSchema.cpp
+    LibraryColorOrder.cpp
+    MosaicOutput.cpp
+    ParallelPngWriter.cpp
+    OutputPlan.cpp
+    MosaicPlanning.cpp
+    MosaicSampling.cpp
+    LibraryVisuals.cpp
+    LibraryStitch.cpp
+    PreviewEvaluation.cpp
+    MosaicMetrics.cpp
+    NeighborhoodState.cpp
+    TileFeatures.cpp
+    MosaicEngine.cpp
+    MosaicSelection.cpp
+    PreviewCandidates.cpp
+    PreviewCache.cpp
+    MosaicService.cpp
+)
+# 导入库由当前构建生成，CLI、Web UI 和 Qt 使用同一套核心接口。
+set_target_properties(mosaicraft_core mosaicraft_archive PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+if(MOSAICRAFT_LTO AND mosaicraft_ipo_supported)
+    set_property(TARGET mosaicraft_core mosaicraft_archive PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+endif()
+
+if(NOT MOSAICRAFT_CUDA)
+    target_sources(mosaicraft_core PRIVATE CudaStubs.cpp)
+endif()
+
+# 候选构建供真实 CLI 配对对照，验收前不改变发行版。
+option(MOSAICRAFT_TRIAL_GENERIC_TARGET "Benchmark raw input for generic fast CUDA features" OFF)
+option(MOSAICRAFT_TRIAL_CUDA_ORDERED_GRID "Diagnose template CUDA grid reduction order" OFF)
+option(MOSAICRAFT_TRIAL_CUDA_TARGET "Benchmark tile-local resizing on the CUDA device" OFF)
+option(MOSAICRAFT_TRIAL_SCHEDULE "Share the explicit worker budget across matching stages" OFF)
+option(MOSAICRAFT_TRIAL_ANN_ROWS "Benchmark direct ANN batch rows" OFF)
+option(MOSAICRAFT_TRIAL_CUDA_CANNY "Benchmark end-to-end CUDA target features" OFF)
+option(MOSAICRAFT_TRIAL_CPU_TILES "Use verified reusable features for fast CPU tiles" ON)
+option(MOSAICRAFT_TRIAL_LBP_SIMD "Vectorize LBP in the CPU tile trial" ON)
+set_property(SOURCE MosaicEngine.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+    MOSAICRAFT_TRIAL_GENERIC_TARGET=$<BOOL:${MOSAICRAFT_TRIAL_GENERIC_TARGET}>
+    MOSAICRAFT_TRIAL_CUDA_ORDERED_GRID=$<BOOL:${MOSAICRAFT_TRIAL_CUDA_ORDERED_GRID}>
+    MOSAICRAFT_TRIAL_CUDA_CANNY=$<BOOL:${MOSAICRAFT_TRIAL_CUDA_CANNY}>
+    MOSAICRAFT_TRIAL_CUDA_TARGET=$<BOOL:${MOSAICRAFT_TRIAL_CUDA_TARGET}>
+    MOSAICRAFT_TRIAL_SCHEDULE=$<BOOL:${MOSAICRAFT_TRIAL_SCHEDULE}>)
+# 单格补算使用与整图 CPU 路径相同的特征和 ANN 试验开关。
+set_property(SOURCE MosaicEngine.cpp PreviewCandidates.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+    MOSAICRAFT_TRIAL_ANN_ROWS=$<BOOL:${MOSAICRAFT_TRIAL_ANN_ROWS}>
+    MOSAICRAFT_TRIAL_CPU_TILES=$<BOOL:${MOSAICRAFT_TRIAL_CPU_TILES}>
+    MOSAICRAFT_TRIAL_LBP_SIMD=$<BOOL:${MOSAICRAFT_TRIAL_LBP_SIMD}>)
+option(MOSAICRAFT_TRIAL_TIFF_STRIPS "Group streamed TIFF rows in bounded strips" OFF)
+option(MOSAICRAFT_TRIAL_PNG_FINAL_FLUSH "Only flush a streamed PNG at finalization" OFF)
+option(MOSAICRAFT_TRIAL_PNG_SUB "Use fixed Sub filtering for speed-oriented streamed PNG" ON)
+option(MOSAICRAFT_TRIAL_STREAM "Overlap explicit-budget JPEG/PNG encoding and placement" OFF)
+set_property(SOURCE MosaicOutput.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+    MOSAICRAFT_TRIAL_TIFF_STRIPS=$<BOOL:${MOSAICRAFT_TRIAL_TIFF_STRIPS}>
+    MOSAICRAFT_TRIAL_PNG_FINAL_FLUSH=$<BOOL:${MOSAICRAFT_TRIAL_PNG_FINAL_FLUSH}>
+    MOSAICRAFT_TRIAL_PNG_SUB=$<BOOL:${MOSAICRAFT_TRIAL_PNG_SUB}>
+    MOSAICRAFT_TRIAL_STREAM=$<BOOL:${MOSAICRAFT_TRIAL_STREAM}>)
+option(MOSAICRAFT_TRIAL_MATCH_READ "Read matching rows in the validated snapshot for small CPU creates" ON)
+set_property(SOURCE MosaicEngine.cpp APPEND PROPERTY COMPILE_DEFINITIONS MOSAICRAFT_TRIAL_MATCH_READ=$<BOOL:${MOSAICRAFT_TRIAL_MATCH_READ}>)
+option(MOSAICRAFT_TRIAL_LIBRARY_PATHS "Use validated sequential reads for the existing library format" ON)
+set_property(SOURCE LibraryPaths.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+    MOSAICRAFT_TRIAL_LIBRARY_PATHS=$<BOOL:${MOSAICRAFT_TRIAL_LIBRARY_PATHS}>)
+option(MOSAICRAFT_TRIAL_BUILD_AHEAD "Benchmark bounded build normalization lookahead" OFF)
+option(MOSAICRAFT_TRIAL_BUILD_HASH "Hash new CPU library inputs in producer slots" ON)
+set_property(SOURCE BuildService.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+    MOSAICRAFT_TRIAL_BUILD_AHEAD=$<BOOL:${MOSAICRAFT_TRIAL_BUILD_AHEAD}>
+    MOSAICRAFT_TRIAL_BUILD_HASH=$<BOOL:${MOSAICRAFT_TRIAL_BUILD_HASH}>)
+option(MOSAICRAFT_TRIAL_HOT_ANN "Reuse validated read-only CPU/CUDA library data across Web UI jobs" ON)
+set_property(SOURCE JobManager.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+    MOSAICRAFT_TRIAL_HOT_ANN=$<BOOL:${MOSAICRAFT_TRIAL_HOT_ANN}>)
+
+target_compile_definitions(mosaicraft_core PRIVATE
+    $<$<BOOL:${MOSAICRAFT_CUDA}>:MOSAICRAFT_CUDA>
+)
+
+if(MOSAICRAFT_SMART_CROP)
+    target_sources(mosaicraft_core PRIVATE SmartCropGeometry.cpp)
+endif()
+if(MOSAICRAFT_SMART_CROP_CUDA)
+    target_sources(mosaicraft_core PRIVATE SmartCropCudaRecovery.cpp)
+endif()
+if(MOSAICRAFT_SMART_CROP_VULKAN)
+    target_sources(mosaicraft_core PRIVATE SmartCropVulkan.cpp)
+    target_link_libraries(mosaicraft_core PRIVATE ncnn)
+endif()
+target_compile_definitions(mosaicraft_core PRIVATE
+    MOSAICRAFT_SMART_CROP=$<BOOL:${MOSAICRAFT_SMART_CROP}>
+    MOSAICRAFT_SMART_CROP_VULKAN=$<BOOL:${MOSAICRAFT_SMART_CROP_VULKAN}>
+    MOSAICRAFT_SMART_CROP_CUTLASS=$<BOOL:${MOSAICRAFT_SMART_CROP_CUTLASS}>
+    MOSAICRAFT_SMART_CROP_CUDA=$<BOOL:${MOSAICRAFT_SMART_CROP_CUDA}>)
+
+target_include_directories(mosaicraft_core PUBLIC
+    "${CMAKE_SOURCE_DIR}/src"
+    "${CMAKE_SOURCE_DIR}"
+    "${CMAKE_BINARY_DIR}/generated"
+    "${CMAKE_SOURCE_DIR}/third_party/hnswlib"
+    "${CMAKE_SOURCE_DIR}/third_party/nlohmann-json"
+    ${TIFF_INCLUDE_DIR}
+)
+
+target_link_libraries(mosaicraft_core PUBLIC
+    mosaicraft_archive
+    ${OpenCV_LIBS}
+    ${TIFF_LIBRARIES}
+    PNG::PNG
+    ZLIB::ZLIB
+    JPEG::JPEG
+    Threads::Threads
+)
+if(WIN32)
+    target_link_libraries(mosaicraft_core PRIVATE Psapi)
+endif()
+if(MOSAICRAFT_CUDA)
+    target_include_directories(mosaicraft_core PRIVATE ${CUDAToolkit_INCLUDE_DIRS})
+    if(CMAKE_DL_LIBS)
+        target_link_libraries(mosaicraft_core PRIVATE ${CMAKE_DL_LIBS})
+    endif()
+endif()
+# sqlite3：根据 find_package 结果选择对应的 CMake target
+if(TARGET unofficial::sqlite3::sqlite3)
+    target_link_libraries(mosaicraft_core PUBLIC unofficial::sqlite3::sqlite3)
+else()
+    target_link_libraries(mosaicraft_core PUBLIC SQLite::SQLite3)
+endif()
+
+add_library(Mosaicraft::Core ALIAS mosaicraft_core)

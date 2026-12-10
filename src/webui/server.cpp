@@ -282,11 +282,11 @@ static std::string findHtml()
     const std::vector<std::filesystem::path> candidates
     {
         exeDir / "index.html",
-        exeDir / "tools/command-builder/index.html",
-        exeDir / "../../tools/command-builder/index.html",
-        exeDir / "../tools/command-builder/index.html",
-        "index.html", "tools/command-builder/index.html",
-        "../tools/command-builder/index.html", "../../tools/command-builder/index.html"
+        exeDir / "src/webui/frontend/index.html",
+        exeDir / "../../src/webui/frontend/index.html",
+        exeDir / "../src/webui/frontend/index.html",
+        "index.html", "src/webui/frontend/index.html",
+        "../src/webui/frontend/index.html", "../../src/webui/frontend/index.html"
     };
     for (const auto& candidate : candidates)
     {

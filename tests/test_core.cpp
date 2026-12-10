@@ -1,11 +1,11 @@
 #if MOSAICRAFT_SMART_CROP_CUDA
 #include "core/SmartCropCudaRecovery.h"
 #endif
-#include "../core/FeatureIndex.h"
-#include "../compute/CudaBackend.h"
-#include "../compute/CompatibleFeatures.h"
-#include "../compute/TemplateFeatureSizes.h"
-#include "../core/FeatureExtractor.h"
+#include "core/FeatureIndex.h"
+#include "compute/CudaBackend.h"
+#include "compute/CompatibleFeatures.h"
+#include "compute/TemplateFeatureSizes.h"
+#include "core/FeatureExtractor.h"
 // ============================================================
 // Mosaicraft 核心单元测试 (doctest)
 // 跨平台：Windows / Linux / macOS
@@ -15,24 +15,24 @@
 #define DOCTEST_CONFIG_IMPLEMENT
 #include "doctest.h"
 
-#include "../core/ApiHandlers.h"
-#include "../core/ApiJson.h"
-#include "../core/ApiMetadata.h"
-#include "../core/ApiRequestParser.h"
-#include "../core/ColorOrder.h"
-#include "../core/ExecutablePath.h"
-#include "../core/FeatureUtils.h"
-#include "../core/TileFeatures.h"
-#include "../core/JobManager.h"
-#include "../core/LibraryPaths.h"
-#include "../core/NeighborhoodState.h"
-#include "../core/MosaicSelection.h"
-#include "../core/MosaicCudaTarget.h"
+#include "core/ApiHandlers.h"
+#include "core/ApiJson.h"
+#include "core/ApiMetadata.h"
+#include "core/ApiRequestParser.h"
+#include "core/ColorOrder.h"
+#include "core/ExecutablePath.h"
+#include "core/FeatureUtils.h"
+#include "core/TileFeatures.h"
+#include "core/JobManager.h"
+#include "core/LibraryPaths.h"
+#include "core/NeighborhoodState.h"
+#include "core/MosaicSelection.h"
+#include "core/MosaicCudaTarget.h"
 #include "../cmake/ports/opencv5/cutlass_crop_precision.hpp"
-#include "../core/OutputPlan.h"
-#include "../core/RequestValidation.h"
-#include "../core/SelectionPolicy.h"
-#include "../core/Version.h"
+#include "core/OutputPlan.h"
+#include "core/RequestValidation.h"
+#include "core/SelectionPolicy.h"
+#include "core/Version.h"
 #include "../third_party/miniz/miniz.h"
 #include <algorithm>
 #include <chrono>

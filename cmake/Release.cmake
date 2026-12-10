@@ -213,7 +213,7 @@ mosaicraft_vcpkg_configure_args(dependency_args "${repo}" "${VCPKG_ROOT}" "${VCP
     "${triplet}" "${triplet}" "${BUILD_DIR}")
 set(legacy_desktop_args)
 set(legacy_desktop_cache)
-if(NOT EXISTS "${repo}/desktop/DesktopTasks.cpp")
+if(NOT EXISTS "${repo}/src/desktop/DesktopTasks.cpp" AND NOT EXISTS "${repo}/desktop/DesktopTasks.cpp")
     set(legacy_desktop_cache "MOSAICRAFT_DESKTOP_BACKEND_INSTALL:BOOL=OFF")
     set(legacy_desktop_args "-D${legacy_desktop_cache}")
 endif()

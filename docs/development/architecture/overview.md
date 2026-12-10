@@ -8,7 +8,7 @@ CLI、Web UI 服务端和 Qt 桌面端动态链接同一个 C++17 核心库 `Mos
 
 Qt 在一个后台线程串行调用核心。前台任务优先，并请求正在进行的启动图库检查尽快释放锁。任务通过 `RuntimeContext` 传递取消、进度和诊断，Qt 按任务 ID 将结果交回界面线程。桌面进程持有一个活动 `EditorSession`，复用匹配结果和候选缓存。总览和参考图共享只读像素，原尺寸贴图保存在临时快照中，由画布按需加载并与其他标签页分配缓存预算。关窗时等待计算和清理，无法中断的驱动调用可能延迟退出。
 
-编辑与导出页分别位于 `desktop/EditPage/` 和 `desktop/ExportPage/`。Qt Designer 可打开 `desktop/ui/` 中的窗口表单。在主窗口的 `workspaces` 中切换 `currentIndex` 可查看编辑页（0）和导出页（1）。素材库配置位于设置窗口的 `librarySettingsPage`。
+编辑与导出页分别位于 `src/desktop/EditPage/` 和 `src/desktop/ExportPage/`。Qt Designer 可打开 `src/desktop/ui/` 中的窗口表单。在主窗口的 `workspaces` 中切换 `currentIndex` 可查看编辑页（0）和导出页（1）。素材库配置位于设置窗口的 `librarySettingsPage`。
 
 ## 建库与图库读取
 
@@ -31,7 +31,7 @@ x64 的 HNSW 距离计算按 AVX-512、AVX2、SSE 自动分派，保持四通道
 
 ## 计算后端与资源
 
-compute/ComputeBackend.h 定义设备、能力和会话边界。CUDA 通过适配器保留原工作区和计算实现；PortableCompute 共用 Vulkan/Metal 的预处理、收尾与数据布局，原生缓冲和同步留在各后端内部。
+`src/compute/ComputeBackend.h` 定义设备、能力和会话边界。CUDA 通过适配器保留原工作区和计算实现；PortableCompute 共用 Vulkan/Metal 的预处理、收尾与数据布局，原生缓冲和同步留在各后端内部。
 
 任务按批次调度计算，复用任务工作区、图库上传和管线；CPU 线程预算、GPU 暂存和常驻图库分别计量。共享缓冲按同一分配解释，不能重复累加为物理内存。不可取得的指标显示不可用。
 

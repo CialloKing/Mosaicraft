@@ -1,5 +1,5 @@
-#include "../compute/PortableCompute.h"
-#include "../core/CliOptions.h"
+#include "compute/PortableCompute.h"
+#include "core/CliOptions.h"
 
 TEST_CASE("portable backend options preserve defaults and reject invalid score modes")
 {

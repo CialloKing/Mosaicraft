@@ -35,8 +35,8 @@ if(DEFINED MOSAICRAFT_LINUX_ARCH)
     endif()
 endif()
 configure_file(cmake/Contracts.h.in generated/MosaicraftContracts.h @ONLY)
-set(viewportScript "${CMAKE_CURRENT_SOURCE_DIR}/tools/command-builder/viewer-core.js")
-set(portableScript "${CMAKE_CURRENT_SOURCE_DIR}/tools/command-builder/portable-viewer.js")
+set(viewportScript "${CMAKE_CURRENT_SOURCE_DIR}/src/webui/frontend/viewer-core.js")
+set(portableScript "${CMAKE_CURRENT_SOURCE_DIR}/src/webui/frontend/portable-viewer.js")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${viewportScript}" "${portableScript}")
 file(READ "${viewportScript}" mosaicViewportScript)
 file(READ "${portableScript}" portableViewerScript)
@@ -166,318 +166,27 @@ else()
     set(CUDA_OBJ_EXT ".o")
 endif()
 
-# ============================================================
-# 手动编译 CUDA 源文件
-# ============================================================
-if (MOSAICRAFT_CUDA)
-# 手动调用 nvcc 不会继承 CMake 目标的头文件路径，直接复用找到的 OpenCV。
-set(NVCC_INCLUDE_FLAGS "")
-foreach(_include IN LISTS OpenCV_INCLUDE_DIRS)
-    list(APPEND NVCC_INCLUDE_FLAGS "-I${_include}")
-endforeach()
-# 各配置的主机参数不同，不能共用对象。记录参数以便已有构建检测到变化。
-set(cuda_object_dir "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/cuda")
-set(cuda_compile_options "${cuda_object_dir}/compile-options.txt")
-file(GENERATE OUTPUT "${cuda_compile_options}" CONTENT "${NVCC_EXTRA_FLAGS}\n")
-set(cuda_compile_dependencies "${CMAKE_BINARY_DIR}/cuda-architectures.txt" "${cuda_compile_options}")
-set(CUDA_OBJ1 "${cuda_object_dir}/CudaBackend${CUDA_OBJ_EXT}")
-set(CUDA_OBJ2 "${cuda_object_dir}/FeatureExtractorCuda${CUDA_OBJ_EXT}")
-set(CUDA_OBJ3 "${cuda_object_dir}/CompatibleFeatures${CUDA_OBJ_EXT}")
-set(CUDA_OBJ4 "${cuda_object_dir}/CompatibleScoring${CUDA_OBJ_EXT}")
-
-add_custom_command(
-    OUTPUT ${CUDA_OBJ1}
-    COMMAND "${CUDAToolkit_NVCC_EXECUTABLE}"
-        -c "${CMAKE_SOURCE_DIR}/compute/CudaBackend.cu"
-        -o "${CUDA_OBJ1}"
-        ${CUDA_CODE_FLAGS} -std=c++17
-        -ccbin "${CMAKE_CXX_COMPILER}"
-        -I"${CMAKE_SOURCE_DIR}" -I"${CMAKE_BINARY_DIR}/generated"
-        ${NVCC_INCLUDE_FLAGS}
-        ${NVCC_EXTRA_FLAGS}
-    VERBATIM
-    DEPENDS ${cuda_compile_dependencies} "${CMAKE_SOURCE_DIR}/compute/FastScore.cuh" "${CMAKE_SOURCE_DIR}/core/GridWeights.inc" "${CMAKE_SOURCE_DIR}/compute/CudaBackend.cu" "${CMAKE_SOURCE_DIR}/compute/CudaBackend.h" "${CMAKE_SOURCE_DIR}/compute/DeviceBuffer.cuh" "${CMAKE_SOURCE_DIR}/compute/CudaPreflight.cuh"
-    COMMENT "Compiling CudaBackend.cu (${CUDA_ARCH})..."
-)
-
-add_custom_command(
-    OUTPUT ${CUDA_OBJ2}
-    COMMAND "${CUDAToolkit_NVCC_EXECUTABLE}"
-        -c "${CMAKE_SOURCE_DIR}/compute/FeatureExtractorCuda.cu"
-        -o "${CUDA_OBJ2}"
-        ${CUDA_CODE_FLAGS} -std=c++17
-        -ccbin "${CMAKE_CXX_COMPILER}"
-        -I"${CMAKE_SOURCE_DIR}" -I"${CMAKE_BINARY_DIR}/generated"
-        ${NVCC_INCLUDE_FLAGS}
-        ${NVCC_EXTRA_FLAGS}
-    VERBATIM
-    DEPENDS ${cuda_compile_dependencies} "${CMAKE_SOURCE_DIR}/compute/FeatureExtractorCuda.cu" "${CMAKE_SOURCE_DIR}/compute/FeatureExtractorCuda.h" "${CMAKE_SOURCE_DIR}/compute/TileCanny.cuh" "${CMAKE_SOURCE_DIR}/compute/TileResize.cuh" "${CMAKE_SOURCE_DIR}/compute/CudaBackend.h" "${CMAKE_SOURCE_DIR}/compute/DeviceBuffer.cuh" "${CMAKE_SOURCE_DIR}/compute/CudaPreflight.cuh"
-        "${CMAKE_SOURCE_DIR}/compute/TemplateFeatureSizes.h"
-        "${CMAKE_SOURCE_DIR}/core/FeatureUtils.h" "${CMAKE_SOURCE_DIR}/core/GridWeights.inc" "${CMAKE_SOURCE_DIR}/core/FeatureExtractor.h" "${CMAKE_SOURCE_DIR}/core/UnicodeIO.h"
-        "${CMAKE_SOURCE_DIR}/core/WorkerPool.h"
-    COMMENT "Compiling FeatureExtractorCuda.cu..."
-)
-
-add_custom_command(
-    OUTPUT ${CUDA_OBJ3}
-    COMMAND "${CUDAToolkit_NVCC_EXECUTABLE}"
-        -c "${CMAKE_SOURCE_DIR}/compute/CompatibleFeatures.cu"
-        -o "${CUDA_OBJ3}"
-        ${CUDA_CODE_FLAGS} -std=c++17
-        -ccbin "${CMAKE_CXX_COMPILER}"
-        -I"${CMAKE_SOURCE_DIR}" -I"${CMAKE_BINARY_DIR}/generated"
-        ${NVCC_INCLUDE_FLAGS}
-        ${NVCC_EXTRA_FLAGS}
-    VERBATIM
-    DEPENDS ${cuda_compile_dependencies} "${CMAKE_SOURCE_DIR}/compute/CompatibleFeatures.cu" "${CMAKE_SOURCE_DIR}/compute/CompatibleFeatures.h" "${CMAKE_SOURCE_DIR}/compute/TileResize.cuh"
-        "${CMAKE_SOURCE_DIR}/compute/CudaBackend.h" "${CMAKE_SOURCE_DIR}/compute/DeviceBuffer.cuh" "${CMAKE_SOURCE_DIR}/compute/CudaPreflight.cuh"
-        "${CMAKE_SOURCE_DIR}/core/FeatureUtils.h" "${CMAKE_SOURCE_DIR}/core/GridWeights.inc" "${CMAKE_SOURCE_DIR}/core/FeatureExtractor.h"
-        "${CMAKE_SOURCE_DIR}/core/WorkerPool.h"
-    COMMENT "Compiling CPU-compatible dynamic CUDA features..."
-)
-# 只约束新评分内核；原模板的编译选项与算术保持不变。
-add_custom_command(
-    OUTPUT ${CUDA_OBJ4}
-    COMMAND "${CUDAToolkit_NVCC_EXECUTABLE}"
-        -c "${CMAKE_SOURCE_DIR}/compute/CompatibleScoring.cu"
-        -o "${CUDA_OBJ4}"
-        ${CUDA_CODE_FLAGS} -std=c++17 --fmad=false --prec-div=true --prec-sqrt=true --ftz=false
-        -ccbin "${CMAKE_CXX_COMPILER}"
-        -I"${CMAKE_SOURCE_DIR}" -I"${CMAKE_BINARY_DIR}/generated"
-        ${NVCC_INCLUDE_FLAGS}
-        ${NVCC_EXTRA_FLAGS}
-    VERBATIM
-    DEPENDS ${cuda_compile_dependencies} "${CMAKE_SOURCE_DIR}/compute/FastScore.cuh" "${CMAKE_SOURCE_DIR}/compute/CompatibleScoring.cu" "${CMAKE_SOURCE_DIR}/compute/CompatibleScoring.h"
-        "${CMAKE_SOURCE_DIR}/compute/CudaBackend.h" "${CMAKE_SOURCE_DIR}/compute/DeviceBuffer.cuh" "${CMAKE_SOURCE_DIR}/compute/CudaPreflight.cuh"
-        "${CMAKE_SOURCE_DIR}/core/MatchingBatch.h" "${CMAKE_SOURCE_DIR}/core/GridWeights.inc"
-    COMMENT "Compiling CPU-compatible CUDA scoring..."
-)
-if(MOSAICRAFT_SMART_CROP_CUTLASS)
-    set(CUDA_CROP_INPUT_OBJ "${cuda_object_dir}/SmartCropCudaInput${CUDA_OBJ_EXT}")
-    add_custom_command(
-        OUTPUT ${CUDA_CROP_INPUT_OBJ}
-        COMMAND "${CUDAToolkit_NVCC_EXECUTABLE}"
-            -c "${CMAKE_SOURCE_DIR}/compute/SmartCropCudaInput.cu"
-            -o "${CUDA_CROP_INPUT_OBJ}"
-            ${CUDA_CODE_FLAGS} -std=c++17 -ccbin "${CMAKE_CXX_COMPILER}" ${NVCC_EXTRA_FLAGS}
-        VERBATIM
-        DEPENDS ${cuda_compile_dependencies} "${CMAKE_SOURCE_DIR}/compute/SmartCropCudaInput.cu" "${CMAKE_SOURCE_DIR}/compute/SmartCropCudaInput.h"
-        COMMENT "Compiling CUDA smart crop input packing..."
-    )
-endif()
-endif()  # MOSAICRAFT_CUDA
-# ============================================================
-# 共享核心及归档库
-# ============================================================
-add_library(mosaicraft_archive SHARED third_party/miniz/miniz.c third_party/miniz/miniz_zip.c
-    third_party/miniz/miniz_tdef.c third_party/miniz/miniz_tinfl.c)
-target_include_directories(mosaicraft_archive PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/miniz)
-target_compile_definitions(mosaicraft_archive PRIVATE MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
-
-add_library(mosaicraft_core SHARED
-    core/OutputPublication.cpp
-    core/ProjectService.cpp
-    core/RuntimeContext.cpp
-    core/TaskResources.cpp
-    core/HistoryStore.cpp
-    core/AnalysisReport.cpp
-    core/ApiHandlers.cpp
-    core/ApiJson.cpp
-    core/ApiMetadata.cpp
-    core/ApiRequestParser.cpp
-    core/ImageNormalizer.cpp
-    core/SmartCropInference.cpp
-    core/SmartCropSession.cpp
-    core/LibraryPng.cpp
-    core/BatchProcessor.cpp
-    core/NormalizeService.cpp
-    core/CudaCropPipeline.cpp
-    core/CudaCropTuning.cpp
-    core/CudaCropCache.cpp
-    core/BuildService.cpp
-    core/ColorOrder.cpp
-    core/Database.cpp
-    core/DatabaseService.cpp
-    core/FeatureExtractor.cpp
-    core/LibraryFeatureStore.cpp
-    core/DesktopPreviewMemory.cpp
-    core/ProcessResources.cpp
-    core/EditorSession.cpp
-    core/ExecutablePath.cpp
-    core/InspectService.cpp
-    core/JobManager.cpp
-    core/LibraryAccess.cpp
-    core/LibraryPaths.cpp
-    core/LibraryMaintenance.cpp
-    core/DatabaseSchema.cpp
-    core/LibraryColorOrder.cpp
-    core/MosaicOutput.cpp
-    core/ParallelPngWriter.cpp
-    core/OutputPlan.cpp
-    core/MosaicPlanning.cpp
-    core/MosaicSampling.cpp
-    core/LibraryVisuals.cpp
-    core/LibraryStitch.cpp
-    core/PreviewEvaluation.cpp
-    core/MosaicMetrics.cpp
-    core/NeighborhoodState.cpp
-    core/TileFeatures.cpp
-    core/MosaicEngine.cpp
-    core/MosaicSelection.cpp
-    core/PreviewCandidates.cpp
-    core/PreviewCache.cpp
-    core/MosaicService.cpp
-)
-# 导入库由当前构建生成，CLI、Web UI 和 Qt 使用同一套核心接口。
-set_target_properties(mosaicraft_core mosaicraft_archive PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
-
-option(MOSAICRAFT_LTO "Experiment with link-time optimization for the Release shared libraries" OFF)
-if(MOSAICRAFT_LTO)
-    if(WIN32 AND MSVC)
-        # CMake 的 DLL 导出扫描无法读取 MSVC /GL 对象。
-        message(WARNING "MOSAICRAFT_LTO is unavailable with MSVC DLL automatic exports")
-    else()
-        include(CheckIPOSupported)
-        check_ipo_supported(RESULT mosaicraft_ipo_supported OUTPUT ipo_error LANGUAGES C CXX)
-        if(mosaicraft_ipo_supported)
-            set_property(TARGET mosaicraft_core mosaicraft_archive PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
-            message(STATUS "Mosaicraft LTO: enabled for Release shared libraries")
-        else()
-            message(WARNING "MOSAICRAFT_LTO is unavailable: ${ipo_error}")
-        endif()
-    endif()
-endif()
-
-if (NOT MOSAICRAFT_CUDA)
-    target_sources(mosaicraft_core PRIVATE core/CudaStubs.cpp)
-endif()
-# 候选构建供真实 CLI 配对对照，验收前不改变发行版。
-option(MOSAICRAFT_TRIAL_GENERIC_TARGET "Benchmark raw input for generic fast CUDA features" OFF)
-option(MOSAICRAFT_TRIAL_CUDA_ORDERED_GRID "Diagnose template CUDA grid reduction order" OFF)
-option(MOSAICRAFT_TRIAL_CUDA_TARGET "Benchmark tile-local resizing on the CUDA device" OFF)
-option(MOSAICRAFT_TRIAL_SCHEDULE "Share the explicit worker budget across matching stages" OFF)
-option(MOSAICRAFT_TRIAL_ANN_ROWS "Benchmark direct ANN batch rows" OFF)
-option(MOSAICRAFT_TRIAL_CUDA_CANNY "Benchmark end-to-end CUDA target features" OFF)
-option(MOSAICRAFT_TRIAL_CPU_TILES "Use verified reusable features for fast CPU tiles" ON)
-option(MOSAICRAFT_TRIAL_LBP_SIMD "Vectorize LBP in the CPU tile trial" ON)
-set_property(SOURCE core/MosaicEngine.cpp APPEND PROPERTY COMPILE_DEFINITIONS
-    MOSAICRAFT_TRIAL_GENERIC_TARGET=$<BOOL:${MOSAICRAFT_TRIAL_GENERIC_TARGET}>
-    MOSAICRAFT_TRIAL_CUDA_ORDERED_GRID=$<BOOL:${MOSAICRAFT_TRIAL_CUDA_ORDERED_GRID}>
-    MOSAICRAFT_TRIAL_CUDA_CANNY=$<BOOL:${MOSAICRAFT_TRIAL_CUDA_CANNY}>
-    MOSAICRAFT_TRIAL_CUDA_TARGET=$<BOOL:${MOSAICRAFT_TRIAL_CUDA_TARGET}>
-    MOSAICRAFT_TRIAL_SCHEDULE=$<BOOL:${MOSAICRAFT_TRIAL_SCHEDULE}>)
-# 单格补算使用与整图 CPU 路径相同的特征和 ANN 试验开关。
-set_property(SOURCE core/MosaicEngine.cpp core/PreviewCandidates.cpp APPEND PROPERTY COMPILE_DEFINITIONS
-    MOSAICRAFT_TRIAL_ANN_ROWS=$<BOOL:${MOSAICRAFT_TRIAL_ANN_ROWS}>
-    MOSAICRAFT_TRIAL_CPU_TILES=$<BOOL:${MOSAICRAFT_TRIAL_CPU_TILES}>
-    MOSAICRAFT_TRIAL_LBP_SIMD=$<BOOL:${MOSAICRAFT_TRIAL_LBP_SIMD}>)
-option(MOSAICRAFT_TRIAL_TIFF_STRIPS "Group streamed TIFF rows in bounded strips" OFF)
-option(MOSAICRAFT_TRIAL_PNG_FINAL_FLUSH "Only flush a streamed PNG at finalization" OFF)
-option(MOSAICRAFT_TRIAL_PNG_SUB "Use fixed Sub filtering for speed-oriented streamed PNG" ON)
-option(MOSAICRAFT_TRIAL_STREAM "Overlap explicit-budget JPEG/PNG encoding and placement" OFF)
-set_property(SOURCE core/MosaicOutput.cpp APPEND PROPERTY COMPILE_DEFINITIONS
-    MOSAICRAFT_TRIAL_TIFF_STRIPS=$<BOOL:${MOSAICRAFT_TRIAL_TIFF_STRIPS}>
-    MOSAICRAFT_TRIAL_PNG_FINAL_FLUSH=$<BOOL:${MOSAICRAFT_TRIAL_PNG_FINAL_FLUSH}>
-    MOSAICRAFT_TRIAL_PNG_SUB=$<BOOL:${MOSAICRAFT_TRIAL_PNG_SUB}>
-    MOSAICRAFT_TRIAL_STREAM=$<BOOL:${MOSAICRAFT_TRIAL_STREAM}>)
-option(MOSAICRAFT_TRIAL_MATCH_READ "Read matching rows in the validated snapshot for small CPU creates" ON)
-set_property(SOURCE core/MosaicEngine.cpp APPEND PROPERTY COMPILE_DEFINITIONS MOSAICRAFT_TRIAL_MATCH_READ=$<BOOL:${MOSAICRAFT_TRIAL_MATCH_READ}>)
-option(MOSAICRAFT_TRIAL_LIBRARY_PATHS "Use validated sequential reads for the existing library format" ON)
-set_property(SOURCE core/LibraryPaths.cpp APPEND PROPERTY COMPILE_DEFINITIONS
-    MOSAICRAFT_TRIAL_LIBRARY_PATHS=$<BOOL:${MOSAICRAFT_TRIAL_LIBRARY_PATHS}>)
-option(MOSAICRAFT_TRIAL_BUILD_AHEAD "Benchmark bounded build normalization lookahead" OFF)
-option(MOSAICRAFT_TRIAL_BUILD_HASH "Hash new CPU library inputs in producer slots" ON)
-set_property(SOURCE core/BuildService.cpp APPEND PROPERTY COMPILE_DEFINITIONS
-    MOSAICRAFT_TRIAL_BUILD_AHEAD=$<BOOL:${MOSAICRAFT_TRIAL_BUILD_AHEAD}>
-    MOSAICRAFT_TRIAL_BUILD_HASH=$<BOOL:${MOSAICRAFT_TRIAL_BUILD_HASH}>)
-option(MOSAICRAFT_TRIAL_HOT_ANN "Reuse validated read-only CPU/CUDA library data across Web UI jobs" ON)
-set_property(SOURCE core/JobManager.cpp APPEND PROPERTY COMPILE_DEFINITIONS
-    MOSAICRAFT_TRIAL_HOT_ANN=$<BOOL:${MOSAICRAFT_TRIAL_HOT_ANN}>)
-include(cmake/PortableCompute.cmake)
-
-target_compile_definitions(mosaicraft_core PRIVATE
-    $<$<BOOL:${MOSAICRAFT_CUDA}>:MOSAICRAFT_CUDA>
-)
-
-if(MOSAICRAFT_SMART_CROP)
-    target_sources(mosaicraft_core PRIVATE core/SmartCropGeometry.cpp)
-endif()
-if(MOSAICRAFT_SMART_CROP_CUDA)
-    target_sources(mosaicraft_core PRIVATE core/SmartCropCudaRecovery.cpp)
-endif()
-if(MOSAICRAFT_SMART_CROP_VULKAN)
-    target_sources(mosaicraft_core PRIVATE core/SmartCropVulkan.cpp)
-    target_link_libraries(mosaicraft_core PRIVATE ncnn)
-endif()
-target_compile_definitions(mosaicraft_core PRIVATE
-    MOSAICRAFT_SMART_CROP=$<BOOL:${MOSAICRAFT_SMART_CROP}>
-    MOSAICRAFT_SMART_CROP_VULKAN=$<BOOL:${MOSAICRAFT_SMART_CROP_VULKAN}>
-    MOSAICRAFT_SMART_CROP_CUTLASS=$<BOOL:${MOSAICRAFT_SMART_CROP_CUTLASS}>
-    MOSAICRAFT_SMART_CROP_CUDA=$<BOOL:${MOSAICRAFT_SMART_CROP_CUDA}>)
-
-target_include_directories(mosaicraft_core PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}
-    ${CMAKE_CURRENT_BINARY_DIR}/generated
-    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/hnswlib
-    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/nlohmann-json
-    ${TIFF_INCLUDE_DIR}
-)
-
-target_link_libraries(mosaicraft_core PUBLIC
-    mosaicraft_archive
-    ${OpenCV_LIBS}
-    ${TIFF_LIBRARIES}
-    PNG::PNG
-    ZLIB::ZLIB
-    JPEG::JPEG
-    Threads::Threads
-)
-if (WIN32)
-    target_link_libraries(mosaicraft_core PRIVATE Psapi)
-endif()
-if (MOSAICRAFT_CUDA)
-    target_include_directories(mosaicraft_core PRIVATE ${CUDAToolkit_INCLUDE_DIRS})
-    if (CMAKE_DL_LIBS)
-        target_link_libraries(mosaicraft_core PRIVATE ${CMAKE_DL_LIBS})
-    endif()
-endif()
-# sqlite3：根据 find_package 结果选择对应的 CMake target
-if(TARGET unofficial::sqlite3::sqlite3)
-    target_link_libraries(mosaicraft_core PUBLIC unofficial::sqlite3::sqlite3)
-else()
-    target_link_libraries(mosaicraft_core PUBLIC SQLite::SQLite3)
-endif()
-
-add_library(Mosaicraft::Core ALIAS mosaicraft_core)
 if(MOSAICRAFT_CUDA)
-    set(cuda_objects ${CUDA_OBJ1} ${CUDA_OBJ2} ${CUDA_OBJ3} ${CUDA_OBJ4} ${CUDA_CROP_INPUT_OBJ})
-    set_source_files_properties(${cuda_objects} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
-    target_sources(mosaicraft_core PRIVATE ${cuda_objects})
-    target_link_libraries(mosaicraft_core PRIVATE CUDA::cudart)
+    # 手动调用 nvcc 不会继承 CMake 目标的头文件路径，直接复用找到的 OpenCV。
+    set(NVCC_INCLUDE_FLAGS "")
+    foreach(_include IN LISTS OpenCV_INCLUDE_DIRS)
+        list(APPEND NVCC_INCLUDE_FLAGS "-I${_include}")
+    endforeach()
+    # 各配置的主机参数不同，不能共用对象。记录参数以便已有构建检测到变化。
+    set(cuda_object_dir "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/cuda")
+    set(cuda_compile_options "${cuda_object_dir}/compile-options.txt")
+    file(GENERATE OUTPUT "${cuda_compile_options}" CONTENT "${NVCC_EXTRA_FLAGS}\n")
+    set(cuda_compile_dependencies "${CMAKE_BINARY_DIR}/cuda-architectures.txt" "${cuda_compile_options}")
 endif()
 
 # ============================================================
-# 可执行文件
+# 产品源码模块（src/core、src/compute、src/cli、src/webui、src/desktop）
 # ============================================================
-option(MOSAICRAFT_BUILD_DESKTOP "Build the Qt Widgets desktop application" OFF)
-option(MOSAICRAFT_DESKTOP_WEBUI "Include the optional Web UI in a desktop build" OFF)
-add_executable(mosaicraft
-    src/main.cpp
-)
-target_compile_definitions(mosaicraft PRIVATE
-    $<$<BOOL:${MOSAICRAFT_CUDA}>:MOSAICRAFT_CUDA>
-)
-
-target_link_libraries(mosaicraft PRIVATE
-    Mosaicraft::Core
-)
+enable_testing()
+add_subdirectory(src)
 
 # Windows 13.5 uses the hybrid loader from CUDA::cudart. Its driver runtime
 # is not an SDK DLL dependency; Packaging.cmake deploys actual non-driver imports.
-
-if(NOT MOSAICRAFT_BUILD_DESKTOP OR MOSAICRAFT_DESKTOP_WEBUI)
-    include(cmake/WebUI.cmake)
-endif()
 
 # ============================================================
 # 单元测试 (doctest — 单头文件，跨平台)
@@ -498,11 +207,6 @@ target_include_directories(mosaicraft_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/doctest
 )
 
-# CTest 集成
-enable_testing()
-if(MOSAICRAFT_BUILD_DESKTOP)
-    add_subdirectory(desktop)
-endif()
 include(cmake/Packaging.cmake)
 if(MOSAICRAFT_QT_DEPLOY_SCRIPT)
     install(SCRIPT "${MOSAICRAFT_QT_DEPLOY_SCRIPT}")
@@ -586,11 +290,11 @@ if(MOSAICRAFT_CUDA)
         OUTPUT ${CUDA_FLAT_BENCHMARK_OBJ}
         COMMAND "${CUDAToolkit_NVCC_EXECUTABLE}" -c "${CMAKE_SOURCE_DIR}/scripts/benchmark_flat_ann.cu"
             -o "${CUDA_FLAT_BENCHMARK_OBJ}" ${CUDA_CODE_FLAGS} -std=c++17
-            -ccbin "${CMAKE_CXX_COMPILER}" -I"${CMAKE_SOURCE_DIR}" -I"${CMAKE_BINARY_DIR}/generated"
+            -ccbin "${CMAKE_CXX_COMPILER}" -I"${CMAKE_SOURCE_DIR}/src" -I"${CMAKE_SOURCE_DIR}" -I"${CMAKE_BINARY_DIR}/generated"
             -I"${CMAKE_SOURCE_DIR}/third_party/hnswlib" ${NVCC_INCLUDE_FLAGS} ${NVCC_EXTRA_FLAGS}
             ${CUDA_FLAT_BENCHMARK_HOST_FLAGS}
         VERBATIM
-        DEPENDS ${cuda_compile_dependencies} scripts/benchmark_flat_ann.cu compute/DeviceBuffer.cuh core/FeatureIndex.h
+        DEPENDS ${cuda_compile_dependencies} scripts/benchmark_flat_ann.cu src/compute/DeviceBuffer.cuh src/core/FeatureIndex.h
     )
     set_source_files_properties(${CUDA_FLAT_BENCHMARK_OBJ} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
     add_executable(mosaicraft_flat_ann_benchmark EXCLUDE_FROM_ALL ${CUDA_FLAT_BENCHMARK_OBJ})
