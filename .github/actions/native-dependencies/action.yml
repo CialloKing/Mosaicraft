@@ -19,6 +19,14 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Install NASM for the x64 AV1 encoder
+      if: runner.os == 'Linux' && runner.arch == 'X64'
+      shell: bash
+      run: |
+        if ! command -v nasm >/dev/null; then
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends nasm
+        fi
     - name: Read the source dependency lock
       id: lock
       shell: bash
