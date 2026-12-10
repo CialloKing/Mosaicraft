@@ -602,6 +602,41 @@ void scenarios(Api &api, const fs::path &root, const Json &contracts, bool vulka
                                   output("portable-artwork"), output("project-render.png")).at("runtime");
     require(rendered.at("featureBackend") == "none" && rendered.at("scoreBackend") == "none" &&
             rendered.at("metrics").at("threadsRequested") == 2, "Portable render ran matching or lost thread settings");
+    const auto &features = info.at("features");
+    if (current || std::find(features.begin(), features.end(), "jxl-avif-output") != features.end())
+    {
+        require(std::find(features.begin(), features.end(), "jxl-avif-output") != features.end(),
+                "Missing JXL/AVIF output feature");
+        for (const std::string format : {"jxl", "avif"})
+        {
+            const auto checkCodec = [&](const Json &job)
+            {
+                const auto reply = api.request("GET", "/api/jobs/" + job.at("id").get<std::string>() + "/artifacts/main");
+                const auto &bytes = reply.body;
+                const bool signature = format == "jxl"
+                    ? bytes.compare(0, 2, "\xff\x0a", 2) == 0 || (bytes.size() >= 8 && bytes.compare(4, 4, "JXL ") == 0)
+                    : bytes.size() >= 12 && bytes.compare(4, 8, "ftypavif") == 0;
+                require(reply.status == 200 && reply.get_header_value("Content-Type") == "image/" + format && signature,
+                        "Exported file is not downloadable as " + format);
+            };
+            auto request = mosaic;
+            request["format"] = format;
+            const auto codecPath = output("codec." + format);
+            request["outputPath"] = codecPath;
+            checkCodec(api.job("mosaic", request, target.u8string(), codecPath));
+            const auto renderPath = output("render." + format);
+            checkCodec(api.job("render", {{"projectPath", output("portable-artwork")}, {"outputPath", renderPath}},
+                               output("portable-artwork"), renderPath));
+        }
+        auto oversized = mosaic;
+        oversized.erase("format");
+        oversized["nativeTileW"] = 20000;
+        oversized["nativeTileH"] = 1;
+        oversized["outputPath"] = output("oversized.avif");
+        api.error("POST", "/api/mosaic/plan", 400, oversized.dump());
+        require(!fs::exists(root / "oversized.avif") && !fs::exists(root / "oversized.png"),
+                "An oversized AVIF may not change format");
+    }
     const auto packed = api.job("project-pack", {{"projectPath", output("portable-artwork")},
                                  {"outputPath", output("portable-artwork.zip")}}, output("portable-artwork"),
                                  output("portable-artwork.zip")).at("id").get<std::string>();

@@ -140,6 +140,28 @@ int DesktopSmokeWindow::exportProject()
         qWarning().noquote() << logOutput->toPlainText();
         return 1;
     }
+    for (const auto &format : {QStringLiteral("jxl"), QStringLiteral("avif")})
+    {
+        const auto index = ui->outputFormat->findData(format);
+        const auto path = root.filePath(QStringLiteral("导出 成品.") + format);
+        if (!require(index >= 0, "new single-image codec is selectable"))
+        {
+            return 1;
+        }
+        ui->outputFormat->setCurrentIndex(index);
+        ui->outputPath->setText(path);
+        ui->exportThumbnail->setChecked(false);
+        const bool finished = waitForWork([&] { exportDocument(); });
+        const auto &result = documents[activeDocument];
+        if (!require(finished && result.exportSucceeded && QFileInfo(result.outputLocation) == QFileInfo(path) &&
+                     !result.resultThumbnail.isNull() && QFileInfo(path).size() > 0,
+                     "codec export retains a preview without an extra JPEG file"))
+        {
+            return 1;
+        }
+    }
+    ui->outputFormat->setCurrentIndex(ui->outputFormat->findData(QStringLiteral("png")));
+    ui->outputPath->setText(output);
 
     nlohmann::json storedHistory;
     bool historyRecordFound = false;

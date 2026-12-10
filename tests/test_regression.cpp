@@ -13,6 +13,7 @@
 #include "core/ImageCache.h"
 #include "core/DesktopPreviewMemory.h"
 #include "core/ImageNormalizer.h"
+#include "core/JxlWriter.h"
 #include "core/MatchingAccess.h"
 #include "core/MosaicOutput.h"
 #include "core/OutputCachePressure.h"
@@ -28,6 +29,7 @@
 #include <deque>
 #include <condition_variable>
 #include <future>
+#include <jxl/decode.h>
 #include <limits>
 #include <mutex>
 #define DOCTEST_CONFIG_IMPLEMENT
@@ -2891,6 +2893,68 @@ TEST_CASE("bounded cache shares immutable pixels and output modes agree")
     }
     CHECK_FALSE(writeMosaicOutput(config, utf8(workspace.root / "missing" / "out.png"),
         2, 3, 18, 32, records, selected, stats));
+}
+
+TEST_CASE("JXL and AVIF lossless output preserves mosaic pixels")
+{
+    TempWorkspace workspace;
+    cv::Mat material(17, 11, CV_8UC3);
+    cv::RNG(1849).fill(material, cv::RNG::UNIFORM, 0, 256);
+    cv::Mat target(18, 22, CV_8UC3);
+    cv::RNG(3841).fill(target, cv::RNG::UNIFORM, 0, 256);
+    ImageRecord tile;
+    tile.id = 1;
+    tile.filePath = utf8(workspace.outputDir() / "tile.png");
+    REQUIRE(imwriteUnicode(tile.filePath, material));
+    std::vector<int> selected(22, 0);
+    selected[9] = -1;
+    MosaicEngine::Config config;
+    config.formatExplicit = true;
+    config.overlayStrength = 0.25;
+    config.threads = 2;
+    OutputStats stats;
+    config.outputFormat = "png";
+    const auto png = utf8(workspace.outputDir() / "result.png");
+    REQUIRE(writeIndexedMosaicOutput(config, png, 11, 2, 197, 31, {tile}, selected, stats, target));
+    const auto expected = imreadUnicode(png);
+    config.outputFormat = "avif";
+    const auto avif = utf8(workspace.outputDir() / "result.avif");
+    REQUIRE(writeIndexedMosaicOutput(config, avif, 11, 2, 197, 31, {tile}, selected, stats, target));
+    CHECK(cv::norm(expected, imreadUnicode(avif), cv::NORM_INF) == 0);
+    detail::OutputPlan plan;
+    std::string error;
+    REQUIRE(detail::makeOutputPlan({"avif", "output_extension"}, avif, 11, 2, 197, 31, true, plan, error));
+    CHECK_FALSE(outputMemoryError(plan, outputBudget(config, plan, 0, 0, 0, {1ULL << 30, 1ULL << 20})).empty());
+    for (const auto *source : {"explicit", "output_extension", "input_extension"})
+    {
+        CHECK_FALSE(detail::makeOutputPlan({"avif", source}, avif, 2, 1, 18000, 1, true, plan, error));
+    }
+    config.outputFormat = "jxl";
+    const auto jxl = utf8(workspace.outputDir() / "result.jxl");
+    RuntimeContext runtime(false);
+    runtime.requestOutputPreview();
+    REQUIRE(writeIndexedMosaicOutput(config, jxl, 11, 2, 197, 31, {tile}, selected, stats, target, &runtime));
+    CHECK(stats.failed == 1);
+    CHECK(runtime.snapshot().outputPreview);
+    CHECK(stats.previewPath.empty());
+    std::ifstream stream(u8path(jxl), std::ios::binary);
+    const std::vector<uint8_t> bytes(std::istreambuf_iterator<char>{stream}, std::istreambuf_iterator<char>{});
+    const std::unique_ptr<JxlDecoder, decltype(&JxlDecoderDestroy)> decoder(JxlDecoderCreate(nullptr), JxlDecoderDestroy);
+    REQUIRE(decoder);
+    REQUIRE(JxlDecoderSubscribeEvents(decoder.get(), JXL_DEC_FULL_IMAGE) == JXL_DEC_SUCCESS);
+    REQUIRE(JxlDecoderSetInput(decoder.get(), bytes.data(), bytes.size()) == JXL_DEC_SUCCESS);
+    JxlDecoderCloseInput(decoder.get());
+    REQUIRE(JxlDecoderProcessInput(decoder.get()) == JXL_DEC_NEED_IMAGE_OUT_BUFFER);
+    const JxlPixelFormat format{3, JXL_TYPE_UINT8, JXL_NATIVE_ENDIAN, 0};
+    cv::Mat rgb(expected.size(), CV_8UC3);
+    REQUIRE(JxlDecoderSetImageOutBuffer(decoder.get(), &format, rgb.data, rgb.total() * rgb.elemSize()) == JXL_DEC_SUCCESS);
+    REQUIRE(JxlDecoderProcessInput(decoder.get()) == JXL_DEC_FULL_IMAGE);
+    cv::cvtColor(rgb, rgb, cv::COLOR_RGB2BGR);
+    CHECK(cv::norm(expected, rgb, cv::NORM_INF) == 0);
+    CHECK(measureJxl(expected.size(), 100, [&](cv::Rect rect, cv::Mat &pixels)
+    {
+        cv::cvtColor(expected(rect), pixels, cv::COLOR_BGR2RGB);
+    }, nullptr) == bytes.size());
 }
 
 TEST_CASE("overlay samples global pixel centers across tile boundaries and clamps edges")

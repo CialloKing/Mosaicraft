@@ -235,11 +235,13 @@ if(MOSAICRAFT_SMART_CROP_CUTLASS)
 endif()
 target_link_libraries(mosaicraft_regression_tests PRIVATE
     Mosaicraft::Core
+    "${MOSAICRAFT_JXL_LIBRARY}"
 )
 target_include_directories(mosaicraft_regression_tests PRIVATE
     ${CMAKE_SOURCE_DIR}
     ${CMAKE_SOURCE_DIR}/tests
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/doctest
+    "${MOSAICRAFT_JXL_INCLUDE_DIR}"
 )
 add_test(NAME mosaicraft_regression_tests COMMAND mosaicraft_regression_tests)
 add_subdirectory(tools/release-check)
