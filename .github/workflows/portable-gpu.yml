@@ -10,6 +10,7 @@ on:
       - 'cmake/**'
       - '!cmake/*Desktop*'
       - '!cmake/qt-sdk.json'
+      - 'src/CMakeLists.txt'
       - 'src/compute/**'
       - 'src/core/**'
       - 'src/cli/**'

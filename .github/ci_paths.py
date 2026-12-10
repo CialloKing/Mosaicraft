@@ -19,7 +19,7 @@ shared = all_jobs or changed(
     "contracts.json", "cli-options.json", "vcpkg*.json", ".github/actions/native-dependencies/*",
     "src/webui/frontend/viewer-core.js", "src/webui/frontend/portable-viewer.js",
     "cmake/ports/*", "cmake/triplets/*", "cmake/Prepare*.cmake", "cmake/Packaging.cmake",
-    "cmake/PortableCompute.cmake", "cmake/WindowsVcpkg.cmake", "cmake/DeployRuntime.cmake.in",
+    "src/CMakeLists.txt", "cmake/WindowsVcpkg.cmake", "cmake/DeployRuntime.cmake.in",
     "cmake/*.h.in", "cmake/InstallVcpkgWithProgress.ps1", "cmake/ReleaseChecks.cmake",
     "cmake/smart-crop-models.json", "cmake/smart-crop-vulkan.json",
 )
@@ -30,7 +30,7 @@ installer = all_jobs or changed(
     "cmake/qt-sdk.json", "cmake/PrepareRelease.cmake", "cmake/ReleaseChecks.cmake", "cmake/MakeDesktopInstaller.cmake",
     "contracts.json", "LICENSE", "third_party/miniz/*",
 )
-cpu = shared or changed("src/cli/*", "src/webui/*", "cmake/WebUI.cmake")
+cpu = shared or changed("src/cli/*", "src/webui/*")
 docs = all_jobs or bool(documents) or changed("tools/release-check/*")
 shell = all_jobs or changed("tests/test_command_shell.js", "src/webui/frontend/command-shell.js")
 

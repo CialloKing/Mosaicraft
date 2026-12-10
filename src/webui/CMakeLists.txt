@@ -1,14 +1,15 @@
-set(commandShellScript "${CMAKE_CURRENT_SOURCE_DIR}/src/webui/frontend/command-shell.js")
-set(previewScript "${CMAKE_CURRENT_SOURCE_DIR}/src/webui/frontend/preview.js")
-set(previewPickerScript "${CMAKE_CURRENT_SOURCE_DIR}/src/webui/frontend/preview-picker.js")
-set(resultAnalysisScript "${CMAKE_CURRENT_SOURCE_DIR}/src/webui/frontend/result-analysis.js")
-set(outputPlanningScript "${CMAKE_CURRENT_SOURCE_DIR}/src/webui/frontend/output-planning.js")
-set(libraryVisualsScript "${CMAKE_CURRENT_SOURCE_DIR}/src/webui/frontend/library-visuals.js")
-set(libraryStitchScript "${CMAKE_CURRENT_SOURCE_DIR}/src/webui/frontend/library-stitch.js")
-set(previewInsightsScript "${CMAKE_CURRENT_SOURCE_DIR}/src/webui/frontend/preview-insights.js")
-set(taskMetricsScript "${CMAKE_CURRENT_SOURCE_DIR}/src/webui/frontend/task-metrics.js")
-set(comparisonScript "${CMAKE_CURRENT_SOURCE_DIR}/src/webui/frontend/comparison.js")
-set(localPathScript "${CMAKE_CURRENT_SOURCE_DIR}/src/webui/frontend/local-path-browser.js")
+set(_webui_frontend "${CMAKE_CURRENT_SOURCE_DIR}/frontend")
+set(commandShellScript "${_webui_frontend}/command-shell.js")
+set(previewScript "${_webui_frontend}/preview.js")
+set(previewPickerScript "${_webui_frontend}/preview-picker.js")
+set(resultAnalysisScript "${_webui_frontend}/result-analysis.js")
+set(outputPlanningScript "${_webui_frontend}/output-planning.js")
+set(libraryVisualsScript "${_webui_frontend}/library-visuals.js")
+set(libraryStitchScript "${_webui_frontend}/library-stitch.js")
+set(previewInsightsScript "${_webui_frontend}/preview-insights.js")
+set(taskMetricsScript "${_webui_frontend}/task-metrics.js")
+set(comparisonScript "${_webui_frontend}/comparison.js")
+set(localPathScript "${_webui_frontend}/local-path-browser.js")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${commandShellScript}" "${previewScript}" "${previewPickerScript}" "${resultAnalysisScript}"
     "${outputPlanningScript}" "${libraryVisualsScript}" "${libraryStitchScript}" "${previewInsightsScript}" "${taskMetricsScript}"
@@ -26,7 +27,7 @@ file(READ "${comparisonScript}" comparisonUiScript)
 file(READ "${localPathScript}" localPathUiScript)
 
 # Keep the Web UI's presets in sync with the compiled CUDA dispatch table.
-set(cudaTemplateSizeFile "${CMAKE_CURRENT_SOURCE_DIR}/src/compute/TemplateFeatureSizes.h")
+set(cudaTemplateSizeFile "${CMAKE_SOURCE_DIR}/src/compute/TemplateFeatureSizes.h")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${cudaTemplateSizeFile}")
 file(READ "${cudaTemplateSizeFile}" cudaTemplateSizeSource)
 string(REGEX MATCHALL "X\\([0-9]+, *[0-9]+\\)" cudaTemplateSizeRows "${cudaTemplateSizeSource}")
@@ -36,16 +37,16 @@ foreach(row IN LISTS cudaTemplateSizeRows)
     list(APPEND cudaTemplateSizeValues "${size}")
 endforeach()
 string(JOIN ", " cudaTemplateSizesJson ${cudaTemplateSizeValues})
-configure_file(src/webui/frontend/index.html generated/index.html @ONLY)
+configure_file("${_webui_frontend}/index.html" "${CMAKE_BINARY_DIR}/generated/index.html" @ONLY)
 
-add_executable(MosaicraftWebUI src/webui/server.cpp)
+add_executable(MosaicraftWebUI server.cpp)
 target_link_libraries(MosaicraftWebUI PRIVATE Mosaicraft::Core)
 target_include_directories(MosaicraftWebUI PRIVATE
-    "${CMAKE_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/third_party/cpp-httplib")
+    "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/third_party/cpp-httplib")
 
 add_custom_target(mosaicraft_webui_html
-    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:MosaicraftWebUI>"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:MosaicraftWebUI>"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
         "${CMAKE_BINARY_DIR}/generated/index.html"
         "$<TARGET_FILE_DIR:MosaicraftWebUI>/index.html"
     VERBATIM)
