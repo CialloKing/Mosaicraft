@@ -11,7 +11,40 @@ on:
 permissions:
   contents: read
 jobs:
+  changes:
+    runs-on: ubuntu-22.04
+    outputs:
+      docs: ${{ steps.paths.outputs.docs }}
+      shell: ${{ steps.paths.outputs.shell }}
+      cpu: ${{ steps.paths.outputs.cpu }}
+      desktop: ${{ steps.paths.outputs.desktop }}
+      installer: ${{ steps.paths.outputs.installer }}
+      suites: ${{ steps.paths.outputs.suites }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: paths
+        env:
+          PUSH_BASE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) range="$PR_BASE...$PR_HEAD" ;;
+            push) range="$PUSH_BASE..$GITHUB_SHA" ;;
+            *) range='' ;;
+          esac
+          # Manual runs and unavailable push bases validate every job.
+          if [[ -n "$range" ]] && git diff --name-only --no-renames -z "$range" > "$RUNNER_TEMP/ci-paths"; then
+            python3 .github/ci_paths.py < "$RUNNER_TEMP/ci-paths" >> "$GITHUB_OUTPUT"
+          else
+            python3 .github/ci_paths.py --all >> "$GITHUB_OUTPUT"
+          fi
   command-shell:
+    needs: changes
+    if: needs.changes.outputs.shell == 'true'
     name: Web command formatting
     runs-on: ubuntu-22.04
     steps:
@@ -20,6 +53,8 @@ jobs:
           persist-credentials: false
       - run: node tests/test_command_shell.js
   documentation:
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
     name: Documentation links and index
     runs-on: ubuntu-22.04
     steps:
@@ -31,6 +66,8 @@ jobs:
           cmake --build build/check-docs --config Release --parallel 2
           ./build/check-docs/mosaicraft_release_check --docs "$GITHUB_WORKSPACE"
   cpu:
+    needs: changes
+    if: needs.changes.outputs.cpu == 'true'
     name: ${{ matrix.platform }} CPU-only
     strategy:
       fail-fast: false
@@ -89,6 +126,8 @@ jobs:
           path: build/dependency-state/
           if-no-files-found: ignore
   desktop:
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true' || needs.changes.outputs.installer == 'true'
     name: Windows CPU Qt Desktop
     runs-on: windows-2025-vs2026
     steps:
@@ -96,22 +135,31 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/native-dependencies
+        if: needs.changes.outputs.desktop == 'true'
         with:
           cache-namespace: ${{ inputs.cache-namespace || 'deps-v1' }}
       - name: Prepare locked Qt SDK
         shell: bash
         run: cmake -DMODE=Qt -P cmake/PrepareRelease.cmake
-      - name: Build and test the interactive backend
+      - name: Build the desktop client
+        if: needs.changes.outputs.desktop == 'true'
         shell: bash
         run: |
           cmake --preset windows-x64 -B build/windows-desktop-ci -DMOSAICRAFT_BUILD_DESKTOP=ON "-DCMAKE_PREFIX_PATH=$MOSAICRAFT_QT_ROOT"
           cmake --build build/windows-desktop-ci --config Release --parallel
           test ! -e build/windows-desktop-ci/Release/bin/MosaicraftDesktopSmoke.exe
-          cmake --build build/windows-desktop-ci --config Release --target MosaicraftDesktopSmoke --parallel
           test ! -e build/windows-desktop-ci/Release/bin/MosaicraftWebUI.exe
           test ! -e build/windows-desktop-ci/Release/bin/index.html
-          ctest --test-dir build/windows-desktop-ci -C Release -R '^desktop_smoke$' --no-tests=error --output-on-failure --timeout 180
+      - name: Run affected desktop groups
+        if: needs.changes.outputs.suites != ''
+        shell: bash
+        env:
+          SUITES: ${{ needs.changes.outputs.suites }}
+        run: |
+          cmake --build build/windows-desktop-ci --config Release --target MosaicraftDesktopSmoke --parallel
+          ctest --test-dir build/windows-desktop-ci -C Release -R "^desktop_($SUITES)$" --no-tests=error --output-on-failure
       - name: Test installer component selection
+        if: needs.changes.outputs.installer == 'true'
         shell: bash
         run: |
           cmake -S desktop/installer -B build/setup-wizard-ci -G 'Visual Studio 18 2026' -A x64 \

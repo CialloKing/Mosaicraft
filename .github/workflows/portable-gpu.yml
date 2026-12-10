@@ -1,6 +1,31 @@
 name: Portable GPU candidates
 on:
   pull_request:
+    paths:
+      - '.github/workflows/portable-gpu.yml'
+      - '.github/actions/native-dependencies/**'
+      - 'CMakeLists.txt'
+      - 'CMakePresets.json'
+      - 'CMakeUserPresets.example.json'
+      - 'cmake/**'
+      - '!cmake/*Desktop*'
+      - '!cmake/qt-sdk.json'
+      - 'compute/**'
+      - 'core/**'
+      - 'src/**'
+      - 'tools/**'
+      - 'third_party/**'
+      - 'third_party_versions.txt'
+      - 'vcpkg*.json'
+      - 'contracts.json'
+      - 'cli-options.json'
+      - 'LICENSE'
+      - 'BRAND-NOTICE.txt'
+      - 'tests/test_core.cpp'
+      - 'tests/test_regression.cpp'
+      - 'tests/test_*.inc'
+      - 'tests/test_cuda_*.cmake'
+      - '!**/*.md'
   workflow_dispatch:
 permissions:
   contents: read
