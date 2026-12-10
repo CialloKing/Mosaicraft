@@ -4,7 +4,7 @@
 
 本页区分当前源码与公开安装包，详细历史记录见[历史档案](../README.md)。软件与数据版本的唯一来源是根目录 contracts.json；安装后的实际能力以该包 BUILD_INFO.txt、contracts.json 和 --help-all 为准。
 
-## v1.15.34
+## v1.15.35
 
 - CLI 新增 `library stitch`，Web UI 新增「图库拼接」，Qt 新增「预览与拼接导出」。三端按图库文件编号以素材原尺寸拼接，支持目标宽高比和自定义列数，末行剩余格位留空。
 - Qt 和 Web UI 支持导出前缩放预览。三端可导出 PNG、JPEG、WebP、TIFF，并可随成品保存缩略图。格式超限时提示改选兼容格式。

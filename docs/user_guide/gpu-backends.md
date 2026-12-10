@@ -1,6 +1,6 @@
 # GPU 后端与精度模式
 
-v1.15.34 的 Windows/Linux 双后端包可选 CPU、CUDA、Vulkan，智能裁剪可选 CUDA + Vulkan 混合推理。macOS ARM64 包支持 CPU 智能裁剪。Metal 可从源码启用。实际设备及驱动状态可用 `mosaicraft devices --json` 检查。[下载与运行](quick-start.md#download-and-run)
+v1.15.35 的 Windows/Linux 双后端包可选 CPU、CUDA、Vulkan，智能裁剪可选 CUDA + Vulkan 混合推理。macOS ARM64 包支持 CPU 智能裁剪。Metal 可从源码启用。实际设备及驱动状态可用 `mosaicraft devices --json` 检查。[下载与运行](quick-start.md#download-and-run)
 
 <a id="select-backend-and-device"></a>
 
