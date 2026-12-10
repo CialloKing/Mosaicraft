@@ -10,15 +10,6 @@ if(MOSAICRAFT_METAL)
     # Enable OBJCXX above both core/ and compute/ so mosaicraft_core inherits CMAKE_OBJCXX_COMPILE_OBJECT.
     enable_language(OBJCXX)
 endif()
-option(MOSAICRAFT_METAL "Build candidate Metal backend on macOS" OFF)
-
-if(MOSAICRAFT_METAL)
-    if(NOT APPLE)
-        message(FATAL_ERROR "Metal requires macOS")
-    endif()
-    # Enable OBJCXX before adding core/ so mosaicraft_core inherits CMAKE_OBJCXX_COMPILE_OBJECT.
-    enable_language(OBJCXX)
-endif()
 
 set(mosaicraft_ipo_supported FALSE)
 if(MOSAICRAFT_LTO)
