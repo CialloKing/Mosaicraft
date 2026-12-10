@@ -15,7 +15,7 @@ Both entries call the same core services for mosaic generation, library building
 `/api/info` 在 `entryPoints` 中暴露相同的入口边界，调用方可据此区分当前入口和支持的可执行入口集合。
 `/api/info` exposes the same entry point boundary in `entryPoints`, so callers can distinguish the current entry from the supported executable entry set.
 
-当前源码 API 为 **1.15**，主版本保持 **1**。1.15 允许图库追加请求携带 `cropMode`、`cropDevice`、`cudaSessions` 和 `cudaRetune`。1.14 新增可查询进度的异步图库操作和覆盖分析。1.13 移除了亮度扰动。从生成请求中删除 `colorAdjust` 和 `colorStrength`，从回导请求中删除 `brightnessJitter`，即使原值为 `false` 或 `0`。1.12 为图库统计新增中性色阈值和颜色联合分桶。1.11 引入 `cudaSessions` 和 `cudaRetune`，当前支持真人与动漫的归一化、新建图库和追加素材。1.10 向新建图库请求开放 `cropMode` 和 `cropDevice`。1.9 为归一化新增 `cropDevice`，1.8 新增 `cropMode`。1.7 从清理预览移除了 `tinyPath`、`lbpPath`，并从版本信息移除了 `featurePack`。依赖这些字段的客户端需要更新。图库版本仍为 1，缺少 `image_features` 的旧图库必须在新目录重建。
+当前源码 API 为 **1.16**，主版本保持 **1**。1.16 新增按图库文件编号的布局预览和异步拼接导出。1.15 允许图库追加请求携带 `cropMode`、`cropDevice`、`cudaSessions` 和 `cudaRetune`。1.14 新增可查询进度的异步图库操作和覆盖分析。1.13 移除了亮度扰动。从生成请求中删除 `colorAdjust` 和 `colorStrength`，从回导请求中删除 `brightnessJitter`，即使原值为 `false` 或 `0`。1.12 为图库统计新增中性色阈值和颜色联合分桶。1.11 引入 `cudaSessions` 和 `cudaRetune`，当前支持真人与动漫的归一化、新建图库和追加素材。1.10 向新建图库请求开放 `cropMode` 和 `cropDevice`。1.9 为归一化新增 `cropDevice`，1.8 新增 `cropMode`。1.7 从清理预览移除了 `tinyPath`、`lbpPath`，并从版本信息移除了 `featurePack`。依赖这些字段的客户端需要更新。图库版本仍为 1，缺少 `image_features` 的旧图库必须在新目录重建。
 
 API **1.15** accepts `cropMode`, `cropDevice`, `cudaSessions` and `cudaRetune` on library append requests. API **1.14** adds asynchronous library operations and coverage analysis with progress reporting. API **1.13** removes brightness jitter. Delete `colorAdjust` and `colorStrength` from mosaic requests and `brightnessJitter` from render requests, including when the old value is `false` or `0`. API **1.12** adds the neutral chroma threshold and joint color histograms to library statistics. API **1.11** introduces `cudaSessions` and `cudaRetune`, now available for real and anime modes in normalization, new library builds and append operations. API **1.10** accepts `cropMode` and `cropDevice` for new library builds. API **1.9** adds `cropDevice` to smart normalization. API **1.8** adds `cropMode` to normalization requests. API **1.7** removes `tinyPath` and `lbpPath` from purge preview entries and `featurePack` from version discovery. Rebuild file-backed libraries in a new directory.
 
@@ -283,9 +283,11 @@ An operation lock coordinates builds with library readers and maintenance. Busy 
 
 ### `POST /api/jobs/database`
 
-请求体为 `{"action":"stats","request":{"dbPath":"path/to/mosaicraft.db"}}`。可用的 `action` 为 `stats`、`health`、`usage`、`export` 和 `purge`。其中 `request` 使用对应同步接口的 JSON 参数，分别见 `/api/db/stats`、`/api/db/health`、`/api/db/usage`、`/api/db/usage/export`、`/api/db/purge`。
+请求体为 `{"action":"stats","request":{"dbPath":"path/to/mosaicraft.db"}}`。`stats`、`health`、`usage`、`export` 和 `purge` 使用相应同步接口的 JSON 参数，分别见 `/api/db/stats`、`/api/db/health`、`/api/db/usage`、`/api/db/usage/export`、`/api/db/purge`。
 
 响应为 HTTP 202。用返回的 `job.id` 查询任务详情和阶段进度，完成后从 `job.database[<action>]` 读取结果。
+
+图库拼接任务使用 `action: "stitch"`。`request` 必须提供布局预览返回的 `catalogId`、`outputPath` 和 `format`，可提供 `quality`、`pngLevel`、`thumbnail` 和 `overwrite`。成品和缩略图列在任务的 `artifacts` 中。
 
 ### `POST /api/jobs/mosaic-coverage`
 
@@ -459,6 +461,8 @@ Returns database size, LAB ranges, brightness buckets, and coverage gaps.
 `POST /api/mosaic/coverage` 接受标准生成参数。`coverage.target/library` 使用同一分桶。按补边后的目标工作图块平均 LAB L 和请求的 `lRange` 统计亮度候选。`minimumCandidates` 是每个区域的最小候选数，区域网格最多 256×256。
 
 `POST /api/db/catalog` 接受 `dbPath`、`sort`（`color`、`usage` 或 `similarity`）和相似度参照 `anchor`（素材 ID）。使用 `GET /api/db/catalog/{id}?offset=24` 翻页。缩略图通过 `GET /api/db/catalog/{id}/image/{asset}` 读取，`asset` 为素材 ID、连字符和把冒号换为连字符的 `version`。
+
+图库拼接预览使用 `sort: "number"`。可选择 `aspect`（正整数 `W:H`，默认 `1:1`）或 `columns`（正整数）。返回格数、原尺寸像素和各格式的预检结果。请求 `image/overview` 获取整库概览，或以 `image/{x}-{y}-{columns}-{rows}-{edge}` 获取局部 JPEG。区域坐标和大小以格为单位，`edge` 是预览长边的像素上限。
 
 ### `GET|POST /api/db/health`
 

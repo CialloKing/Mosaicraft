@@ -8,6 +8,7 @@
 #include "../core/FeatureUtils.h"
 #include "../core/FeatureIO.h"
 #include "../core/LibraryPaths.h"
+#include "../core/LibraryStitch.h"
 #include "../core/GridDuplicateCache.h"
 #include "../core/ImageCache.h"
 #include "../core/DesktopPreviewMemory.h"
@@ -2532,6 +2533,45 @@ TEST_CASE("optional preview uses final pixels and agrees across formats and outp
         }
     }
     CHECK(cv::norm(imreadUnicode(record.filePath), source, cv::NORM_INF) == 0);
+}
+
+TEST_CASE("library stitch preserves ordered native tiles and publishes the result together")
+{
+    TempWorkspace workspace;
+    auto build = makeBuildRequest(workspace);
+    build.normalizeWidth = 24;
+    build.normalizeHeight = 32;
+    for (int i = 0; i < 5; ++i)
+    {
+        requireWriteImage(workspace.inputDir() / (std::to_string(i) + ".png"),
+            cv::Mat(32, 24, CV_8UC3, cv::Scalar(i * 40, i * 20, 255 - i * 30)));
+    }
+    REQUIRE(BuildService().run(build).ok);
+    LibraryStitchRequest request;
+    request.dbPath = build.dbPath;
+    request.outputPath = utf8(workspace.mosaicPath());
+    request.layout.columns = 3;
+    request.thumbnail = true;
+    RuntimeContext runtime(false);
+    LibraryStitchLayout layout;
+    REQUIRE(exportLibraryStitch(request, runtime, &layout).ok);
+    REQUIRE(layout.ordered.size() == 5);
+    REQUIRE(runtime.snapshot().artifacts.size() == 2);
+    const auto main = imreadUnicode(request.outputPath);
+    REQUIRE(main.size() == cv::Size(72, 64));
+    for (int i = 0; i < 5; ++i)
+    {
+        const auto material = imreadUnicode(layout.ordered[i].filePath);
+        CHECK(cv::norm(main(cv::Rect(i % 3 * 24, i / 3 * 32, 24, 32)), material, cv::NORM_INF) == 0);
+    }
+    CHECK(cv::norm(main(cv::Rect(48, 32, 24, 32)),
+        cv::Mat(32, 24, CV_8UC3, cv::Scalar::all(kLibraryStitchBackground)), cv::NORM_INF) == 0);
+    REQUIRE(fs::remove(u8path(layout.ordered.back().filePath)));
+    request.overwrite = true;
+    RuntimeContext failed(false);
+    CHECK_FALSE(exportLibraryStitch(request, failed).ok);
+    CHECK(failed.snapshot().artifacts.empty());
+    CHECK(cv::norm(imreadUnicode(request.outputPath), main, cv::NORM_INF) == 0);
 }
 
 TEST_CASE("preview write failures preserve the closed main image")

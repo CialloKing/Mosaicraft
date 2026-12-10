@@ -317,6 +317,7 @@ add_library(mosaicraft_core SHARED
     core/MosaicPlanning.cpp
     core/MosaicSampling.cpp
     core/LibraryVisuals.cpp
+    core/LibraryStitch.cpp
     core/PreviewEvaluation.cpp
     core/MosaicMetrics.cpp
     core/NeighborhoodState.cpp

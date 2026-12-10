@@ -36,6 +36,7 @@ qt_add_library(MosaicraftDesktopLogic OBJECT
     LibraryPage/MainWindowLibraryReport.cpp
     LibraryPage/LibraryDialog.cpp
     LibraryPage/MainWindowLibraryPage.cpp
+    LibraryPage/MainWindowLibraryStitch.cpp
     MainWindowStartup.cpp
     Dialogs.cpp
     Dialogs.h

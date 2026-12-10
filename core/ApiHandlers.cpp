@@ -5,6 +5,7 @@
 #include "BatchProcessor.h"
 #include "MosaicPlanning.h"
 #include "LibraryVisuals.h"
+#include "LibraryStitch.h"
 #include "PreviewEvaluation.h"
 #include "HistoryStore.h"
 #include "UnicodeIO.h"
@@ -17,6 +18,7 @@
 #endif
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <exception>
 #include <charconv>
@@ -769,6 +771,22 @@ BrowserStore &browserStore()
 
 ApiResponse catalogPage(const LibraryBrowser &browser, size_t offset)
 {
+    if (browser.stitch)
+    {
+        const auto &layout = *browser.stitch;
+        auto formats = nlohmann::json::object();
+        for (const auto *format : {"png", "jpg", "webp", "tiff"})
+        {
+            detail::OutputPlan output;
+            std::string error;
+            planLibraryStitchOutput(layout, "gallery", format, output, error);
+            formats[format] = std::move(error);
+        }
+        return {200, apiOkJson("catalog", {{"id", browser.id}, {"total", layout.ordered.size()},
+            {"version", layout.version}, {"formats", std::move(formats)}, {"background", kLibraryStitchBackground},
+            {"rows", layout.rows}, {"columns", layout.columns}, {"tileWidth", layout.tileWidth},
+            {"tileHeight", layout.tileHeight}, {"width", layout.width()}, {"height", layout.height()}})};
+    }
     auto items = nlohmann::json::array();
     const auto total = browser.ordered.size();
     const auto count = offset < total ? std::min<size_t>(24, total - offset) : 0;
@@ -803,7 +821,7 @@ ApiResponse openCatalog(const std::string &body)
         return badRequest("catalog requires dbPath, sort and an optional positive anchor ID");
     }
     const auto sort = payload["sort"].get<std::string>();
-    if (sort != "color" && sort != "usage" && sort != "similarity")
+    if (sort != "color" && sort != "usage" && sort != "similarity" && sort != "number")
     {
         return badRequest("unknown catalog sort");
     }
@@ -814,13 +832,71 @@ ApiResponse openCatalog(const std::string &body)
         return resultResponse(400, ServiceResult::failure(1, "another catalog is being prepared", "library_busy"));
     }
     auto browser = std::make_shared<LibraryBrowser>();
-    const auto result = browseLibrary(payload["dbPath"].get<std::string>(), sort, payload.value("anchor", 0), *browser);
+    ServiceResult result;
+    const auto dbPath = payload["dbPath"].get<std::string>();
+    if (sort == "number")
+    {
+        if ((payload.contains("aspect") && (!payload["aspect"].is_string() || payload["aspect"] == "")) ||
+            (payload.contains("columns") && (!payload["columns"].is_number_integer() ||
+                                           payload["columns"] <= 0 || payload["columns"] > INT_MAX)))
+        {
+            return badRequest("sheet layout requires a W:H ratio or positive columns");
+        }
+        auto layout = std::make_shared<LibraryStitchLayout>();
+        result = planLibraryStitch(dbPath, {payload.value("aspect", std::string{}), payload.value("columns", 0)}, *layout);
+        browser->stitch = std::move(layout);
+        browser->stitchDbPath = dbPath;
+    }
+    else
+    {
+        result = browseLibrary(dbPath, sort, payload.value("anchor", 0), *browser);
+    }
     if (!result.ok)
     {
         return resultResponse(400, result);
     }
     browserStore().add(browser);
     return catalogPage(*browser, 0);
+}
+
+ApiResponse stitchCatalogImage(const LibraryStitchLayout &layout, const std::string &key)
+{
+    cv::Rect region(0, 0, layout.columns, layout.rows);
+    int edge = 1200;
+    if (key != "overview")
+    {
+        std::array<int *, 5> parts{&region.x, &region.y, &region.width, &region.height, &edge};
+        const char *start = key.data(), *end = start + key.size();
+        for (const auto value : parts)
+        {
+            const auto parsed = std::from_chars(start, end, *value);
+            const bool last = value == parts.back();
+            if (parsed.ec != std::errc{} || *value < 0 ||
+                (last ? parsed.ptr != end : parsed.ptr == end || *parsed.ptr != '-'))
+            {
+                return badRequest("invalid sheet region");
+            }
+            start = last ? end : parsed.ptr + 1;
+        }
+    }
+    try
+    {
+        const auto image = renderLibraryStitchPreview(layout, region, edge);
+        std::vector<unsigned char> jpeg;
+        if (!cv::imencode(".jpg", image, jpeg, {cv::IMWRITE_JPEG_QUALITY, 90}))
+        {
+            return previewImageNotFound();
+        }
+        return {200, apiOkJson(), {}, std::string(jpeg.begin(), jpeg.end())};
+    }
+    catch (const std::invalid_argument &error)
+    {
+        return badRequest(error.what());
+    }
+    catch (const std::exception &error)
+    {
+        return resultResponse(500, ServiceResult::failure(1, error.what(), "preview_failed"));
+    }
 }
 
 ApiResponse readCatalog(const ApiRequest &request)
@@ -838,6 +914,10 @@ ApiResponse readCatalog(const ApiRequest &request)
             return badRequest("invalid catalog offset");
         }
         return catalogPage(*browser, offset);
+    }
+    if (browser->stitch)
+    {
+        return stitchCatalogImage(*browser->stitch, request.artifactId);
     }
     int id = 0;
     const auto &key = request.artifactId;
@@ -1079,6 +1159,59 @@ static ApiResponse submitDatabaseJob(const std::string &body, JobManager &jobs)
         return ApiResponse{202, apiJobJson(snapshot)};
     };
     RequestError error;
+    if (action == "stitch")
+    {
+        const auto &options = fields["request"];
+        for (const auto *key : {"catalogId", "outputPath", "format"})
+        {
+            if (!options.contains(key) || !options[key].is_string() || options[key] == "")
+            {
+                return badRequest(std::string("library stitch requires ") + key);
+            }
+        }
+        for (const auto *flag : {"overwrite", "thumbnail"})
+        {
+            if (options.contains(flag) && !options[flag].is_boolean())
+            {
+                return badRequest(std::string(flag) + " must be a boolean");
+            }
+        }
+        if ((options.contains("quality") && (!options["quality"].is_number_integer() ||
+                                            options["quality"] < 1 || options["quality"] > 100)) ||
+            (options.contains("pngLevel") && (!options["pngLevel"].is_number_integer() ||
+                                             options["pngLevel"] < 1 || options["pngLevel"] > 9)))
+        {
+            return badRequest("quality must be 1..100 and pngLevel must be 1..9");
+        }
+        const auto browser = browserStore().get(options["catalogId"].get<std::string>());
+        if (!browser || !browser->stitch)
+        {
+            return badRequest("sheet preview expired; refresh the library layout");
+        }
+        LibraryStitchRequest request;
+        request.dbPath = browser->stitchDbPath;
+        request.version = browser->stitch->version;
+        request.layout.columns = browser->stitch->columns;
+        request.outputPath = options["outputPath"].get<std::string>();
+        request.format = options["format"].get<std::string>();
+        request.thumbnail = options.value("thumbnail", false);
+        request.overwrite = options.value("overwrite", false);
+        request.quality = options.value("quality", 100);
+        request.pngLevel = options.value("pngLevel", 6);
+        detail::OutputPlan output;
+        std::string message;
+        if (!planLibraryStitchOutput(*browser->stitch, request.outputPath, request.format, output, message))
+        {
+            return badRequest(message);
+        }
+        const auto id = jobs.submitResultJob("db-stitch", output.path, [request](RuntimeContext &runtime, nlohmann::json &)
+        {
+            return exportLibraryStitch(request, runtime);
+        });
+        JobSnapshot snapshot;
+        jobs.getJob(id, snapshot);
+        return {202, apiJobJson(snapshot)};
+    }
     if (action == "stats" || action == "health")
     {
         DatabaseRequest request;

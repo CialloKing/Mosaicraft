@@ -4,13 +4,14 @@ set(previewPickerScript "${CMAKE_CURRENT_SOURCE_DIR}/tools/command-builder/previ
 set(resultAnalysisScript "${CMAKE_CURRENT_SOURCE_DIR}/tools/command-builder/result-analysis.js")
 set(outputPlanningScript "${CMAKE_CURRENT_SOURCE_DIR}/tools/command-builder/output-planning.js")
 set(libraryVisualsScript "${CMAKE_CURRENT_SOURCE_DIR}/tools/command-builder/library-visuals.js")
+set(libraryStitchScript "${CMAKE_CURRENT_SOURCE_DIR}/tools/command-builder/library-stitch.js")
 set(previewInsightsScript "${CMAKE_CURRENT_SOURCE_DIR}/tools/command-builder/preview-insights.js")
 set(taskMetricsScript "${CMAKE_CURRENT_SOURCE_DIR}/tools/command-builder/task-metrics.js")
 set(comparisonScript "${CMAKE_CURRENT_SOURCE_DIR}/tools/command-builder/comparison.js")
 set(localPathScript "${CMAKE_CURRENT_SOURCE_DIR}/tools/command-builder/local-path-browser.js")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${commandShellScript}" "${previewScript}" "${previewPickerScript}" "${resultAnalysisScript}"
-    "${outputPlanningScript}" "${libraryVisualsScript}" "${previewInsightsScript}" "${taskMetricsScript}"
+    "${outputPlanningScript}" "${libraryVisualsScript}" "${libraryStitchScript}" "${previewInsightsScript}" "${taskMetricsScript}"
     "${comparisonScript}" "${localPathScript}")
 file(READ "${commandShellScript}" commandShellUiScript)
 file(READ "${previewScript}" interactivePreviewScript)
@@ -18,6 +19,7 @@ file(READ "${previewPickerScript}" interactivePreviewPickerScript)
 file(READ "${resultAnalysisScript}" taskResultAnalysisScript)
 file(READ "${outputPlanningScript}" mosaicOutputPlanningScript)
 file(READ "${libraryVisualsScript}" libraryVisualsUiScript)
+file(READ "${libraryStitchScript}" libraryStitchUiScript)
 file(READ "${previewInsightsScript}" mosaicPreviewInsightsScript)
 file(READ "${taskMetricsScript}" taskMetricsUiScript)
 file(READ "${comparisonScript}" comparisonUiScript)

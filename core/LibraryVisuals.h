@@ -5,6 +5,7 @@
 
 namespace mosaicraft
 {
+struct LibraryStitchLayout;
 struct MosaicCoverage
 {
     ColorDistribution target, library;
@@ -24,6 +25,8 @@ struct LibraryBrowser
     std::unordered_map<int, int> tiles;
     std::unordered_map<int, double> distances;
     uint64_t version = 0;
+    std::string stitchDbPath;
+    std::shared_ptr<const LibraryStitchLayout> stitch;
 };
 
 ServiceResult browseLibrary(const std::string &dbPath, const std::string &sort, int anchor, LibraryBrowser &browser);

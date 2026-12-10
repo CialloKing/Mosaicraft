@@ -15,6 +15,10 @@
 <context>
     <name>LibraryWindow</name>
     <message>
+        <source>预览与拼接导出…</source>
+        <translation>Preview and Stitch Export…</translation>
+    </message>
+    <message>
         <source>亮度 L* 与色系覆盖</source>
         <translation>L* Lightness and Hue Coverage</translation>
     </message>
@@ -2006,6 +2010,89 @@ A local Qt Widgets workspace.</translation>
     <message>
         <source>目录“%1”已登记为图库“%2”。</source>
         <translation>Folder "%1" is already registered as library "%2".</translation>
+    </message>
+</context>
+<context>
+    <name>LibraryStitchDialog</name>
+    <message>
+        <source>图库预览与拼接导出</source>
+        <translation>Library Preview and Stitch Export</translation>
+    </message>
+    <message>
+        <source>自定义比例</source>
+        <translation>Custom Aspect Ratio</translation>
+    </message>
+    <message>
+        <source>自定义列数</source>
+        <translation>Custom Columns</translation>
+    </message>
+    <message>
+        <source>布局</source>
+        <translation>Layout</translation>
+    </message>
+    <message>
+        <source>适应窗口</source>
+        <translation>Fit to Window</translation>
+    </message>
+    <message>
+        <source>按实际像素显示</source>
+        <translation>Show Actual Pixels</translation>
+    </message>
+    <message>
+        <source>质量</source>
+        <translation>Quality</translation>
+    </message>
+    <message>
+        <source>压缩级别</source>
+        <translation>Compression Level</translation>
+    </message>
+    <message>
+        <source>保存结果预览图</source>
+        <translation>Save Result Thumbnail</translation>
+    </message>
+    <message>
+        <source>导出格式</source>
+        <translation>Export Format</translation>
+    </message>
+    <message>
+        <source>导出…</source>
+        <translation>Export…</translation>
+    </message>
+    <message>
+        <source>关闭</source>
+        <translation>Close</translation>
+    </message>
+    <message>
+        <source>正在取消导出…</source>
+        <translation>Canceling export…</translation>
+    </message>
+    <message>
+        <source>正在读取图库…</source>
+        <translation>Reading the library…</translation>
+    </message>
+    <message>
+        <source>%L1 张 · %L2 列 × %L3 行 · %L4 × %L5 像素</source>
+        <translation>%L1 images · %L2 columns × %L3 rows · %L4 × %L5 pixels</translation>
+    </message>
+    <message>
+        <source>保存图库拼接图</source>
+        <translation>Save Stitched Library Image</translation>
+    </message>
+    <message>
+        <source>输出文件已存在。替换现有文件？</source>
+        <translation>The output already exists. Replace the existing file?</translation>
+    </message>
+    <message>
+        <source>已保存拼接图。</source>
+        <translation>Stitched image saved.</translation>
+    </message>
+    <message>
+        <source>取消导出</source>
+        <translation>Cancel Export</translation>
+    </message>
+    <message>
+        <source>正在导出图库拼接图…</source>
+        <translation>Exporting the stitched library image…</translation>
     </message>
 </context>
 </TS>

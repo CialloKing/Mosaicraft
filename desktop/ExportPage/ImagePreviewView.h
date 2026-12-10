@@ -16,6 +16,7 @@ public:
     explicit ImagePreviewView(QWidget *parent = nullptr);
     void setImage(const QPixmap &pixmap);
     void setPreview(std::shared_ptr<PreviewImage> preview);
+    void setCanvasItem(QGraphicsItem *canvas);
     bool hasImage() const { return item != nullptr; }
     void fitImage();
     void actualSize();
@@ -31,11 +32,11 @@ protected:
     void keyPressEvent(QKeyEvent *event) override;
 
 private:
-    void setItem(CanvasImageItem *next);
+    void setItem(QGraphicsItem *next);
     void zoomAt(qreal factor, QPoint anchor);
     qreal fitScale() const;
 
-    CanvasImageItem *item = nullptr;
+    QGraphicsItem *item = nullptr;
     std::shared_ptr<PreviewImage> tiled;
     qint64 pixmapKey = 0;
     bool fitting = true;
