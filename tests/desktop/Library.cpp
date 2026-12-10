@@ -263,7 +263,10 @@ int DesktopSmokeWindow::library()
     stitch->findChild<QCheckBox *>("libraryStitchThumbnail")->setChecked(true);
     const auto stitchPath = root.filePath("library-stitch.png");
     const auto thumbPath = root.filePath("library-stitch_preview.jpg");
-    if (!require(waitUntil([&]
+    // 真实窗口平台也使用可由测试填写文件名的 Qt 对话框。
+    const auto nativeDialogsDisabled = QApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
+    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+    const bool stitched = waitUntil([&]
     {
         QTimer::singleShot(0, this, [&]
         {
@@ -274,7 +277,9 @@ int DesktopSmokeWindow::library()
             }
         });
         stitchExport->click();
-    }, [&] { return stitchExport->isEnabled() && QFileInfo::exists(stitchPath); }) &&
+    }, [&] { return stitchExport->isEnabled() && QFileInfo::exists(stitchPath); });
+    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDialogsDisabled);
+    if (!require(stitched &&
                  QImage(stitchPath).size() == QSize(360, 640) &&
                  QImage(stitchPath).pixelColor(270, 480) == QColor(64, 64, 64) &&
                  QFileInfo::exists(thumbPath), "Qt exports the preview layout, its blank slot and the thumbnail"))
