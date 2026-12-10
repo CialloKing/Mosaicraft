@@ -20,6 +20,10 @@
 #include <QTimer>
 #include <QWheelEvent>
 
+#include <chrono>
+#include <memory>
+#include <thread>
+
 namespace
 {
 QImage previewOverview(PreviewImage &preview)
@@ -42,6 +46,41 @@ void scrollPreview(QGraphicsView *view)
 
 int DesktopSmokeWindow::exportImageFormats()
 {
+    struct ClockCheck
+    {
+        bool finished = false;
+        int updates = 0;
+        double elapsed = 0;
+    };
+    const auto clock = std::make_shared<ClockCheck>();
+    const bool clockFinished = waitUntil([&]
+    {
+        tasks.submit([](auto &, auto &runtime) -> DesktopTaskResult
+        {
+            runtime.stage("encoding_output");
+            // 模拟 AVIF 在同一阶段不再发送进度事件。
+            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+            return mosaicraft::ServiceResult::success();
+        }, [clock](quint64, DesktopTaskResult)
+        {
+            clock->finished = true;
+        },
+        [clock](quint64, const auto &progress)
+        {
+            if (progress.stage == "encoding_output" && progress.elapsedSeconds > clock->elapsed)
+            {
+                ++clock->updates;
+                clock->elapsed = progress.elapsedSeconds;
+            }
+        });
+    }, [clock]
+    {
+        return clock->finished;
+    });
+    if (!require(clockFinished && clock->updates >= 2 && clock->elapsed >= 0.2, "idle encoding updates the task clock"))
+    {
+        return 1;
+    }
     if (!prepareLibrary())
     {
         return 1;
@@ -60,6 +99,15 @@ int DesktopSmokeWindow::exportImageFormats()
             return 1;
         }
         ui->outputFormat->setCurrentIndex(index);
+        if (format == "jxl")
+        {
+            if (!require(!ui->outputJxlEffort->isHidden() && ui->outputJxlEffort->value() == 3,
+                         "JPEG XL effort is editable and defaults to 3"))
+            {
+                return 1;
+            }
+            ui->outputJxlEffort->setValue(4);
+        }
         ui->outputPath->setText(path);
         const bool finished = waitForWork([&] { exportDocument(); });
         const auto &result = documents[activeDocument];

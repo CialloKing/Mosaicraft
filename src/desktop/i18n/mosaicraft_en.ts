@@ -266,6 +266,14 @@
         <translation>artifacts</translation>
     </message>
     <message>
+        <source>个 8×8 块</source>
+        <translation>8×8 blocks</translation>
+    </message>
+    <message>
+        <source>JPEG XL 已读取</source>
+        <translation>JPEG XL input</translation>
+    </message>
+    <message>
         <source>正在读取素材编号…</source>
         <translation>Reading library records…</translation>
     </message>
@@ -1092,6 +1100,10 @@
     <message>
         <source>质量（100 为无损）</source>
         <translation>Quality (100 is lossless)</translation>
+    </message>
+    <message>
+        <source>JPEG XL 编码力度</source>
+        <translation>JPEG XL encoding effort</translation>
     </message>
     <message>
         <source>需抽样</source>

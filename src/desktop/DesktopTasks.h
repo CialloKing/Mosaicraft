@@ -7,11 +7,13 @@
 #include "compute/ComputeBackend.h"
 
 #include <condition_variable>
+#include <chrono>
 #include <deque>
 #include <thread>
 #include <variant>
 
 #include <QJsonObject>
+#include <QTimer>
 #include <QtGlobal>
 
 class QObject;
@@ -69,6 +71,8 @@ private:
         Diagnostic diagnostic;
         Completion done;
         std::optional<DesktopTaskRecord> record;
+        std::chrono::steady_clock::time_point started;
+        mosaicraft::ProgressSnapshot latestProgress;
     };
 
     void run();
@@ -82,6 +86,7 @@ private:
     std::shared_ptr<Task> m_active;
     quint64 m_nextId = 0;
     bool m_stopping = false;
+    QTimer m_progressTimer;
     std::thread m_worker;
 };
 

@@ -153,13 +153,14 @@ void MainWindow::showTaskProgress(quint64 id, const mosaicraft::ProgressSnapshot
     {
         {"normalization", tr("归一化")}, {"features", tr("特征处理")},
         {"matching", tr("匹配")}, {"database_write", tr("数据库写入")},
-        {"index_vectors", tr("整理特征向量")}, {"index_entries", tr("插入索引向量")}
+        {"index_vectors", tr("整理特征向量")}, {"index_entries", tr("插入索引向量")},
+        {"jxl_blocks", tr("JPEG XL 已读取")}
     };
     const QHash<QString, QString> units
     {
         {"images", tr("张")}, {"tiles", tr("块")}, {"rows", tr("行")},
         {"files", tr("个文件")}, {"assets", tr("项资源")}, {"records", tr("条记录")},
-        {"artifacts", tr("个产物")}
+        {"artifacts", tr("个产物")}, {"jxl_blocks", tr("个 8×8 块")}
     };
     QStringList counts;
     for (const auto &item : activities)
@@ -195,6 +196,7 @@ void MainWindow::showTaskProgress(quint64 id, const mosaicraft::ProgressSnapshot
         counts.append(label.isEmpty() ? count : tr("%1 %2").arg(label, count));
     }
     const auto percent = progress.stagePercent();
+    const auto elapsed = tr("已耗时 %1 秒").arg(QLocale().toString(progress.elapsedSeconds, 'f', 1));
     const auto detail = counts.join(QStringLiteral(" · "));
     if (startup || summary)
     {
@@ -215,7 +217,8 @@ void MainWindow::showTaskProgress(quint64 id, const mosaicraft::ProgressSnapshot
                     .arg(startupChecksCompleted).arg(total)
                     .arg(percentText(100.0 * startupChecksCompleted / total), entry->name, stage);
             }
-            backgroundProgressLabel->setText(detail.isEmpty() ? text : tr("%1 · %2").arg(text, detail));
+            backgroundProgressLabel->setText(detail.isEmpty() ? tr("%1 · %2").arg(text, elapsed)
+                                                               : tr("%1 · %2 · %3").arg(text, detail, elapsed));
             setProgressBar(backgroundProgressBar, backgroundProgressPercent, percent);
             statusBar()->show();
         }
@@ -225,10 +228,7 @@ void MainWindow::showTaskProgress(quint64 id, const mosaicraft::ProgressSnapshot
     {
         taskMessage->setText(stage);
     }
-    if (progress.stageIndex > 0)
-    {
-        counts.append(tr("已耗时 %1 秒").arg(QLocale().toString(progress.elapsedSeconds, 'f', 1)));
-    }
+    counts.append(elapsed);
     taskCounts->setText(counts.join('\n'));
     taskCounts->setVisible(!counts.isEmpty());
     setProgressBar(taskProgress, taskProgressPercent, percent);
@@ -237,6 +237,8 @@ void MainWindow::showTaskProgress(quint64 id, const mosaicraft::ProgressSnapshot
     {
         setProgressBar(ui->exportProgress, ui->exportProgressPercent, percent);
         ui->summaryState->setText(detail.isEmpty() ? taskMessage->text() : tr("%1 · %2").arg(taskMessage->text(), detail));
+        ui->exportElapsed->setText(elapsed);
+        ui->exportElapsed->show();
     }
 }
 

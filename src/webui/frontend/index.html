@@ -214,6 +214,7 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
 .task-progress progress { display: block; width: 100%; height: 8px; margin: 3px 0 8px; }
 .progress-caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; }
 .progress-caption > span:last-child { color: var(--fg2); font-variant-numeric: tabular-nums; }
+.progress-elapsed { display: block; color: var(--fg2); font-variant-numeric: tabular-nums; }
 .task-progress progress::-webkit-progress-bar { background: var(--border); border-radius: 6px; }
 .task-progress progress::-webkit-progress-value { background: var(--accent); border-radius: 6px; }
 .task-progress progress::-moz-progress-bar { background: var(--accent); border-radius: 6px; }
@@ -438,6 +439,7 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
     <div class="row">
       <div class="field"><label>输出格式 --format</label><select id="m-format" title="自动：输出后缀优先，否则使用输入后缀"><option value="">自动：输出后缀优先，否则使用输入后缀</option><option value="jpg">JPG</option><option value="png">PNG</option><option value="webp">WebP</option><option value="tiff">TIFF</option><option value="jxl">JPEG XL</option><option value="avif">AVIF</option></select></div>
       <div class="field"><label for="m-quality">编码质量 --quality</label><input type="number" id="m-quality" value="100" min="1" max="100" title="JPEG XL 和 AVIF 的 100 为无损"></div>
+      <div class="field" id="m-jxl-effort-row" hidden><label for="m-jxl-effort">JPEG XL 编码力度</label><input type="number" id="m-jxl-effort" min="1" max="10" placeholder="3"></div>
       <div class="field"><label>PNG 压缩级别 --png-compression</label><select id="m-pnglevel"><option value="">默认(6)</option><option value="1">1 最快</option><option value="3">3 平衡</option><option value="6">6 较小</option><option value="9">9 最小</option></select></div>
       <div class="field"><label>写入模式 --write-mode</label><select id="m-writemode"><option value="">auto(自动)</option><option value="stream">stream(流式低内存)</option><option value="batch">batch(全量缓冲)</option></select></div>
     </div>
@@ -759,6 +761,7 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
     <div class="field"><label>工程种子</label><input id="r-seed" type="number" min="0" max="4294967295" placeholder="继承工程"></div>
     <div class="field"><label>线程上限</label><input id="r-threads" type="number" min="0" max="256" value="0"></div>
     <div class="field"><label for="r-quality">编码质量</label><input id="r-quality" type="number" min="1" max="100" placeholder="100" title="JPEG XL 和 AVIF 的 100 为无损"></div>
+    <div class="field" id="r-jxl-effort-row" hidden><label for="r-jxl-effort">JPEG XL 编码力度</label><input type="number" id="r-jxl-effort" min="1" max="10" placeholder="3"></div>
     <div class="field"><label>PNG 压缩</label><input id="r-png" type="number" min="1" max="9" placeholder="6"></div>
     <div class="field"><label>写入模式</label><select id="r-write"><option value="">自动</option><option value="stream">流式</option><option value="batch">全量</option></select></div>
     </div><div class="chk-row"><label><input id="r-thumbnail" type="checkbox">附加单图缩略图</label><label><input id="r-overwrite" type="checkbox">覆盖已有输出</label><label><input id="r-deep" type="checkbox">深度检查</label></div>
@@ -1426,7 +1429,8 @@ async function runResultJob(endpoint, request, type, status) {
     let job = data.job;
     let failures = 0;
     while (job.state === 'queued' || job.state === 'running') {
-      showProgress(progress, failures ? null : job.progress, failures ? '正在重新连接 · ' + label : label);
+      showProgress(progress, failures ? null : job.progress, failures ? '正在重新连接 · ' + label : label,
+        job.jobElapsedSeconds ?? job.progress?.elapsedSeconds, job.state);
       await new Promise(resolve => setTimeout(resolve, failures ? 1000 : 350));
       const next = await getJson(path);
       if (!next.ok || !next.job) {
@@ -2010,6 +2014,7 @@ function buildMosaicPayload(previewOnly = false) {
     if (payload.outputMode === 'image') {
       setIfValue(payload, 'format', 'm-format');
       setIfValue(payload, 'writeMode', 'm-writemode');
+      if (usesJxl('m')) setIfNumber(payload, 'jxlEffort', 'm-jxl-effort', 'JPEG XL 编码力度', {integer:true,min:1,max:10});
       setIfNumber(payload, 'pngLevel', 'm-pnglevel', 'PNG 压缩级别', { integer: true, min: 1, max: 9 });
       if (!document.getElementById('m-preview').disabled) setIfChecked(payload, 'generatePreview', 'm-preview');
     }
@@ -2037,6 +2042,11 @@ function buildMosaicPayload(previewOnly = false) {
   return payload;
 }
 
+function usesJxl(prefix) {
+  const suffix = id => /\.(jxl|avif|png|jpe?g|webp|tiff?)$/i.exec(val(id))?.[1].toLowerCase();
+  return (val(prefix + '-format') || suffix(prefix + '-output') || (prefix === 'm' && suffix('m-input'))) === 'jxl';
+}
+
 function buildProjectPayload() {
   const payload = {projectPath:requireValue('r-project', '工程路径')};
   const action = val('r-action');
@@ -2055,6 +2065,7 @@ function buildProjectPayload() {
     setIfNumber(payload, 'quality', 'r-quality', '编码质量', {integer:true,min:1,max:100});
     if (payload.outputMode === 'image') {
       setIfValue(payload, 'format', 'r-format'); setIfValue(payload, 'writeMode', 'r-write');
+      if (usesJxl('r')) setIfNumber(payload, 'jxlEffort', 'r-jxl-effort', 'JPEG XL 编码力度', {integer:true,min:1,max:10});
       setIfNumber(payload, 'pngLevel', 'r-png', 'PNG 压缩', {integer:true,min:1,max:9});
       setIfChecked(payload, 'generatePreview', 'r-thumbnail');
     }
@@ -2362,23 +2373,49 @@ function progressStageLabel(stage, fallback) {
 
 const ACTIVITY_LABELS = {
   normalization: '归一化（含跳过）', features: '特征处理（含跳过）', database_write: '写入数据库',
-  source_files: '已发现素材', matching: '匹配', output_rows: '输出行', tiles: '图块',
+  source_files: '已发现素材', matching: '匹配', output_rows: '输出行', tiles: '图块', jxl_blocks: 'JPEG XL 已读取',
   index_entries: '索引条目', compared_tiles: '已比较格子', sample_regions: '样本区域',
   index_vectors: '索引向量', assets: '素材', resources: '资源文件',
   analyzed_colors: '已汇总颜色', exported_assets: '已处理素材', checked_orphans: '已检查素材',
   coverage_rows: '已分析目标行', comparison_rows: '已绘制行', analysis_examples: '已生成分析样例',
   thumbnails: '已加载'
 };
-const PROGRESS_UNITS = {images:'张', tiles:'格', rows:'行', files:'个文件', records:'条', assets:'份', regions:'个区域'};
+const PROGRESS_UNITS = {images:'张', tiles:'格', rows:'行', files:'个文件', records:'条', assets:'份', regions:'个区域', jxl_blocks:'个 8×8 块'};
+
+const progressClocks = new WeakMap();
+function updateProgressTime(label, now) {
+  if (!label.dataset.progressElapsed) label.dataset.progressElapsed = now;
+  const elapsed = Math.floor(Math.max(0, now - Number(label.dataset.progressElapsed)) / 100) / 10;
+  const text = '已耗时 ' + elapsed.toFixed(1) + ' 秒';
+  if (label.textContent !== text) label.textContent = text;
+}
+function syncProgressTime(container, elapsed, key = '') {
+  const label = container.querySelector('[data-progress-elapsed]');
+  if (!label) {
+    progressClocks.delete(container);
+    return;
+  }
+  const now = performance.now();
+  const estimate = now - (Number.isFinite(elapsed) ? Math.max(0, elapsed) * 1000 : 0);
+  const previous = progressClocks.get(container);
+  const start = previous?.key === key ? Math.min(previous.start, estimate) : estimate;
+  progressClocks.set(container, {key, start});
+  label.dataset.progressElapsed = start;
+  updateProgressTime(label, now);
+}
+// 只刷新计时数字，保留进度状态、详情展开和网络轮询频率。
+setInterval(() => {
+  const now = performance.now();
+  for (const label of document.querySelectorAll('[data-progress-elapsed]')) updateProgressTime(label, now);
+}, 100);
 
 function progressContent(progress, fallback, active = true) {
   const stage = progressStageLabel(progress?.stage, fallback);
-  const elapsed = progress?.elapsedSeconds;
-  const summary = '<strong>' + escapeHtml(stage) + '</strong>' +
-    (active && Number.isFinite(elapsed) && elapsed >= 1 ? ' · ' + Math.floor(elapsed) + ' 秒' : '');
+  const summary = '<strong>' + escapeHtml(stage) + '</strong>';
+  const clock = active ? '<span class="progress-elapsed" data-progress-elapsed>已耗时 0.0 秒</span>' : '';
   const activities = progress?.activities ?? [];
   if (!activities.length) {
-    return summary + (active ? '<progress aria-label="' + escapeHtml(stage) + '"></progress>' : '');
+    return summary + (active ? '<progress aria-label="' + escapeHtml(stage) + '"></progress>' : '') + clock;
   }
   return summary + activities.map(item => {
     const label = Object.hasOwn(ACTIVITY_LABELS, item.id) ? ACTIVITY_LABELS[item.id] : progressStageLabel(item.id, stage);
@@ -2401,16 +2438,17 @@ function progressContent(progress, fallback, active = true) {
       : active ? '<progress' : '';
     return '<div class="progress-caption"><span>' + escapeHtml(label) + '</span><span>' + escapeHtml(detail) +
       '</span></div>' + (meter ? meter + ' aria-label="' + escapeHtml(label) + '"></progress>' : '');
-  }).join('');
+  }).join('') + clock;
 }
 
-function showProgress(element, progress, fallback = '') {
+function showProgress(element, progress, fallback = '', elapsed = progress?.elapsedSeconds, key = '') {
   const html = fallback ? progressContent(progress, fallback) : '';
   element.hidden = !html;
   if (element.progressHtml !== html) {
     element.innerHTML = html;
     element.progressHtml = html;
   }
+  syncProgressTime(element, elapsed, key);
 }
 const DIAGNOSTIC_HINTS = {
   invalid_argument: '检查标记的参数后重新提交。', input_unreadable: '检查输入路径、文件是否存在，以及是否可以读取。',
@@ -2581,6 +2619,8 @@ function renderTaskArea() {
     if (nextLog && top !== null) nextLog.scrollTop = top;
     taskStore.rendered = html;
   }
+  syncProgressTime(detail, job?.jobElapsedSeconds ?? job?.progress?.elapsedSeconds,
+    job ? taskStore.sessionId + ':' + job.id + ':' + job.state : '');
   renderTaskAnalysis(job);
   taskHistory.update();
 }
@@ -2617,7 +2657,8 @@ Object.assign(FORM_FIELDS.build, {backend:'b-backend',device:'b-device',jpgQuali
   webpQuality:'b-webp-quality',pngLevel:'b-png-level'});
 delete FORM_FIELDS.build.appendMode;
 delete FORM_FIELDS.build.normalizeOnly;
-FORM_FIELDS.project = {projectPath:'r-project',outputPath:'r-output',outputMode:'r-mode',format:'r-format',overlayStrength:'r-blend',seed:'r-seed',threads:'r-threads',quality:'r-quality',pngLevel:'r-png',writeMode:'r-write',generatePreview:'r-thumbnail',overwrite:'r-overwrite',deep:'r-deep'};
+FORM_FIELDS.mosaic.jxlEffort = 'm-jxl-effort';
+FORM_FIELDS.project = {projectPath:'r-project',outputPath:'r-output',outputMode:'r-mode',format:'r-format',overlayStrength:'r-blend',seed:'r-seed',threads:'r-threads',quality:'r-quality',jxlEffort:'r-jxl-effort',pngLevel:'r-png',writeMode:'r-write',generatePreview:'r-thumbnail',overwrite:'r-overwrite',deep:'r-deep'};
 function restoreDevice(id, value) {
   const selector = document.getElementById(id);
   if (typeof value !== 'string' || !/^(auto|cpu|(cuda|vulkan|metal):[0-9]+)$/.test(value)) value = 'auto';
@@ -2884,13 +2925,15 @@ function syncPreviewOption() {
   const projectMode = val('r-mode'), action = val('r-action');
   for (const id of ['r-format','r-png','r-write','r-thumbnail']) document.getElementById(id).disabled = projectMode !== 'image' || action !== 'render';
   document.getElementById('r-quality').disabled = projectMode === 'html' || action !== 'render';
+  document.getElementById('m-jxl-effort-row').hidden = incompatible || !usesJxl('m');
+  document.getElementById('r-jxl-effort-row').hidden = projectMode !== 'image' || action !== 'render' || !usesJxl('r');
   for (const id of ['m-format','m-pnglevel','m-writemode']) document.getElementById(id).disabled = incompatible;
   const unsupported = serverAvailable && !hasFeature('result-preview');
   document.getElementById('format-policy-hint').textContent = incompatible
     ? '目录输出包含全部产物。HTML 复制唯一素材，可离线浏览及回导；Deep Zoom 和分块使用 JPEG。'
     : serverAvailable && !hasFeature('output-format-policy')
     ? '当前服务使用旧版格式规则；新格式优先级与超限适配需要更新服务。'
-    : ({jxl: 'JPEG XL 按矩形合成和编码，保留完整尺寸。',
+    : ({jxl: 'JPEG XL 保留完整尺寸，自动按可用内存选择内部缓冲或可定位的流式输出。',
         avif: 'AVIF 保留原尺寸，超过编码尺寸或内存预算时停止导出。'}[val('m-format')] ||
        '自动推导的 JPG/WebP 超限时改存 PNG，保留完整尺寸；显式选择 JPG/WebP 时缩小输出 Tile。');
   preview.disabled = incompatible || unsupported;

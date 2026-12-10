@@ -16,6 +16,25 @@ DesktopTasks::DesktopTasks(QObject &receiver, const QString &historyPath)
     : m_receiver(receiver), m_history(std::filesystem::path(historyPath.toStdWString())),
       m_sessionId(QUuid::createUuid().toString(QUuid::WithoutBraces).toStdString()), m_worker(&DesktopTasks::run, this)
 {
+    m_progressTimer.setTimerType(Qt::PreciseTimer);
+    QObject::connect(&m_progressTimer, &QTimer::timeout, &m_receiver, [this]()
+    {
+        std::shared_ptr<Task> task;
+        ProgressSnapshot progress;
+        {
+            std::lock_guard lock(m_mutex);
+            if (!m_active || !m_active->progress)
+            {
+                return;
+            }
+            task = m_active;
+            progress = task->latestProgress;
+        }
+        // 编码器长时间不发进度时，界面仍从任务启动时间更新计时。
+        progress.elapsedSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - task->started).count();
+        task->progress(task->id, progress);
+    });
+    m_progressTimer.start(100);
 }
 
 DesktopTasks::~DesktopTasks()
@@ -132,10 +151,11 @@ void DesktopTasks::run()
             auto &queue = m_foreground.empty() ? m_background : m_foreground;
             task = m_active = std::move(queue.front());
             queue.pop_front();
+            task->started = std::chrono::steady_clock::now();
         }
 
         auto *record = task->record ? &*task->record : nullptr;
-        const auto started = std::chrono::steady_clock::now();
+        const auto started = task->started;
         if (record)
         {
             record->job.startedAt = std::chrono::system_clock::now();
@@ -152,11 +172,8 @@ void DesktopTasks::run()
             }
             if (task->progress)
             {
-                QMetaObject::invokeMethod(&m_receiver, [task, progress]
-                {
-                    task->progress(task->id, progress);
-                },
-                                          Qt::QueuedConnection);
+                std::lock_guard lock(m_mutex);
+                task->latestProgress = progress;
             }
         }, &task->canceled, [&](const mosaicraft::Diagnostic &event)
         {

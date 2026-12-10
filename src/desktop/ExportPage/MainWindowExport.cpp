@@ -46,7 +46,8 @@ void MainWindow::setupExport()
     initializeCombo(ui->writeMode, {"auto", "stream", "batch"});
 
     fields += {ui->outputMode,
-               ui->outputPath, ui->outputFormat, ui->outputQuality, ui->outputPng, ui->writeMode, ui->exportThumbnail,
+               ui->outputPath, ui->outputFormat, ui->outputQuality, ui->outputPng, ui->outputJxlEffort,
+               ui->writeMode, ui->exportThumbnail,
                ui->allowOverwrite, ui->targetBlend, ui->analyzeExport, ui->benchmarkExport,
                ui->monitorExport};
 
@@ -127,6 +128,7 @@ void MainWindow::updateOutputControls()
     const bool fixedWriter = image && mosaicraft::detail::isSingleImageOnlyFormat(format.toStdString());
     const bool quality = !html && (!image || format == "jpg" || format == "webp" || fixedWriter);
     const bool png = image && format == "png";
+    const bool jxl = image && format == "jxl";
     ui->encodingCard->setVisible(!html);
     ui->formatLabel->setVisible(image);
     ui->outputFormat->setVisible(image);
@@ -136,8 +138,10 @@ void MainWindow::updateOutputControls()
     ui->outputQuality->setVisible(quality);
     ui->pngLabel->setVisible(png);
     ui->outputPng->setVisible(png);
-    ui->writeModeLabel->setVisible(image && !fixedWriter);
-    ui->writeMode->setVisible(image && !fixedWriter);
+    ui->jxlEffortLabel->setVisible(jxl);
+    ui->outputJxlEffort->setVisible(jxl);
+    ui->writeModeLabel->setVisible(image && format != "avif");
+    ui->writeMode->setVisible(image && format != "avif");
     ui->exportThumbnail->setVisible(image);
     ui->analyzeExport->setVisible(!portable);
     ui->outputPath->setPlaceholderText(QDir::toNativeSeparators(suggestedOutput()));
@@ -158,6 +162,7 @@ void MainWindow::updateOutputControls()
     }
     else
     {
+        ui->exportElapsed->hide();
         ui->exportProgress->setRange(0, 1);
         ui->exportProgress->setValue(document && document->exportSucceeded ? 1 : 0);
         ui->exportProgressPercent->setText(document && document->exportSucceeded ? QStringLiteral("100%") : QString{});
@@ -316,6 +321,10 @@ void MainWindow::applyEncodingOptions(mosaicraft::MosaicEngine::Config &config) 
         config.formatExplicit = !config.outputFormat.empty();
         config.writeMode = ui->writeMode->currentData().toString().toStdString();
         config.generatePreview = ui->exportThumbnail->isChecked();
+        if (config.outputFormat == "jxl")
+        {
+            config.jxlEffort = ui->outputJxlEffort->value();
+        }
         if (config.outputFormat == "png")
         {
             config.pngCompressionLevel = ui->outputPng->value();
