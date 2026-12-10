@@ -6,23 +6,24 @@
 
 ## 构建和测试
 
-```sh
-# 编译产品目标
-cmake --build build/dev-cpu --config Release --parallel 4
+日常产品构建使用 `cmake --build build/dev-cpu --config Release --parallel 4`。核心逻辑修改按行为选择测试程序与用例。以下 Windows 命令只验证输出格式优先级。
 
-# 核心 C++ 改动时，单独构建并运行相关测试
-cmake --build build/dev-cpu --config Release --target mosaicraft_tests mosaicraft_regression_tests --parallel 4
-ctest --test-dir build/dev-cpu -C Release -R '^(mosaicraft_tests|mosaicraft_regression_tests)$' --output-on-failure
+```powershell
+cmake --build build/dev-cpu --config Release --target mosaicraft_tests --parallel 4
+./build/dev-cpu/Release/bin/mosaicraft_tests.exe --test-case='output format priority retains request intent and filenames'
 ```
+
+修改匹配前的尺寸换算流程时，选 `mosaicraft_regression_tests` 目标，对应筛选项为 `--test-case='target size resolves pixel and percentage requests before matching'`。两套程序均可用 `--list-test-cases` 查看名称，筛选后检查输出的实际运行用例数。Linux/macOS 使用同目录下无 `.exe` 后缀的程序。
 
 - **默认产物**：普通配置生成 `mosaicraft`（CLI）与 `MosaicraftWebUI`；桌面配置（`-DDESKTOP=ON`）生成进程内调用核心库的 `MosaicraftDesktop` 与独立 `mosaicraft` CLI（加 `-DDESKTOP_WEBUI=ON` 可同时构建 Web UI）。产物位于 `<构建目录>/Release/bin`（macOS 桌面端为 `MosaicraftDesktop.app`）。
 - **测试范围**：按改动选择构建目标和 CTest 项，不必每次都构建 `mosaicraft_test_targets` 或运行完整 CTest。各项检查及完整本地复现命令见 [CLI 与 CI 自动化](automation.md#按改动范围运行检查)。配置时加 `-DTESTS=ON` 可让普通 `cmake --build` 自动构建全部测试目标。切换到 `RelWithDebInfo` 时，Windows 在构建/测试传 `--config RelWithDebInfo` / `-C RelWithDebInfo`，Linux/macOS（Ninja）在配置时传 `-DCMAKE_BUILD_TYPE=RelWithDebInfo`。
-- **Windows 桌面端冒烟测试**：覆盖真实建库、预览、换图、保存、重开与导出：
+- **Qt 桌面端**仅调整菜单文字、图标或布局时，可检查差异或增量构建 `MosaicraftDesktop`。若改动工程打开、保存或重开行为，则运行工作区一组。
+
   ```powershell
   cmake --build build/dev-desktop --config Release --target MosaicraftDesktopSmoke --parallel 4
-  ctest --test-dir build/dev-desktop -C Release -R '^desktop_smoke$' --no-tests=error --output-on-failure
+  ctest --test-dir build/dev-desktop -C Release -R '^desktop_workspace$' --no-tests=error --output-on-failure
   ```
-  测试辅助程序与 `MosaicraftDesktop` 共用桌面逻辑目标，并且不会安装进客户端归档。桌面归档验收会启动发布客户端，再由测试辅助程序检查交互流程。历史归档沿用对应版本的 worker 流程。
+  画布、图库、预览和导出可分别选择 `desktop_canvas`、`desktop_library`、`desktop_preview` 和 `desktop_export`。需要完整桌面回归时，把 `-R '^desktop_workspace$'` 换成 `-L '^desktop$'`。Windows/Linux 桌面归档的交互验收会启动发布客户端，再用包外的测试辅助程序执行 `--smoke-test` 覆盖五组交互。
 
 <a id="local-windows-installer"></a>
 

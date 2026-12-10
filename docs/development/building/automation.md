@@ -4,19 +4,22 @@
 
 ## 按改动范围运行检查
 
-以下命令使用已配置的构建目录。只运行覆盖本次变更的检查：
+先判断改动影响了哪种行为，再选择对应的检查。命令使用已配置的构建目录。
 
 | 改动范围 | 检查项 |
 | --- | --- |
 | 文档、导航或链接 | 构建 `mosaicraft_release_check`，运行 CTest `documentation_native` |
 | Web 命令转义 | 运行 `node tests/test_command_shell.js`（需要 Node.js） |
-| 核心 C++ 逻辑 | 构建 `mosaicraft_tests` 和 `mosaicraft_regression_tests`，只运行这两个 CTest |
+| 核心 C++ 逻辑 | 单项规则选 `mosaicraft_tests`，跨步骤行为选 `mosaicraft_regression_tests`。只构建对应目标，用 doctest 的 `--test-case` 运行相关用例 |
 | Web UI 启动或接口 | 构建 `mosaicraft_release_check` 与 `MosaicraftWebUI`，只运行 `webui_native_smoke` |
-| Qt 桌面交互 | 显式构建测试目标 `MosaicraftDesktopSmoke`，再运行 `desktop_smoke`。普通桌面目标不包含冒烟测试代码 |
+| Qt 文案、图标、布局或仅影响显示的初始值 | 检查差异即可。需验证资源、表单生成或编译时，增量构建 `MosaicraftDesktop` |
+| Qt 交互或影响运行行为的默认参数 | 显式构建 `MosaicraftDesktopSmoke`，只运行覆盖该行为的 CTest 组。例如工程参数的保存和重开由 `desktop_workspace` 覆盖 |
 | Windows 安装向导 | 按 CI 的 `Test installer component selection` 构建并运行 `SetupWizardTests` |
 | CUDA 工具链配置 | 只运行与修改项对应的 `cuda_architecture_config`、`cuda_toolkit_config` 或 `cuda_build_info_native` |
 
-CTest 可用 `-R '^测试名$'` 选择单项。只改文档时不需要构建产品或运行功能回归。便携图库和便携工程的 Python 集成检查默认关闭，只有改动对应功能时才配置 `-DMOSAICRAFT_PYTHON_TESTS=ON` 并运行相关测试。性能基准和研究脚本用于性能优化或研究任务，不作为普通开发的固定步骤。
+Qt 五组分别覆盖工作区和工程设置（`desktop_workspace`）、画布绘制（`desktop_canvas`）、图库管理（`desktop_library`）、预览生成与缓存（`desktop_preview`）、手动换图与导出（`desktop_export`）。跨组修改可在 CTest 的 `-R` 表达式中列出受影响的组。共享测试夹具或分组入口变更时，用 `-L '^desktop$'` 复核五组。[单组 CTest 和核心 doctest 命令](packaging.md#build-and-test)
+
+便携图库和便携工程的 Python 集成检查默认关闭，改动对应功能时可配置 `-DMOSAICRAFT_PYTHON_TESTS=ON` 并运行相关测试。性能基准和研究脚本用于性能优化或研究任务。
 
 ## 按需运行当前配置的完整 CTest
 
@@ -38,8 +41,8 @@ node tests/test_command_shell.js
 
 | 工作流 | 触发方式 | 检查与产物 |
 | --- | --- | --- |
-| `CI`（`ci.yml`） | PR、推送 `main`、手动 | Windows x64、Linux x64、macOS ARM64 CPU 版 CLI/Web UI 构建与 Unix 启动检查；命令转义、文档检查、Windows `desktop_smoke` 与安装向导测试 |
-| `Portable GPU candidates`（`portable-gpu.yml`） | PR、手动 | Windows/Linux Vulkan 与 macOS Metal 候选包，执行 CTest、冒烟、归档与解包验收 |
+| `CI`（`ci.yml`） | PR 和推送 `main` 时按路径选择作业，手动运行全部 | 纯项目文档改动只检查文档。原生 CLI/Web UI 按需构建三平台 CPU 版。Qt 表单、资源和翻译触发 Windows 客户端构建，桌面逻辑按文件选择冒烟组。命令转义和安装向导各有独立的触发路径 |
+| `Portable GPU candidates`（`portable-gpu.yml`） | 改动原生源码、候选包构建输入或相关测试的 PR，或手动运行 | Windows/Linux Vulkan 与 macOS Metal 候选包，执行 CTest、冒烟、归档与解包验收 |
 | `Native packages`（`packages.yml`） | 推送 `v*` 标签、手动 | 按 `cmake/release-packages.json` 并行生成原生与 Qt 归档并校验摘要（Windows/Linux GPU 桌面包默认启用 CUDA + Vulkan 智能裁剪，macOS 桌面包默认启用 CPU 智能裁剪），上传 `release-native-*`、`release-qt-*` 与 `verified-release-set` |
 | `Audit CMake release packages`（`release-migration.yml`） | 手动 | 用 `phase=cpu|portable|cuda` 审计包；`cold` 跳过缓存；`published-tag` 对照已发布附件 |
 | `Verify published release`（`verify-release.yml`） | 手动 | 按 `tag` 复核已发布文件；传 `artifact_run` 则下载指定工作流产物重新验包 |

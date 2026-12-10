@@ -1,0 +1,401 @@
+#include "DesktopSmokeWindow.h"
+#include "PreviewImage.h"
+#include "core/MosaicSelection.h"
+#include "ui_MainWindow.h"
+
+#include <QApplication>
+#include <QDialogButtonBox>
+#include <QDirIterator>
+#include <QElapsedTimer>
+#include <QFileDialog>
+#include <QGraphicsScene>
+#include <QJsonDocument>
+#include <QPainter>
+#include <QPlainTextEdit>
+#include <QProgressBar>
+#include <QPushButton>
+#include <QTableWidget>
+#include <QTemporaryDir>
+#include <QTimer>
+#include <QWheelEvent>
+
+namespace
+{
+QImage previewOverview(PreviewImage &preview)
+{
+    QImage image(preview.size(), QImage::Format_RGB32);
+    image.fill(Qt::black);
+    QPainter painter(&image);
+    preview.paint(&painter, QRectF(QPointF(), QSizeF(preview.size())), 0.01);
+    return image;
+}
+
+void scrollPreview(QGraphicsView *view)
+{
+    const auto position = view->viewport()->rect().center();
+    QWheelEvent wheel(position, view->viewport()->mapToGlobal(position), {}, {0, 120}, Qt::NoButton,
+                      Qt::NoModifier, Qt::NoScrollPhase, false);
+    QApplication::sendEvent(view->viewport(), &wheel);
+}
+}
+
+int DesktopSmokeWindow::exportProject()
+{
+    if (!prepareLibrary())
+    {
+        return 1;
+    }
+    ui->targetWidth->setValue(96);
+    ui->matchWidth->setValue(12);
+    ui->lightnessRange->setValue(255);
+    ui->reusePenalty->setValue(0.01);
+    if (!require(waitForWork([&] { generatePreview(); }) && previewCurrent(), "export preview fixture"))
+    {
+        qWarning().noquote() << logOutput->toPlainText();
+        return 1;
+    }
+    ui->compareModeButton->click();
+    QApplication::processEvents();
+    auto *right = ui->compareImageView;
+    ui->inspectorTabs->setCurrentIndex(1);
+    if (!require(waitForWork([&] { selectTile(right, right->mapFromScene(QPointF(12, 16))); }) &&
+                 ui->candidateList->count() == 2 && ui->candidateList->selectedItems().size() == 1 &&
+                 documents[activeDocument].selectedTile == 0,
+                 "candidate score list, clicked position and selected asset"))
+    {
+        qWarning().noquote() << logOutput->toPlainText();
+        return 1;
+    }
+    const int oldId = currentCandidate;
+    auto replacement = ui->candidateList->item(ui->candidateList->currentRow() == 0 ? 1 : 0);
+    const int replacementId = replacement->data(Qt::UserRole).toInt();
+    const auto expected = QImage(replacement->data(Qt::UserRole + 3).toString())
+                              .scaled({24, 32}, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    const auto priorPreview = nativePreviewTile(*documents[activeDocument].preview, {24, 32});
+    if (!require(waitForWork([&] { replaceTile(replacement); }) && currentCandidate == replacementId &&
+                 oldId != currentCandidate && documents[activeDocument].edits.size() == 1 &&
+                 nativePreviewTile(*documents[activeDocument].preview, {24, 32}) != priorPreview,
+                 "replace candidate and update native preview tile") ||
+        !require(capture("07-candidates", this), "candidate capture"))
+    {
+        qWarning().noquote() << logOutput->toPlainText();
+        return 1;
+    }
+
+    const auto &edited = documents[activeDocument];
+    if (!require(waitForWork([&] { heatmapLayer->setChecked(true); }) && !edited.heatmap.isNull() &&
+                 !ui->tileDetails->text().isEmpty(), "tile inspection and match heatmap") ||
+        !require(waitForWork([&] { restoreTileAction->trigger(); }) && edited.edits.isEmpty() &&
+                 currentCandidate == oldId && nativePreviewTile(*edited.preview, {24, 32}) == priorPreview &&
+                 waitForWork([&] { undoEditAction->trigger(); }) && currentCandidate == replacementId &&
+                 waitForWork([&] { clearEditsAction->trigger(); }) && edited.edits.isEmpty() &&
+                 waitForWork([&] { undoEditAction->trigger(); }) && edited.edits.size() == 1 &&
+                 waitForWork([&] { redoEditAction->trigger(); }) && edited.edits.isEmpty() &&
+                 waitForWork([&] { undoEditAction->trigger(); }) && currentCandidate == replacementId,
+                 "restore, clear, undo and redo tile replacements"))
+    {
+        return 1;
+    }
+    setViewMode(ViewMode::Result);
+    setZoom(8, false);
+    if (!require(capture("09-pixel-grid", this), "pixel grid capture"))
+    {
+        return 1;
+    }
+    const auto output = root.filePath(QStringLiteral("导出 成品.png"));
+    ui->outputPath->setText(output);
+    ui->monitorExport->setChecked(true);
+    switchWorkspace(Workspace::Export);
+    QApplication::processEvents();
+    const auto exportZoom = ui->exportPreview->transform().m11();
+    scrollPreview(ui->exportPreview);
+    if (!require(ui->exportPreview->transform().m11() > exportZoom, "export preview wheel zoom"))
+    {
+        return 1;
+    }
+    const auto matchesReplacement = [&expected](const QString &path)
+    {
+        const QImage result(path);
+        if (result.size() != QSize(192, 160) || expected.isNull())
+        {
+            return false;
+        }
+        const auto a = expected.pixelColor(12, 16);
+        const auto b = result.pixelColor(12, 16);
+        return qAbs(a.red() - b.red()) + qAbs(a.green() - b.green()) + qAbs(a.blue() - b.blue()) <= 18;
+    };
+    bool exporting = false;
+    const bool exportIdle = waitForWork([&]
+    {
+                     exportDocument();
+                     exporting = ui->exportProgress->maximum() == 0 && ui->summaryState->text() == tr("正在导出作品…");
+                 });
+    if (!require(exportIdle && exporting && ui->exportProgress->value() == 1 && ui->exportProgressPercent->text() == "100%" &&
+                 ui->summaryState->text().startsWith(tr("导出完成")) &&
+                 matchesReplacement(output) && ui->exportPreview->hasImage(),
+                 "export uses the manually selected tile") ||
+        !require(saveDocument(activeDocument, false), "save project with tile replacement") ||
+        !require(capture("08-export-result", this), "export with result capture"))
+    {
+        qWarning().noquote() << logOutput->toPlainText();
+        return 1;
+    }
+
+    nlohmann::json storedHistory;
+    bool historyRecordFound = false;
+    bool historyHasRequest = false;
+    bool historyHasStages = false;
+    bool historyHasResources = false;
+    if (tasks.history(storedHistory) && storedHistory.is_array())
+    {
+        for (const auto &item : storedHistory)
+        {
+            if (!item.is_object() || item.value("type", "") != "mosaic-export")
+            {
+                continue;
+            }
+            historyRecordFound = true;
+            historyHasRequest = item.contains("request") && item["request"].is_object();
+            historyHasStages = item.contains("stages") && item["stages"].is_array() && !item["stages"].empty();
+            historyHasResources = item.contains("runtime") && item["runtime"].is_object() &&
+                item["runtime"].contains("resources") && item["runtime"]["resources"].is_object() &&
+                item["runtime"]["resources"].value("samples", nlohmann::json::array()).is_array() &&
+                !item["runtime"]["resources"]["samples"].empty();
+            if (historyHasRequest && historyHasStages && historyHasResources)
+            {
+                break;
+            }
+        }
+    }
+    if (!require(historyRecordFound && historyHasRequest && historyHasStages && historyHasResources,
+                 "export history stores request, stage timings, and resource samples"))
+    {
+        return 1;
+    }
+
+    const auto diagnosticsPath = root.filePath(QStringLiteral("mosaicraft-diagnostics.json"));
+    bool historyTableShown = false;
+    bool diagnosticsRequested = false;
+    QTimer historyExportTimer;
+    connect(&historyExportTimer, &QTimer::timeout, this, [&]
+    {
+        // The offscreen platform does not always restore the active modal after the file picker closes.
+        auto *history = findChild<QDialog *>("taskHistoryDialog");
+        if (history && diagnosticsRequested && QFileInfo(diagnosticsPath).isFile())
+        {
+            history->reject();
+            return;
+        }
+        if (auto *fileDialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget()))
+        {
+            fileDialog->selectFile(diagnosticsPath);
+            static_cast<QDialog *>(fileDialog)->accept();
+            return;
+        }
+        auto *dialog = history;
+        auto *table = dialog ? dialog->findChild<QTableWidget *>("taskHistoryTable") : nullptr;
+        if (!dialog || !table)
+        {
+            return;
+        }
+        historyTableShown = table->rowCount() > 0;
+        if (!diagnosticsRequested)
+        {
+            for (auto *button : dialog->findChildren<QPushButton *>())
+            {
+                if (button->text().contains(tr("导出诊断 JSON")))
+                {
+                    diagnosticsRequested = true;
+                    // Let this timer return before the save dialog enters its own event loop.
+                    QTimer::singleShot(0, button, &QPushButton::click);
+                    return;
+                }
+            }
+        }
+    });
+    // Drive the Qt file picker even when the package is tested on a native windowing platform.
+    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+    historyExportTimer.start(25);
+    ui->actionTaskHistory->trigger();
+    historyExportTimer.stop();
+    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, false);
+    bool diagnosticsValid = false;
+    if (QFile diagnostics(diagnosticsPath); diagnostics.open(QIODevice::ReadOnly))
+    {
+        const auto document = QJsonDocument::fromJson(diagnostics.readAll());
+        diagnosticsValid = document.isObject() && document.object()["schemaVersion"].toInt() == 1 &&
+            document.object()["tasks"].isArray() && !document.object()["tasks"].toArray().isEmpty();
+    }
+    if (!require(historyTableShown && diagnosticsRequested && diagnosticsValid,
+                 "task history displays the export and writes diagnostic JSON"))
+    {
+        return 1;
+    }
+
+    const auto previousDocumentCount = documents.size();
+    bool restoreRequested = false;
+    QTimer historyRestoreTimer;
+    connect(&historyRestoreTimer, &QTimer::timeout, this, [&]
+    {
+        auto *dialog = findChild<QDialog *>("taskHistoryDialog");
+        auto *table = dialog ? dialog->findChild<QTableWidget *>("taskHistoryTable") : nullptr;
+        if (!dialog || !table || table->rowCount() == 0)
+        {
+            return;
+        }
+        if (!restoreRequested)
+        {
+            // The history dialog already selects its first row.
+            for (auto *button : dialog->findChildren<QPushButton *>())
+            {
+                if (button->isEnabled() && button->text().contains(tr("恢复参数")))
+                {
+                    restoreRequested = true;
+                    QTimer::singleShot(0, button, &QPushButton::click);
+                    return;
+                }
+            }
+        }
+    });
+    historyRestoreTimer.start(25);
+    ui->actionTaskHistory->trigger();
+    historyRestoreTimer.stop();
+    if (!require(restoreRequested && documents.size() == previousDocumentCount + 1 && !busy() && !jobTask && !editorTask,
+                 "restoring task parameters does not start a task"))
+    {
+        return 1;
+    }
+    documents[activeDocument].dirty = false;
+    closeDocument(activeDocument);
+    const auto secondOutput = root.filePath(QStringLiteral("导出 重开.png"));
+    if (!require(openPath(project) && documents[activeDocument].edits.size() == 1, "restore saved tile replacement"))
+    {
+        return 1;
+    }
+    ui->outputPath->setText(secondOutput);
+    if (!require(waitForWork([&] { exportDocument(); }) && matchesReplacement(secondOutput),
+                 "export saved replacement after reopening project"))
+    {
+        qWarning().noquote() << logOutput->toPlainText();
+        return 1;
+    }
+    ui->targetBlend->setValue(0.35);
+    if (!require(waitForWork([&] { generatePreview(); }) && documents[activeDocument].preview,
+                 "refresh the direct preview with the portable project blend"))
+    {
+        qWarning().noquote() << logOutput->toPlainText();
+        return 1;
+    }
+    const auto directOverview = previewOverview(*documents[activeDocument].preview);
+    const auto directTile = nativePreviewTile(*documents[activeDocument].preview, {24, 32});
+    const auto portableExport = root.filePath("portable");
+    ui->outputMode->setCurrentIndex(ui->outputMode->findData("html"));
+    ui->outputPath->setText(portableExport);
+    const auto manifest = QDir(portableExport).filePath("project.json");
+    const auto entry = QDir(portableExport).filePath("index.html");
+    if (!require(waitForWork([&] { exportDocument(); }) && QFileInfo::exists(manifest),
+                 "export edited selection as a portable project"))
+    {
+        qWarning().noquote() << logOutput->toPlainText();
+        return 1;
+    }
+    const auto openPortable = [&](const QString &path)
+    {
+        bool previewStarted = false;
+        const auto finished = waitForWork([&]
+        {
+            previewStarted = openPath(path) && job.type == Job::PortablePreview && taskDialog->isVisible();
+        });
+        const auto &document = documents[activeDocument];
+        return finished && previewStarted && document.manifest == manifest &&
+            QFileInfo(document.target).dir() == QDir(portableExport) && document.view == ViewMode::Result &&
+            document.preview && document.preview->size() == QSize(192, 160) && ui->exportPreview->hasImage() &&
+            previewOverview(*document.preview) == directOverview &&
+            nativePreviewTile(*document.preview, {24, 32}) == directTile &&
+            !QFileInfo::exists(document.preview->snapshotDirectory()->filePath("pyramid/index.dzi")) &&
+            ui->targetWidth->value() == 96 && ui->targetHeight->value() == 72 &&
+            ui->matchWidth->value() == 12 && ui->matchHeight->value() == 16 &&
+            ui->tileWidth->value() == 24 && ui->tileHeight->value() == 32 &&
+            ui->seedEdit->text() == "1024" && ui->targetBlend->value() == 0.35;
+    };
+    if (!require(openPortable(entry), "open index.html with saved parameters and automatic preview"))
+    {
+        qWarning().noquote() << logOutput->toPlainText();
+        return 1;
+    }
+    QDirIterator assetIterator(QDir(portableExport).filePath("assets"), QDir::Files, QDirIterator::Subdirectories);
+    const auto materialPath = assetIterator.hasNext() ? assetIterator.next() : QString{};
+    const auto missingPath = materialPath + ".missing";
+    QTemporaryDir directory(root.filePath("missing-preview-XXXXXX"));
+    if (!require(!materialPath.isEmpty() && directory.isValid() && QFile::rename(materialPath, missingPath), "missing material fixture"))
+    {
+        return 1;
+    }
+    // The portable-project tests cover damaged bytes. Check cleanup of the desktop preview snapshot here.
+    auto request = buildProjectRequest(documents[activeDocument], directory.path(), true);
+    mosaicraft::RuntimeContext runtime(false);
+    const auto failed = mosaicraft::ProjectService().preview(request, runtime, previewMemoryPercent(settings), {320, 240});
+    if (!require(!failed.status.ok && !QFileInfo::exists(directory.filePath("materials.bin")) &&
+                 QFile::rename(missingPath, materialPath), "failed import removes its snapshot"))
+    {
+        return 1;
+    }
+    const auto htmlPreview = nativePreviewTile(*documents[activeDocument].preview, {24, 32});
+    ui->targetModeButton->click();
+    if (!require(canvasScene->sceneRect().size() == QSizeF(960, 720), "portable project retains the original target"))
+    {
+        return 1;
+    }
+    closeDocument(activeDocument);
+    if (!require(openPortable(manifest) &&
+                 nativePreviewTile(*documents[activeDocument].preview, {24, 32}) == htmlPreview,
+                 "open project.json with the same preview and parameters"))
+    {
+        qWarning().noquote() << logOutput->toPlainText();
+        return 1;
+    }
+    ui->tileWidth->setValue(260);
+    if (!require(waitForWork([&] { generatePreview(); }) && documents[activeDocument].preview &&
+                 documents[activeDocument].preview->size() == QSize(2080, 160), "original-size portable preview"))
+    {
+        qWarning().noquote() << logOutput->toPlainText();
+        return 1;
+    }
+    for (auto &document : documents)
+    {
+        document.dirty = false;
+    }
+    if (!require(waitForWork([&] { showLibraryWindow(); }) && libraryWindow->isVisible(),
+                 "library window is open when the main window starts closing"))
+    {
+        return 1;
+    }
+    const auto libraryBeforeClose = activeLibrary();
+    QElapsedTimer closeTime;
+    QString canceledPreviewPath;
+    if (!require(waitForWork([&]
+    {
+                     generatePreview();
+                     if (pendingPreview)
+                     {
+                         canceledPreviewPath = pendingPreview->path();
+                     }
+                     closeTime.start();
+                     if (auto captionClose = findChild<QToolButton *>("captionClose"))
+                     {
+                         captionClose->click();
+                     }
+                     else
+                     {
+                         close();
+                     }
+                 }) && !canceledPreviewPath.isEmpty() && !isVisible() && !libraryWindow->isVisible() &&
+                 closeTime.elapsed() < 5000 &&
+                 !jobTask && !editorTask && !startupTask &&
+                 !QFileInfo::exists(canceledPreviewPath) && activeLibrary() == libraryBeforeClose,
+                 "window closes promptly during preview and cleans up in-process work"))
+    {
+        return 1;
+    }
+    return 0;
+}

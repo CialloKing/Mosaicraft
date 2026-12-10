@@ -1,0 +1,347 @@
+#include "DesktopSmokeWindow.h"
+#include "Dialogs.h"
+#include "LibraryLocation.h"
+#include "ui_MainWindow.h"
+
+#include <QApplication>
+#include <QGraphicsItem>
+#include <QDialogButtonBox>
+#include <QEventLoop>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QLocale>
+#include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QSettings>
+#include <QSlider>
+#include <QSpinBox>
+#include <QTimer>
+
+#ifdef Q_OS_WIN
+#include "WindowsProjectAssociation.h"
+#endif
+
+int DesktopSmokeWindow::workspace()
+{
+#ifdef Q_OS_WIN
+    {
+        QSettings classes(root.filePath("project-association.ini"), QSettings::IniFormat);
+        const auto first = root.filePath(QStringLiteral("旧版 安装/MosaicraftDesktop.exe"));
+        const auto second = root.filePath(QStringLiteral("新版 安装/MosaicraftDesktop.exe"));
+        const auto handler = QStringLiteral(".mscproj/Default");
+        const auto command = QStringLiteral("Mosaicraft.Project/shell/open/command/Default");
+        const auto icon = QStringLiteral("Mosaicraft.Project/DefaultIcon/Default");
+        if (!require(setProjectFileAssociation(classes, first, true) && classes.value(handler).toString() == "Mosaicraft.Project" &&
+                     classes.value(command).toString() == ('"' + QDir::toNativeSeparators(first) + "\" \"%1\"") &&
+                     classes.value(icon).toString().endsWith("mosaicraft-project-icon.ico\",0"),
+                     "project association quotes Unicode paths and uses the project icon") ||
+            !require(setProjectFileAssociation(classes, second, true) && setProjectFileAssociation(classes, first, false) &&
+                     classes.value(command).toString().contains(QDir::toNativeSeparators(second)),
+                     "uninstalling an older copy preserves the current project handler") ||
+            !require(setProjectFileAssociation(classes, second, false) && !classes.contains(handler) && !classes.contains(command),
+                     "uninstalling removes the project's registered handler"))
+        {
+            return 1;
+        }
+    }
+#endif
+    const auto library = root.filePath(QStringLiteral("素材图库"));
+    if (!require(ui->projectTabs->count() == 0 && !ui->parameterContent->isEnabled() &&
+                 !ui->generatePreviewButton->isEnabled(), "empty editor") ||
+        !require(capture("00-empty", this), "empty editor capture") ||
+        !require(makeFixture(0, {960, 720}).save(target) && QDir().mkpath(library), "image fixture") ||
+        !require(containedFile(library, "../" + QFileInfo(target).fileName()).isEmpty(), "portable project directory boundary") ||
+        !require(openPath(target), "open target") ||
+        !require(ui->projectTabs->count() == 1 && ui->canvasViews->currentIndex() == 1, "editor canvas"))
+    {
+        return 1;
+    }
+
+    if (!require(!QApplication::testAttribute(Qt::AA_DontUseNativeDialogs), "system file dialogs enabled"))
+    {
+        return 1;
+    }
+
+    documents[activeDocument].libraryRoot = library;
+    const auto showsGrid = [this](const QString &grid)
+    {
+        const auto text = ui->gridSummary->text();
+        return text.contains(QStringLiteral("960 × 720 px")) && text.contains(grid) &&
+               text.contains(ui->summaryCanvas->text());
+    };
+    if (!require(ui->targetWidth->value() == 960 && ui->targetHeight->value() == 720 &&
+                 ui->targetLock->isChecked() && ui->targetWidth->text() == "960" && showsGrid(QStringLiteral("107 × 45")),
+                 "source dimensions, aspect lock and rounded-up grid"))
+    {
+        return 1;
+    }
+    ui->targetWidth->setText("480");
+    if (!require(ui->targetHeight->value() == 360 && showsGrid(QStringLiteral("54 × 23")),
+                 "locked target dimensions update the grid without changing the source size"))
+    {
+        return 1;
+    }
+    ui->targetHeight->setValue(720);
+    if (!require(ui->targetWidth->value() == 960, "height follows original aspect"))
+    {
+        return 1;
+    }
+    ui->adaptiveWeights->setChecked(true);
+    if (!require(!ui->neighborWindow->isEnabled() && !ui->labWeight->isEnabled(), "automatic weights disable manual controls"))
+    {
+        return 1;
+    }
+    ui->adaptiveWeights->setChecked(false);
+    ui->matchWidth->setValue(12);
+    if (!require(showsGrid(QStringLiteral("80 × 45")), "match tile size updates the grid"))
+    {
+        return 1;
+    }
+    ui->tileWidth->setValue(24);
+    ui->tileHeight->setValue(32);
+    const auto expectedCanvas = tr("%1 × %2 px").arg(QLocale().toString(1920), QLocale().toString(1440));
+    if (!require(showsGrid(QStringLiteral("80 × 45")) && ui->summaryCanvas->text() == expectedCanvas,
+                 "output tile size updates the canvas dimensions"))
+    {
+        return 1;
+    }
+    ui->seedEdit->setText("1024");
+    documents[activeDocument].file = project;
+    if (!require(saveDocument(activeDocument, false), "save project"))
+    {
+        return 1;
+    }
+    QFile projectFile(project);
+    if (!require(projectFile.open(QIODevice::ReadOnly), "read saved project"))
+    {
+        return 1;
+    }
+    const auto contents = projectFile.readAll();
+    projectFile.close();
+    const auto body = QJsonDocument::fromJson(contents).object();
+    auto previousSchema = body;
+    previousSchema.remove("libraryId");
+    previousSchema.remove("libraryRoot");
+    previousSchema.remove("libraryManaged");
+    previousSchema["library"] = library;
+    auto previousOptions = previousSchema["options"].toObject();
+    previousOptions["brightnessJitter"] = 0.04;
+    previousSchema["options"] = previousOptions;
+    const auto previousContents = QJsonDocument(previousSchema).toJson();
+    if (!require(projectFile.open(QIODevice::WriteOnly | QIODevice::Truncate) &&
+                 projectFile.write(previousContents) == previousContents.size(), "legacy project binding fixture"))
+    {
+        return 1;
+    }
+    projectFile.close();
+    closeDocument(activeDocument);
+    if (!require(body["type"] == "mosaicraft-desktop-project", "project format") ||
+        !require(ui->projectTabs->count() == 0 && !ui->parameterContent->isEnabled(), "closing the last tab") ||
+        !require(openPath(project) && ui->matchWidth->value() == 12 && ui->seedEdit->text() == "1024" &&
+                 showsGrid(QStringLiteral("80 × 45")), "reopen project options and restore the grid summary") ||
+        !require(ui->projectTabs->count() == 1 && ui->summaryLibrary->text() == QDir::toNativeSeparators(library),
+                 "legacy project restores its original library path"))
+    {
+        return 1;
+    }
+    const auto legacyProject = root.filePath("legacy.mosaicdraft");
+    if (!require(QFile::copy(project, legacyProject), "unsupported suffix fixture"))
+    {
+        return 1;
+    }
+    recentFiles.prepend(legacyProject);
+    updateRecentMenu();
+    bool localizedWarning = false;
+    QTimer::singleShot(0, this, [&]
+    {
+        if (auto dialog = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+        {
+            const auto button = dialog->button(QMessageBox::Ok);
+            localizedWarning = button && button->text() == QStringLiteral("确定");
+            dialog->reject();
+        }
+    });
+    if (!require(!recentFiles.contains(legacyProject) && !openPath(legacyProject), "only the new project suffix is accepted") ||
+        !require(localizedWarning, "Chinese warning confirmation button"))
+    {
+        return 1;
+    }
+    if (!require(capture("01-editor", this), "editor capture"))
+    {
+        return 1;
+    }
+
+    const auto jpeg = root.filePath("source.jpg");
+    const QSize jpegSize(5120, 256);
+    if (!require(makeFixture(2, jpegSize).save(jpeg) && openPath(jpeg) &&
+                 ui->outputFormat->currentData() == "jpg" && !ui->outputQuality->isHidden() && ui->outputPng->isHidden(),
+                 "source JPEG defaults with corresponding encoding controls"))
+    {
+        return 1;
+    }
+    const auto targetItems = canvasScene->items();
+    if (!require(targetItems.size() == 1 && targetItems.front()->boundingRect().size() == QSizeF(jpegSize),
+                 "target canvas keeps the original pixels past 4096"))
+    {
+        return 1;
+    }
+    documents[activeDocument].dirty = false;
+    closeDocument(activeDocument);
+    ui->actionExport->trigger();
+    const auto create = buildMosaicRequest(documents[activeDocument], root.filePath("作品.png"));
+    if (!require(ui->workspaces->currentWidget() == ui->exportPage &&
+                 create.config.tileW == 12 && create.config.tileH == 16 && create.config.pngCompressionLevel == 6 &&
+                 create.config.outputFormat == "png" && create.config.seed.has_value() &&
+                 findChild<QWidget *>("brightnessJitter") == nullptr &&
+                 !ui->exportPreview->hasImage() && ui->outputQuality->isHidden(), "single image export request") ||
+        !require(ui->exportProgress->isVisible() && ui->exportProgress->value() == 0 && !ui->summaryState->wordWrap(),
+                 "export shows an idle progress bar and a single task line") ||
+        !require(capture("02-export", this), "export capture"))
+    {
+        return 1;
+    }
+    ui->outputMode->setCurrentIndex(ui->outputMode->findData("html"));
+    const auto html = buildMosaicRequest(documents[activeDocument], root.filePath("html"));
+    if (!require(ui->encodingCard->isHidden() && !html.config.formatExplicit && !html.config.generatePreview,
+                 "HTML option filtering"))
+    {
+        return 1;
+    }
+
+    const QList<QAction *> settingActions{ui->actionGeneralSettings, ui->actionPerformance, ui->actionLanguage,
+                                          ui->actionDeveloperOptions};
+    for (int index = 0; index < settingActions.size(); ++index)
+    {
+        bool correctPage = false;
+        QTimer::singleShot(0, this, [&]
+        {
+            auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            auto pages = dialog ? dialog->findChild<QStackedWidget *>("settingsPages") : nullptr;
+            correctPage = pages && pages->currentIndex() == index;
+            if (dialog)
+            {
+                if (index == 1)
+                {
+                    const auto device = dialog->findChild<QComboBox *>("defaultDevice");
+                    const auto backend = dialog->findChild<QComboBox *>("defaultBackend");
+                    const auto useGpu = dialog->findChild<QCheckBox *>("useGpu");
+                    const auto detectedGpu = dialog->findChild<QLabel *>("detectedGpuValue");
+                    const auto memory = dialog->findChild<QSpinBox *>("previewMemoryPercent");
+                    const auto slider = dialog->findChild<QSlider *>("previewMemorySlider");
+                    const auto budget = dialog->findChild<QLabel *>("memoryBudgetValue");
+                    correctPage = correctPage && device && backend && useGpu && detectedGpu && !device->isEditable() &&
+                                  !useGpu->isChecked() && !backend->isEnabled() &&
+                                  memory && slider && budget && !budget->text().isEmpty() &&
+                                  memory->value() == mosaicraft::defaultEditorMemoryPercent &&
+                                  slider->value() == mosaicraft::defaultEditorMemoryPercent &&
+                                  memory->minimum() == 0 && slider->minimum() == 0 &&
+                                  memory->maximum() == 100 && slider->maximum() == 100;
+                    if (correctPage)
+                    {
+                        QEventLoop wait;
+                        QTimer poll;
+                        connect(&poll, &QTimer::timeout, &wait, [&]
+                        {
+                            if (device->property("probeComplete").toBool())
+                            {
+                                wait.quit();
+                            }
+                        });
+                        poll.start(20);
+                        QTimer::singleShot(10000, &wait, &QEventLoop::quit);
+                        if (!device->property("probeComplete").toBool())
+                        {
+                            wait.exec();
+                        }
+                        useGpu->setChecked(true);
+                        correctPage = device->property("probeComplete").toBool() &&
+                                      device->count() >= 1 && backend->isEnabled() &&
+                                      !detectedGpu->text().isEmpty() && capture("04-performance", dialog);
+                        const auto initialBudget = budget->text();
+                        slider->setValue(31);
+                        correctPage = correctPage && memory->value() == 31 &&
+                                      (initialBudget == QStringLiteral("—") || budget->text() != initialBudget);
+                        memory->setValue(37);
+                        useGpu->setChecked(false);
+                        correctPage = correctPage && slider->value() == 37 && !device->isEnabled() && !backend->isEnabled();
+                        dialog->accept();
+                        return;
+                    }
+                }
+                if (index == 3)
+                {
+                    const auto option = dialog->findChild<QCheckBox *>("openLogWindow");
+                    const auto memory = dialog->findChild<QSpinBox *>("previewMemoryPercent");
+                    correctPage = correctPage && option && !option->isChecked() && memory && memory->value() == 37;
+                    if (option)
+                    {
+                        option->setChecked(true);
+                    }
+                    dialog->accept();
+                    return;
+                }
+                dialog->reject();
+            }
+        });
+        settingActions[index]->trigger();
+        if (!require(correctPage, "settings menu routing and performance controls"))
+        {
+            return 1;
+        }
+    }
+    settings.sync();
+    const QSettings savedSettings(settings.fileName(), settings.format());
+    if (!require(previewMemoryPercent(savedSettings) == 37 && savedSettings.value("preferences/backend").toString() == "cpu" &&
+                 savedSettings.value("preferences/device").toString().isEmpty(),
+                 "performance preferences survive reloading settings") ||
+        !require(logWindow->isWindow() && logWindow->isVisible() && !logWindow->isModal() && logOutput->isReadOnly() &&
+                 settings.value(openLogWindowSetting).toBool(), "developer option opens a separate modeless log window"))
+    {
+        return 1;
+    }
+    if (!captureDirectory.isEmpty())
+    {
+        const auto menuAnchor = ui->menuBar->actionGeometry(ui->settingsMenu->menuAction()).bottomLeft();
+        ui->settingsMenu->popup(ui->menuBar->mapToGlobal(menuAnchor));
+        const bool captured = capture("03-settings-menu", ui->settingsMenu);
+        ui->settingsMenu->hide();
+        if (!require(captured, "settings menu capture"))
+        {
+            return 1;
+        }
+    }
+    ui->actionLibrarySettings->trigger();
+    const auto *openedLibraryWindow = libraryWindow;
+    if (!require(libraryWindow->isVisible() && libraryWindow->isWindow() && !libraryWindow->isModal() &&
+                 libraryWindow->parentWidget() == this && ui->workspaces->currentWidget() == ui->exportPage,
+                 "settings opens a modeless library window alongside the export workspace"))
+    {
+        return 1;
+    }
+    const bool closedFromSettings = libraryWindow->close() && libraryWindow->isHidden();
+    switchWorkspace(Workspace::Edit);
+    ui->libraryManagementButton->click();
+    if (!require(closedFromSettings && libraryWindow == openedLibraryWindow && libraryWindow->isVisible() &&
+                 ui->workspaces->currentWidget() == ui->editPage && ui->editWorkspaceButton->isChecked(),
+                 "left toolbar reopens the same library window"))
+    {
+        return 1;
+    }
+    const bool closedFromToolbar = libraryWindow->close() && libraryWindow->isHidden();
+    switchWorkspace(Workspace::Export);
+    QApplication::setActiveWindow(this);
+    QKeyEvent libraryShortcut(QEvent::KeyPress, Qt::Key_L, Qt::ControlModifier);
+    QApplication::sendEvent(ui->exportPage, &libraryShortcut);
+    if (!require(closedFromToolbar && libraryWindow == openedLibraryWindow && libraryWindow->isVisible() &&
+                 ui->workspaces->currentWidget() == ui->exportPage && capture("05-library-window", libraryWindow),
+                 "Ctrl+L opens the same library window from the export workspace"))
+    {
+        return 1;
+    }
+    libraryWindow->close();
+    switchWorkspace(Workspace::Edit);
+    return 0;
+}

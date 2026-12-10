@@ -200,7 +200,15 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
-    add_executable(MosaicraftDesktopSmoke EXCLUDE_FROM_ALL ../tests/test_desktop.cpp)
+    add_executable(MosaicraftDesktopSmoke EXCLUDE_FROM_ALL
+        ../tests/test_desktop.cpp
+        ../tests/desktop/DesktopSmokeWindow.cpp
+        ../tests/desktop/Workspace.cpp
+        ../tests/desktop/Canvas.cpp
+        ../tests/desktop/Library.cpp
+        ../tests/desktop/Preview.cpp
+        ../tests/desktop/Export.cpp
+        ../tests/desktop/Backend.cpp)
     target_link_libraries(MosaicraftDesktopSmoke PRIVATE MosaicraftDesktopLogic)
     # Reuse the exact same generated form headers as the desktop implementation.
     set(ui_include "${CMAKE_CURRENT_BINARY_DIR}/MosaicraftDesktopLogic_autogen/include")
@@ -229,5 +237,8 @@ if(BUILD_TESTING)
                 VERBATIM)
         endif()
     endif()
-    add_test(NAME desktop_smoke COMMAND MosaicraftDesktopSmoke -platform offscreen)
+    foreach(suite IN ITEMS workspace canvas library preview export)
+        add_test(NAME desktop_${suite} COMMAND MosaicraftDesktopSmoke --suite ${suite} -platform offscreen)
+        set_tests_properties(desktop_${suite} PROPERTIES LABELS desktop TIMEOUT 180)
+    endforeach()
 endif()
