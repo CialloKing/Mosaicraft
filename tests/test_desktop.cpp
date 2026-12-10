@@ -65,7 +65,8 @@ int main(int argc, char *argv[])
         {"canvas", &DesktopSmokeWindow::canvas},
         {"library", &DesktopSmokeWindow::library},
         {"preview", &DesktopSmokeWindow::preview},
-        {"export", &DesktopSmokeWindow::exportProject}
+        {"export", &DesktopSmokeWindow::exportProject},
+        {"codecs", &DesktopSmokeWindow::exportImageFormats}
     };
     for (const auto &entry : suites)
     {

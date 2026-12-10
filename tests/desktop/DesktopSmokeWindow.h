@@ -14,6 +14,7 @@ public:
     int library();
     int preview();
     int exportProject();
+    int exportImageFormats();
     int checkBackend(const QString &backend);
 
 private:

@@ -34,13 +34,15 @@ cpu = shared or changed("src/cli/*", "src/webui/*")
 docs = all_jobs or bool(documents) or changed("tools/release-check/*")
 shell = all_jobs or changed("tests/test_command_shell.js", "src/webui/frontend/command-shell.js")
 
-groups = ("workspace", "canvas", "library", "preview", "export")
+groups = ("workspace", "canvas", "library", "preview", "export", "codecs")
 suites = set()
 if all_jobs or changed("src/desktop/CMakeLists.txt", "tests/test_desktop.cpp", "tests/desktop/DesktopSmokeWindow.*"):
     suites.update(groups)
 else:
     if shared:
-        suites.add("workspace")
+        suites.update(("workspace", "codecs"))
+    if changed("tests/desktop/Export.cpp"):
+        suites.add("codecs")
     for group in groups:
         if changed(f"tests/desktop/{group.capitalize()}.cpp"):
             suites.add(group)
@@ -58,7 +60,7 @@ else:
         elif "EditPage/" in path:
             suites.update(("canvas", "preview", "export"))
         elif "ExportPage/" in path or "TaskHistory" in path:
-            suites.add("export")
+            suites.update(("export", "codecs"))
         elif "DesktopTasks" in path or "MainWindowJobs" in path:
             suites.update(("library", "export"))
         else:

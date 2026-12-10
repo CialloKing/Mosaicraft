@@ -7,6 +7,7 @@
 #include <QDialogButtonBox>
 #include <QDirIterator>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QFileDialog>
 #include <QGraphicsScene>
 #include <QJsonDocument>
@@ -37,6 +38,45 @@ void scrollPreview(QGraphicsView *view)
                       Qt::NoModifier, Qt::NoScrollPhase, false);
     QApplication::sendEvent(view->viewport(), &wheel);
 }
+}
+
+int DesktopSmokeWindow::exportImageFormats()
+{
+    if (!prepareLibrary())
+    {
+        return 1;
+    }
+    ui->targetWidth->setValue(96);
+    ui->matchWidth->setValue(12);
+    ui->lightnessRange->setValue(255);
+    ui->outputQuality->setValue(100);
+    ui->exportThumbnail->setChecked(false);
+    for (const auto &format : {QStringLiteral("jxl"), QStringLiteral("avif")})
+    {
+        const auto index = ui->outputFormat->findData(format);
+        const auto path = root.filePath(QStringLiteral("导出 成品.") + format);
+        if (!require(index >= 0, "new single-image codec is selectable"))
+        {
+            return 1;
+        }
+        ui->outputFormat->setCurrentIndex(index);
+        ui->outputPath->setText(path);
+        const bool finished = waitForWork([&] { exportDocument(); });
+        const auto &result = documents[activeDocument];
+        QFile file(path);
+        const auto bytes = file.open(QIODevice::ReadOnly) ? file.read(12) : QByteArray{};
+        const bool signature = format == "jxl" ? bytes.startsWith(QByteArray::fromHex("ff0a")) || bytes.mid(4, 4) == "JXL "
+                                              : bytes.mid(4, 8) == "ftypavif";
+        if (!require(finished && result.exportSucceeded && QFileInfo(result.outputLocation) == QFileInfo(path) &&
+                     signature && !result.resultThumbnail.isNull() && result.resultSize == QSize(192, 160),
+                     "codec export writes the expected file and retains a preview"))
+        {
+            qWarning().noquote() << logOutput->toPlainText();
+            return 1;
+        }
+        qInfo().noquote() << "Verified Qt export" << format << "192x160," << file.size() << "bytes";
+    }
+    return 0;
 }
 
 int DesktopSmokeWindow::exportProject()
@@ -140,29 +180,6 @@ int DesktopSmokeWindow::exportProject()
         qWarning().noquote() << logOutput->toPlainText();
         return 1;
     }
-    for (const auto &format : {QStringLiteral("jxl"), QStringLiteral("avif")})
-    {
-        const auto index = ui->outputFormat->findData(format);
-        const auto path = root.filePath(QStringLiteral("导出 成品.") + format);
-        if (!require(index >= 0, "new single-image codec is selectable"))
-        {
-            return 1;
-        }
-        ui->outputFormat->setCurrentIndex(index);
-        ui->outputPath->setText(path);
-        ui->exportThumbnail->setChecked(false);
-        const bool finished = waitForWork([&] { exportDocument(); });
-        const auto &result = documents[activeDocument];
-        if (!require(finished && result.exportSucceeded && QFileInfo(result.outputLocation) == QFileInfo(path) &&
-                     !result.resultThumbnail.isNull() && QFileInfo(path).size() > 0,
-                     "codec export retains a preview without an extra JPEG file"))
-        {
-            return 1;
-        }
-    }
-    ui->outputFormat->setCurrentIndex(ui->outputFormat->findData(QStringLiteral("png")));
-    ui->outputPath->setText(output);
-
     nlohmann::json storedHistory;
     bool historyRecordFound = false;
     bool historyHasRequest = false;
