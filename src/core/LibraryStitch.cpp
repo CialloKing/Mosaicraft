@@ -147,8 +147,16 @@ bool planLibraryStitchOutput(const LibraryStitchLayout &layout, const std::strin
                              const std::string &format, detail::OutputPlan &output, std::string &error)
 {
     detail::OutputFormat resolved;
-    return detail::resolveOutputFormat({}, path, format, !format.empty(), true, resolved, error) &&
-           detail::makeOutputPlan(resolved, path, layout.columns, layout.rows, layout.tileWidth, layout.tileHeight,
+    if (!detail::resolveOutputFormat({}, path, format, !format.empty(), true, resolved, error))
+    {
+        return false;
+    }
+    if (detail::isSingleImageOnlyFormat(resolved.format))
+    {
+        error = "library stitch output format must be jpg, png, webp or tiff";
+        return false;
+    }
+    return detail::makeOutputPlan(resolved, path, layout.columns, layout.rows, layout.tileWidth, layout.tileHeight,
                                   true, output, error, true);
 }
 

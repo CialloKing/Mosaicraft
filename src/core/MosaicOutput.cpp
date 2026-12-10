@@ -5,6 +5,7 @@
 #include "DesktopPreviewMemory.h"
 #include "ImageCache.h"
 #include "JpgStreamWriter.h"
+#include "JxlWriter.h"
 #include "OutputCachePressure.h"
 #include "OutputPlan.h"
 #include "PngStreamWriter.h"
@@ -19,6 +20,7 @@
 #include <functional>
 #include <iostream>
 #include <limits>
+#include <mutex>
 #include <numeric>
 #include <optional>
 #include <unordered_map>
@@ -98,6 +100,29 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
     const uint64_t workerBytes = adaptive && workers ? std::min(tileBytes, maximum / 2 / workers) * 2 * workers : 0;
     uint64_t fixed = add(conversionBytes + 16 * MiB, previewBytes);
     fixed = add(add(add(fixed, referenceBytes), overlayWorkingBytes), workerBytes);
+    if (image && detail::isSingleImageOnlyFormat(plan.format))
+    {
+        const bool known = sample.total || sample.available;
+        const uint64_t limit = sample.total ? hostMemoryHeadroom(sample.total, available) : available;
+        if (plan.format == "jxl")
+        {
+            const auto codec = known ? std::clamp(limit / 2, 128 * MiB, 2 * GiB) : 512 * MiB;
+            const auto threads = static_cast<unsigned>(std::clamp<uint64_t>(codec / (64 * MiB), 1, workers));
+            // 编码器销毁后复用其内存余量；尽量预览整条格位行，避免反复叠加同一格。
+            const auto previewRows = std::clamp<uint64_t>((codec / 4) / (width * 3), 1, plan.tileHeight);
+            const uint64_t previewStrip = config.generatePreview ? width * 3 * previewRows : 0;
+            const auto required = add(add(fixed, uint64_t(plan.tilesX) * plan.tilesY),
+                                      std::max(codec, previewStrip));
+            const auto cache = outputCacheBudget(sample.total, available, required, tileBytes, reusableTiles);
+            return {rawBytes, previewStrip, add(required, cache), add(required, cache), cache, int(previewRows), true, {},
+                    limit, static_cast<size_t>(codec), threads, !known || required <= limit};
+        }
+        // AVIF 的画布、4:4:4 平面与 AV1 编码工作区可以同时存活。
+        const auto required = add(fixed, add(rawBytes * 8, 64 * MiB));
+        const auto cache = outputCacheBudget(sample.total, available, required, tileBytes, reusableTiles);
+        return {rawBytes, rowBytes, add(required, cache), add(required, cache), cache, rgbRows, false, {},
+                limit, 0, 0, !known || required <= limit};
+    }
     const uint64_t streamBytes = add(add(fixed, rowBytes), rowBytes);
     const uint64_t batchBytes = add(add(streamBytes, rawBytes), rawBytes);
     const size_t initialCache = adaptive ? outputCacheBudget(0, 0, 0, tileBytes, reusableTiles) : ImageCache::kDefaultBudget;
@@ -116,6 +141,19 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
                                                          tileBytes, reusableTiles) : initialCache;
     const auto buffers = add(cacheBytes, png.bufferBytes);
     return {rawBytes, rowBytes, add(batchBytes, buffers), add(streamBytes, buffers), cacheBytes, rgbRows, stream, png};
+}
+
+std::string outputMemoryError(const detail::OutputPlan &plan, const OutputBudget &budget)
+{
+    if (budget.fits)
+    {
+        return {};
+    }
+    const auto requiredMiB = budget.batchBytes / MiB + (budget.batchBytes % MiB != 0);
+    const auto formats = plan.format == "avif" ? "JXL, PNG or TIFF" : "PNG or TIFF";
+    return plan.format + " output at " + std::to_string(plan.width) + " x " + std::to_string(plan.height) +
+           " needs about " + std::to_string(requiredMiB) + " MiB with only " +
+           std::to_string(budget.availableBytes / MiB) + " MiB available for output. Choose " + formats + " for full size.";
 }
 
 static bool writeOutput(const MosaicEngine::Config &config, const std::string &requestedPath, int tilesX, int tilesY,
@@ -151,9 +189,16 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             }
         }
         const auto &plan = prepared ? *prepared : local;
+        const bool jxl = plan.format == "jxl";
+        const bool retainPreview = runtime && runtime->outputPreviewRequested() && detail::isSingleImageOnlyFormat(plan.format);
+        const bool needsPreview = config.generatePreview || retainPreview;
         const int tileW = plan.tileWidth, tileH = plan.tileHeight;
         const int width = plan.width, height = plan.height;
         const auto &path = plan.path;
+        if (plan.format == "avif" && !cv::haveImageWriter(".avif"))
+        {
+            throw std::runtime_error("AVIF encoding is unavailable in this OpenCV build");
+        }
         const size_t count = static_cast<size_t>(tilesX) * tilesY;
         if (selected.size() != count)
         {
@@ -188,17 +233,27 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             if (!exactTiles && selected[i] >= 0)
             {
                 const auto id = recordAt(i).id;
-                reusableTiles += ++useCounts[id] == 2;
+                reusableTiles += ++useCounts[id] == (jxl ? 1 : 2);
             }
         }
         for (const auto &tile : verifiedTiles)
         {
             verifiedBytes += tile.pixels.total() * tile.pixels.elemSize();
-            reusableTiles += useCounts.at(tile.id) == 1;
+            reusableTiles += !jxl && useCounts.at(tile.id) == 1;
         }
         const auto memory = outputHostMemory();
-        const auto budget = outputBudget(config, plan, stats.overlayReferenceBytes, stats.overlayWorkingBytes,
+        auto budgetConfig = config;
+        budgetConfig.generatePreview = needsPreview;
+        const auto budget = outputBudget(budgetConfig, plan, stats.overlayReferenceBytes, stats.overlayWorkingBytes,
                                          reusableTiles, memory, stats.overlayReferenceBytes + verifiedBytes);
+        if (auto error = outputMemoryError(plan, budget); !error.empty())
+        {
+            if (runtime)
+            {
+                runtime->fail("out_of_memory", error, "format", path);
+            }
+            throw std::runtime_error(error);
+        }
         const auto workingBytes = budget.stream || config.outputMode != OutputMode::Image
             ? budget.streamBytes : budget.batchBytes;
         const auto additionalBytes = workingBytes - std::min(workingBytes, stats.overlayReferenceBytes);
@@ -229,7 +284,10 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             stats.cacheFinalBudgetBytes = pressure.finalBudget();
             stats.cacheLockWaitMs = std::chrono::duration<double, std::milli>(observed.lockWait).count();
         };
-        cache.setUseCounts(std::move(useCounts));
+        if (!jxl)
+        {
+            cache.setUseCounts(std::move(useCounts));
+        }
         // 复用现有写出缓存的预算和最后一次使用时的回收逻辑。
         for (const auto &[id, pixels] : verifiedTiles)
         {
@@ -241,7 +299,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         verifiedTiles.clear();
         auto finish = [&](size_t i)
         {
-            if (!exactTiles && selected[i] >= 0)
+            if (!jxl && !exactTiles && selected[i] >= 0)
             {
                 cache.finishUse(recordAt(i).id, tileW, tileH);
             }
@@ -251,9 +309,10 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                                      (MOSAICRAFT_TRIAL_STREAM && config.threads > 1 && (pngImage || plan.format == "jpg")));
         // 流式 PNG 每次只拼一条带；串行编码与拼贴重叠时也要给编码保留一个执行位。
         const unsigned placementSlots = pngImage && budget.stream ? std::min(workers, static_cast<unsigned>(tilesX)) : workers;
-        WorkerPool pool(reserveEncoder ? std::min(placementSlots, outputThreads - 1)
-                                       : static_cast<unsigned>(std::max<size_t>(placementSlots, budget.png.workers)));
-        stats.workerSlots = pool.size();
+        const auto poolSize = reserveEncoder ? std::min(placementSlots, outputThreads - 1)
+            : static_cast<unsigned>(std::max<size_t>(placementSlots, budget.png.workers));
+        WorkerPool pool(jxl ? 1 : poolSize);
+        stats.workerSlots = jxl ? budget.jxlThreads : pool.size();
         std::atomic<int> failures{0};
         std::atomic<int64_t> loadingNs{0}, decodeNs{0}, resizeNs{0};
         std::atomic<int64_t> samplingNs{0}, blendingNs{0};
@@ -262,12 +321,15 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             stats.overlaySamplingMs = samplingNs.load() / 1000000.0;
             stats.overlayBlendMs = blendingNs.load() / 1000000.0;
         };
-        auto load = [&](size_t i) -> std::shared_ptr<const cv::Mat>
+        auto load = [&](size_t i, bool countFailure = true) -> std::shared_ptr<const cv::Mat>
         {
-            if (runtime) runtime->checkCanceled();
+            if (runtime)
+            {
+                runtime->checkCanceled();
+            }
             if (selected[i] < 0)
             {
-                if (!exactTiles)
+                if (countFailure && !exactTiles)
                 {
                     ++failures;
                 }
@@ -305,7 +367,10 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             }
             if (!image)
             {
-                ++failures;
+                if (countFailure)
+                {
+                    ++failures;
+                }
                 return {};
             }
             if (compositor)
@@ -393,8 +458,8 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         const auto &format = plan.format;
         const int rgbRows = budget.rgbRows;
         const bool stream = budget.stream;
-        const bool rgbOutput = (stream && format == "png") || budget.png.workers;
-        std::cout << "  output: " << (stream ? "stream" : "batch") << std::endl;
+        const bool rgbOutput = jxl || (stream && format == "png") || budget.png.workers;
+        std::cout << "  output: " << (jxl ? "chunked" : stream ? "stream" : "batch") << std::endl;
 
         std::unique_ptr<PreviewAccumulator> preview;
         const auto encodedRows = [&](int rows)
@@ -414,7 +479,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                     encodedRows(offset + rows.rows);
                 }
             }
-            if (config.generatePreview)
+            if (needsPreview)
             {
                 const auto start = now();
                 if (!preview)
@@ -565,7 +630,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                 }
             }
         };
-        if (stream)
+        if (stream && !jxl)
         {
             openWriter();
             if (runtime)
@@ -573,7 +638,69 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                 runtime->advance("output_rows", 0, height, "rows");
             }
         }
-        if (stream && !reserveEncoder && (pngImage || config.threads > 0))
+        if (jxl)
+        {
+            // 同一格可能被多个交叠矩形读取，失败只按格位计数。
+            std::vector<uint8_t> missing(count, 0);
+            std::mutex missingMutex;
+            auto render = [&](cv::Rect rectangle, cv::Mat &rgb)
+            {
+                pressure.check();
+                const int right = rectangle.x + rectangle.width - 1;
+                const int bottom = rectangle.y + rectangle.height - 1;
+                for (int y = rectangle.y / tileH; y <= bottom / tileH; ++y)
+                {
+                    for (int x = rectangle.x / tileW; x <= right / tileW; ++x)
+                    {
+                        const size_t index = static_cast<size_t>(y) * tilesX + x;
+                        const cv::Rect tile(x * tileW, y * tileH, tileW, tileH);
+                        const auto overlap = rectangle & tile;
+                        auto part = rgb(overlap - rectangle.tl());
+                        auto image = load(index, false);
+                        if (image)
+                        {
+                            // 缩放和叠图作用于完整贴图，裁剪后保持原有采样坐标。
+                            cv::cvtColor((*image)(overlap - tile.tl()), part, cv::COLOR_BGR2RGB);
+                        }
+                        else
+                        {
+                            part.setTo(cv::Scalar::all(64));
+                            std::lock_guard lock(missingMutex);
+                            if (!missing[index])
+                            {
+                                missing[index] = 1;
+                                ++failures;
+                            }
+                        }
+                    }
+                }
+            };
+            if (runtime)
+            {
+                runtime->stage("encoding_output");
+            }
+            const auto encodeStart = now();
+            writeJxl(stats.path, {width, height}, config.jpegQuality, budget.jxlThreads, budget.jxlBytes, render, runtime);
+            stats.encodingMs = elapsed(encodeStart);
+            if (needsPreview)
+            {
+                if (runtime)
+                {
+                    runtime->stage("writing_preview");
+                }
+                const int rows = budget.rgbRows;
+                cv::Mat strip(rows, width, CV_8UC3);
+                for (int offset = 0; offset < height;)
+                {
+                    const int count = std::min(rows, height - offset);
+                    auto part = strip.rowRange(0, count);
+                    render({0, offset, width, count}, part);
+                    previewRows(part, offset);
+                    offset += count;
+                }
+            }
+        }
+        else if (stream && !reserveEncoder && (pngImage || config.threads > 0))
         {
             // PNG 拼贴与并行编码复用同一线程池，不在同一时刻各占一套线程。
             // 显式线程预算的串行编码也保留现有的分阶段行为。
@@ -721,6 +848,13 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                     throw std::runtime_error("TIFF write failed");
                 }
             }
+            else if (format == "avif")
+            {
+                if (!imwriteUnicode(stats.path, canvas, {cv::IMWRITE_AVIF_QUALITY, config.jpegQuality}))
+                {
+                    throw std::runtime_error("AVIF write failed");
+                }
+            }
             else if (!imwriteUnicode(
                          stats.path, canvas,
                          {format == "jpg" ? cv::IMWRITE_JPEG_QUALITY : cv::IMWRITE_WEBP_QUALITY, config.jpegQuality}))
@@ -755,24 +889,31 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             {
                 runtime->stage("writing_preview");
             }
-            auto previewFile = u8path(stats.path);
-            previewFile.replace_extension();
-            previewFile += "_preview.jpg";
-            const auto previewPath = pathToUtf8(previewFile);
             const auto start = now();
+            std::string previewPath;
             try
             {
-                // 主图已关闭成功，预览失败只报告错误，不删除已经成功的主图。
                 const auto &pixels = preview->image();
                 cv::Mat bgr;
                 if (rgbOutput)
                 {
                     cv::cvtColor(pixels, bgr, cv::COLOR_RGB2BGR);
                 }
-                if (!imwriteUnicode(previewPath, rgbOutput ? bgr : pixels,
-                                    {cv::IMWRITE_JPEG_QUALITY, PreviewAccumulator::kJpegQuality}))
+                const auto &displayPixels = rgbOutput ? bgr : pixels;
+                if (retainPreview)
                 {
-                    throw std::runtime_error("JPEG could not be written");
+                    runtime->outputPreview(displayPixels);
+                }
+                if (config.generatePreview)
+                {
+                    auto previewFile = u8path(stats.path);
+                    previewFile.replace_extension();
+                    previewFile += "_preview.jpg";
+                    previewPath = pathToUtf8(previewFile);
+                    if (!imwriteUnicode(previewPath, displayPixels, {cv::IMWRITE_JPEG_QUALITY, PreviewAccumulator::kJpegQuality}))
+                    {
+                        throw std::runtime_error("JPEG could not be written");
+                    }
                 }
             }
             catch (const std::exception &error)
@@ -784,7 +925,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             stats.previewMs += previewWriteMs;
             stats.encodingMs += previewWriteMs;
             stats.previewPath = previewPath;
-            if (runtime)
+            if (runtime && !previewPath.empty())
             {
                 runtime->artifact("preview", "preview", previewPath, "image/jpeg");
             }

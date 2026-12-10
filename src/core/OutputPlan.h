@@ -26,6 +26,8 @@ struct OutputPlan
 };
 
 std::string normalizeOutputFormat(std::string format);
+bool isSingleImageFormat(const std::string &format);
+bool isSingleImageOnlyFormat(const std::string &format);
 bool resolveOutputFormat(const std::string &inputPath, const std::string &outputPath,
                          const std::string &requestedFormat, bool explicitFormat, bool singleImage,
                          OutputFormat &result, std::string &error, std::string *field = nullptr);

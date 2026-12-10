@@ -1,10 +1,12 @@
 #include "MosaicPlanning.h"
 #include "DeepZoomLayout.h"
 #include "ImageCache.h"
+#include "JxlWriter.h"
 #include "MosaicSelection.h"
 #include "TileCompositor.h"
 #include "UnicodeIO.h"
 #include <opencv2/imgcodecs.hpp>
+#include <sstream>
 
 namespace mosaicraft
 {
@@ -76,6 +78,10 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
     {
         codec = {cv::IMWRITE_TIFF_COMPRESSION, plan.rawBytes < 400ULL * 1024 * 1024 ? 5 : 1};
     }
+    else if (out.format == "avif")
+    {
+        codec = {cv::IMWRITE_AVIF_QUALITY, cfg.jpegQuality};
+    }
     else
     {
         codec = {out.format == "webp" ? cv::IMWRITE_WEBP_QUALITY : cv::IMWRITE_JPEG_QUALITY, cfg.jpegQuality};
@@ -137,14 +143,34 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
                     }
                 }
             }
-            if (!cv::imencode("." + out.format, pixels, encoded, codec))
+            if (out.format == "jxl")
+            {
+                std::ostringstream file(std::ios::binary);
+                try
+                {
+                    writeJxl(file, pixels.size(), cfg.jpegQuality, 1, 256 * 1024 * 1024,
+                        [&](cv::Rect rect, cv::Mat &rgb)
+                        {
+                            cv::cvtColor(pixels(rect), rgb, cv::COLOR_BGR2RGB);
+                        }, runtime);
+                }
+                catch (const std::exception &error)
+                {
+                    return ServiceResult::failure(1, error.what(), "sample_unavailable");
+                }
+                encodedBytes += static_cast<uint64_t>(file.seekp(0, std::ios::end).tellp());
+            }
+            else if (!cv::imencode("." + out.format, pixels, encoded, codec))
             {
                 return ServiceResult::failure(1, "sample encoding failed", "sample_unavailable");
+            }
+            else
+            {
+                encodedBytes += encoded.size();
             }
             sample.pixels += pixels.total();
             primaryPixels += pixels.total();
             ++sample.regions;
-            encodedBytes += encoded.size();
             if (pyramid)
             {
                 // 按层分别测有效负载，以该层的实际 JPEG 数量补回固定开销。

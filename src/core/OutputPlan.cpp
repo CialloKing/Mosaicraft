@@ -11,17 +11,22 @@ namespace detail
 {
 namespace
 {
-bool supported(const std::string &format)
-{
-    return format == "jpg" || format == "png" || format == "webp" || format == "tiff";
-}
-
 std::string extensionFormat(const std::string &path)
 {
     const auto extension = pathToUtf8(u8path(path).extension());
     return normalizeOutputFormat(extension.empty() ? std::string{} : extension.substr(1));
 }
 } // namespace
+
+bool isSingleImageOnlyFormat(const std::string &format)
+{
+    return format == "jxl" || format == "avif";
+}
+
+bool isSingleImageFormat(const std::string &format)
+{
+    return format == "jpg" || format == "png" || format == "webp" || format == "tiff" || isSingleImageOnlyFormat(format);
+}
 
 std::string normalizeOutputFormat(std::string format)
 {
@@ -57,18 +62,20 @@ bool resolveOutputFormat(const std::string &inputPath, const std::string &output
     else
     {
         result = {extensionFormat(inputPath), "input_extension"};
-        if (!supported(result.format))
+        if (!isSingleImageFormat(result.format))
         {
             result = {"png", "fallback"};
         }
     }
-    if (!supported(result.format))
+    const bool imageOnly = !singleImage && isSingleImageOnlyFormat(result.format);
+    if (!isSingleImageFormat(result.format) || imageOnly)
     {
         if (field)
         {
             *field = result.source == "output_extension" ? "outputPath" : "format";
         }
-        error = "output format must be jpg, png, webp or tiff";
+        error = imageOnly ? "JXL and AVIF require single-image output"
+                          : "output format must be jpg, png, webp, tiff, jxl or avif";
         return false;
     }
     return true;
@@ -101,7 +108,8 @@ bool makeOutputPlan(const OutputFormat &format, const std::string &path, int til
                     bool preserveTileSize)
 {
     result = {};
-    if (tilesX <= 0 || tilesY <= 0 || tileWidth <= 0 || tileHeight <= 0 || !supported(format.format))
+    if (tilesX <= 0 || tilesY <= 0 || tileWidth <= 0 || tileHeight <= 0 || !isSingleImageFormat(format.format) ||
+        (!singleImage && isSingleImageOnlyFormat(format.format)))
     {
         error = "invalid output grid, tile dimensions or format";
         return false;
@@ -116,6 +124,20 @@ bool makeOutputPlan(const OutputFormat &format, const std::string &path, int til
     result.originalHeight = static_cast<int64_t>(tilesY) * tileHeight;
     const int limit = format.format == "jpg" ? 65500 : format.format == "webp" ? 16383 : 0;
     const int64_t longest = std::max(result.originalWidth, result.originalHeight);
+    if (isSingleImageOnlyFormat(format.format))
+    {
+        // AVIF 使用单图项，限制为 libavif 默认解码器可读的尺寸和像素数。
+        const int64_t maxAxis = format.format == "avif" ? 32768 : (1LL << 30);
+        const int64_t maxPixels = format.format == "avif" ? (1LL << 28) : (1LL << 40);
+        if (longest > maxAxis || result.originalWidth > maxPixels / result.originalHeight)
+        {
+            error = std::to_string(result.originalWidth) + " x " + std::to_string(result.originalHeight) +
+                    " exceeds the " + format.format + " output limit of " + std::to_string(maxAxis) +
+                    " pixels per side and " + std::to_string(maxPixels) + " pixels total. Choose " +
+                    (format.format == "avif" ? "JXL, PNG or TIFF" : "PNG or TIFF") + " for full size.";
+            return false;
+        }
+    }
     if (singleImage && limit && longest > limit)
     {
         if (preserveTileSize)

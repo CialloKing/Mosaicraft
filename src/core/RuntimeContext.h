@@ -17,6 +17,11 @@
 #include <unordered_map>
 #include <vector>
 
+namespace cv
+{
+class Mat;
+}
+
 namespace mosaicraft
 {
 struct Diagnostic
@@ -84,6 +89,7 @@ struct RuntimeSnapshot
     std::vector<Artifact> artifacts;
     std::optional<detail::OutputPlan> outputPlan;
     std::shared_ptr<const BuildVisuals> buildVisuals;
+    std::shared_ptr<const cv::Mat> outputPreview;
     std::deque<ResourceSample> resourceSamples;
     std::array<ResourceAggregate, resourceNames.size()> resources{};
     std::optional<QualitySummary> quality;
@@ -127,6 +133,15 @@ class RuntimeContext
     void planOutput(const detail::OutputPlan &plan, const std::string &requestedPath) noexcept;
     void metric(const std::string &name, double value) noexcept;
     void buildVisuals(BuildVisuals data) noexcept;
+    void requestOutputPreview()
+    {
+        m_outputPreviewRequested = true;
+    }
+    bool outputPreviewRequested() const
+    {
+        return m_outputPreviewRequested;
+    }
+    void outputPreview(cv::Mat pixels);
     void resourceSample(const ResourceSample &sample) noexcept;
     void qualitySummary(const QualitySummary &summary) noexcept;
     void gpuDevice(const std::string &pciBus) noexcept;
@@ -143,6 +158,7 @@ class RuntimeContext
 
   private:
     bool m_console;
+    bool m_outputPreviewRequested = false;
     const StageHandler m_stageHandler;
     // 观察者在进度锁内按顺序收到快照，不应再访问当前 RuntimeContext。
     const ProgressHandler m_progressHandler;

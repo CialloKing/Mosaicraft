@@ -4,9 +4,16 @@
 #include <algorithm>
 #include <iostream>
 #include <stdexcept>
+#include <opencv2/core/mat.hpp>
 
 namespace mosaicraft
 {
+void RuntimeContext::outputPreview(cv::Mat pixels)
+{
+    std::lock_guard lock(m_mutex);
+    m_snapshot.outputPreview = std::make_shared<cv::Mat>(std::move(pixels));
+}
+
 namespace
 {
 int64_t nowMs()
@@ -498,6 +505,7 @@ void RuntimeContext::discardArtifacts()
 {
     std::lock_guard<std::mutex> lock(m_mutex);
     m_snapshot.artifacts.clear();
+    m_snapshot.outputPreview.reset();
 }
 
 void RuntimeContext::queueUsage(const std::string &path, std::unordered_map<int, int> usage, const std::string &hash,

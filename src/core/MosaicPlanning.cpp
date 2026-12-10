@@ -92,6 +92,11 @@ void estimateFileRange(MosaicPlan &plan, const MosaicEngine::Config &config, boo
     }
 
     const auto &format = plan.output.format;
+    if (detail::isSingleImageOnlyFormat(format))
+    {
+        // 新编码器的压缩率未校准；仍可用实际抽样估算文件体积。
+        return;
+    }
     const double compression = config.pngCompressionLevel / 9.0;
     // 平色、渐变和随机纹理实测的每像素字节数加余量，供尚无选图时预估。
     double low = 0.003, high = 3.2;
@@ -344,10 +349,17 @@ ServiceResult planMosaic(MosaicRequest request, MosaicPlan &plan)
     const auto workers = std::min<uint64_t>(count, outputThreadLimit(config, plan.output));
     // 至少使用两次的素材才会进入缓存，选图之前用图库和格数给出上界。
     const auto budget = outputBudget(config, plan.output, config.overlayStrength > 0 ? targetBytes : 0,
-                                     overlay * workers, std::min<uint64_t>(plan.libraryCount, count / 2));
+                                     overlay * workers, std::min<uint64_t>(plan.libraryCount,
+                                         plan.output.format == "jxl" ? count : count / 2));
+    if (auto error = outputMemoryError(plan.output, budget); !error.empty())
+    {
+        return ServiceResult::failure(3, error, "out_of_memory", "format");
+    }
     plan.rawBytes = budget.rawBytes;
-    plan.writeMode = single ? (budget.stream ? "stream" : "batch") : "tiles";
-    plan.writingRam = single ? ByteRange{budget.stream ? budget.rowBytes : budget.rawBytes,
+    plan.writeMode = single ? (plan.output.format == "jxl" ? "chunked" : budget.stream ? "stream" : "batch") : "tiles";
+    const auto minimum = plan.output.format == "jxl" ? uint64_t(plan.output.tileWidth) * plan.output.tileHeight * 3
+                                                    : budget.stream ? budget.rowBytes : budget.rawBytes;
+    plan.writingRam = single ? ByteRange{minimum,
                                          budget.stream ? budget.streamBytes : budget.batchBytes}
                              : ByteRange{uint64_t(plan.output.tileWidth) * plan.output.tileHeight * 3, budget.streamBytes};
     estimateFileRange(plan, config, directoryPublication);

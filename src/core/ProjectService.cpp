@@ -1250,8 +1250,10 @@ ServiceResult ProjectService::render(const ProjectRequest &request, RuntimeConte
                                   std::move(verifiedTiles));
         if (!ok)
         {
+            const auto diagnostic = runtime.snapshot().diagnostic;
             runtime.discardArtifacts();
-            return runtimeResult(ServiceResult::failure(1, "project rendering failed"), runtime);
+            return runtimeResult(ServiceResult::failure(diagnostic.code == "out_of_memory" ? 3 : 1,
+                diagnostic.message.empty() ? "project rendering failed" : diagnostic.message), runtime);
         }
         publication.commit(runtime);
         if (config.benchmark)

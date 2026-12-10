@@ -58,6 +58,8 @@ static ServiceResult runMosaic(const MosaicRequest &request, RuntimeContext &run
     {
         return runtimeFailure(runtime, 1, error, "invalid_argument", field);
     }
+    // 新编码器可能在写入期间报错，省略 outputMode 的 API 请求也使用成品暂存。
+    const bool atomicOutput = validated.atomicOutput || detail::isSingleImageOnlyFormat(validated.config.outputFormat);
     try
     {
         std::lock_guard<std::mutex> lock(pipelineMutex());
@@ -66,7 +68,7 @@ static ServiceResult runMosaic(const MosaicRequest &request, RuntimeContext &run
         protectOutput(request.outputPath, {request.inputPath, pathToUtf8(u8path(dbPath).parent_path())});
         std::unique_ptr<OutputPublication> publication;
         auto path = request.outputPath;
-        if (request.atomicOutput)
+        if (atomicOutput)
         {
             publication = std::make_unique<OutputPublication>(
                 path, request.directoryOutput, request.overwrite,
@@ -108,7 +110,9 @@ static ServiceResult runMosaic(const MosaicRequest &request, RuntimeContext &run
             }
         }
         const auto diagnostic = runtime.snapshot().diagnostic;
-        const int code = (diagnostic.code.rfind("cuda_", 0) == 0 || diagnostic.code.rfind("gpu_", 0) == 0) ? 4 : diagnostic.code.rfind("library_", 0) == 0 ? 2 : 1;
+        const int code = diagnostic.code == "out_of_memory" ? 3
+            : (diagnostic.code.rfind("cuda_", 0) == 0 || diagnostic.code.rfind("gpu_", 0) == 0) ? 4
+            : diagnostic.code.rfind("library_", 0) == 0 ? 2 : 1;
         return ok ? ServiceResult::success("mosaic generated")
                   : ServiceResult::failure(code, diagnostic.message.empty() ? "mosaic generation failed"
                                                                             : diagnostic.message);
@@ -125,7 +129,7 @@ static ServiceResult runMosaic(const MosaicRequest &request, RuntimeContext &run
     }
     catch (const std::exception& exception)
     {
-        if (request.atomicOutput)
+        if (atomicOutput)
         {
             runtime.discardArtifacts();
         }
