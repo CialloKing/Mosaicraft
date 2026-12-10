@@ -1,4 +1,5 @@
 #include "CanvasImageItem.h"
+#include "DesktopApplication.h"
 #include "Dialogs.h"
 #include "LibraryLocation.h"
 #include "LibraryPage/LibraryDialog.h"
@@ -7,6 +8,7 @@
 #include "core/DesktopPreviewMemory.h"
 #include "core/ImageCache.h"
 #include "core/MosaicSelection.h"
+#include "core/ProcessResources.h"
 #include "ui_LibraryWindow.h"
 #include "ui_MainWindow.h"
 
@@ -17,6 +19,7 @@
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QCommandLineParser>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QDirIterator>
@@ -137,7 +140,41 @@ QImage makeFixture(int index, const QSize &size)
 
 }
 
-int MainWindow::smokeTest(const QString &captureDirectory, const QString &backend)
+class DesktopSmokeWindow : public MainWindow
+{
+public:
+    using MainWindow::MainWindow;
+    int run(const QString &captureDirectory, const QString &backend);
+};
+
+int main(int argc, char *argv[])
+{
+    mosaicraft::configureOpenCvScheduling();
+    QApplication app(argc, argv);
+    configureDesktopApplication(app);
+    QCommandLineParser parser;
+    parser.addHelpOption();
+    parser.addOption({"smoke-test", "Run the desktop interaction checks (default)."});
+    parser.addOption({"smoke-backend", "Exercise a specific preview or inference backend.", "backend"});
+    parser.addOption({"capture-dir", "Save UI captures in this directory.", "directory"});
+    parser.process(app);
+
+    // Keep settings and task history in the writable smoke workspace on every platform.
+    QTemporaryDir scratch(QDir::current().filePath("desktop-settings-XXXXXX"));
+    if (!scratch.isValid())
+    {
+        qCritical() << scratch.errorString();
+        return 1;
+    }
+    QSettings settings(scratch.filePath("smoke.ini"), QSettings::IniFormat);
+    QTranslator translator;
+    installDesktopLanguage(app, settings, translator);
+    DesktopSmokeWindow window(settings);
+    window.show();
+    return window.run(parser.value("capture-dir"), parser.value("smoke-backend"));
+}
+
+int DesktopSmokeWindow::run(const QString &captureDirectory, const QString &backend)
 {
     mosaicraft::setDesktopMemoryTestSample({16 * mosaicraft::hostGiB, 12 * mosaicraft::hostGiB});
     const auto require = [](bool passed, const char *label) {

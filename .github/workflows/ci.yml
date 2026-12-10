@@ -106,6 +106,8 @@ jobs:
         run: |
           cmake --preset windows-x64 -B build/windows-desktop-ci -DMOSAICRAFT_BUILD_DESKTOP=ON "-DCMAKE_PREFIX_PATH=$MOSAICRAFT_QT_ROOT"
           cmake --build build/windows-desktop-ci --config Release --parallel
+          test ! -e build/windows-desktop-ci/Release/bin/MosaicraftDesktopSmoke.exe
+          cmake --build build/windows-desktop-ci --config Release --target MosaicraftDesktopSmoke --parallel
           test ! -e build/windows-desktop-ci/Release/bin/MosaicraftWebUI.exe
           test ! -e build/windows-desktop-ci/Release/bin/index.html
           ctest --test-dir build/windows-desktop-ci -C Release -R '^desktop_smoke$' --no-tests=error --output-on-failure --timeout 180

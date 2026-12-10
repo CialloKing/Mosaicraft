@@ -12,7 +12,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # The root project reads and tracks contracts.json for the shared version.
 set(mosaicraft_version "${Mosaicraft_VERSION}")
 
-qt_add_executable(MosaicraftDesktop WIN32 MACOSX_BUNDLE
+# Share the desktop implementation while keeping the smoke harness out of the shipped executable.
+qt_add_library(MosaicraftDesktopLogic OBJECT
+    DesktopApplication.cpp
     DesktopTasks.cpp
     CanvasImageItem.cpp
     CanvasImageItem.h
@@ -24,7 +26,6 @@ qt_add_executable(MosaicraftDesktop WIN32 MACOSX_BUNDLE
     ExportPage/ImagePreviewView.h
     ExportPage/MainWindowExport.cpp
     ExportPage/MainWindowPlanning.cpp
-    main.cpp
     MainWindow.cpp
     MainWindow.h
     MainWindowJobs.cpp
@@ -36,7 +37,6 @@ qt_add_executable(MosaicraftDesktop WIN32 MACOSX_BUNDLE
     LibraryPage/LibraryDialog.cpp
     LibraryPage/MainWindowLibraryPage.cpp
     MainWindowStartup.cpp
-    ../tests/test_desktop.cpp
     Dialogs.cpp
     Dialogs.h
     LibraryLocation.cpp
@@ -45,11 +45,21 @@ qt_add_executable(MosaicraftDesktop WIN32 MACOSX_BUNDLE
     ui/LibraryWindow.ui
     ui/SettingsDialog.ui
 )
-target_link_libraries(MosaicraftDesktop PRIVATE Qt6::Widgets Qt6::Network Mosaicraft::Core)
+target_link_libraries(MosaicraftDesktopLogic PUBLIC Qt6::Widgets Qt6::Network Mosaicraft::Core)
+target_include_directories(MosaicraftDesktopLogic PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/..")
+target_compile_definitions(MosaicraftDesktopLogic PUBLIC QT_NO_KEYWORDS PRIVATE
+    MOSAICRAFT_DESKTOP_VERSION="${mosaicraft_version}"
+)
+if(MSVC)
+    target_compile_options(MosaicraftDesktopLogic PUBLIC /utf-8)
+endif()
+
+qt_add_executable(MosaicraftDesktop WIN32 MACOSX_BUNDLE main.cpp)
+target_link_libraries(MosaicraftDesktop PRIVATE MosaicraftDesktopLogic)
 
 set(mosaicraft_icon_dir "${CMAKE_CURRENT_SOURCE_DIR}/resources")
 # The toolbar PNGs are 4x exports of the SVG sources and load with Qt's built-in PNG support.
-qt_add_resources(MosaicraftDesktop mosaicraft_icons
+qt_add_resources(MosaicraftDesktopLogic mosaicraft_icons
     PREFIX "/icons"
     BASE "${mosaicraft_icon_dir}"
     FILES
@@ -65,27 +75,20 @@ if(WIN32)
     set_source_files_properties("${icon_rc}" PROPERTIES
         OBJECT_DEPENDS "${mosaicraft_icon_dir}/mosaicraft-icon.ico"
     )
-    target_sources(MosaicraftDesktop PRIVATE WindowsTitleBar.cpp WindowsProjectAssociation.cpp WindowsPortableSettings.cpp "${icon_rc}")
-    target_link_libraries(MosaicraftDesktop PRIVATE user32 shell32)
+    target_sources(MosaicraftDesktopLogic PRIVATE WindowsTitleBar.cpp WindowsProjectAssociation.cpp WindowsPortableSettings.cpp)
+    target_sources(MosaicraftDesktop PRIVATE "${icon_rc}")
+    target_link_libraries(MosaicraftDesktopLogic PUBLIC user32 shell32)
 elseif(APPLE)
     set(bundle_icon "${mosaicraft_icon_dir}/mosaicraft-icon.icns")
     set_source_files_properties("${bundle_icon}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
     target_sources(MosaicraftDesktop PRIVATE "${bundle_icon}")
     set_target_properties(MosaicraftDesktop PROPERTIES MACOSX_BUNDLE_ICON_FILE mosaicraft-icon.icns)
 endif()
-target_include_directories(MosaicraftDesktop PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/..")
-target_compile_definitions(MosaicraftDesktop PRIVATE
-    QT_NO_KEYWORDS
-    MOSAICRAFT_DESKTOP_VERSION="${mosaicraft_version}"
-)
-if(MSVC)
-    target_compile_options(MosaicraftDesktop PRIVATE /utf-8)
-endif()
 if(Qt6_VERSION VERSION_GREATER_EQUAL 6.7)
     # Avoid deferred target discovery splitting build paths that contain spaces.
-    set(translation_source_targets SOURCE_TARGETS MosaicraftDesktop)
+    set(translation_source_targets SOURCE_TARGETS MosaicraftDesktopLogic)
 endif()
-qt_add_translations(MosaicraftDesktop ${translation_source_targets}
+qt_add_translations(MosaicraftDesktopLogic ${translation_source_targets}
     TS_FILES i18n/mosaicraft_en.ts
     RESOURCE_PREFIX "/i18n"
 )
@@ -99,7 +102,7 @@ if(TARGET Qt6::qmake)
         )
         set(qt_chinese_catalog "${qt_translations_dir}/qtbase_zh_CN.qm")
         if(EXISTS "${qt_chinese_catalog}")
-            qt_add_resources(MosaicraftDesktop qt_dialog_translations
+            qt_add_resources(MosaicraftDesktopLogic qt_dialog_translations
                 PREFIX "/i18n"
                 BASE "${qt_translations_dir}"
                 FILES "${qt_chinese_catalog}"
@@ -125,14 +128,6 @@ if(WIN32 AND QT6_IS_SHARED_LIBS_BUILD)
         COMMENT "Deploying the Qt runtime beside MosaicraftDesktop"
         VERBATIM
     )
-    # windeployqt selects qwindows by default. The desktop smoke test uses offscreen.
-    if(TARGET Qt6::QOffscreenIntegrationPlugin)
-        add_custom_command(TARGET MosaicraftDesktop POST_BUILD
-            COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Qt6::QOffscreenIntegrationPlugin>"
-                "$<TARGET_FILE_DIR:MosaicraftDesktop>/plugins/platforms/"
-            VERBATIM
-        )
-    endif()
 endif()
 
 option(MOSAICRAFT_DEPLOY_QT "Install the GUI with a relocatable Qt runtime" OFF)
@@ -205,5 +200,34 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
-    add_test(NAME desktop_smoke COMMAND MosaicraftDesktop --smoke-test -platform offscreen)
+    add_executable(MosaicraftDesktopSmoke EXCLUDE_FROM_ALL ../tests/test_desktop.cpp)
+    target_link_libraries(MosaicraftDesktopSmoke PRIVATE MosaicraftDesktopLogic)
+    # Reuse the exact same generated form headers as the desktop implementation.
+    set(ui_include "${CMAKE_CURRENT_BINARY_DIR}/MosaicraftDesktopLogic_autogen/include")
+    if(CMAKE_CONFIGURATION_TYPES)
+        string(APPEND ui_include "_$<CONFIG>")
+    endif()
+    target_include_directories(MosaicraftDesktopSmoke PRIVATE "${ui_include}")
+    set_target_properties(MosaicraftDesktopSmoke PROPERTIES AUTOMOC OFF AUTOUIC OFF)
+    if(UNIX AND MOSAICRAFT_DESKTOP_ARCHIVE_LAYOUT)
+        # The verifier runs this binary beside the unpacked client, away from the build tree.
+        if(APPLE)
+            set(package_rpath "@executable_path/../Frameworks")
+        else()
+            set(package_rpath "$ORIGIN/../lib")
+        endif()
+        set_target_properties(MosaicraftDesktopSmoke PROPERTIES
+            BUILD_WITH_INSTALL_RPATH ON INSTALL_RPATH "${package_rpath}")
+    endif()
+    if(WIN32 AND QT6_IS_SHARED_LIBS_BUILD)
+        # Reuse the deployed runtime when the smoke target is built on its own.
+        add_dependencies(MosaicraftDesktopSmoke MosaicraftDesktop)
+        if(TARGET Qt6::QOffscreenIntegrationPlugin)
+            add_custom_command(TARGET MosaicraftDesktopSmoke POST_BUILD
+                COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Qt6::QOffscreenIntegrationPlugin>"
+                    "$<TARGET_FILE_DIR:MosaicraftDesktopSmoke>/plugins/platforms/"
+                VERBATIM)
+        endif()
+    endif()
+    add_test(NAME desktop_smoke COMMAND MosaicraftDesktopSmoke -platform offscreen)
 endif()

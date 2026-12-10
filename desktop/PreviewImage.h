@@ -62,6 +62,7 @@ Q_SIGNALS:
 private:
     friend class PreviewTileLoader;
     friend class MainWindow;
+    friend class DesktopSmokeWindow;
     // Walk clipped, concentric tile rings without sorting or queuing the whole viewport.
     struct TileWalk
     {

@@ -48,7 +48,6 @@ public:
     ~MainWindow() override;
     void start(const QString &path);
     bool openPath(const QString &path);
-    int smokeTest(const QString &captureDirectory, const QString &backend = {});
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -60,6 +59,7 @@ protected:
 #endif
 
 private:
+    friend class DesktopSmokeWindow;
     enum class Workspace { Edit, Export };
     enum class Job { None, Export, PortablePreview, Library, Tool };
     enum class ViewMode { Target, Result, Compare };
