@@ -356,7 +356,7 @@ ServiceResult planMosaic(MosaicRequest request, MosaicPlan &plan)
         return ServiceResult::failure(3, error, "out_of_memory", "format");
     }
     plan.rawBytes = budget.rawBytes;
-    plan.writeMode = single ? (plan.output.format == "jxl" ? "chunked" : budget.stream ? "stream" : "batch") : "tiles";
+    plan.writeMode = single ? (budget.stream ? "stream" : "batch") : "tiles";
     const auto minimum = plan.output.format == "jxl" ? uint64_t(plan.output.tileWidth) * plan.output.tileHeight * 3
                                                     : budget.stream ? budget.rowBytes : budget.rawBytes;
     plan.writingRam = single ? ByteRange{minimum,

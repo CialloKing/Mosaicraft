@@ -67,6 +67,7 @@ public:
         bool useGpu = true;
         bool generatePreview = false; // 单图输出时同步生成面积平均 JPEG 预览，默认关闭。
         int  jpegQuality = 100;      // JPEG 质量（1-100）
+        int  jxlEffort = 3;          // JPEG XL 编码力度（1-10）
         std::string outputFormat = "jpg";  // 输出格式：jpg / png / webp / tiff
         bool   formatExplicit = false;    // 用户是否显式选格式；推导格式不能改变此标志。
 
@@ -84,7 +85,7 @@ public:
         // 目标图上采样因子：>1 时先将原图放大 n×，再以 tileW×tileH 格分割
         // 2× = 4× tile 密度，输出分辨率不变（配合 nativeTile 等比缩小）
         int pngCompressionLevel = 6;  // 成品 PNG 默认兼顾压缩耗时和体积。
-        std::string writeMode = "auto";  // 写入模式：auto(内存自适应) / stream(低内存) / batch(全量)，对 PNG/TIFF 生效
+        std::string writeMode = "auto";  // 写入模式：auto(内存自适应) / stream(低内存) / batch(缓冲)
 
         void print() const
         {

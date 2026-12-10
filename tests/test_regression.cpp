@@ -2931,30 +2931,53 @@ TEST_CASE("JXL and AVIF lossless output preserves mosaic pixels")
     }
     config.outputFormat = "jxl";
     const auto jxl = utf8(workspace.outputDir() / "result.jxl");
-    RuntimeContext runtime(false);
-    runtime.requestOutputPreview();
-    REQUIRE(writeIndexedMosaicOutput(config, jxl, 11, 2, 197, 31, {tile}, selected, stats, target, &runtime));
-    CHECK(stats.failed == 1);
-    CHECK(runtime.snapshot().outputPreview);
-    CHECK(stats.previewPath.empty());
-    std::ifstream stream(u8path(jxl), std::ios::binary);
-    const std::vector<uint8_t> bytes(std::istreambuf_iterator<char>{stream}, std::istreambuf_iterator<char>{});
-    const std::unique_ptr<JxlDecoder, decltype(&JxlDecoderDestroy)> decoder(JxlDecoderCreate(nullptr), JxlDecoderDestroy);
-    REQUIRE(decoder);
-    REQUIRE(JxlDecoderSubscribeEvents(decoder.get(), JXL_DEC_FULL_IMAGE) == JXL_DEC_SUCCESS);
-    REQUIRE(JxlDecoderSetInput(decoder.get(), bytes.data(), bytes.size()) == JXL_DEC_SUCCESS);
-    JxlDecoderCloseInput(decoder.get());
-    REQUIRE(JxlDecoderProcessInput(decoder.get()) == JXL_DEC_NEED_IMAGE_OUT_BUFFER);
-    const JxlPixelFormat format{3, JXL_TYPE_UINT8, JXL_NATIVE_ENDIAN, 0};
-    cv::Mat rgb(expected.size(), CV_8UC3);
-    REQUIRE(JxlDecoderSetImageOutBuffer(decoder.get(), &format, rgb.data, rgb.total() * rgb.elemSize()) == JXL_DEC_SUCCESS);
-    REQUIRE(JxlDecoderProcessInput(decoder.get()) == JXL_DEC_FULL_IMAGE);
-    cv::cvtColor(rgb, rgb, cv::COLOR_RGB2BGR);
-    CHECK(cv::norm(expected, rgb, cv::NORM_INF) == 0);
-    CHECK(measureJxl(expected.size(), 100, [&](cv::Rect rect, cv::Mat &pixels)
+    REQUIRE(detail::makeOutputPlan({"jxl", "explicit"}, jxl, 80, 20, 1000, 1000, true, plan, error));
+    const auto constrained = outputBudget(config, plan, 0, 0, 0, {8 * hostGiB, 4 * hostGiB});
+    const auto spacious = outputBudget(config, plan, 0, 0, 0, {96 * hostGiB, 64 * hostGiB});
+    CHECK(constrained.fits);
+    CHECK(constrained.stream);
+    CHECK_FALSE(spacious.stream);
+    CHECK(spacious.jxlBytes > constrained.jxlBytes);
+    for (bool seek : {false, true})
     {
-        cv::cvtColor(expected(rect), pixels, cv::COLOR_BGR2RGB);
-    }, nullptr) == bytes.size());
+        config.writeMode = seek ? "stream" : "batch";
+        config.jxlEffort = seek ? 3 : 4;
+        uint64_t covered = 0;
+        RuntimeContext runtime(false, {}, [&](const ProgressSnapshot &progress)
+        {
+            for (const auto &activity : progress.activities)
+            {
+                if (activity.id == "jxl_blocks")
+                {
+                    covered = activity.completed;
+                }
+            }
+        });
+        runtime.requestOutputPreview();
+        REQUIRE(writeIndexedMosaicOutput(config, jxl, 11, 2, 197, 31, {tile}, selected, stats, target, &runtime));
+        CHECK(covered == 271 * 8);
+        CHECK(stats.failed == 1);
+        CHECK(runtime.snapshot().outputPreview);
+        CHECK(stats.previewPath.empty());
+        std::ifstream stream(u8path(jxl), std::ios::binary);
+        const std::vector<uint8_t> bytes(std::istreambuf_iterator<char>{stream}, std::istreambuf_iterator<char>{});
+        const std::unique_ptr<JxlDecoder, decltype(&JxlDecoderDestroy)> decoder(JxlDecoderCreate(nullptr), JxlDecoderDestroy);
+        REQUIRE(decoder);
+        REQUIRE(JxlDecoderSubscribeEvents(decoder.get(), JXL_DEC_FULL_IMAGE) == JXL_DEC_SUCCESS);
+        REQUIRE(JxlDecoderSetInput(decoder.get(), bytes.data(), bytes.size()) == JXL_DEC_SUCCESS);
+        JxlDecoderCloseInput(decoder.get());
+        REQUIRE(JxlDecoderProcessInput(decoder.get()) == JXL_DEC_NEED_IMAGE_OUT_BUFFER);
+        const JxlPixelFormat format{3, JXL_TYPE_UINT8, JXL_NATIVE_ENDIAN, 0};
+        cv::Mat rgb(expected.size(), CV_8UC3);
+        REQUIRE(JxlDecoderSetImageOutBuffer(decoder.get(), &format, rgb.data, rgb.total() * rgb.elemSize()) == JXL_DEC_SUCCESS);
+        REQUIRE(JxlDecoderProcessInput(decoder.get()) == JXL_DEC_FULL_IMAGE);
+        cv::cvtColor(rgb, rgb, cv::COLOR_RGB2BGR);
+        CHECK(cv::norm(expected, rgb, cv::NORM_INF) == 0);
+        CHECK(measureJxl(expected.size(), 100, config.jxlEffort, seek, [&](cv::Rect rect, cv::Mat &pixels)
+        {
+            cv::cvtColor(expected(rect), pixels, cv::COLOR_BGR2RGB);
+        }, nullptr) == bytes.size());
+    }
 }
 
 TEST_CASE("overlay samples global pixel centers across tile boundaries and clamps edges")

@@ -146,7 +146,7 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
             {
                 try
                 {
-                    encodedBytes += measureJxl(pixels.size(), cfg.jpegQuality,
+                    encodedBytes += measureJxl(pixels.size(), cfg.jpegQuality, cfg.jxlEffort, plan.writeMode == "stream",
                         [&](cv::Rect rect, cv::Mat &rgb)
                         {
                             cv::cvtColor(pixels(rect), rgb, cv::COLOR_BGR2RGB);
@@ -216,7 +216,7 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
     }
     estimate = std::min<long double>(estimate, std::numeric_limits<uint64_t>::max() / 4);
     const uint64_t previewBudget = cfg.generatePreview ? 8ULL * 1024 * 1024 : 0;
-    const bool exactSample = full && out.format != "tiff" && plan.writeMode == "batch";
+    const bool exactSample = full && out.format != "tiff" && out.format != "jxl" && plan.writeMode == "batch";
     sample.bytes = {static_cast<uint64_t>(estimate * (exactSample ? 0.97 : 0.65)),
                     static_cast<uint64_t>(estimate * (exactSample ? 1.03 : 1.50)) + previewBudget};
     return ServiceResult::success();

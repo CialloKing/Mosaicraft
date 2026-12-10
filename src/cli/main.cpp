@@ -293,7 +293,7 @@ void validateEncodingOptions(const Arguments &args, OutputMode mode)
 {
     if (mode == OutputMode::Html)
     {
-        for (const auto &name : {"format", "quality", "png-compression", "write-mode", "thumbnail"})
+        for (const auto &name : {"format", "quality", "jxl-effort", "png-compression", "write-mode", "thumbnail"})
         {
             if (args.has(name))
             {
@@ -304,7 +304,7 @@ void validateEncodingOptions(const Arguments &args, OutputMode mode)
     if (mode == OutputMode::Tiles || mode == OutputMode::DeepZoom)
     {
         if ((args.has("format") && detail::normalizeOutputFormat(args.get("format")) != "jpg") ||
-            args.has("png-compression") || args.has("write-mode") || args.has("thumbnail"))
+            args.has("jxl-effort") || args.has("png-compression") || args.has("write-mode") || args.has("thumbnail"))
         {
             throw std::invalid_argument(
                 "tiles/deepzoom currently encode JPEG and do not support the selected encoding options");

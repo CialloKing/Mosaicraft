@@ -190,6 +190,8 @@ Base-image overlay is enabled by `overlayStrength`; `0.2` blends 80% tile pixels
 
 JXL 与 AVIF 支持主拼图单图输出和工程单图重渲。JXL 直接合成矩形写出原尺寸成品。AVIF 超过单轴、像素总数或内存预算时返回诊断，用户可选择其他原尺寸输出格式。两种格式的 `quality: 100`（默认）为逐像素无损，`1..99` 为有损。附件 MIME 分别为 `image/jxl` 与 `image/avif`，预览附件仍是 JPEG。
 
+JXL 的 `jxlEffort` 范围为 1～10，默认 3。`writeMode: "auto"` 根据可用内存选择，`"stream"` 允许编码器回填成品文件，`"batch"` 缓冲压缩数据。编码阶段的 `jxl_blocks` 活动记录已读取的 8×8 块。运行中的任务通过 `jobElapsedSeconds` 返回当前耗时。
+
 格式改变会发布 `output_format_changed` 警告，尺寸缩小会发布 `output_scaled` 警告。输入后缀回退 PNG 与显式格式调整后缀分别发布信息级 `output_format_defaulted`、`output_extension_adjusted`。兼容的后缀别名与大小写保留；冲突或回退时替换后缀。主图、预览和报告均使用实际路径。
 
 An explicit `format` wins over the output suffix, then the input suffix, then PNG. Inferred oversized JPG/WebP switches to full-size PNG; explicit JPG/WebP reduces output tile dimensions. Empty `format` is automatic. Request restoration omits inferred formats so it does not turn an automatic choice into an explicit one.

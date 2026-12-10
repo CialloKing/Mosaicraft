@@ -5,6 +5,7 @@
 
 #include "Version.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <utility>
@@ -222,6 +223,15 @@ nlohmann::json jobSnapshotToJson(const JobSnapshot &job, bool detail)
                  {"startedAt", toUnixSeconds(job.startedAt)},
                  {"finishedAt", toUnixSeconds(job.finishedAt)},
                  {"canCancel", job.state == JobState::Queued}});
+    if (job.state == JobState::Queued || job.state == JobState::Running)
+    {
+        const auto started = job.state == JobState::Running ? job.startedAt : job.createdAt;
+        if (started != std::chrono::system_clock::time_point{})
+        {
+            const auto elapsed = std::chrono::duration<double>(std::chrono::system_clock::now() - started).count();
+            body["jobElapsedSeconds"] = std::max(0.0, elapsed);
+        }
+    }
     if (detail && !job.requestJson.empty())
     {
         body["request"] = nlohmann::json::parse(job.requestJson);
@@ -295,6 +305,10 @@ nlohmann::json mosaicRequestToJson(const MosaicRequest &request)
     value["pngLevel"] = cfg.pngCompressionLevel;
     value["writeMode"] = cfg.writeMode;
     value["quality"] = cfg.jpegQuality;
+    if (cfg.outputMode == OutputMode::Image)
+    {
+        value["jxlEffort"] = cfg.jxlEffort;
+    }
     value["tiled"] = cfg.outputMode == OutputMode::Tiles || cfg.outputMode == OutputMode::DeepZoom;
     if (cfg.formatExplicit)
     {
@@ -350,6 +364,7 @@ nlohmann::json projectRequestToJson(const ProjectRequest &request)
         }
         if (cfg.outputMode == OutputMode::Image)
         {
+            value["jxlEffort"] = cfg.jxlEffort;
             value["pngLevel"] = cfg.pngCompressionLevel;
             value["writeMode"] = cfg.writeMode;
             value["generatePreview"] = cfg.generatePreview;

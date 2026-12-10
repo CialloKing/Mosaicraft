@@ -44,7 +44,7 @@ bool isPngImage(const MosaicEngine::Config &config, const detail::OutputPlan &pl
     return config.outputMode == OutputMode::Image && plan.format == "png";
 }
 
-constexpr uint64_t MiB = 1024ULL * 1024, GiB = 1024 * MiB;
+constexpr uint64_t MiB = 1024ULL * 1024;
 
 } // namespace
 
@@ -106,16 +106,31 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
         const uint64_t limit = sample.total ? hostMemoryHeadroom(sample.total, available) : available;
         if (plan.format == "jxl")
         {
-            const auto codec = known ? std::clamp(limit / 2, 128 * MiB, 2 * GiB) : 512 * MiB;
-            const auto threads = static_cast<unsigned>(std::clamp<uint64_t>(codec / (64 * MiB), 1, workers));
-            // 编码器销毁后复用其内存余量；尽量预览整条格位行，避免反复叠加同一格。
-            const auto previewRows = std::clamp<uint64_t>((codec / 4) / (width * 3), 1, plan.tileHeight);
-            const uint64_t previewStrip = config.generatePreview ? width * 3 * previewRows : 0;
-            const auto required = add(add(fixed, uint64_t(plan.tilesX) * plan.tilesY),
-                                      std::max(codec, previewStrip));
-            const auto cache = outputCacheBudget(sample.total, available, required, tileBytes, reusableTiles);
-            return {rawBytes, previewStrip, add(required, cache), add(required, cache), cache, int(previewRows), true, {},
-                    limit, static_cast<size_t>(codec), threads, !known || required <= limit};
+            fixed = add(add(fixed, uint64_t(plan.tilesX) * plan.tilesY),
+                        jxlCoverageBytes({plan.width, plan.height}));
+            const auto availableForCodec = limit - std::min(limit, fixed);
+            // 流式写出按 DC 组编码，最大输入矩形为 2048×2048。为 RGB、变换平面和组目录留空间。
+            const auto chunkPixels = std::min<uint64_t>(width, 2048) * std::min<uint64_t>(height, 2048);
+            const auto groups = ((width + 255) / 256) * ((height + 255) / 256);
+            const auto groupDirectory = groups * 4 * sizeof(uint64_t);
+            const auto streamEstimate = chunkPixels * (3 + 3 * sizeof(float) + 3 * sizeof(int32_t)) + groupDirectory;
+            const auto batchEstimate = add(streamEstimate, add(rawBytes, rawBytes));
+            const bool stream = config.writeMode == "stream" ||
+                (config.writeMode == "auto" && (!known || batchEstimate > availableForCodec / 2));
+            // 预览在编码结束后重用工作区。压缩数据在内存中的上限随系统余量和贴图缓存预算变化。
+            const auto previewRows = std::clamp<uint64_t>((availableForCodec / 8) / (width * 3), 1, plan.tileHeight);
+            const auto previewStrip = config.generatePreview ? width * 3 * previewRows : 0;
+            const auto minStreamBytes = add(fixed, std::max(streamEstimate, previewStrip));
+            const auto minBatchBytes = add(fixed, std::max(batchEstimate, previewStrip));
+            const auto required = stream ? minStreamBytes : minBatchBytes;
+            const auto slack = limit - std::min(limit, required);
+            const auto cache = outputCacheBudget(sample.total, available, limit - slack / 4, tileBytes, reusableTiles);
+            const auto codec = known ? availableForCodec - std::min<uint64_t>(availableForCodec, cache) : SIZE_MAX;
+            const auto groupScratch = 256 * 256 * (3 * sizeof(float) + 3 * sizeof(int32_t));
+            const auto threads = static_cast<unsigned>(std::clamp<uint64_t>(codec / groupScratch, 1, workers));
+            return {rawBytes, previewStrip, add(minBatchBytes, cache), add(minStreamBytes, cache), cache, int(previewRows),
+                    stream, {}, limit, static_cast<size_t>(std::min<uint64_t>(codec, SIZE_MAX)), threads,
+                    !known || required <= limit};
         }
         // AVIF 的画布、4:4:4 平面与 AV1 编码工作区可以同时存活。
         const auto required = add(fixed, add(rawBytes * 8, 64 * MiB));
@@ -149,7 +164,8 @@ std::string outputMemoryError(const detail::OutputPlan &plan, const OutputBudget
     {
         return {};
     }
-    const auto requiredMiB = budget.batchBytes / MiB + (budget.batchBytes % MiB != 0);
+    const auto requiredBytes = budget.stream ? budget.streamBytes : budget.batchBytes;
+    const auto requiredMiB = requiredBytes / MiB + (requiredBytes % MiB != 0);
     const auto formats = plan.format == "avif" ? "JXL, PNG or TIFF" : "PNG or TIFF";
     return plan.format + " output at " + std::to_string(plan.width) + " x " + std::to_string(plan.height) +
            " needs about " + std::to_string(requiredMiB) + " MiB with only " +
@@ -459,7 +475,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         const int rgbRows = budget.rgbRows;
         const bool stream = budget.stream;
         const bool rgbOutput = jxl || (stream && format == "png") || budget.png.workers;
-        std::cout << "  output: " << (jxl ? "chunked" : stream ? "stream" : "batch") << std::endl;
+        std::cout << "  output: " << (stream ? "stream" : "batch") << std::endl;
 
         std::unique_ptr<PreviewAccumulator> preview;
         const auto encodedRows = [&](int rows)
@@ -680,7 +696,8 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                 runtime->stage("encoding_output");
             }
             const auto encodeStart = now();
-            writeJxl(stats.path, {width, height}, config.jpegQuality, budget.jxlThreads, budget.jxlBytes, render, runtime);
+            writeJxl(stats.path, {width, height},
+                     {config.jpegQuality, config.jxlEffort, budget.jxlThreads, budget.jxlBytes, stream}, render, runtime);
             stats.encodingMs = elapsed(encodeStart);
             if (needsPreview)
             {

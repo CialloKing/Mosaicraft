@@ -198,6 +198,15 @@
     "advanced": true
   },
   {
+    "name": "jxl-effort",
+    "short": "",
+    "type": "int",
+    "field": "jxlEffort",
+    "commands": "create render",
+    "help": "JPEG XL encoding effort 1..10 (default 3)",
+    "advanced": true
+  },
+  {
     "name": "jpg-quality",
     "short": "",
     "type": "int",
@@ -230,7 +239,7 @@
     "type": "string",
     "field": "writeMode",
     "commands": "create render",
-    "help": "auto | stream | batch (existing encoder policy)",
+    "help": "auto | stream | batch (JXL: memory-based | seek-based | buffered)",
     "advanced": true
   },
   {

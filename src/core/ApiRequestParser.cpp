@@ -438,7 +438,7 @@ bool parseProjectRequestJson(const std::string &body, ApiOperation operation, Pr
         request.blendExplicit = fields.contains("overlayStrength");
         if (request.config.outputMode == OutputMode::Html)
         {
-            for (const auto &key : {"quality", "pngLevel", "format", "writeMode", "generatePreview"})
+            for (const auto &key : {"quality", "jxlEffort", "pngLevel", "format", "writeMode", "generatePreview"})
             {
                 if (fields.contains(key))
                 {
@@ -583,6 +583,14 @@ bool parseMosaicRequestJson(const std::string &body, MosaicRequest &request, Req
             return false;
         }
         cfg.jpegQuality = intValue;
+    }
+    if (getIntField(values, keysFor("jxlEffort"), intValue, error))
+    {
+        if (!requireIntBetween("jxlEffort", intValue, 1, 10, error))
+        {
+            return false;
+        }
+        cfg.jxlEffort = intValue;
     }
     if (getIntField(values, keysFor("pngLevel"), intValue, error))
     {
@@ -756,7 +764,7 @@ bool parseMosaicRequestJson(const std::string &body, MosaicRequest &request, Req
     }
     if (values.contains("outputMode") && cfg.outputMode == OutputMode::Html)
     {
-        for (const auto &key : {"quality", "pngLevel", "format", "writeMode", "generatePreview"})
+        for (const auto &key : {"quality", "jxlEffort", "pngLevel", "format", "writeMode", "generatePreview"})
         {
             if (values.contains(key))
             {
@@ -768,7 +776,8 @@ bool parseMosaicRequestJson(const std::string &body, MosaicRequest &request, Req
     if (values.contains("outputMode") && (cfg.outputMode == OutputMode::Tiles || cfg.outputMode == OutputMode::DeepZoom))
     {
         if ((cfg.formatExplicit && detail::normalizeOutputFormat(cfg.outputFormat) != "jpg") ||
-            values.contains("pngLevel") || values.contains("writeMode") || values.contains("generatePreview"))
+            values.contains("jxlEffort") || values.contains("pngLevel") || values.contains("writeMode") ||
+            values.contains("generatePreview"))
         {
             error = "tiles/deepzoom encode JPEG and do not support the selected encoding options";
             return false;

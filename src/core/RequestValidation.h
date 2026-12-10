@@ -195,6 +195,15 @@ inline bool validateMosaicRequest(MosaicRequest &request, std::string &error, st
         error = "weights, penalties and ranges must be finite and within their valid ranges";
         return false;
     }
+    if (cfg.jxlEffort < 1 || cfg.jxlEffort > 10)
+    {
+        if (field)
+        {
+            *field = "jxlEffort";
+        }
+        error = "jxlEffort must be between 1 and 10";
+        return false;
+    }
     if (cfg.writeMode != "auto" && cfg.writeMode != "batch" && cfg.writeMode != "stream")
     {
         if (field)

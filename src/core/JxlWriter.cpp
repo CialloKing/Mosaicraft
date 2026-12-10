@@ -1,25 +1,88 @@
 #include "JxlWriter.h"
+#include "HostMemory.h"
 #include "RuntimeContext.h"
 #include "UnicodeIO.h"
 
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bitset>
 #include <cstdlib>
 #include <exception>
 #include <fstream>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <new>
+#include <optional>
 #include <stdexcept>
 #include <streambuf>
+#include <vector>
 #include <jxl/encode.h>
 #include <jxl/thread_parallel_runner.h>
+#include <jxl/version.h>
+
+static_assert(JPEGXL_NUMERIC_VERSION >= JPEGXL_COMPUTE_NUMERIC_VERSION(0, 13, 0),
+              "JPEG XL output mode selection requires libjxl 0.13.0 or newer");
 
 namespace mosaicraft
 {
 namespace
 {
+constexpr size_t jxlBlock = 8;
+constexpr size_t coverageWordBits = 64;
+
+uint64_t blockCount(uint64_t pixels)
+{
+    return (pixels + jxlBlock - 1) / jxlBlock;
+}
+
+class JxlCoverage
+{
+public:
+    JxlCoverage(cv::Size size, RuntimeContext &runtime)
+        : m_runtime(runtime), m_columns(blockCount(size.width)), m_total(m_columns * blockCount(size.height)),
+          m_words(jxlCoverageBytes(size) / sizeof(uint64_t))
+    {
+        m_runtime.advance("jxl_blocks", 0, m_total, "jxl_blocks", true);
+    }
+
+    void mark(cv::Rect rect)
+    {
+        const auto left = rect.x / jxlBlock;
+        const auto right = blockCount(rect.x + rect.width);
+        const auto bottom = blockCount(rect.y + rect.height);
+        std::lock_guard lock(m_mutex);
+        const auto before = m_completed;
+        // libjxl 的矩形从 8 像素整点开始。横向按字合并，重叠请求只统计新增位。
+        for (uint64_t row = rect.y / jxlBlock; row < bottom; ++row)
+        {
+            const auto end = row * m_columns + right;
+            for (auto bit = row * m_columns + left; bit < end;)
+            {
+                auto &word = m_words[bit / coverageWordBits];
+                const auto offset = bit % coverageWordBits;
+                const auto length = std::min<uint64_t>(end - bit, coverageWordBits - offset);
+                const uint64_t mask = (UINT64_MAX >> (coverageWordBits - length)) << offset;
+                m_completed += std::bitset<coverageWordBits>(mask & ~word).count();
+                word |= mask;
+                bit += length;
+            }
+        }
+        if (m_completed != before)
+        {
+            m_runtime.advance("jxl_blocks", m_completed, m_total, "jxl_blocks", m_completed == m_total);
+        }
+    }
+
+private:
+    RuntimeContext &m_runtime;
+    const uint64_t m_columns, m_total;
+    std::vector<uint64_t> m_words;
+    std::mutex m_mutex;
+    uint64_t m_completed = 0;
+};
+
 class JxlMemory
 {
 public:
@@ -93,6 +156,7 @@ struct JxlCallbacks
     RuntimeContext *runtime;
     JxlMemoryManager memory;
     std::ostream &output;
+    JxlCoverage *coverage;
     std::array<char, 64 * 1024> outputBuffer{};
     std::atomic_bool failed{false};
     std::exception_ptr failure;
@@ -140,6 +204,10 @@ struct JxlCallbacks
             const cv::Rect rect{int(x), int(y), int(width), int(height)};
             cv::Mat rgb(rect.size(), CV_8UC3, pixels, *stride);
             self.render(rect, rgb);
+            if (self.coverage)
+            {
+                self.coverage->mark(rect);
+            }
             return pixels;
         }
         catch (...)
@@ -249,16 +317,17 @@ private:
     std::streamoff m_position = 0, m_size = 0;
 };
 
-void encodeJxl(std::ostream &output, cv::Size size, int quality, unsigned threads, size_t memoryBudget,
-               const std::function<void(cv::Rect, cv::Mat &)> &render, RuntimeContext *runtime)
+void encodeJxl(std::ostream &output, cv::Size size, const JxlEncodingOptions &options,
+               const std::function<void(cv::Rect, cv::Mat &)> &render, RuntimeContext *runtime, JxlCoverage *coverage)
 {
-    JxlMemory memory(memoryBudget);
+    JxlMemory memory(options.memoryBudget);
     auto manager = memory.manager();
-    JxlCallbacks callbacks{size, render, runtime, manager, output};
+    JxlCallbacks callbacks{size, render, runtime, manager, output, coverage};
     std::unique_ptr<void, decltype(&JxlThreadParallelRunnerDestroy)> runner(
-        threads > 1 ? JxlThreadParallelRunnerCreate(&manager, threads - 1) : nullptr, JxlThreadParallelRunnerDestroy);
+        options.threads > 1 ? JxlThreadParallelRunnerCreate(&manager, options.threads - 1) : nullptr,
+        JxlThreadParallelRunnerDestroy);
     std::unique_ptr<JxlEncoder, decltype(&JxlEncoderDestroy)> encoder(JxlEncoderCreate(&manager), JxlEncoderDestroy);
-    if (!encoder || (threads > 1 && !runner))
+    if (!encoder || (options.threads > 1 && !runner))
     {
         throw std::runtime_error("cannot allocate JXL encoder");
     }
@@ -290,7 +359,7 @@ void encodeJxl(std::ostream &output, cv::Size size, int quality, unsigned thread
     info.xsize = static_cast<uint32_t>(size.width);
     info.ysize = static_cast<uint32_t>(size.height);
     info.bits_per_sample = 8;
-    const bool lossless = quality == 100;
+    const bool lossless = options.quality == 100;
     info.uses_original_profile = lossless ? JXL_TRUE : JXL_FALSE;
     check(JxlEncoderSetBasicInfo(encoder.get(), &info));
     JxlColorEncoding color;
@@ -303,8 +372,10 @@ void encodeJxl(std::ostream &output, cv::Size size, int quality, unsigned thread
         throw std::runtime_error("cannot allocate JXL frame settings");
     }
     // 固定全分辨率采样，避免低质量触发自动重采样并退回整帧。
-    check(JxlEncoderFrameSettingsSetOption(frame, JXL_ENC_FRAME_SETTING_EFFORT, 3));
+    check(JxlEncoderFrameSettingsSetOption(frame, JXL_ENC_FRAME_SETTING_EFFORT, options.effort));
     check(JxlEncoderFrameSettingsSetOption(frame, JXL_ENC_FRAME_SETTING_BUFFERING, 2));
+    // 两种写出策略都分块供给像素。仅流式成品允许编码器回填头部和目录。
+    check(JxlEncoderFrameSettingsSetOption(frame, JXL_ENC_FRAME_SETTING_OUTPUT_MODE, options.seek ? 1 : 0));
     check(JxlEncoderFrameSettingsSetOption(frame, JXL_ENC_FRAME_SETTING_RESAMPLING, 1));
     if (lossless)
     {
@@ -312,16 +383,23 @@ void encodeJxl(std::ostream &output, cv::Size size, int quality, unsigned thread
     }
     else
     {
-        check(JxlEncoderSetFrameDistance(frame, JxlEncoderDistanceFromQuality(static_cast<float>(quality))));
+        check(JxlEncoderSetFrameDistance(frame, JxlEncoderDistanceFromQuality(static_cast<float>(options.quality))));
     }
     check(JxlEncoderSetOutputProcessor(encoder.get(),
-        {&callbacks, JxlCallbacks::buffer, JxlCallbacks::write, JxlCallbacks::seek, JxlCallbacks::finalizePosition}));
+        {&callbacks, JxlCallbacks::buffer, JxlCallbacks::write,
+         options.seek ? JxlCallbacks::seek : nullptr, JxlCallbacks::finalizePosition}));
     check(JxlEncoderAddChunkedFrame(frame, JXL_TRUE,
         {&callbacks, JxlCallbacks::pixelFormat, JxlCallbacks::read, nullptr, nullptr, JxlCallbacks::release}));
 }
 } // namespace
 
-void writeJxl(const std::string &path, cv::Size size, int quality, unsigned threads, size_t memoryBudget,
+uint64_t jxlCoverageBytes(cv::Size size)
+{
+    const auto blocks = blockCount(size.width) * blockCount(size.height);
+    return ((blocks + coverageWordBits - 1) / coverageWordBits) * sizeof(uint64_t);
+}
+
+void writeJxl(const std::string &path, cv::Size size, const JxlEncodingOptions &options,
               const std::function<void(cv::Rect, cv::Mat &)> &render, RuntimeContext *runtime)
 {
     std::ofstream output(u8path(path), std::ios::binary);
@@ -329,7 +407,16 @@ void writeJxl(const std::string &path, cv::Size size, int quality, unsigned thre
     {
         throw std::runtime_error("cannot open JXL output");
     }
-    encodeJxl(output, size, quality, threads, memoryBudget, render, runtime);
+    std::optional<JxlCoverage> coverage;
+    if (runtime)
+    {
+        coverage.emplace(size, *runtime);
+    }
+    encodeJxl(output, size, options, render, runtime, coverage ? &*coverage : nullptr);
+    if (runtime)
+    {
+        runtime->stage("finishing_encoding");
+    }
     output.close();
     if (!output)
     {
@@ -337,12 +424,16 @@ void writeJxl(const std::string &path, cv::Size size, int quality, unsigned thre
     }
 }
 
-uint64_t measureJxl(cv::Size size, int quality, const std::function<void(cv::Rect, cv::Mat &)> &render,
+uint64_t measureJxl(cv::Size size, int quality, int effort, bool seek,
+                    const std::function<void(cv::Rect, cv::Mat &)> &render,
                     RuntimeContext *runtime)
 {
     JxlSizeSink sink;
     std::ostream output(&sink);
-    encodeJxl(output, size, quality, 1, 256 * 1024 * 1024, render, runtime);
+    const auto memory = sampleHostMemory();
+    const auto limit = memory.total ? hostMemoryHeadroom(memory.total, memory.available) : memory.available;
+    const auto budget = memory.total || memory.available ? std::min<uint64_t>(SIZE_MAX, limit / 2) : SIZE_MAX;
+    encodeJxl(output, size, {quality, effort, 1, static_cast<size_t>(budget), seek}, render, runtime, nullptr);
     return sink.size();
 }
 } // namespace mosaicraft
