@@ -30,7 +30,7 @@ ctest --test-dir build/dev-cpu -C Release -R '^(mosaicraft_tests|mosaicraft_regr
 
 面向本地开发打包 `.exe` 安装向导（不要求干净的 Git 工作区；正式发布级安装包见下方 [Qt 桌面发布包](#qt-desktop-packages)）。
 
-配置时须启用 `-DINSTALLER=ON`（会自动启用 `DESKTOP` 与 `DEPLOY_QT`，无需重复传入）；开启 `-DDESKTOP_WEBUI=ON` 或智能裁剪开关后，安装向导会提供对应可选组件。[后端参数组合与选项速查](environment.md#backend-options)
+配置时须启用 `-DINSTALLER=ON`（会自动启用 `DESKTOP` 与 `DEPLOY_QT`，无需重复传入）；开启 `-DDESKTOP_WEBUI=ON` 或智能裁剪开关后，安装向导会提供对应可选组件。[Windows 离线安装器配置](environment.md#windows-installer-config)
 
 构建命令
 ```powershell

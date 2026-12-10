@@ -74,6 +74,7 @@ cd Mosaicraft
 
 ```powershell
 # Windows（PowerShell）：桌面端 + CUDA + Vulkan + 双后端 GPU 智能裁剪
+# 如需构建本地离线安装器，将 -DDESKTOP=ON 换为 -DINSTALLER=ON（详见下方「Windows 离线安装器配置」）
 cmake -DDESKTOP=ON -DCUDA=ON -DVULKAN=ON `
   -DSMART_CROP_CUDA=ON -DSMART_CROP_VULKAN=ON `
   "-DQT_ROOT=C:/Qt/6.12.0/msvc2022_64" `
@@ -153,6 +154,29 @@ cmake -DDESKTOP=ON -DBUILD_DIR=build/dev-desktop -P cmake/PrepareDevelopment.cma
 ```
 
 ---
+
+<a id="windows-installer-config"></a>
+
+## Windows 离线安装器配置
+
+如需本地构建 Windows 离线安装器（`.exe`），构建目录需满足以下配置条件：
+
+- 仅支持原生 **Windows x64**；
+- Qt 套件须包含 **Qt Image Formats** 与 **Qt SVG**（自装 Qt 缺少这两个模块时，可省略 `-DQT_ROOT` 由脚本自动下载锁定 Qt）；
+- 需要 **Qt Installer Framework 4.11+**。默认使用自动下载组件，如果需要使用自行安装的Qt套件，添加Qt IFW目录 `-DQT_IFW_BIN_DIR="C:/Qt/Tools/QtInstallerFramework/4.11/bin"`，将跳过下载ifw组件。
+- 配置时传 `-DINSTALLER=ON`（自动启用 `DESKTOP` 与 `DEPLOY_QT`，无需重复传入）；开启 `-DDESKTOP_WEBUI=ON` 或智能裁剪开关后，安装向导会提供对应可选组件。
+
+```powershell
+cmake -DINSTALLER=ON -DDESKTOP_WEBUI=ON -DCUDA=ON -DVULKAN=ON `
+  -DSMART_CROP_CUDA=ON -DSMART_CROP_VULKAN=ON `
+  "-DQT_ROOT=C:/Qt/6.12.0/msvc2022_64" `
+  "-DCUDAToolkit_ROOT=C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.5" `
+  "-DBUILD_DIR=build/dev-desktop" -P cmake/PrepareDevelopment.cmake
+```
+
+配置完成后，按 [2. 构建、打包和安装流程](packaging.md#local-windows-installer) 中的构建命令生成安装器。
+
+--- 
 
 <a id="backend-options"></a>
 
