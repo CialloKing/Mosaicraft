@@ -2,7 +2,6 @@
 # 计算后端（CPU SIMD / CUDA / Vulkan / Metal）
 # ============================================================
 option(MOSAICRAFT_VULKAN "Build optional dynamically loaded Vulkan compute backend" OFF)
-option(MOSAICRAFT_METAL "Build candidate Metal backend on macOS" OFF)
 option(MOSAICRAFT_VULKAN_AUTO "Prefer Vulkan for automatic selection in Vulkan-only packages" OFF)
 if(MOSAICRAFT_VULKAN_AUTO)
     if(NOT MOSAICRAFT_VULKAN OR MOSAICRAFT_CUDA OR MOSAICRAFT_METAL)
@@ -95,10 +94,6 @@ if(MOSAICRAFT_VULKAN)
 endif()
 
 if(MOSAICRAFT_METAL)
-    if(NOT APPLE)
-        message(FATAL_ERROR "Metal requires macOS")
-    endif()
-    enable_language(OBJCXX)
     set_target_properties(mosaicraft_core PROPERTIES OBJCXX_STANDARD 17 OBJCXX_STANDARD_REQUIRED ON)
     find_program(MOSAICRAFT_XCRUN xcrun REQUIRED)
     set(air "${CMAKE_BINARY_DIR}/generated/portable.air")

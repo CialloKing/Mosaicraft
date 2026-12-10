@@ -1,6 +1,24 @@
 option(MOSAICRAFT_BUILD_DESKTOP "Build the Qt Widgets desktop application" OFF)
 option(MOSAICRAFT_DESKTOP_WEBUI "Include the optional Web UI in a desktop build" OFF)
+option(MOSAICRAFT_METAL "Build candidate Metal backend on macOS" OFF)
 option(MOSAICRAFT_LTO "Experiment with link-time optimization for the Release shared libraries" OFF)
+
+if(MOSAICRAFT_METAL)
+    if(NOT APPLE)
+        message(FATAL_ERROR "Metal requires macOS")
+    endif()
+    # Enable OBJCXX above both core/ and compute/ so mosaicraft_core inherits CMAKE_OBJCXX_COMPILE_OBJECT.
+    enable_language(OBJCXX)
+endif()
+option(MOSAICRAFT_METAL "Build candidate Metal backend on macOS" OFF)
+
+if(MOSAICRAFT_METAL)
+    if(NOT APPLE)
+        message(FATAL_ERROR "Metal requires macOS")
+    endif()
+    # Enable OBJCXX before adding core/ so mosaicraft_core inherits CMAKE_OBJCXX_COMPILE_OBJECT.
+    enable_language(OBJCXX)
+endif()
 
 set(mosaicraft_ipo_supported FALSE)
 if(MOSAICRAFT_LTO)
