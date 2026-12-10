@@ -12,6 +12,7 @@
 #include <memory>
 #include <new>
 #include <stdexcept>
+#include <streambuf>
 #include <jxl/encode.h>
 #include <jxl/thread_parallel_runner.h>
 
@@ -213,10 +214,43 @@ struct JxlCallbacks
         // 临时成品需要在编码结束后才发布，无需提前交付已写出的区间。
     }
 };
-} // namespace
+// 抽样沿用可定位的 JXL 输出，允许编码器先越过头部再回填，只记录实际写到的最大位置。
+class JxlSizeSink : public std::streambuf
+{
+public:
+    uint64_t size() const
+    {
+        return static_cast<uint64_t>(m_size);
+    }
 
-void writeJxl(std::ostream &output, cv::Size size, int quality, unsigned threads, size_t memoryBudget,
-              const std::function<void(cv::Rect, cv::Mat &)> &render, RuntimeContext *runtime)
+protected:
+    std::streamsize xsputn(const char *, std::streamsize bytes) override
+    {
+        if (bytes > std::numeric_limits<std::streamoff>::max() - m_position)
+        {
+            return 0;
+        }
+        m_position += bytes;
+        m_size = std::max(m_size, m_position);
+        return bytes;
+    }
+
+    pos_type seekpos(pos_type position, std::ios::openmode) override
+    {
+        if (static_cast<std::streamoff>(position) < 0)
+        {
+            return pos_type(-1);
+        }
+        m_position = static_cast<std::streamoff>(position);
+        return position;
+    }
+
+private:
+    std::streamoff m_position = 0, m_size = 0;
+};
+
+void encodeJxl(std::ostream &output, cv::Size size, int quality, unsigned threads, size_t memoryBudget,
+               const std::function<void(cv::Rect, cv::Mat &)> &render, RuntimeContext *runtime)
 {
     JxlMemory memory(memoryBudget);
     auto manager = memory.manager();
@@ -285,6 +319,7 @@ void writeJxl(std::ostream &output, cv::Size size, int quality, unsigned threads
     check(JxlEncoderAddChunkedFrame(frame, JXL_TRUE,
         {&callbacks, JxlCallbacks::pixelFormat, JxlCallbacks::read, nullptr, nullptr, JxlCallbacks::release}));
 }
+} // namespace
 
 void writeJxl(const std::string &path, cv::Size size, int quality, unsigned threads, size_t memoryBudget,
               const std::function<void(cv::Rect, cv::Mat &)> &render, RuntimeContext *runtime)
@@ -294,11 +329,20 @@ void writeJxl(const std::string &path, cv::Size size, int quality, unsigned thre
     {
         throw std::runtime_error("cannot open JXL output");
     }
-    writeJxl(output, size, quality, threads, memoryBudget, render, runtime);
+    encodeJxl(output, size, quality, threads, memoryBudget, render, runtime);
     output.close();
     if (!output)
     {
         throw std::runtime_error("cannot finalize JXL output");
     }
+}
+
+uint64_t measureJxl(cv::Size size, int quality, const std::function<void(cv::Rect, cv::Mat &)> &render,
+                    RuntimeContext *runtime)
+{
+    JxlSizeSink sink;
+    std::ostream output(&sink);
+    encodeJxl(output, size, quality, 1, 256 * 1024 * 1024, render, runtime);
+    return sink.size();
 }
 } // namespace mosaicraft

@@ -6,7 +6,6 @@
 #include "TileCompositor.h"
 #include "UnicodeIO.h"
 #include <opencv2/imgcodecs.hpp>
-#include <sstream>
 
 namespace mosaicraft
 {
@@ -145,10 +144,9 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
             }
             if (out.format == "jxl")
             {
-                std::ostringstream file(std::ios::binary);
                 try
                 {
-                    writeJxl(file, pixels.size(), cfg.jpegQuality, 1, 256 * 1024 * 1024,
+                    encodedBytes += measureJxl(pixels.size(), cfg.jpegQuality,
                         [&](cv::Rect rect, cv::Mat &rgb)
                         {
                             cv::cvtColor(pixels(rect), rgb, cv::COLOR_BGR2RGB);
@@ -158,7 +156,6 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
                 {
                     return ServiceResult::failure(1, error.what(), "sample_unavailable");
                 }
-                encodedBytes += static_cast<uint64_t>(file.seekp(0, std::ios::end).tellp());
             }
             else if (!cv::imencode("." + out.format, pixels, encoded, codec))
             {
