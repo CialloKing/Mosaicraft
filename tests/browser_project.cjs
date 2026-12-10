@@ -319,7 +319,7 @@ async function checkDeepZoomFallback(browser, entry) {
           await page.locator('#b-input').fill(path.join(project, '..', 'photos'));
           await page.locator('#b-output').fill(path.join(project, '..', 'library'));
           const presets = page.locator('#b-size-presets button');
-          const templateHeader = fs.readFileSync(path.join(__dirname, '../compute/TemplateFeatureSizes.h'), 'utf8');
+          const templateHeader = fs.readFileSync(path.join(__dirname, '../src/compute/TemplateFeatureSizes.h'), 'utf8');
           const templateSizes = [...templateHeader.matchAll(/X\((\d+), *(\d+)\)/g)].map(([,w,h]) => `${w}x${h}`);
           assert.deepEqual(await presets.allTextContents(), templateSizes);
           await presets.filter({hasText:'1024x1024'}).click();

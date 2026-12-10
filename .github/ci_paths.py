@@ -15,28 +15,28 @@ def changed(*patterns):
 
 all_jobs = manual or changed(".github/workflows/ci.yml", ".github/ci_paths.py")
 shared = all_jobs or changed(
-    "core/*", "compute/*", "third_party/*", "CMakeLists.txt", "CMakePresets.json",
+    "src/core/*", "src/compute/*", "third_party/*", "CMakeLists.txt", "CMakePresets.json",
     "contracts.json", "cli-options.json", "vcpkg*.json", ".github/actions/native-dependencies/*",
-    "tools/command-builder/viewer-core.js", "tools/command-builder/portable-viewer.js",
+    "src/webui/frontend/viewer-core.js", "src/webui/frontend/portable-viewer.js",
     "cmake/ports/*", "cmake/triplets/*", "cmake/Prepare*.cmake", "cmake/Packaging.cmake",
     "cmake/PortableCompute.cmake", "cmake/WindowsVcpkg.cmake", "cmake/DeployRuntime.cmake.in",
     "cmake/*.h.in", "cmake/InstallVcpkgWithProgress.ps1", "cmake/ReleaseChecks.cmake",
     "cmake/smart-crop-models.json", "cmake/smart-crop-vulkan.json",
 )
-desktop_files = [p for p in paths if p.startswith("desktop/") and not p.startswith("desktop/installer/")]
+desktop_files = [p for p in paths if p.startswith("src/desktop/") and not p.startswith("src/desktop/installer/")]
 desktop = shared or bool(desktop_files) or changed("tests/desktop/*", "tests/test_desktop.cpp", "cmake/qt-sdk.json")
 installer = all_jobs or changed(
-    "desktop/installer/*", "tests/test_setup_wizard.cpp", "desktop/resources/mosaicraft-icon.*",
+    "src/desktop/installer/*", "tests/test_setup_wizard.cpp", "src/desktop/resources/mosaicraft-icon.*",
     "cmake/qt-sdk.json", "cmake/PrepareRelease.cmake", "cmake/ReleaseChecks.cmake", "cmake/MakeDesktopInstaller.cmake",
     "contracts.json", "LICENSE", "third_party/miniz/*",
 )
-cpu = shared or changed("src/*", "cmake/WebUI.cmake", "tools/command-builder/*")
+cpu = shared or changed("src/cli/*", "src/webui/*", "cmake/WebUI.cmake")
 docs = all_jobs or bool(documents) or changed("tools/release-check/*")
-shell = all_jobs or changed("tests/test_command_shell.js", "tools/command-builder/command-shell.js")
+shell = all_jobs or changed("tests/test_command_shell.js", "src/webui/frontend/command-shell.js")
 
 groups = ("workspace", "canvas", "library", "preview", "export")
 suites = set()
-if all_jobs or changed("desktop/CMakeLists.txt", "tests/test_desktop.cpp", "tests/desktop/DesktopSmokeWindow.*"):
+if all_jobs or changed("src/desktop/CMakeLists.txt", "tests/test_desktop.cpp", "tests/desktop/DesktopSmokeWindow.*"):
     suites.update(groups)
 else:
     if shared:
@@ -47,13 +47,13 @@ else:
     if changed("tests/desktop/Backend.cpp"):
         suites.add("preview")
     for path in desktop_files:
-        if path.startswith(("desktop/ui/", "desktop/resources/", "desktop/i18n/")):
+        if path.startswith(("src/desktop/ui/", "src/desktop/resources/", "src/desktop/i18n/")):
             continue  # Let uic, rcc and the translation compiler validate presentation changes.
         if "Library" in path:
             suites.add("library")
         elif "CanvasImageItem" in path or "PreviewImage" in path:
             suites.update(("canvas", "preview"))
-        elif path == "desktop/EditPage/DimensionEdit.h":
+        elif path == "src/desktop/EditPage/DimensionEdit.h":
             suites.add("workspace")
         elif "EditPage/" in path:
             suites.update(("canvas", "preview", "export"))

@@ -47,7 +47,7 @@ qt_add_library(MosaicraftDesktopLogic OBJECT
     ui/SettingsDialog.ui
 )
 target_link_libraries(MosaicraftDesktopLogic PUBLIC Qt6::Widgets Qt6::Network Mosaicraft::Core)
-target_include_directories(MosaicraftDesktopLogic PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/..")
+target_include_directories(MosaicraftDesktopLogic PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/.." "${CMAKE_SOURCE_DIR}")
 target_compile_definitions(MosaicraftDesktopLogic PUBLIC QT_NO_KEYWORDS PRIVATE
     MOSAICRAFT_DESKTOP_VERSION="${mosaicraft_version}"
 )
@@ -175,7 +175,7 @@ if(MOSAICRAFT_DEPLOY_QT)
                     \"$<TARGET_FILE:mosaicraft_archive>\" \${_resolved})")
     endif()
     set(MOSAICRAFT_QT_DEPLOY_SCRIPT "${deploy_script}" PARENT_SCOPE)
-    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../BRAND-NOTICE.txt" DESTINATION .)
+    install(FILES "${CMAKE_SOURCE_DIR}/BRAND-NOTICE.txt" DESTINATION .)
     if(WIN32)
         install(FILES "${mosaicraft_icon_dir}/mosaicraft-project-icon.ico" DESTINATION "${CMAKE_INSTALL_BINDIR}")
         if(TARGET mosaicraft)
@@ -191,7 +191,7 @@ if(MOSAICRAFT_DEPLOY_QT)
                         "-DSETUP_QT_DIR=${Qt6_DIR}" "-DSETUP_GENERATOR=${CMAKE_GENERATOR}"
                         "-DSETUP_PLATFORM=${CMAKE_GENERATOR_PLATFORM}" "-DSETUP_COMPILER=${CMAKE_CXX_COMPILER}"
                         "-DOUTPUT_FILE=${CMAKE_BINARY_DIR}/Mosaicraft_v${mosaicraft_version}_desktop_setup.exe"
-                        -P "${CMAKE_CURRENT_SOURCE_DIR}/../cmake/MakeDesktopInstaller.cmake"
+                        -P "${CMAKE_SOURCE_DIR}/cmake/MakeDesktopInstaller.cmake"
                     DEPENDS ${installer_targets}
                     VERBATIM)
             endif()
@@ -202,14 +202,14 @@ endif()
 include(CTest)
 if(BUILD_TESTING)
     add_executable(MosaicraftDesktopSmoke EXCLUDE_FROM_ALL
-        ../tests/test_desktop.cpp
-        ../tests/desktop/DesktopSmokeWindow.cpp
-        ../tests/desktop/Workspace.cpp
-        ../tests/desktop/Canvas.cpp
-        ../tests/desktop/Library.cpp
-        ../tests/desktop/Preview.cpp
-        ../tests/desktop/Export.cpp
-        ../tests/desktop/Backend.cpp)
+        "${CMAKE_SOURCE_DIR}/tests/test_desktop.cpp"
+        "${CMAKE_SOURCE_DIR}/tests/desktop/DesktopSmokeWindow.cpp"
+        "${CMAKE_SOURCE_DIR}/tests/desktop/Workspace.cpp"
+        "${CMAKE_SOURCE_DIR}/tests/desktop/Canvas.cpp"
+        "${CMAKE_SOURCE_DIR}/tests/desktop/Library.cpp"
+        "${CMAKE_SOURCE_DIR}/tests/desktop/Preview.cpp"
+        "${CMAKE_SOURCE_DIR}/tests/desktop/Export.cpp"
+        "${CMAKE_SOURCE_DIR}/tests/desktop/Backend.cpp")
     target_link_libraries(MosaicraftDesktopSmoke PRIVATE MosaicraftDesktopLogic)
     # Reuse the exact same generated form headers as the desktop implementation.
     set(ui_include "${CMAKE_CURRENT_BINARY_DIR}/MosaicraftDesktopLogic_autogen/include")

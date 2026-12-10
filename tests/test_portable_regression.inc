@@ -1,4 +1,4 @@
-#include "../compute/PortableCompute.h"
+#include "compute/PortableCompute.h"
 #include <numeric>
 
 TEST_CASE("portable scoring and selection meet FP64 quality and ID gates")

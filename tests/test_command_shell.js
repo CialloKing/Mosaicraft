@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const shell = require('../tools/command-builder/command-shell.js');
+const shell = require('../src/webui/frontend/command-shell.js');
 
 assert.equal(shell.defaultForPlatform('Win32'), 'powershell');
 assert.equal(shell.defaultForPlatform('macOS'), 'zsh');

@@ -24,10 +24,10 @@ compile_commands.json
 *.jpg
 *.jpeg
 *.png
-!/desktop/resources/library.png
-!/desktop/resources/mosaicraft-icon.png
-!/desktop/resources/mosaicraft-project-icon.png
-!/desktop/resources/view-modes/*.png
+!/src/desktop/resources/library.png
+!/src/desktop/resources/mosaicraft-icon.png
+!/src/desktop/resources/mosaicraft-project-icon.png
+!/src/desktop/resources/view-modes/*.png
 !/tests/data/desktop-smoke.png
 *.webp
 *.bmp

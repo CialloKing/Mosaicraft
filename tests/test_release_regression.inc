@@ -1,7 +1,7 @@
-#include "../core/NormalizeService.h"
-#include "../core/OutputPublication.h"
-#include "../core/ProjectService.h"
-#include "../core/SmartCrop.h"
+#include "core/NormalizeService.h"
+#include "core/OutputPublication.h"
+#include "core/ProjectService.h"
+#include "core/SmartCrop.h"
 #include <future>
 #include <memory>
 #include <png.h>
