@@ -12,7 +12,7 @@
 | Web 命令转义 | 运行 `node tests/test_command_shell.js`（需要 Node.js） |
 | 核心 C++ 逻辑 | 构建 `mosaicraft_tests` 和 `mosaicraft_regression_tests`，只运行这两个 CTest |
 | Web UI 启动或接口 | 构建 `mosaicraft_release_check` 与 `MosaicraftWebUI`，只运行 `webui_native_smoke` |
-| Qt 桌面交互 | 构建桌面目标，只运行 `desktop_smoke` |
+| Qt 桌面交互 | 显式构建测试目标 `MosaicraftDesktopSmoke`，再运行 `desktop_smoke`。普通桌面目标不包含冒烟测试代码 |
 | Windows 安装向导 | 按 CI 的 `Test installer component selection` 构建并运行 `SetupWizardTests` |
 | CUDA 工具链配置 | 只运行与修改项对应的 `cuda_architecture_config`、`cuda_toolkit_config` 或 `cuda_build_info_native` |
 
