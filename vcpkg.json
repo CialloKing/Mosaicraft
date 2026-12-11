@@ -1,7 +1,7 @@
 {
   "name": "mosaicraft-build-dependencies",
   "version-string": "1",
-  "builtin-baseline": "a0400024711b283056538ac19ced80b91a83c24c",
+  "builtin-baseline": "c555ddb088e4d4f0c8769ad606e54946a71f49de",
   "dependencies": [
     "opencv5",
     "sqlite3", "tiff", "libpng", "libjpeg-turbo", "libjxl", "zlib"
