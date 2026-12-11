@@ -50,6 +50,8 @@ add_library(mosaicraft_core SHARED
     MosaicOutput.cpp
     MosaicRegionRenderer.cpp
     JxlWriter.cpp
+    AvifGridPlanner.cpp
+    AvifTileEncoder.cpp
     ParallelPngWriter.cpp
     OutputPlan.cpp
     MosaicPlanning.cpp

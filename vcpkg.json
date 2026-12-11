@@ -4,6 +4,7 @@
   "builtin-baseline": "c555ddb088e4d4f0c8769ad606e54946a71f49de",
   "dependencies": [
     "opencv5",
+    { "name": "libavif", "default-features": false, "features": ["aom"] },
     "sqlite3", "tiff", "libpng", "libjpeg-turbo", "libjxl", "zlib"
   ],
   "features": {

@@ -1,4 +1,6 @@
 #pragma once
+
+#include "AvifGridPlanner.h"
 #include "MatchingBatch.h"
 #include "SelectionPolicy.h"
 #include "ExecutionOptions.h"
@@ -85,6 +87,7 @@ public:
         // 目标图上采样因子：>1 时先将原图放大 n×，再以 tileW×tileH 格分割
         // 2× = 4× tile 密度，输出分辨率不变（配合 nativeTile 等比缩小）
         int pngCompressionLevel = 6;  // 成品 PNG 默认兼顾压缩耗时和体积。
+        AvifEncodingOptions avif;
         std::string writeMode = "auto";  // 写入模式：auto(内存自适应) / stream(低内存) / batch(缓冲)
 
         void print() const

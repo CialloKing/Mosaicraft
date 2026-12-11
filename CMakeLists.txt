@@ -118,6 +118,7 @@ find_package(TIFF REQUIRED)
 find_package(PNG REQUIRED)
 find_package(ZLIB REQUIRED)
 find_package(JPEG REQUIRED)
+find_package(libavif 1.2 CONFIG REQUIRED)
 find_package(Threads REQUIRED)
 # ============================================================
 # CUDA 选项
@@ -236,6 +237,7 @@ endif()
 target_link_libraries(mosaicraft_regression_tests PRIVATE
     Mosaicraft::Core
     "${MOSAICRAFT_JXL_LIBRARY}"
+    avif
 )
 target_include_directories(mosaicraft_regression_tests PRIVATE
     ${CMAKE_SOURCE_DIR}
