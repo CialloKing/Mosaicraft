@@ -2,8 +2,6 @@
 
 #include <QCloseEvent>
 #include <QGuiApplication>
-#include <QShowEvent>
-#include <QStyleHints>
 
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
@@ -57,16 +55,24 @@ void LibraryWindowDialog::setCloseGuard(std::function<bool()> guard)
     m_closeGuard = std::move(guard);
 }
 
-void LibraryWindowDialog::showEvent(QShowEvent *event)
-{
 #ifdef Q_OS_WIN
-    if (m_customTitleBar && !m_frameConfigured)
+void LibraryWindowDialog::setVisible(bool visible)
+{
+    const bool opening = visible && !isVisible() && m_customTitleBar;
+    if (opening && !m_frameConfigured)
     {
         ensureWindowsFrame();
     }
-#endif
-    QDialog::showEvent(event);
+
+    QDialog::setVisible(visible);
+    const auto hwnd = reinterpret_cast<HWND>(internalWinId());
+    if (opening && hwnd && isVisible())
+    {
+        // Paint the themed client area before returning to the caller to load library data.
+        RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW | RDW_NOERASE);
+    }
 }
+#endif
 
 void LibraryWindowDialog::reject()
 {
@@ -91,16 +97,14 @@ void LibraryWindowDialog::closeEvent(QCloseEvent *event)
 void LibraryWindowDialog::ensureWindowsFrame()
 {
     m_frameConfigured = true;
-#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
-    QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Dark);
-#endif
     const auto hwnd = reinterpret_cast<HWND>(winId());
     auto style = GetWindowLongPtrW(hwnd, GWL_STYLE);
     style |= WS_SYSMENU | WS_THICKFRAME;
     style &= ~(WS_MINIMIZEBOX | WS_MAXIMIZEBOX);
     SetWindowLongPtrW(hwnd, GWL_STYLE, style);
+    // Recalculate the custom frame while the HWND is hidden, without requesting an extra paint.
     SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
-                 SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                 SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW);
 }
 
 bool LibraryWindowDialog::nativeEvent(const QByteArray &eventType, void *message, qintptr *result)

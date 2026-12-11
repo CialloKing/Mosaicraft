@@ -4,7 +4,6 @@
 #include <functional>
 
 class QCloseEvent;
-class QShowEvent;
 class QWidget;
 
 class LibraryWindowDialog final : public QDialog
@@ -15,12 +14,14 @@ public:
     explicit LibraryWindowDialog(QWidget *parent = nullptr);
     void installTitleBar(QWidget *titleBar, QWidget *closeButton);
     void setCloseGuard(std::function<bool()> guard);
+#ifdef Q_OS_WIN
+    void setVisible(bool visible) override;
+#endif
 
 public Q_SLOTS:
     void reject() override;
 
 protected:
-    void showEvent(QShowEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
 #ifdef Q_OS_WIN
     bool nativeEvent(const QByteArray &eventType, void *message, qintptr *result) override;
