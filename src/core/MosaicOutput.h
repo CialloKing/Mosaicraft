@@ -40,7 +40,8 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
 
 OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::OutputPlan &plan,
                           uint64_t referenceBytes, uint64_t overlayWorkingBytes, uint64_t reusableTiles,
-                          HostMemorySample sample, uint64_t residentBytes = 0);
+                          HostMemorySample sample, uint64_t residentBytes = 0,
+                          std::optional<bool> repeatedMaterials = std::nullopt);
 std::string outputMemoryError(const detail::OutputPlan &plan, const OutputBudget &budget);
 
 size_t outputCacheBudget(uint64_t total, uint64_t available, uint64_t writerBytes, uint64_t tileBytes,

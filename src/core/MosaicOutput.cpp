@@ -74,7 +74,7 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
 
 OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::OutputPlan &plan,
                           uint64_t referenceBytes, uint64_t overlayWorkingBytes, uint64_t reusableTiles,
-                          HostMemorySample sample, uint64_t residentBytes)
+                          HostMemorySample sample, uint64_t residentBytes, std::optional<bool> repeatedMaterials)
 {
     const uint64_t width = plan.width, height = plan.height;
     const uint64_t rawBytes = width * height * 3;
@@ -145,7 +145,9 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
         const auto effective = config.avif.memoryMiB && config.avif.memoryMiB <= UINT64_MAX / MiB
             ? std::min(headroom, config.avif.memoryMiB * MiB) : headroom;
         const auto avif = planAvif({plan.width, plan.height}, {plan.tileWidth, plan.tileHeight}, config.avif,
-                                   config.writeMode, outputThreadLimit(config, plan), effective - std::min(effective, fixed));
+                                   config.writeMode, outputThreadLimit(config, plan), effective - std::min(effective, fixed),
+                                   // 叠加层按格位采样，素材相同也不能复用最终像素。
+                                   {config.overlayStrength == 0, repeatedMaterials});
         const auto required = add(fixed, avif.bytes);
         const auto slack = effective - std::min(effective, required);
         const auto demand = tileBytes && reusableTiles > UINT64_MAX / tileBytes ? UINT64_MAX : tileBytes * reusableTiles;
@@ -257,12 +259,15 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         }
         std::unordered_map<int, size_t> useCounts;
         uint64_t reusableTiles = 0, verifiedBytes = 0;
+        bool repeatedMaterials = avif && (exactTiles ? blank > 1 : std::count(selected.begin(), selected.end(), -1) > 1);
         for (size_t i = 0; i < count; ++i)
         {
             if (!exactTiles && selected[i] >= 0)
             {
                 const auto id = recordAt(i).id;
-                reusableTiles += ++useCounts[id] == (regions ? 1 : 2);
+                const auto uses = ++useCounts[id];
+                reusableTiles += uses == (regions ? 1 : 2);
+                repeatedMaterials |= avif && uses == 2;
             }
         }
         for (const auto &tile : verifiedTiles)
@@ -274,7 +279,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         auto budgetConfig = config;
         budgetConfig.generatePreview = needsPreview;
         const auto budget = outputBudget(budgetConfig, plan, stats.overlayReferenceBytes, stats.overlayWorkingBytes,
-                                         reusableTiles, memory, stats.overlayReferenceBytes + verifiedBytes);
+                                         reusableTiles, memory, stats.overlayReferenceBytes + verifiedBytes, repeatedMaterials);
         if (auto error = outputMemoryError(plan, budget); !error.empty())
         {
             if (runtime)

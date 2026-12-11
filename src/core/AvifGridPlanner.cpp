@@ -23,6 +23,11 @@ bool aligned(cv::Size size, int chroma)
     return (chroma == 444 || size.width % 2 == 0) && (chroma != 420 || size.height % 2 == 0);
 }
 
+unsigned ceilDivide(unsigned value, unsigned divisor)
+{
+    return 1 + (value - 1) / divisor;
+}
+
 void validate(const AvifEncodingOptions &o)
 {
     if (o.quality < -1 || o.quality > 100 || o.speed < 0 || o.speed > 10 ||
@@ -58,6 +63,17 @@ void validate(const AvifEncodingOptions &o)
 }
 } // namespace
 
+std::string_view avifGridPolicyName(AvifGridPolicy policy)
+{
+    switch (policy)
+    {
+    case AvifGridPolicy::Material: return "material";
+    case AvifGridPolicy::Large: return "large";
+    case AvifGridPolicy::Auto: return "auto";
+    }
+    throw std::invalid_argument("invalid AVIF Grid policy");
+}
+
 bool avifEncoderAvailable(const std::string &codec)
 {
     const auto choice = codec == "auto" ? AVIF_CODEC_CHOICE_AUTO : avifCodecChoiceFromName(codec.c_str());
@@ -72,7 +88,7 @@ cv::Rect AvifGridPlan::region(unsigned index) const
 }
 
 AvifGridPlan planAvif(cv::Size size, cv::Size sourceTile, const AvifEncodingOptions &o,
-                      const std::string &mode, unsigned cpu, uint64_t available)
+                      const std::string &mode, unsigned cpu, uint64_t available, AvifMaterialLayout materials)
 {
     validate(o);
     if (size.empty())
@@ -86,11 +102,10 @@ AvifGridPlan planAvif(cv::Size size, cv::Size sourceTile, const AvifEncodingOpti
     cpu = std::max(1U, cpu);
     const unsigned threads = o.threadsPerWorker ? o.threadsPerWorker : std::min(cpu, 2U);
     const unsigned requested = o.workers ? o.workers : 4;
-    const unsigned desired = std::min(requested, std::max(1U, cpu / threads));
-    const auto estimate = [&](cv::Size tile)
+    const auto estimate = [&](cv::Size tile, unsigned tileThreads)
     {
         // 编码器同时保留转换平面、参考平面及压缩缓冲。
-        return pixels(tile) * (o.depth == 8 ? 48 : 72) + (32 + 8ULL * threads) * MiB;
+        return pixels(tile) * (o.depth == 8 ? 48 : 72) + (32 + 8ULL * tileThreads) * MiB;
     };
     const bool stream = mode == "stream" || o.grid == "on" || o.tileWidth || o.tileHeight;
     const bool batch = mode == "batch" || o.grid == "off";
@@ -99,10 +114,21 @@ AvifGridPlan planAvif(cv::Size size, cv::Size sourceTile, const AvifEncodingOpti
         throw std::invalid_argument("AVIF stream/grid controls conflict with batch or grid off");
     }
     const int specified = o.chroma == "auto" ? 0 : std::stoi(o.chroma);
-    if (!stream && size.width <= maxAxis && size.height <= maxAxis && pixels(size) <= maxPixels &&
-        estimate(size) <= available && (batch || pixels(size) <= 2048ULL * 2048))
+    const bool manual = o.tileWidth || o.tileHeight;
+    const bool exactLayout = !sourceTile.empty() && size.width % sourceTile.width == 0 &&
+        size.height % sourceTile.height == 0;
+    const bool preferMaterial = !manual && materials.positionIndependent && o.gridPolicy != AvifGridPolicy::Large;
+    const bool tryMaterialFirst = preferMaterial && exactLayout && size != sourceTile &&
+        (o.gridPolicy == AvifGridPolicy::Material || materials.hasRepeats.value_or(false));
+    const bool singleFits = !stream && size.width <= maxAxis && size.height <= maxAxis && pixels(size) <= maxPixels &&
+        estimate(size, threads) <= available && (batch || pixels(size) <= 2048ULL * 2048);
+    const auto single = [&]() -> AvifGridPlan
     {
-        return {size, size, 1, 1, 1, threads, specified ? specified : 444, false, estimate(size)};
+        return {size, size, 1, 1, 1, threads, specified ? specified : 444, false, estimate(size, threads)};
+    };
+    if (singleFits && (batch || !tryMaterialFirst))
+    {
+        return single();
     }
     if (batch)
     {
@@ -110,6 +136,87 @@ AvifGridPlan planAvif(cv::Size size, cv::Size sourceTile, const AvifEncodingOpti
     }
     const int chroma = specified ? specified : o.lossless || o.matrix == "identity" || size.width % 2 ? 444 :
         size.height % 2 ? 422 : 420;
+    const auto gridCandidate = [&](cv::Size tile, unsigned tileThreads, bool materialReuse) -> AvifGridPlan
+    {
+        const auto cols = ceilDivide(size.width, tile.width);
+        const auto rows = ceilDivide(size.height, tile.height);
+        if (tile.width < 64 || tile.height < 64 || tile.width > maxAxis || tile.height > maxAxis ||
+            !aligned(tile, chroma) || pixels(tile) > maxPixels || cols > 256 || rows > 256 || cols * rows > 65535)
+        {
+            return {};
+        }
+        // 项目目录、任务分组和码流索引均按 Grid 项数增长，独立于编码槽位。
+        const uint64_t overhead = 8 * MiB + uint64_t(cols) * rows *
+            ((o.deduplicate ? 64 : 0) + (materialReuse ? 64 : 0));
+        const auto perWorker = estimate(tile, tileThreads);
+        const auto slots = (available - std::min(available, overhead)) / perWorker;
+        const auto desired = std::min(requested, std::max(1U, cpu / tileThreads));
+        const auto workers = unsigned(std::min<uint64_t>({cols * rows, desired, slots}));
+        if (!workers)
+        {
+            return {};
+        }
+        AvifGridPlan plan{size, tile, cols, rows, workers, tileThreads, chroma, true, workers * perWorker + overhead};
+        plan.payloadDedupEnabled = o.deduplicate;
+        return plan;
+    };
+    const char *reason = "";
+    if (!materials.positionIndependent)
+    {
+        reason = "position_dependent_pixels";
+    }
+    else if (preferMaterial && o.gridPolicy == AvifGridPolicy::Auto && materials.hasRepeats == false)
+    {
+        reason = "no_repeated_materials";
+    }
+    else if (preferMaterial)
+    {
+        reason = "material_grid_limits";
+        if (exactLayout && aligned(size, chroma))
+        {
+            const unsigned nx = size.width / sourceTile.width, ny = size.height / sourceTile.height;
+            const unsigned stepX = chroma != 444 && sourceTile.width % 2 ? 2 : 1;
+            const unsigned stepY = chroma == 420 && sourceTile.height % 2 ? 2 : 1;
+            const auto firstX = std::max(ceilDivide(nx, 256), ceilDivide(64, sourceTile.width));
+            const auto firstY = std::max(ceilDivide(ny, 256), ceilDivide(64, sourceTile.height));
+            AvifGridPlan bestMaterial;
+            unsigned bestArea = UINT32_MAX;
+            for (unsigned x = ceilDivide(firstX, stepX) * stepX; x <= unsigned(maxAxis / sourceTile.width); x += stepX)
+            {
+                const unsigned cols = ceilDivide(nx, x);
+                // 固定横向组合时，取能满足引用上限的最小纵向组合。更大的块只会增加内存需求。
+                const unsigned y = ceilDivide(std::max(firstY, ceilDivide(ny, 65535 / cols)), stepY) * stepY;
+                if (y > unsigned(maxAxis / sourceTile.height) || x * y >= bestArea)
+                {
+                    continue;
+                }
+                const bool reuse = o.deduplicate && materials.hasRepeats.value_or(true);
+                const auto tile = cv::Size(x * sourceTile.width, y * sourceTile.height);
+                auto candidate = gridCandidate(tile, x * y == 1 && !o.threadsPerWorker ? 1 : threads, reuse);
+                if (candidate.grid)
+                {
+                    candidate.materialAligned = true;
+                    candidate.singleMaterialGrid = x * y == 1;
+                    candidate.materialReuseEnabled = reuse;
+                    candidate.materialsPerBlockX = x;
+                    candidate.materialsPerBlockY = y;
+                    candidate.policyUsed = "material";
+                    bestMaterial = candidate;
+                    bestArea = x * y;
+                }
+            }
+            if (bestMaterial.grid)
+            {
+                return bestMaterial;
+            }
+        }
+    }
+    if (singleFits)
+    {
+        auto plan = single();
+        plan.fallbackReason = reason;
+        return plan;
+    }
     if (!aligned(size, chroma))
     {
         throw std::invalid_argument("AVIF Grid dimensions are incompatible with chroma. Use auto or 444");
@@ -129,26 +236,28 @@ AvifGridPlan planAvif(cv::Size size, cv::Size sourceTile, const AvifEncodingOpti
         };
         tile.width = fit(tile.width, size.width, o.tileWidth, chroma != 444);
         tile.height = fit(tile.height, size.height, o.tileHeight, chroma == 420);
-        const auto cols = unsigned((uint64_t(size.width) + tile.width - 1) / tile.width);
-        const auto rows = unsigned((uint64_t(size.height) + tile.height - 1) / tile.height);
-        if (!aligned(tile, chroma) || pixels(tile) > maxPixels || cols > 256 || rows > 256 || cols * rows > 65535)
+        auto candidate = gridCandidate(tile, threads, false);
+        if (!candidate.grid)
         {
             continue;
         }
-        constexpr uint64_t overhead = 8 * MiB;
-        const auto slots = (available - std::min(available, overhead)) / estimate(tile);
-        const auto workers = unsigned(std::min<uint64_t>({cols * rows, desired, slots}));
-        const auto padding = pixels(tile) * cols * rows - pixels(size);
+        const auto padding = pixels(tile) * candidate.count() - pixels(size);
         const auto current = best.grid ? pixels(best.tile) * best.count() - pixels(size) : UINT64_MAX;
-        if (workers && (!best.grid || (workers >= best.workers && padding < current && current > pixels(size) / 16)))
+        if (!best.grid || (candidate.workers >= best.workers && padding < current && current > pixels(size) / 16))
         {
-            best = {size, tile, cols, rows, workers, threads, chroma, true, workers * estimate(tile) + overhead};
+            best = candidate;
         }
     }
     if (!best.grid)
     {
         throw std::invalid_argument("no AVIF Grid fits the tile, chroma, dimensions and output memory budget");
     }
+    if (manual && !materials.positionIndependent && best.tile == sourceTile)
+    {
+        throw std::invalid_argument("manual AVIF Grid tile matches one material and conflicts with position-dependent output");
+    }
+    best.policyUsed = manual ? "manual" : "large";
+    best.fallbackReason = reason;
     return best;
 }
 
