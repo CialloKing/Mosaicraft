@@ -279,8 +279,10 @@ if(CMAKE_HOST_APPLE AND smart_crop_cpu STREQUAL "enabled")
                     "${mode}" cpu "")
             endforeach()
         else()
-            execute_process(COMMAND "${smoke_runner}" --smoke-backend cpu -platform cocoa
-                WORKING_DIRECTORY "${work}" TIMEOUT 120 COMMAND_ERROR_IS_FATAL ANY)
+            execute_process(COMMAND lldb --batch -o "settings set target.disable-aslr false"
+                -o run -k "thread backtrace all" -- "${smoke_runner}" --smoke-backend cpu -platform cocoa
+                WORKING_DIRECTORY "${work}" TIMEOUT 120)
+            message(FATAL_ERROR "This run only captures the macOS smoke failure.")
             if(RUN_EXPORT_SMOKE)
                 execute_process(COMMAND "${smoke_runner}" --suite codecs -platform cocoa
                     WORKING_DIRECTORY "${work}" TIMEOUT 180 COMMAND_ERROR_IS_FATAL ANY)
