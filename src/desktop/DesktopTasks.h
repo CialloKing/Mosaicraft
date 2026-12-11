@@ -72,9 +72,11 @@ private:
         Completion done;
         std::optional<DesktopTaskRecord> record;
         std::chrono::steady_clock::time_point started;
+        // Only the UI thread reads or updates the last delivered snapshot.
         mosaicraft::ProgressSnapshot latestProgress;
     };
 
+    static void publishProgress(Task &task);
     void run();
 
     QObject &m_receiver;

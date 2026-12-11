@@ -20,7 +20,6 @@ DesktopTasks::DesktopTasks(QObject &receiver, const QString &historyPath)
     QObject::connect(&m_progressTimer, &QTimer::timeout, &m_receiver, [this]()
     {
         std::shared_ptr<Task> task;
-        ProgressSnapshot progress;
         {
             std::lock_guard lock(m_mutex);
             if (!m_active || !m_active->progress)
@@ -28,11 +27,9 @@ DesktopTasks::DesktopTasks(QObject &receiver, const QString &historyPath)
                 return;
             }
             task = m_active;
-            progress = task->latestProgress;
         }
         // 编码器长时间不发进度时，界面仍从任务启动时间更新计时。
-        progress.elapsedSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - task->started).count();
-        task->progress(task->id, progress);
+        publishProgress(*task);
     });
     m_progressTimer.start(100);
 }
@@ -40,6 +37,13 @@ DesktopTasks::DesktopTasks(QObject &receiver, const QString &historyPath)
 DesktopTasks::~DesktopTasks()
 {
     shutdown();
+}
+
+void DesktopTasks::publishProgress(Task &task)
+{
+    task.latestProgress.elapsedSeconds =
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - task.started).count();
+    task.progress(task.id, task.latestProgress);
 }
 
 quint64 DesktopTasks::submit(Work work, Completion done, Progress progress, Diagnostic diagnostic, bool background,
@@ -172,8 +176,12 @@ void DesktopTasks::run()
             }
             if (task->progress)
             {
-                std::lock_guard lock(m_mutex);
-                task->latestProgress = progress;
+                // 短任务可能在计时器首次刷新前完成，进度仍需先于完成回调送达。
+                QMetaObject::invokeMethod(&m_receiver, [task, progress]
+                {
+                    task->latestProgress = progress;
+                    publishProgress(*task);
+                }, Qt::QueuedConnection);
             }
         }, &task->canceled, [&](const mosaicraft::Diagnostic &event)
         {
