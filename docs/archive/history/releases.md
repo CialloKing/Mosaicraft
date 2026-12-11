@@ -4,6 +4,12 @@
 
 本页区分当前源码与公开安装包，详细历史记录见[历史档案](../README.md)。软件与数据版本的唯一来源是根目录 contracts.json；安装后的实际能力以该包 BUILD_INFO.txt、contracts.json 和 --help-all 为准。
 
+## v1.15.37
+
+- Windows 正式离线安装器使用 Qt Installer Framework 4.11.1 构建。
+- 修复 Windows 主窗口顶部空隙，更新图库管理图标。
+- 桌面编解码验收可以识别同一文件的 Windows 短路径和长路径，并在失败时记录输出文件和预览状态。
+
 ## v1.15.36
 
 - CLI、Web UI、Qt 和 HTTP API 支持主拼图与工程重渲导出 JPEG XL 和 AVIF。两种格式在质量 100 时逐像素无损。AVIF 超过尺寸或内存预算时返回错误。
