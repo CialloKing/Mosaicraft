@@ -388,7 +388,7 @@ void MainWindow::showTaskDialog(QWidget *window)
     {
         taskDialog->setParent(window);
     }
-    taskDialog->setGeometry(window == this ? ui->workspaceRoot->geometry() : window->rect());
+    taskDialog->setGeometry(window == this ? ui->workspaceRoot->geometry() : libraryUi->libraryContent->geometry());
     taskDialog->show();
     taskDialog->raise();
     taskDialog->setFocus();

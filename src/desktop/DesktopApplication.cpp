@@ -11,6 +11,7 @@
 
 void configureDesktopApplication(QApplication &app)
 {
+    app.setAttribute(Qt::AA_DontCreateNativeWidgetSiblings);
     app.setApplicationName("Mosaicraft Desktop");
     app.setOrganizationName("Mosaicraft");
     app.setApplicationVersion(MOSAICRAFT_DESKTOP_VERSION);

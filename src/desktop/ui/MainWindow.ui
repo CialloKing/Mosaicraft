@@ -198,6 +198,14 @@ QProgressBar::chunk { background: #a0a0a0; }
                    <property name="accessibleName"><string>图库管理</string></property>
                   </widget>
                  </item>
+                 <item>
+                  <widget class="QToolButton" name="normalizeImagesButton">
+                   <property name="icon"><iconset><normaloff>:/icons/normalize.png</normaloff></iconset></property>
+                   <property name="iconSize"><size><width>24</width><height>24</height></size></property>
+                   <property name="toolTip"><string>批量图片归一化…</string></property>
+                   <property name="accessibleName"><string>批量图片归一化</string></property>
+                  </widget>
+                 </item>
                  <item><spacer name="modeSpacer"><property name="orientation"><enum>Qt::Orientation::Vertical</enum></property><property name="sizeHint" stdset="0"><size><width>1</width><height>32</height></size></property></spacer></item>
                 </layout>
                </widget>

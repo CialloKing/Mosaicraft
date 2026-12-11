@@ -102,6 +102,150 @@
         <source>追加素材…</source>
         <translation>Add Assets…</translation>
     </message>
+    <message>
+        <source>关闭</source>
+        <translation>Close</translation>
+    </message>
+    <message>
+        <source>收起图库列表</source>
+        <translation>Collapse Library List</translation>
+    </message>
+    <message>
+        <source>+ 新建图库</source>
+        <translation>+ New Library</translation>
+    </message>
+    <message>
+        <source>导入图库</source>
+        <translation>Import</translation>
+    </message>
+    <message>
+        <source>展开图库列表</source>
+        <translation>Expand Library List</translation>
+    </message>
+    <message>
+        <source>尚未添加图库</source>
+        <translation>No Libraries Yet</translation>
+    </message>
+    <message>
+        <source>默认</source>
+        <translation>Default</translation>
+    </message>
+    <message>
+        <source>素材规模</source>
+        <translation>Scale</translation>
+    </message>
+    <message>
+        <source>色彩覆盖</source>
+        <translation>Color Coverage</translation>
+    </message>
+    <message>
+        <source>使用率</source>
+        <translation>Usage</translation>
+    </message>
+    <message>
+        <source>完整性</source>
+        <translation>Integrity</translation>
+    </message>
+    <message>
+        <source>未检查</source>
+        <translation>Unchecked</translation>
+    </message>
+    <message>
+        <source>色域与明暗</source>
+        <translation>Gamut &amp; Lightness</translation>
+    </message>
+    <message>
+        <source>详情 ›</source>
+        <translation>Details ›</translation>
+    </message>
+    <message>
+        <source>健康体检</source>
+        <translation>Health Check</translation>
+    </message>
+    <message>
+        <source>清理缺失记录</source>
+        <translation>Purge Missing</translation>
+    </message>
+    <message>
+        <source>缺失</source>
+        <translation>Missing</translation>
+    </message>
+    <message>
+        <source>不可读</source>
+        <translation>Unreadable</translation>
+    </message>
+    <message>
+        <source>损坏</source>
+        <translation>Corrupt</translation>
+    </message>
+    <message>
+        <source>无效特征</source>
+        <translation>Invalid Features</translation>
+    </message>
+    <message>
+        <source>分布与覆盖</source>
+        <translation>Distribution &amp; Coverage</translation>
+    </message>
+    <message>
+        <source>LAB 色域与色度</source>
+        <translation>LAB Gamut &amp; Chroma</translation>
+    </message>
+    <message>
+        <source>中性色 C*</source>
+        <translation>Neutral C*</translation>
+    </message>
+    <message>
+        <source>中性色阈值</source>
+        <translation>Neutral Chroma Threshold</translation>
+    </message>
+    <message>
+        <source>色相分布</source>
+        <translation>Hue Distribution</translation>
+    </message>
+    <message>
+        <source>亮度 L*</source>
+        <translation>Lightness L*</translation>
+    </message>
+    <message>
+        <source>色系 × 亮度 L* 覆盖</source>
+        <translation>Hue × Lightness Coverage</translation>
+    </message>
+    <message>
+        <source>悬停查看覆盖不足 0.1% 的区间</source>
+        <translation>Hover cells to inspect bins under 0.1%</translation>
+    </message>
+    <message>
+        <source>完整坐标</source>
+        <translation>Full Axes</translation>
+    </message>
+    <message>
+        <source>色度分布（低 / 中 / 高 C*）</source>
+        <translation>Chroma Distribution (Low / Mid / High C*)</translation>
+    </message>
+    <message>
+        <source>目录不可用</source>
+        <translation>Folder Unavailable</translation>
+    </message>
+    <message>
+        <source>图库设置</source>
+        <translation>Library Settings</translation>
+    </message>
+    <message>
+        <source>从列表移除…</source>
+        <translation>Remove from List…</translation>
+    </message>
+    <message>
+        <source>虚线：0 或 &lt;0.1%</source>
+        <translation>Dashed: 0 or &lt;0.1%</translation>
+    </message>
+    <message>
+        <source>校验数据库、特征与文件可读性</source>
+        <translation>Verify database, features, and file readability</translation>
+    </message>
+    <message>
+        <source>更多检查模式</source>
+        <translation>More Check Modes</translation>
+    </message>
 </context>
 <context>
     <name>MainWindow</name>
@@ -1535,6 +1679,270 @@ A local Qt Widgets workspace.</translation>
         <source>打开素材所在文件夹</source>
         <translation>Open material folder</translation>
     </message>
+    <message>
+        <source>批量图片归一化…</source>
+        <translation>Batch Image Normalization…</translation>
+    </message>
+    <message>
+        <source>批量图片归一化</source>
+        <translation>Batch Image Normalization</translation>
+    </message>
+    <message>
+        <source>智能裁剪 · 动漫</source>
+        <translation>Smart Crop · Anime</translation>
+    </message>
+    <message>
+        <source>智能裁剪 · 真人</source>
+        <translation>Smart Crop · Portrait</translation>
+    </message>
+    <message>
+        <source>中心裁剪</source>
+        <translation>Center Crop</translation>
+    </message>
+    <message>
+        <source>概览</source>
+        <translation>Overview</translation>
+    </message>
+    <message>
+        <source>素材浏览</source>
+        <translation>Materials</translation>
+    </message>
+    <message>
+        <source>色彩分析</source>
+        <translation>Color Analysis</translation>
+    </message>
+    <message>
+        <source>拼接预览</source>
+        <translation>Stitch Preview</translation>
+    </message>
+    <message>
+        <source>图库设置</source>
+        <translation>Settings</translation>
+    </message>
+    <message>
+        <source>点击查看拼接预览</source>
+        <translation>Click to open stitch preview</translation>
+    </message>
+    <message>
+        <source>普通检查</source>
+        <translation>Quick Check</translation>
+    </message>
+    <message>
+        <source>深度检查（像素摘要）</source>
+        <translation>Deep Check (Pixel Hash)</translation>
+    </message>
+    <message>
+        <source>当前图库设置尚未保存，要保存更改吗？</source>
+        <translation>Library settings have unsaved changes. Save them?</translation>
+    </message>
+    <message>
+        <source>待同步建库</source>
+        <translation>Pending Sync</translation>
+    </message>
+    <message>
+        <source>目录不可用</source>
+        <translation>Folder Unavailable</translation>
+    </message>
+    <message>
+        <source>%L1 张</source>
+        <translation>%L1 images</translation>
+    </message>
+    <message>
+        <source>读取摘要中…</source>
+        <translation>Loading summary…</translation>
+    </message>
+    <message>
+        <source>正常</source>
+        <translation>Healthy</translation>
+    </message>
+    <message>
+        <source>%L1 项异常</source>
+        <translation>%L1 issues</translation>
+    </message>
+    <message>
+        <source>有异常</source>
+        <translation>Issues Found</translation>
+    </message>
+    <message>
+        <source>未检查</source>
+        <translation>Unchecked</translation>
+    </message>
+    <message>
+        <source>托管</source>
+        <translation>Managed</translation>
+    </message>
+    <message>
+        <source>独立</source>
+        <translation>Independent</translation>
+    </message>
+    <message>
+        <source>启动检查</source>
+        <translation>Startup Check</translation>
+    </message>
+    <message>
+        <source>均衡</source>
+        <translation>Balanced</translation>
+    </message>
+    <message>
+        <source>暗 %1% · 中 %2% · 亮 %3%</source>
+        <translation>Dark %1% · Mid %2% · Bright %3%</translation>
+    </message>
+    <message>
+        <source>Top 1% 占 %1%</source>
+        <translation>Top 1% uses %1%</translation>
+    </message>
+    <message>
+        <source>● 0 缺失 · 0 不可读 · 0 损坏 · 0 无效特征</source>
+        <translation>● 0 missing · 0 unreadable · 0 corrupt · 0 invalid features</translation>
+    </message>
+    <message>
+        <source>尚未执行完整性检查</source>
+        <translation>Not checked yet</translation>
+    </message>
+    <message>
+        <source>已将“%1”设为默认图库。</source>
+        <translation>Set "%1" as the default library.</translation>
+    </message>
+    <message>
+        <source>普通完整性检查</source>
+        <translation>Quick Integrity Check</translation>
+    </message>
+    <message>
+        <source>深度完整性检查</source>
+        <translation>Deep Integrity Check</translation>
+    </message>
+    <message>
+        <source>清理缺失记录…</source>
+        <translation>Purge Missing Records…</translation>
+    </message>
+    <message>
+        <source>拼接预览与导出</source>
+        <translation>Stitch Preview &amp; Export</translation>
+    </message>
+    <message>
+        <source>从列表移除…</source>
+        <translation>Remove from List…</translation>
+    </message>
+    <message>
+        <source>无素材覆盖</source>
+        <translation>No coverage</translation>
+    </message>
+    <message>
+        <source>%1–%2 · 均值 %3</source>
+        <translation>%1–%2 · Avg %3</translation>
+    </message>
+    <message>
+        <source>有效覆盖 %1 / 104 区间</source>
+        <translation>Covered %1 / 104 cells</translation>
+    </message>
+    <message>
+        <source>图库“%1”发现完整性异常。缺失文件 %L2 个，无法读取 %L3 个，损坏图像 %L4 张，无效特征 %L5 条。</source>
+        <translation>Integrity issues found in "%1": %L2 missing, %L3 unreadable, %L4 corrupt, %L5 invalid features.</translation>
+    </message>
+    <message>
+        <source>导出筛选素材</source>
+        <translation>Export Filtered Assets</translation>
+    </message>
+    <message>
+        <source>缺暗部</source>
+        <translation>Low Dark</translation>
+    </message>
+    <message>
+        <source>缺中间调</source>
+        <translation>Low Midtones</translation>
+    </message>
+    <message>
+        <source>缺绿色</source>
+        <translation>Low Green</translation>
+    </message>
+    <message>
+        <source>缺红色</source>
+        <translation>Low Red</translation>
+    </message>
+    <message>
+        <source>缺蓝色</source>
+        <translation>Low Blue</translation>
+    </message>
+    <message>
+        <source>缺黄色</source>
+        <translation>Low Yellow</translation>
+    </message>
+    <message>
+        <source>缺失素材文件：%1 个</source>
+        <translation>Missing image files: %1</translation>
+    </message>
+    <message>
+        <source>素材 #%1 的特征无效</source>
+        <translation>Invalid features for image #%1</translation>
+    </message>
+    <message>
+        <source>暗部素材明显偏少</source>
+        <translation>Dark images severely underrepresented</translation>
+    </message>
+    <message>
+        <source>中间调素材偏少</source>
+        <translation>Mid-tone images underrepresented</translation>
+    </message>
+    <message>
+        <source>缺少绿色系素材</source>
+        <translation>Lacking green-toned images</translation>
+    </message>
+    <message>
+        <source>缺少红色/暖色系素材</source>
+        <translation>Lacking red/warm-toned images</translation>
+    </message>
+    <message>
+        <source>缺少蓝色/冷色系素材</source>
+        <translation>Lacking blue/cool-toned images</translation>
+    </message>
+    <message>
+        <source>缺少黄色系素材</source>
+        <translation>Lacking yellow-toned images</translation>
+    </message>
+    <message>
+        <source>超过 50% 素材尚无使用记录</source>
+        <translation>&gt;50% images absent from recorded usage</translation>
+    </message>
+    <message>
+        <source>少量热点素材占据过高匹配比例</source>
+        <translation>Small subset dominates matching</translation>
+    </message>
+    <message>
+        <source>恢复缺失文件或执行「清理缺失记录」</source>
+        <translation>Restore missing files or run Purge Missing</translation>
+    </message>
+    <message>
+        <source>补充夜景 / 室内 / 低照度素材</source>
+        <translation>Add night / indoor / low-light photos</translation>
+    </message>
+    <message>
+        <source>补充阴天 / 阴影 / 黄昏等中间调素材</source>
+        <translation>Add overcast / shadow / twilight scenes</translation>
+    </message>
+    <message>
+        <source>丰富绿—红轴向的色彩分布</source>
+        <translation>Diversify green-red color range</translation>
+    </message>
+    <message>
+        <source>丰富蓝—黄轴向的色彩分布</source>
+        <translation>Diversify blue-yellow color range</translation>
+    </message>
+    <message>
+        <source>可在「素材浏览」中查看素材使用次数与分布</source>
+        <translation>Inspect recorded usage counts in the Materials tab</translation>
+    </message>
+    <message>
+        <source>&lt;span style="color:#129E68;"&gt;●&lt;/span&gt; 0 缺失 · 0 不可读 · 0 损坏 · 0 无效特征</source>
+        <translation>&lt;span style="color:#129E68;"&gt;●&lt;/span&gt; 0 missing · 0 unreadable · 0 corrupt · 0 invalid features</translation>
+    </message>
+    <message>
+        <source>覆盖 %1 / 104 · 空白 %2 · 稀疏 %3</source>
+        <translation>Covered %1 / 104 · Empty %2 · Sparse %3</translation>
+    </message>
+    <message>
+        <source>色系 \ L*</source>
+        <translation>Hue \ L*</translation>
+    </message>
 </context>
 <context>
     <name>StartupWindow</name>
@@ -2113,6 +2521,422 @@ A local Qt Widgets workspace.</translation>
     <message>
         <source>正在导出图库拼接图…</source>
         <translation>Exporting the stitched library image…</translation>
+    </message>
+</context>
+<context>
+    <name>HueRibbonWidget</name>
+    <message>
+        <source>查看色彩分析</source>
+        <translation>View Color Analysis</translation>
+    </message>
+    <message>
+        <source>%1：%L2 张（%3%）</source>
+        <translation>%1: %L2 (%3%)</translation>
+    </message>
+</context>
+<context>
+    <name>LabGamutPlotWidget</name>
+    <message>
+        <source>a* %1, b* %2 · %L3 张</source>
+        <translation>a* %1, b* %2 · %L3 images</translation>
+    </message>
+</context>
+<context>
+    <name>LibraryCardWidget</name>
+    <message>
+        <source>打开目录</source>
+        <translation>Open Folder</translation>
+    </message>
+    <message>
+        <source>图库设置</source>
+        <translation>Library Settings</translation>
+    </message>
+    <message>
+        <source>托管</source>
+        <translation>Managed</translation>
+    </message>
+    <message>
+        <source>独立</source>
+        <translation>Independent</translation>
+    </message>
+    <message>
+        <source>默认图库</source>
+        <translation>Default Library</translation>
+    </message>
+    <message>
+        <source>设为默认</source>
+        <translation>Set as Default</translation>
+    </message>
+    <message>
+        <source>同步来源</source>
+        <translation>Sync Source</translation>
+    </message>
+    <message>
+        <source>追加素材…</source>
+        <translation>Add Assets…</translation>
+    </message>
+</context>
+<context>
+    <name>LibraryMaterialsWidget</name>
+    <message>
+        <source>网格</source>
+        <translation>Grid</translation>
+    </message>
+    <message>
+        <source>统计表</source>
+        <translation>Usage Table</translation>
+    </message>
+    <message>
+        <source>按颜色</source>
+        <translation>By Color</translation>
+    </message>
+    <message>
+        <source>按使用格数</source>
+        <translation>By Usage</translation>
+    </message>
+    <message>
+        <source>按相似度</source>
+        <translation>By Similarity</translation>
+    </message>
+    <message>
+        <source>素材使用情况</source>
+        <translation>Asset Usage Filter</translation>
+    </message>
+    <message>
+        <source>全部</source>
+        <translation>All</translation>
+    </message>
+    <message>
+        <source>已使用</source>
+        <translation>Used</translation>
+    </message>
+    <message>
+        <source>未使用</source>
+        <translation>Unused</translation>
+    </message>
+    <message>
+        <source>搜索文件名 / ID…</source>
+        <translation>Search filename / ID…</translation>
+    </message>
+    <message>
+        <source>导出筛选…</source>
+        <translation>Export Filtered…</translation>
+    </message>
+    <message>
+        <source>清理缺失…</source>
+        <translation>Purge Missing…</translation>
+    </message>
+    <message>
+        <source>ID</source>
+        <translation>ID</translation>
+    </message>
+    <message>
+        <source>素材</source>
+        <translation>Asset</translation>
+    </message>
+    <message>
+        <source>独立目标数</source>
+        <translation>Targets</translation>
+    </message>
+    <message>
+        <source>累计格数</source>
+        <translation>Total Tiles</translation>
+    </message>
+    <message>
+        <source>参考 #%1</source>
+        <translation>Ref #%1</translation>
+    </message>
+    <message>
+        <source>参考</source>
+        <translation>Ref</translation>
+    </message>
+    <message>
+        <source>%L1 格</source>
+        <translation>%L1 tiles</translation>
+    </message>
+    <message>
+        <source>正在读取素材…</source>
+        <translation>Loading assets…</translation>
+    </message>
+    <message>
+        <source>正在读取统计…</source>
+        <translation>Loading usage stats…</translation>
+    </message>
+    <message>
+        <source>相似结果 %L1 张</source>
+        <translation>%L1 similar assets</translation>
+    </message>
+    <message>
+        <source>%L1 张 · 已用 %2%</source>
+        <translation>%L1 assets · %2% used</translation>
+    </message>
+    <message>
+        <source>%L1 张</source>
+        <translation>%L1 assets</translation>
+    </message>
+    <message>
+        <source>查找相似素材</source>
+        <translation>Find Similar Assets</translation>
+    </message>
+    <message>
+        <source>打开文件</source>
+        <translation>Open File</translation>
+    </message>
+    <message>
+        <source>打开所在文件夹</source>
+        <translation>Open Containing Folder</translation>
+    </message>
+    <message>
+        <source>在网格中查找相似素材</source>
+        <translation>Find Similar in Grid</translation>
+    </message>
+    <message>
+        <source>缺失</source>
+        <translation>Missing</translation>
+    </message>
+</context>
+<context>
+    <name>LibrarySettingsWidget</name>
+    <message>
+        <source>基本信息</source>
+        <translation>Basic Information</translation>
+    </message>
+    <message>
+        <source>图库名称</source>
+        <translation>Library Name</translation>
+    </message>
+    <message>
+        <source>打开</source>
+        <translation>Open</translation>
+    </message>
+    <message>
+        <source>图库目录</source>
+        <translation>Library Folder</translation>
+    </message>
+    <message>
+        <source>浏览…</source>
+        <translation>Browse…</translation>
+    </message>
+    <message>
+        <source>来源目录</source>
+        <translation>Source Folder</translation>
+    </message>
+    <message>
+        <source>归一化与裁剪</source>
+        <translation>Normalization &amp; Cropping</translation>
+    </message>
+    <message>
+        <source>CUDA 尺寸预设</source>
+        <translation>CUDA Size Presets</translation>
+    </message>
+    <message>
+        <source>自定义</source>
+        <translation>Custom</translation>
+    </message>
+    <message>
+        <source>宽度</source>
+        <translation>Width</translation>
+    </message>
+    <message>
+        <source>高度</source>
+        <translation>Height</translation>
+    </message>
+    <message>
+        <source>归一化尺寸</source>
+        <translation>Normalized Size</translation>
+    </message>
+    <message>
+        <source>中心裁剪</source>
+        <translation>Center Crop</translation>
+    </message>
+    <message>
+        <source>裁剪方式</source>
+        <translation>Crop Mode</translation>
+    </message>
+    <message>
+        <source>自动</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>推理设备</source>
+        <translation>Inference Device</translation>
+    </message>
+    <message>
+        <source>递归扫描子目录</source>
+        <translation>Scan Subfolders Recursively</translation>
+    </message>
+    <message>
+        <source>启动时检查完整性</source>
+        <translation>Check Integrity on Startup</translation>
+    </message>
+    <message>
+        <source>扫描选项</source>
+        <translation>Scan Options</translation>
+    </message>
+    <message>
+        <source>编码参数</source>
+        <translation>Encoding</translation>
+    </message>
+    <message>
+        <source>JPEG 质量</source>
+        <translation>JPEG Quality</translation>
+    </message>
+    <message>
+        <source>PNG 压缩等级</source>
+        <translation>PNG Compression</translation>
+    </message>
+    <message>
+        <source>WebP 质量（0 为无损）</source>
+        <translation>WebP Quality (0 = Lossless)</translation>
+    </message>
+    <message>
+        <source>从列表移除…</source>
+        <translation>Remove from List…</translation>
+    </message>
+    <message>
+        <source>还原</source>
+        <translation>Reset</translation>
+    </message>
+    <message>
+        <source>保存</source>
+        <translation>Save</translation>
+    </message>
+    <message>
+        <source>原始素材目录</source>
+        <translation>Source Assets Folder</translation>
+    </message>
+    <message>
+        <source>托管图库</source>
+        <translation>Managed Library</translation>
+    </message>
+    <message>
+        <source>独立图库</source>
+        <translation>Independent Library</translation>
+    </message>
+    <message>
+        <source>智能裁剪 · 真人</source>
+        <translation>Smart Crop · Portrait</translation>
+    </message>
+    <message>
+        <source>智能裁剪 · 动漫</source>
+        <translation>Smart Crop · Anime</translation>
+    </message>
+    <message>
+        <source>需要 NVIDIA CUDA 和独立的 AMD 或 Intel Vulkan 设备，至少 8 张图片和 4 个应用线程。</source>
+        <translation>Requires NVIDIA CUDA plus a separate AMD or Intel Vulkan device, at least 8 images, and 4 threads.</translation>
+    </message>
+    <message>
+        <source>请输入图库名称。</source>
+        <translation>Enter a library name.</translation>
+    </message>
+    <message>
+        <source>原始素材目录“%1”不存在或无法访问。</source>
+        <translation>Source folder "%1" does not exist or cannot be accessed.</translation>
+    </message>
+</context>
+<context>
+    <name>LibraryStitchWidget</name>
+    <message>
+        <source>适合</source>
+        <translation>Fit</translation>
+    </message>
+    <message>
+        <source>按实际像素显示</source>
+        <translation>Display at 1:1 actual pixels</translation>
+    </message>
+    <message>
+        <source>独立窗口查看</source>
+        <translation>Open in Pop-out Window</translation>
+    </message>
+    <message>
+        <source>布局</source>
+        <translation>Layout</translation>
+    </message>
+    <message>
+        <source>自定义比例</source>
+        <translation>Custom Aspect</translation>
+    </message>
+    <message>
+        <source>自定义列数</source>
+        <translation>Custom Columns</translation>
+    </message>
+    <message>
+        <source>导出</source>
+        <translation>Export</translation>
+    </message>
+    <message>
+        <source>压缩级别</source>
+        <translation>Compression</translation>
+    </message>
+    <message>
+        <source>质量</source>
+        <translation>Quality</translation>
+    </message>
+    <message>
+        <source>保存结果预览图</source>
+        <translation>Save Preview Thumbnail</translation>
+    </message>
+    <message>
+        <source>导出拼接图…</source>
+        <translation>Export Stitch…</translation>
+    </message>
+    <message>
+        <source>正在取消导出…</source>
+        <translation>Canceling export…</translation>
+    </message>
+    <message>
+        <source>正在规划拼接布局…</source>
+        <translation>Planning stitch layout…</translation>
+    </message>
+    <message>
+        <source>%L1 张 · %L2 × %L3 · %L4 × %L5 像素</source>
+        <translation>%L1 images · %L2 × %L3 · %L4 × %L5 px</translation>
+    </message>
+    <message>
+        <source>保存图库拼接图</source>
+        <translation>Save Library Stitch</translation>
+    </message>
+    <message>
+        <source>导出拼接图</source>
+        <translation>Export Stitch</translation>
+    </message>
+    <message>
+        <source>输出文件已存在。替换现有文件？</source>
+        <translation>Output file already exists. Replace it?</translation>
+    </message>
+    <message>
+        <source>已保存拼接图。</source>
+        <translation>Stitch image saved.</translation>
+    </message>
+    <message>
+        <source>取消导出</source>
+        <translation>Cancel Export</translation>
+    </message>
+    <message>
+        <source>正在导出图库拼接图…</source>
+        <translation>Exporting stitch image…</translation>
+    </message>
+</context>
+<context>
+    <name>StitchPopoutDialog</name>
+    <message>
+        <source>%1 · 拼接预览</source>
+        <translation>%1 · Stitch Preview</translation>
+    </message>
+    <message>
+        <source>%L1 张 · %L2 × %L3 · %L4 × %L5 px</source>
+        <translation>%L1 images · %L2 × %L3 · %L4 × %L5 px</translation>
+    </message>
+    <message>
+        <source>适合</source>
+        <translation>Fit</translation>
+    </message>
+</context>
+<context>
+    <name>StitchThumbCanvas</name>
+    <message>
+        <source>不可用</source>
+        <translation>Unavailable</translation>
     </message>
 </context>
 </TS>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <title>批量图片归一化</title>
+  <rect x="3.5" y="7.5" width="16" height="16" rx="2.2" fill="#7E7E7E"/>
+  <path d="M9.5 3.5 V21.5 A2 2 0 0 0 11.5 23.5 H28.5 V20.7 H12.3 V3.5 Z" fill="#E6E6E6"/>
+  <path d="M5.5 9.5 H22.5 A2 2 0 0 1 24.5 11.5 V28.5 H21.7 V12.3 H5.5 Z" fill="#E6E6E6"/>
+</svg>

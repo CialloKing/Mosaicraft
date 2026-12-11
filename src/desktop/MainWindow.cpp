@@ -184,6 +184,8 @@ void MainWindow::setupMenu()
     connect(ui->libraryManagementButton, &QToolButton::clicked, ui->actionLibrarySettings, &QAction::trigger);
     connect(ui->actionLibrarySettings, &QAction::enabledChanged, ui->libraryManagementButton, &QToolButton::setEnabled);
     connect(ui->actionLibrarySettings, &QAction::triggered, this, &MainWindow::showLibraryWindow);
+    connect(ui->normalizeImagesButton, &QToolButton::clicked, this, &MainWindow::normalizeLibraryImages);
+    connect(ui->actionLibrarySettings, &QAction::enabledChanged, ui->normalizeImagesButton, &QToolButton::setEnabled);
     connect(ui->actionDeveloperOptions, &QAction::triggered, this, [openSettings] { openSettings(SettingsPage::Developer); });
     connect(ui->actionAbout, &QAction::triggered, this, &MainWindow::showAbout);
     connect(ui->actionCheckUpdates, &QAction::triggered, this, &MainWindow::checkUpdates);
@@ -607,7 +609,7 @@ bool MainWindow::eventFilter(QObject *object, QEvent *event)
         }
         else if (object == libraryWindow && taskDialog->parentWidget() == libraryWindow)
         {
-            taskDialog->setGeometry(libraryWindow->rect());
+            taskDialog->setGeometry(libraryUi->libraryContent->geometry());
         }
     }
     if (object == libraryWindow && event->type() == QEvent::WindowStateChange &&

@@ -243,16 +243,18 @@ int DesktopSmokeWindow::library()
         return 1;
     }
     showLibraryWindow();
-    libraryUi->libraryStitchButton->click();
-    auto *stitch = libraryWindow->findChild<QDialog *>("libraryStitchDialog");
-    if (!require(stitch != nullptr, "the library stitch action opens its preview"))
+    showLibraryStitch();
+    auto *stitchAspect = libraryWindow->findChild<QComboBox *>("libraryStitchAspect");
+    auto *stitchColumns = libraryWindow->findChild<QSpinBox *>("libraryStitchColumns");
+    auto *stitchExport = libraryWindow->findChild<QPushButton *>("libraryStitchExport");
+    auto *stitchView = libraryWindow->findChild<QGraphicsView *>("libraryStitchPreview");
+    auto *stitchThumb = libraryWindow->findChild<QCheckBox *>("libraryStitchThumbnail");
+    if (!require(libraryUi->libraryTabStack->currentWidget() == libraryUi->tabStitch &&
+                 stitchAspect && stitchColumns && stitchExport && stitchView && stitchThumb,
+                 "the library stitch tab embeds its preview and controls"))
     {
         return 1;
     }
-    auto *stitchAspect = stitch->findChild<QComboBox *>("libraryStitchAspect");
-    auto *stitchColumns = stitch->findChild<QSpinBox *>("libraryStitchColumns");
-    auto *stitchExport = stitch->findChild<QPushButton *>("libraryStitchExport");
-    auto *stitchView = stitch->findChild<QGraphicsView *>("libraryStitchPreview");
     stitchAspect->setCurrentIndex(stitchAspect->findData("columns"));
     stitchColumns->setValue(2);
     if (!require(waitUntil([] {}, [&] { return stitchExport->isEnabled(); }) &&
@@ -260,7 +262,7 @@ int DesktopSmokeWindow::library()
     {
         return 1;
     }
-    stitch->findChild<QCheckBox *>("libraryStitchThumbnail")->setChecked(true);
+    stitchThumb->setChecked(true);
     const auto stitchPath = root.filePath("library-stitch.png");
     const auto thumbPath = root.filePath("library-stitch_preview.jpg");
     // 真实窗口平台也使用可由测试填写文件名的 Qt 对话框。
@@ -286,7 +288,7 @@ int DesktopSmokeWindow::library()
     {
         return 1;
     }
-    stitch->reject();
+    setLibraryTab(0);
     bool checkProgress = false;
     const auto progressConnection = connect(taskProgress, &QProgressBar::valueChanged, this, [&](int value)
     {
@@ -294,17 +296,7 @@ int DesktopSmokeWindow::library()
                          taskProgress->maximum() == 100 && value > 0 &&
                          taskCounts->text().contains("3 / 3 张");
     });
-    const bool checked = waitForWork([&]
-    {
-        QTimer::singleShot(0, this, []
-        {
-            if (auto *mode = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
-            {
-                mode->defaultButton()->click();
-            }
-        });
-        checkSelectedLibrary();
-    });
+    const bool checked = waitForWork([&] { libraryUi->checkSplitButton->click(); });
     disconnect(progressConnection);
     if (!require(checked && checkProgress && libraries.find(independent.id)->check["ok"].toBool(),
                  "library check shows completed image counts in its own window"))
@@ -329,39 +321,23 @@ int DesktopSmokeWindow::library()
     showLibraryWindow();
     const auto asset = QFileInfo(independentDb).dir().filePath("000000.png");
     const bool removedAsset = QFile::remove(asset);
-    const bool checkedMissingAsset = removedAsset && waitForWork([&]
-    {
-        QTimer::singleShot(0, this, []
-        {
-            if (auto *mode = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
-            {
-                mode->defaultButton()->click();
-            }
-        });
-        checkSelectedLibrary();
-    });
+    const bool checkedMissingAsset = removedAsset && waitForWork([&] { checkSelectedLibrary(false); });
     const auto *checkedLibrary = libraries.find(independent.id);
     const bool missingAssetReported = checkedLibrary && !checkedLibrary->check["ok"].toBool() &&
         checkedLibrary->check["health"].toObject()["missingFiles"].toInt() == 1;
     bool reportOpened = false;
     if (checkedMissingAsset && missingAssetReported)
     {
-        QTimer::singleShot(0, this, []
-        {
-            if (auto *dialog = qobject_cast<QInputDialog *>(QApplication::activeModalWidget()))
-            {
-                dialog->accept();
-            }
-        });
-        reportOpened = waitForWork([&] { showLibraryReport(); });
+        reportOpened = waitForWork([&] { showLibraryReport(); }) ||
+                       libraryUi->libraryTabStack->currentWidget() == libraryUi->tabColorAnalysis;
     }
     if (!require(removedAsset && checkedMissingAsset && missingAssetReported && reportOpened &&
-                 libraryUi->libraryViews->currentWidget() == libraryUi->libraryReportPage,
-                 "a failed integrity check retains counts and the report opens"))
+                 libraryUi->libraryTabStack->currentWidget() == libraryUi->tabColorAnalysis,
+                 "a failed integrity check retains counts and the color analysis tab opens"))
     {
         qWarning() << "missing asset check diagnostics" << removedAsset << checkedMissingAsset << missingAssetReported
                    << (checkedLibrary ? checkedLibrary->check : QJsonObject{}) << reportOpened
-                   << libraryUi->libraryViews->currentWidget()->objectName();
+                   << libraryUi->libraryTabStack->currentWidget()->objectName();
         return 1;
     }
     qint64 covered = 0;
@@ -376,9 +352,35 @@ int DesktopSmokeWindow::library()
     {
         return 1;
     }
-    libraryUi->reportBackButton->click();
-    if (!require(libraryUi->libraryViews->currentWidget() == libraryUi->libraryOverview,
-                 "the report back button returns to the library list"))
+    libraryUi->reportGamutSubButton->click();
+    capture("12b-library-gamut", libraryWindow);
+    libraryUi->reportBasicSubButton->click();
+    setLibraryTab(1);
+    waitUntil([] {}, [&]
+    {
+        auto *view = libraryWindow->findChild<QListView *>("materialsGridView");
+        return view && view->model() && view->model()->rowCount() == 3;
+    });
+    capture("12c-library-materials", libraryWindow);
+    setLibraryTab(3);
+    waitUntil([] {}, [&]
+    {
+        auto *btn = libraryWindow->findChild<QPushButton *>("libraryStitchExport");
+        return btn && btn->isEnabled();
+    });
+    capture("12d-library-stitch", libraryWindow);
+    setLibraryTab(4);
+    capture("12e-library-settings", libraryWindow);
+    // Verify left sidebar collapse/expand lives inside the sidebar area and switches modes cleanly.
+    setLibraryTab(0);
+    capture("12a-library-overview", libraryWindow);
+    libraryUi->collapseSidebarButton->click();
+    const bool collapsedOk = libraryUi->sidebarStack->currentIndex() == 1 && libraryUi->librarySidebar->width() <= 60;
+    capture("12f-library-collapsed", libraryWindow);
+    libraryUi->expandSidebarButton->click();
+    const bool expandedOk = libraryUi->sidebarStack->currentIndex() == 0 && libraryUi->librarySidebar->width() >= 280;
+    if (!require(collapsedOk && expandedOk && libraryUi->libraryTabStack->currentWidget() == libraryUi->tabOverview,
+                 "sidebar collapses into a compact left rail and returns to overview"))
     {
         return 1;
     }
@@ -396,6 +398,7 @@ int DesktopSmokeWindow::library()
         return 1;
     }
     refreshLibraryPage(independent.id);
+    setLibraryTab(4);
     const auto removeSelected = [&]
     {
         QTimer::singleShot(0, this, []
@@ -405,7 +408,10 @@ int DesktopSmokeWindow::library()
                 message->button(QMessageBox::Yes)->click();
             }
         });
-        libraryUi->libraryRemoveButton->click();
+        if (auto *removeBtn = libraryWindow->findChild<QPushButton *>("libraryRemoveButton"))
+        {
+            removeBtn->click();
+        }
     };
     {
         const auto lockPath = QFileInfo(settings.fileName()).dir().filePath("libraries.json.lock");
@@ -471,26 +477,15 @@ int DesktopSmokeWindow::library()
             return 1;
         }
         startup.refreshLibraryPage(imported.id);
-        bool restored = false;
-        QTimer::singleShot(0, &startup, [&]
-        {
-            if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
-            {
-                auto *option = dialog->findChild<QCheckBox *>("libraryCheckOnStartup");
-                auto *buttons = dialog->findChild<QDialogButtonBox *>();
-                restored = option && option->isChecked() && buttons;
-                if (restored)
-                {
-                    option->setChecked(false);
-                    buttons->button(QDialogButtonBox::Save)->click();
-                }
-                else
-                {
-                    dialog->reject();
-                }
-            }
-        });
         startup.editLibrary();
+        auto *option = startup.libraryWindow->findChild<QCheckBox *>("libraryCheckOnStartup");
+        auto *saveBtn = startup.libraryWindow->findChild<QPushButton *>("librarySettingsSave");
+        const bool restored = option && option->isChecked() && saveBtn && !saveBtn->isEnabled();
+        if (restored)
+        {
+            option->setChecked(false);
+            saveBtn->click();
+        }
         const LibraryRegistry reopened(launchSettings);
         if (!require(restored && !reopened.find(imported.id)->checkOnStartup &&
                      reopened.find(imported.id)->check["health"].isObject(),

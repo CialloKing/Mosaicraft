@@ -1,6 +1,7 @@
 #pragma once
 
 #include "LibraryPage/LibraryRegistry.h"
+#include "LibraryPage/LibraryWindowDialog.h"
 #include "DesktopTasks.h"
 #include "core/ProjectService.h"
 
@@ -32,6 +33,19 @@ class QSettings;
 class QTemporaryDir;
 class QTimer;
 class PreviewImage;
+class LibraryWindowDialog;
+class LibraryCardWidget;
+class MiniLibraryButton;
+class StitchThumbCanvas;
+class HueRibbonWidget;
+class ToneBarWidget;
+class HueBarListWidget;
+class LightnessHistWidget;
+class LabGamutPlotWidget;
+class ChromaBreakdownWidget;
+class LibraryMaterialsWidget;
+class LibraryStitchWidget;
+class LibrarySettingsWidget;
 
 namespace Ui
 {
@@ -223,17 +237,31 @@ private:
     void showLibraryStitch();
     void normalizeLibraryImages();
     void purgeLibraryRecords();
+    void exportLibraryUsage(const QString &database, const QString &selectionMode);
     void libraryMaterialsChanged(const LibraryEntry &entry, const QString &notice);
     void finishJob(quint64 id, DesktopTaskResult result);
     void refreshLibraryPage(const QString &select = {});
+    void selectLibrary(const QString &id, bool force = false);
+    void setLibrarySidebarCollapsed(bool collapsed);
+    void setLibraryTab(int index);
+    bool confirmLibrarySettingsLeave();
+    bool saveLibrarySettings(const LibraryEntry &edited);
+    void setDefaultLibraryById(const QString &id);
+    void openLibraryDirectoryById(const QString &id);
+    void removeLibraryById(const QString &id);
+    void showLibraryCardMenu(const QString &id, const QPoint &globalPos);
     void updateLibraryActions();
+    void refreshLibraryDetail();
+    void renderLibraryOverview(const LibraryEntry &entry, const QJsonObject &stats);
     void loadLibrarySummaries();
+    void loadLibraryThumbnails();
+    void requestLibraryReport(bool foreground = false);
     void importLibrary();
     void createLibrary();
     void editLibrary();
     void appendLibrary();
     void syncLibrary();
-    void checkSelectedLibrary();
+    void checkSelectedLibrary(bool deep = false);
     QString saveLibraryCheck(const QString &id, const QString &database, bool ok, const mosaicraft::DesktopLibraryResult &result,
                              const QString &message);
     QString libraryFailure(const mosaicraft::ServiceResult &result, const QString &message) const;
@@ -241,7 +269,6 @@ private:
                                const QString &reason) const;
     QString libraryDatabaseUnavailable(const LibraryEntry &entry) const;
     void showLibraryReport();
-    void showLibraryCharts();
     void renderLibraryReport(const LibraryEntry &entry, const QJsonObject &stats);
     static mosaicraft::BuildRequest libraryReadRequest(const QString &database, const QString &root = {});
     mosaicraft::BuildRequest libraryBuildRequest(const LibraryEntry &entry, bool append = false) const;
@@ -286,9 +313,34 @@ private:
     QList<QWidget *> fields;
     QVector<Document> documents;
     QJsonObject defaultOptions;
-    QDialog *libraryWindow = nullptr;
+    struct LibraryThumbCache
+    {
+        QJsonObject stamp;
+        QPixmap pixmap;
+    };
+
+    LibraryWindowDialog *libraryWindow = nullptr;
     std::unique_ptr<Ui::LibraryWindow> libraryUi;
-    QStandardItemModel *libraryModel = nullptr;
+    QString selectedLibraryId;
+    bool librarySidebarCollapsed = false;
+    bool libraryCapabilitiesProbed = false;
+    int libraryTabIndex = 0;
+    QHash<QString, LibraryCardWidget *> libraryCards;
+    QHash<QString, MiniLibraryButton *> libraryMiniButtons;
+    StitchThumbCanvas *overviewStitchCanvas = nullptr;
+    HueRibbonWidget *overviewHueRibbon = nullptr;
+    ToneBarWidget *overviewToneBar = nullptr;
+    HueBarListWidget *reportHueBars = nullptr;
+    LightnessHistWidget *reportLHist = nullptr;
+    LabGamutPlotWidget *reportLabPlot = nullptr;
+    ChromaBreakdownWidget *reportChromaBars = nullptr;
+    LibraryMaterialsWidget *libraryMaterialsWidget = nullptr;
+    LibraryStitchWidget *libraryStitchWidget = nullptr;
+    LibrarySettingsWidget *librarySettingsWidget = nullptr;
+    QTimer *reportChromaDelay = nullptr;
+    quint64 libraryReportTask = 0;
+    QHash<QString, quint64> libraryThumbTasks;
+    QHash<QString, LibraryThumbCache> libraryThumbs;
     QHash<QString, QJsonObject> libraryReports;
     QHash<QString, QJsonObject> librarySummaries;
     QStringList recentFiles;

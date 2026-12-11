@@ -31,11 +31,25 @@ qt_add_library(MosaicraftDesktopLogic OBJECT
     MainWindowJobs.cpp
     MainWindowTaskHistory.cpp
     MainWindowLibrary.cpp
-    LibraryPage/LibraryRegistry.cpp
-    LibraryPage/MainWindowLibraryMaterials.cpp
-    LibraryPage/MainWindowLibraryReport.cpp
+    LibraryPage/LibraryCardWidget.cpp
+    LibraryPage/LibraryCardWidget.h
+    LibraryPage/LibraryColorWidgets.cpp
+    LibraryPage/LibraryColorWidgets.h
     LibraryPage/LibraryDialog.cpp
+    LibraryPage/LibraryIcons.cpp
+    LibraryPage/LibraryIcons.h
+    LibraryPage/LibraryMaterialsWidget.cpp
+    LibraryPage/LibraryMaterialsWidget.h
+    LibraryPage/LibraryRegistry.cpp
+    LibraryPage/LibrarySettingsWidget.cpp
+    LibraryPage/LibrarySettingsWidget.h
+    LibraryPage/LibraryStitchWidget.cpp
+    LibraryPage/LibraryStitchWidget.h
+    LibraryPage/LibraryWindowDialog.cpp
+    LibraryPage/LibraryWindowDialog.h
+    LibraryPage/MainWindowLibraryMaterials.cpp
     LibraryPage/MainWindowLibraryPage.cpp
+    LibraryPage/MainWindowLibraryReport.cpp
     LibraryPage/MainWindowLibraryStitch.cpp
     MainWindowStartup.cpp
     Dialogs.cpp
@@ -66,6 +80,10 @@ qt_add_resources(MosaicraftDesktopLogic mosaicraft_icons
     FILES
         "${mosaicraft_icon_dir}/mosaicraft-icon.png"
         "${mosaicraft_icon_dir}/library.png"
+        "${mosaicraft_icon_dir}/normalize.png"
+        "${mosaicraft_icon_dir}/checkmark.png"
+        "${mosaicraft_icon_dir}/chevron-down.png"
+        "${mosaicraft_icon_dir}/chevron-up.png"
         "${mosaicraft_icon_dir}/view-modes/target.png"
         "${mosaicraft_icon_dir}/view-modes/result.png"
         "${mosaicraft_icon_dir}/view-modes/compare.png"

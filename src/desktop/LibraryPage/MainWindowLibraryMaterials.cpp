@@ -1,209 +1,74 @@
 #include "MainWindow.h"
-
 #include "LibraryLocation.h"
+#include "LibraryMaterialsWidget.h"
+#include "LibraryStitchWidget.h"
 #include "core/DatabaseService.h"
 #include "ui_LibraryWindow.h"
 
-#include <QComboBox>
-#include <QDesktopServices>
-#include <QDialogButtonBox>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QHeaderView>
-#include <QLabel>
+#include <QJsonArray>
 #include <QMessageBox>
-#include <QPushButton>
-#include <QSortFilterProxyModel>
-#include <QStandardItemModel>
-#include <QTableView>
-#include <QUrl>
-#include <QVBoxLayout>
 
-namespace
-{
 using namespace mosaicraft;
-
-QJsonArray materialRows(const std::vector<UnusedItem> &items)
-{
-    QJsonArray rows;
-    for (const auto &item : items)
-    {
-        rows.append(QJsonObject{{"id", item.id}, {"path", QString::fromStdString(item.filePath)}});
-    }
-    return rows;
-}
-
-class MaterialFilter : public QSortFilterProxyModel
-{
-public:
-    using QSortFilterProxyModel::QSortFilterProxyModel;
-    int usage = 0;
-
-    void setUsage(int value)
-    {
-        usage = value;
-        invalidate();
-    }
-
-protected:
-    bool filterAcceptsRow(int row, const QModelIndex &parent) const override
-    {
-        const bool used = sourceModel()->index(row, 0, parent).data(Qt::UserRole + 1).toBool();
-        return usage == 0 || used == (usage == 1);
-    }
-};
-
-void setupTable(QTableView &table)
-{
-    table.setSelectionMode(QAbstractItemView::ExtendedSelection);
-    table.setSelectionBehavior(QAbstractItemView::SelectRows);
-    table.setEditTriggers(QAbstractItemView::NoEditTriggers);
-    table.verticalHeader()->setVisible(false);
-    table.horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-}
-}
 
 void MainWindow::showLibraryMaterials()
 {
-    const auto *entry = libraries.find(libraryUi->libraryList->currentIndex().data(Qt::UserRole).toString());
-    if (!entry)
+    if (!libraries.find(selectedLibraryId))
     {
         return;
     }
-    const auto database = libraryDatabaseAt(entry->root, entry->managed);
-    runToolTask(true, tr("正在读取素材使用统计…"), [database](auto &, auto &runtime)
-    {
-        auto result = DatabaseService().usage({database.toStdString(), 0, true, false, true}, &runtime);
-        auto rows = materialRows(result.usage.unusedPreview);
-        for (const auto &item : result.usage.top)
-        {
-            rows.append(QJsonObject{{"id", item.id}, {"path", QString::fromStdString(item.filePath)},
-                                    {"targets", item.runs}, {"tiles", item.tiles}});
-        }
-        return DesktopToolResult{std::move(result.status), {{"rows", rows}, {"total", result.usage.total},
-            {"used", int(result.usage.top.size())}, {"unused", result.usage.unusedCount}}};
-    }, [this, entry = *entry, database](const DesktopToolResult &result)
-    {
-        QDialog dialog(libraryWindow);
-        dialog.setWindowTitle(tr("%1 · 素材与使用统计").arg(entry.name));
-        dialog.resize(840, 520);
-        auto *layout = new QVBoxLayout(&dialog);
-        const int total = result.data["total"].toInt();
-        const int used = result.data["used"].toInt();
-        layout->addWidget(new QLabel(tr("共 %L1 张 · 已使用 %L2 张 · 未使用 %L3 张 · 使用率 %L4%")
-            .arg(total).arg(used).arg(result.data["unused"].toInt())
-            .arg(total ? 100.0 * used / total : 0.0, 0, 'f', 1), &dialog));
-        auto *removeNotice = new QLabel(
-            tr("删除素材时，请先在文件夹中删除对应图片，再在图库页使用“清理缺失记录”同步数据库。"), &dialog);
-        if (entry.managed)
-        {
-            removeNotice->setText(removeNotice->text() +
-                tr("托管图库还需从同步来源中删除对应图片，避免后续同步重新加入。"));
-        }
-        removeNotice->setWordWrap(true);
-        layout->addWidget(removeNotice);
-        auto *filter = new QComboBox(&dialog);
-        filter->setAccessibleName(tr("素材使用情况"));
-        filter->addItems({tr("全部素材"), tr("已使用素材"), tr("未使用素材")});
-        layout->addWidget(filter);
-        auto *table = new QTableView(&dialog);
-        auto *source = new QStandardItemModel(table);
-        source->setHorizontalHeaderLabels({tr("素材"), tr("独立目标数"), tr("累计格数")});
-        for (const auto &value : result.data["rows"].toArray())
-        {
-            const auto row = value.toObject();
-            const auto path = row["path"].toString();
-            auto *name = new QStandardItem(QFileInfo(path).fileName());
-            name->setToolTip(QDir::toNativeSeparators(path));
-            name->setData(row["id"].toInt(), Qt::UserRole);
-            name->setData(row.contains("targets"), Qt::UserRole + 1);
-            auto *targets = new QStandardItem;
-            targets->setData(row["targets"].toInt(), Qt::DisplayRole);
-            auto *tiles = new QStandardItem;
-            tiles->setData(row["tiles"].toInt(), Qt::DisplayRole);
-            source->appendRow({name, targets, tiles});
-        }
-        auto *proxy = new MaterialFilter(table);
-        proxy->setSourceModel(source);
-        table->setModel(proxy);
-        setupTable(*table);
-        table->setSortingEnabled(true);
-        table->sortByColumn(1, Qt::DescendingOrder);
-        layout->addWidget(table);
-        connect(filter, &QComboBox::currentIndexChanged, proxy, &MaterialFilter::setUsage);
-        connect(table, &QTableView::doubleClicked, &dialog, [table](const QModelIndex &index)
-        {
-            const auto path = table->model()->index(index.row(), 0).data(Qt::ToolTipRole).toString();
-            QDesktopServices::openUrl(QUrl::fromLocalFile(QDir::fromNativeSeparators(path)));
-        });
+    setLibraryTab(1);
+}
 
-        auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
-        auto *openFolder = buttons->addButton(tr("打开素材所在文件夹"), QDialogButtonBox::ActionRole);
-        auto *exportButton = buttons->addButton(tr("导出当前筛选…"), QDialogButtonBox::ActionRole);
-        openFolder->setEnabled(false);
-        connect(table->selectionModel(), &QItemSelectionModel::selectionChanged, &dialog, [table, openFolder]
+void MainWindow::exportLibraryUsage(const QString &database, const QString &selectionMode)
+{
+    if (database.isEmpty() || busy())
+    {
+        return;
+    }
+    const auto directory = QFileDialog::getSaveFileName(libraryWindow, tr("指定素材导出目录"), {}, tr("所有文件 (*)"),
+        nullptr, QFileDialog::DontConfirmOverwrite);
+    if (directory.isEmpty())
+    {
+        return;
+    }
+    if (QFileInfo::exists(directory))
+    {
+        QMessageBox::warning(libraryWindow, tr("导出筛选素材"), tr("请选择尚不存在的目录。"));
+        return;
+    }
+    DatabaseUsageExportRequest request{selectionMode.toStdString(), database.toStdString(), directory.toStdString(), true};
+    runToolTask(true, tr("正在导出图库素材…"), [request](auto &, auto &runtime)
+    {
+        auto result = DatabaseService().exportUsage(request, &runtime);
+        if (result.exportInfo.failedCount && !result.exportInfo.errors.empty())
         {
-            openFolder->setEnabled(table->selectionModel()->hasSelection());
-        });
-        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-        connect(openFolder, &QPushButton::clicked, &dialog, [table]
-        {
-            const auto selected = table->selectionModel()->selectedRows();
-            if (selected.isEmpty())
-            {
-                return;
-            }
-            const auto path = selected.first().data(Qt::ToolTipRole).toString();
-            const auto folder = QFileInfo(QDir::fromNativeSeparators(path)).absolutePath();
-            QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
-        });
-        connect(exportButton, &QPushButton::clicked, &dialog, [&]
-        {
-            const auto directory = QFileDialog::getSaveFileName(&dialog, tr("指定素材导出目录"), {}, tr("所有文件 (*)"),
-                nullptr, QFileDialog::DontConfirmOverwrite);
-            if (directory.isEmpty())
-            {
-                return;
-            }
-            if (QFileInfo::exists(directory))
-            {
-                QMessageBox::warning(&dialog, dialog.windowTitle(), tr("请选择尚不存在的目录。"));
-                return;
-            }
-            const QStringList modes{"all", "used", "unused"};
-            DatabaseUsageExportRequest request{modes.at(filter->currentIndex()).toStdString(),
-                database.toStdString(), directory.toStdString(), true};
-            dialog.accept();
-            runToolTask(true, tr("正在导出图库素材…"), [request](auto &, auto &runtime)
-            {
-                auto result = DatabaseService().exportUsage(request, &runtime);
-                if (result.exportInfo.failedCount)
-                {
-                    result.status.message += "\n" + result.exportInfo.errors.front();
-                }
-                return DesktopToolResult{std::move(result.status), {{"count", result.exportInfo.exportedCount},
-                                                                   {"skipped", result.exportInfo.skippedCount}}};
-            }, [this](const DesktopToolResult &value)
-            {
-                libraryUi->libraryFeedback->setText(tr("已导出 %L1 张素材，跳过 %L2 张。")
-                    .arg(value.data["count"].toInt()).arg(value.data["skipped"].toInt()));
-            });
-        });
-        layout->addWidget(buttons);
-        dialog.exec();
+            result.status.message += "\n" + result.exportInfo.errors.front();
+        }
+        return DesktopToolResult{std::move(result.status), {{"count", result.exportInfo.exportedCount},
+                                                           {"skipped", result.exportInfo.skippedCount}}};
+    }, [this](const DesktopToolResult &value)
+    {
+        libraryUi->libraryFeedback->setText(tr("已导出 %L1 张素材，跳过 %L2 张。")
+            .arg(value.data["count"].toInt()).arg(value.data["skipped"].toInt()));
     });
 }
 
 void MainWindow::purgeLibraryRecords()
 {
-    const auto *entry = libraries.find(libraryUi->libraryList->currentIndex().data(Qt::UserRole).toString());
+    const auto *entry = libraries.find(selectedLibraryId);
     if (!entry)
     {
         return;
     }
     DatabasePurgeRequest request;
     request.dbPath = libraryDatabaseAt(entry->root, entry->managed).toStdString();
+    if (request.dbPath.empty())
+    {
+        return;
+    }
     request.complete = true;
     runToolTask(true, tr("正在查找缺失素材…"), [request](auto &, auto &runtime)
     {
@@ -259,6 +124,13 @@ void MainWindow::libraryMaterialsChanged(const LibraryEntry &entry, const QStrin
     invalidateLibraryPreviews(entry.root);
     librarySummaries.remove(entry.id);
     libraryReports.remove(entry.id);
+    libraryThumbs.remove(entry.id);
+    if (const auto thumbTask = libraryThumbTasks.take(entry.id))
+    {
+        tasks.cancel(thumbTask);
+    }
+    if (libraryMaterialsWidget) libraryMaterialsWidget->invalidate();
+    if (libraryStitchWidget) libraryStitchWidget->invalidate();
     auto updated = entry;
     updated.check = {};
     if (!libraries.store(updated))
@@ -268,4 +140,6 @@ void MainWindow::libraryMaterialsChanged(const LibraryEntry &entry, const QStrin
     libraryUi->libraryFeedback->setText(notice);
     refreshLibraryPage(entry.id);
     loadLibrarySummaries();
+    loadLibraryThumbnails();
+    requestLibraryReport(false);
 }

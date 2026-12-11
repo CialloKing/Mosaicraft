@@ -2,262 +2,1198 @@
 <ui version="4.0">
  <class>LibraryWindow</class>
  <widget class="QDialog" name="libraryWindow">
-  <property name="geometry"><rect><x>0</x><y>0</y><width>960</width><height>620</height></rect></property>
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>1180</width><height>760</height></rect>
+  </property>
+  <property name="minimumSize">
+   <size><width>880</width><height>580</height></size>
+  </property>
   <property name="windowTitle"><string>图库管理</string></property>
+  <property name="styleSheet">
+   <string notr="true"><![CDATA[
+QDialog#libraryWindow, QWidget#libraryContent, QWidget#libraryWorkspace { background: #1e1e1e; }
+QDialog#libraryWindow QWidget { color: #e6e6e6; font-size: 12px; }
+QDialog#libraryWindow QLabel[muted="true"] { color: #9a9a9a; font-size: 12px; }
+QDialog#libraryWindow QLabel[sectionTitle="true"] { color: #f0f0f0; font-size: 14px; font-weight: 600; }
+
+QWidget#libraryTitleBar { background: #282828; border-bottom: 1px solid #383838; }
+QLabel#libraryTitleLabel { color: #e6e6e6; font-size: 12px; font-weight: 600; padding-left: 14px; }
+QDialog#libraryWindow QWidget#libraryTitleBar QWidget#libraryCaptionControls QToolButton {
+ font: 10px "Segoe MDL2 Assets"; background: transparent; border: 0; border-radius: 0; padding: 0; color: #e3e3e3;
+}
+QDialog#libraryWindow QWidget#libraryTitleBar QWidget#libraryCaptionControls QToolButton#libraryCaptionClose:hover {
+ background: #c42b1c; color: #ffffff; border: 0;
+}
+
+/* Generic buttons & inputs isolated from MainWindow.ui */
+QDialog#libraryWindow QPushButton, QDialog#libraryWindow QToolButton {
+ background: #323232; color: #e6e6e6; border: 1px solid #3e3e3e; border-radius: 6px; padding: 5px 11px; font-size: 12px;
+}
+QDialog#libraryWindow QPushButton:hover:enabled, QDialog#libraryWindow QToolButton:hover:enabled {
+ background: #3c3c3c; border-color: #4f4f4f;
+}
+QDialog#libraryWindow QPushButton:focus, QDialog#libraryWindow QToolButton:focus {
+ border-color: #0078D4;
+}
+QDialog#libraryWindow QPushButton:disabled, QDialog#libraryWindow QToolButton:disabled {
+ background: #292929; color: #6e6e6e; border-color: #333333;
+}
+QDialog#libraryWindow QPushButton[primary="true"] {
+ background: #0078D4; color: #ffffff; border: 1px solid #0078D4; border-radius: 6px; padding: 5px 12px; font-weight: 600;
+}
+QDialog#libraryWindow QPushButton[primary="true"]:hover:enabled {
+ background: #1084df; border-color: #1084df;
+}
+QDialog#libraryWindow QPushButton[primary="true"]:disabled {
+ background: #193d5a; color: #7fa2bf; border-color: #193d5a;
+}
+
+QDialog#libraryWindow QPushButton[danger="true"] {
+ color: #f85149; background: transparent; border: 1px solid #8c3836; border-radius: 6px; padding: 5px 12px;
+}
+QDialog#libraryWindow QPushButton[danger="true"]:hover:enabled {
+ background: #322122; border-color: #f85149;
+}
+QDialog#libraryWindow QPushButton[danger="true"]:disabled {
+ color: #734746; background: transparent; border-color: #453030;
+}
+
+QDialog#libraryWindow QPushButton[warningAction="true"] {
+ color: #e3b341; background: transparent; border: 1px solid #8a6a1c; border-radius: 6px; padding: 4px 10px; font-weight: 500;
+}
+QDialog#libraryWindow QPushButton[warningAction="true"]:hover:enabled {
+ background: #332c1e; border-color: #e3b341;
+}
+
+QDialog#libraryWindow QPushButton[linkButton="true"] {
+ color: #9a9a9a; background: transparent; border: 0; padding: 2px 4px;
+}
+QDialog#libraryWindow QPushButton[linkButton="true"]:hover:enabled {
+ color: #f0f0f0; background: transparent; border: 0;
+}
+
+QDialog#libraryWindow QLineEdit, QDialog#libraryWindow QComboBox, QDialog#libraryWindow QSpinBox {
+ background: #1e1e1e; color: #e6e6e6; border: 1px solid #383838; border-radius: 6px; padding: 5px 8px;
+ selection-background-color: #0078D4; selection-color: #ffffff;
+}
+QDialog#libraryWindow QSpinBox QLineEdit {
+ background: transparent; border: 0; margin: 0; padding: 0;
+}
+QDialog#libraryWindow QLineEdit:focus, QDialog#libraryWindow QComboBox:focus, QDialog#libraryWindow QSpinBox:focus {
+ border-color: #0078D4;
+}
+QDialog#libraryWindow QLineEdit:disabled, QDialog#libraryWindow QComboBox:disabled, QDialog#libraryWindow QSpinBox:disabled,
+QDialog#libraryWindow QLineEdit[readOnly="true"] {
+ color: #8c8c8c; background: #222222; border-color: #333333;
+}
+QDialog#libraryWindow QComboBox { padding-right: 24px; }
+QDialog#libraryWindow QComboBox::drop-down {
+ subcontrol-origin: padding; subcontrol-position: top right; width: 22px; border: 0; background: transparent;
+}
+QDialog#libraryWindow QComboBox::down-arrow {
+ image: url(:/icons/chevron-down.png); width: 10px; height: 10px;
+}
+QDialog#libraryWindow QSpinBox { padding-right: 20px; }
+QDialog#libraryWindow QSpinBox::up-button {
+ subcontrol-origin: border; subcontrol-position: top right; width: 18px; border: 0; background: transparent; margin-top: 2px;
+}
+QDialog#libraryWindow QSpinBox::down-button {
+ subcontrol-origin: border; subcontrol-position: bottom right; width: 18px; border: 0; background: transparent; margin-bottom: 2px;
+}
+QDialog#libraryWindow QSpinBox::up-arrow {
+ image: url(:/icons/chevron-up.png); width: 8px; height: 8px;
+}
+QDialog#libraryWindow QSpinBox::down-arrow {
+ image: url(:/icons/chevron-down.png); width: 8px; height: 8px;
+}
+QDialog#libraryWindow QComboBox QAbstractItemView {
+ background: #282828; color: #e6e6e6; border: 1px solid #3e3e3e; selection-background-color: #0078D4; selection-color: #ffffff; outline: 0;
+}
+
+QDialog#libraryWindow QCheckBox { color: #e3e3e3; spacing: 6px; }
+QDialog#libraryWindow QCheckBox:disabled { color: #727272; }
+QDialog#libraryWindow QCheckBox::indicator {
+ width: 15px; height: 15px; border-radius: 4px; border: 1px solid #4a4a4a; background: #1e1e1e;
+}
+QDialog#libraryWindow QCheckBox::indicator:hover:enabled { border-color: #0078D4; }
+QDialog#libraryWindow QCheckBox::indicator:checked {
+ background: #0078D4; border-color: #0078D4; image: url(:/icons/checkmark.png);
+}
+QDialog#libraryWindow QCheckBox::indicator:checked:disabled {
+ background: #1f4668; border-color: #1f4668; image: url(:/icons/checkmark.png);
+}
+
+QDialog#libraryWindow QSlider::groove:horizontal {
+ height: 4px; background: #383838; border-radius: 2px;
+}
+QDialog#libraryWindow QSlider::sub-page:horizontal {
+ background: #0078D4; border-radius: 2px;
+}
+QDialog#libraryWindow QSlider::add-page:horizontal {
+ background: #383838; border-radius: 2px;
+}
+QDialog#libraryWindow QSlider::handle:horizontal {
+ width: 14px; height: 14px; margin: -5px 0; border-radius: 7px; background: #0078D4; border: 2px solid #e6e6e6;
+}
+QDialog#libraryWindow QSlider::handle:horizontal:hover {
+ background: #198be3; border-color: #ffffff;
+}
+
+QDialog#libraryWindow QProgressBar {
+ min-height: 5px; max-height: 5px; border: 0; border-radius: 2px; background: #383838;
+}
+QDialog#libraryWindow QProgressBar::chunk {
+ background: #0078D4; border-radius: 2px;
+}
+
+QDialog#libraryWindow QMenu {
+ background: #282828; color: #e6e6e6; border: 1px solid #3e3e3e; border-radius: 6px; padding: 4px;
+}
+QDialog#libraryWindow QMenu::item {
+ padding: 6px 24px 6px 12px; border-radius: 4px;
+}
+QDialog#libraryWindow QMenu::item:selected { background: #363636; }
+QDialog#libraryWindow QMenu::item:disabled { color: #6e6e6e; }
+QDialog#libraryWindow QMenu::separator { height: 1px; background: #383838; margin: 4px 6px; }
+
+QDialog#libraryWindow QScrollBar:vertical { width: 8px; background: transparent; margin: 0; }
+QDialog#libraryWindow QScrollBar::handle:vertical { min-height: 28px; background: #3c3c3c; border-radius: 4px; margin: 1px; }
+QDialog#libraryWindow QScrollBar::handle:vertical:hover { background: #545454; }
+QDialog#libraryWindow QScrollBar::add-line:vertical, QDialog#libraryWindow QScrollBar::sub-line:vertical { height: 0; }
+QDialog#libraryWindow QScrollBar::add-page:vertical, QDialog#libraryWindow QScrollBar::sub-page:vertical { background: transparent; }
+QDialog#libraryWindow QScrollBar:horizontal { height: 8px; background: transparent; margin: 0; }
+QDialog#libraryWindow QScrollBar::handle:horizontal { min-width: 28px; background: #3c3c3c; border-radius: 4px; margin: 1px; }
+QDialog#libraryWindow QScrollBar::handle:horizontal:hover { background: #545454; }
+QDialog#libraryWindow QScrollBar::add-line:horizontal, QDialog#libraryWindow QScrollBar::sub-line:horizontal { width: 0; }
+QDialog#libraryWindow QScrollBar::add-page:horizontal, QDialog#libraryWindow QScrollBar::sub-page:horizontal { background: transparent; }
+
+/* Left Sidebar */
+QFrame#librarySidebar { background: #232323; border: 0; border-right: 1px solid #383838; }
+QFrame#sidebarHeader { background: #232323; border: 0; border-bottom: 1px solid #383838; }
+QDialog#libraryWindow QLabel#sidebarTitle { color: #ebebeb; font-size: 12px; font-weight: 600; }
+QDialog#libraryWindow QLabel#libraryCountBadge { color: #9e9e9e; background: #323232; border-radius: 4px; padding: 1px 6px; font-size: 11px; }
+QDialog#libraryWindow QToolButton#collapseSidebarButton, QDialog#libraryWindow QToolButton#expandSidebarButton {
+ background: transparent; border: 0; border-radius: 5px; padding: 4px;
+}
+QDialog#libraryWindow QToolButton#collapseSidebarButton:hover, QDialog#libraryWindow QToolButton#expandSidebarButton:hover {
+ background: #323232; border: 0;
+}
+QFrame#collapsedDivider { background: #383838; border: 0; }
+
+QScrollArea#libraryCardsScroll, QWidget#libraryCardsContainer,
+QScrollArea#miniRailScroll, QWidget#miniRailContainer,
+QScrollArea#overviewScroll, QWidget#overviewScrollContent,
+QScrollArea#reportScroll, QWidget#reportScrollContent,
+QScrollArea#settingsScroll, QWidget#settingsScrollContent {
+ background: transparent; border: 0;
+}
+
+/* Sidebar Library Cards */
+QFrame#libraryCard {
+ background: #252525; border: 1px solid #333333; border-radius: 8px;
+}
+QFrame#libraryCard:hover {
+ background: #282828; border-color: #464646;
+}
+QFrame#libraryCard[selected="true"] {
+ background: #282828; border: 1px solid #0078D4;
+}
+QFrame#cardDivider { background: #343434; border: 0; }
+QFrame#cardSubDivider { background: #333333; border: 0; }
+QDialog#libraryWindow QLabel#cardName { color: #efefef; font-size: 12px; font-weight: 600; }
+QDialog#libraryWindow QLabel#cardTypeBadge { color: #9e9e9e; background: #323232; border-radius: 4px; padding: 1px 6px; font-size: 11px; }
+QDialog#libraryWindow QLabel#cardMeta { color: #9a9a9a; font-size: 12px; }
+QDialog#libraryWindow QLabel#cardStatusText { color: #9a9a9a; font-size: 12px; }
+QDialog#libraryWindow QToolButton[cardAction="true"] { background: transparent; border: 0; border-radius: 4px; padding: 3px; }
+QDialog#libraryWindow QToolButton[cardAction="true"]:hover:enabled { background: #363636; border: 0; }
+QDialog#libraryWindow QToolButton[cardAction="true"]:disabled { background: transparent; border: 0; }
+
+/* Right Header & Tabs */
+QFrame#libraryDetailHeader { background: #282828; border: 0; border-bottom: 1px solid #383838; }
+QDialog#libraryWindow QLabel#detailName { color: #f2f2f2; font-size: 15px; font-weight: 600; }
+QDialog#libraryWindow QLabel#detailTypeBadge { color: #d6d6d6; background: #323232; border: 1px solid #3e3e3e; border-radius: 4px; padding: 1px 7px; font-size: 11px; }
+QDialog#libraryWindow QToolButton#detailDefaultBadge {
+ color: #ffffff; background: #0078D4; border: 0; border-radius: 4px; padding: 1px 7px; font-size: 11px; font-weight: 600;
+}
+QLabel#detailPath { color: #9a9a9a; font-size: 12px; font-family: Consolas, "Cascadia Mono", "Courier New", monospace; }
+QLabel#unavailableReason, QDialog#libraryWindow QLineEdit#libraryDirectory, QDialog#libraryWindow QLineEdit#librarySource {
+ font-family: Consolas, "Cascadia Mono", "Courier New", monospace;
+}
+QDialog#libraryWindow QToolButton#detailOpenDirButton {
+ background: #323232; border: 1px solid #3e3e3e; border-radius: 6px; padding: 5px;
+}
+QDialog#libraryWindow QToolButton#detailOpenDirButton:hover:enabled {
+ background: #3c3c3c; border-color: #4f4f4f;
+}
+
+QFrame#libraryTabsBarFrame { background: #282828; border: 0; border-bottom: 1px solid #383838; }
+QDialog#libraryWindow QTabBar#libraryTabBar { background: transparent; }
+QDialog#libraryWindow QTabBar#libraryTabBar::tab {
+ background: transparent; color: #9a9a9a; border: 0; border-bottom: 2px solid transparent;
+ padding: 8px 14px; margin-right: 4px; font-size: 12px; font-weight: 500;
+}
+QDialog#libraryWindow QTabBar#libraryTabBar::tab:hover:!selected:!disabled { background: transparent; color: #e6e6e6; }
+QDialog#libraryWindow QTabBar#libraryTabBar::tab:selected { background: transparent; color: #f2f2f2; font-weight: 600; border-bottom: 2px solid #0078D4; }
+QDialog#libraryWindow QTabBar#libraryTabBar::tab:disabled { background: transparent; color: #5c5c5c; border-bottom-color: transparent; }
+
+/* Cards, Metrics & Badges */
+QFrame[cardPanel="true"] {
+ background: #282828; border: 1px solid #383838; border-radius: 8px;
+}
+QFrame#overviewStitchInfoBar {
+ background: transparent; border: 0; border-top: 1px solid #383838;
+}
+QFrame[metricTile="true"] {
+ background: #1e1e1e; border: 1px solid #383838; border-radius: 6px;
+}
+QDialog#libraryWindow QLabel[kpiTitle="true"] { color: #9a9a9a; font-size: 12px; }
+QDialog#libraryWindow QLabel[kpiValue="true"] { color: #f2f2f2; font-size: 18px; font-weight: 600; }
+QDialog#libraryWindow QLabel[kpiSub="true"] { color: #9a9a9a; font-size: 12px; }
+QDialog#libraryWindow QLabel[cardHeading="true"] { color: #ececec; font-size: 12px; font-weight: 600; }
+QDialog#libraryWindow QLabel[gapPill="true"] { color: #e3b341; background: transparent; border: 1px solid #8a6a1c; border-radius: 4px; padding: 1px 6px; font-size: 11px; }
+QDialog#libraryWindow QLabel[metaTag="true"] { color: #d4d4d4; background: #323232; border: 1px solid #3e3e3e; border-radius: 4px; padding: 1px 6px; font-size: 11px; }
+
+/* Joined Split Integrity Check Button */
+QFrame#checkSplitFrame {
+ background: #323232; border: 1px solid #3e3e3e; border-radius: 6px;
+}
+QFrame#checkSplitSep {
+ background: #424242; border: 0;
+}
+QDialog#libraryWindow QPushButton#checkSplitButton {
+ background: transparent; border: 0; border-top-left-radius: 5px; border-bottom-left-radius: 5px;
+ border-top-right-radius: 0; border-bottom-right-radius: 0; padding: 5px 10px;
+}
+QDialog#libraryWindow QToolButton#checkDropButton {
+ background: transparent; border: 0; border-top-left-radius: 0; border-bottom-left-radius: 0;
+ border-top-right-radius: 5px; border-bottom-right-radius: 5px; padding: 5px 7px;
+}
+QDialog#libraryWindow QPushButton#checkSplitButton:hover:enabled,
+QDialog#libraryWindow QToolButton#checkDropButton:hover:enabled {
+ background: #3d3d3d; border: 0;
+}
+QDialog#libraryWindow QPushButton#checkSplitButton:disabled,
+QDialog#libraryWindow QToolButton#checkDropButton:disabled {
+ background: transparent; color: #6e6e6e; border: 0;
+}
+
+/* Segmented Mode Toggles */
+QFrame[segmentBar="true"] { background: #282828; border: 1px solid #383838; border-radius: 6px; }
+QDialog#libraryWindow QToolButton[segmentButton="true"] {
+ background: transparent; color: #9a9a9a; border: 0; border-radius: 4px; padding: 4px 11px; font-weight: 500;
+}
+QDialog#libraryWindow QToolButton[segmentButton="true"]:checked {
+ background: #0078D4; color: #ffffff; border: 0; font-weight: 600;
+}
+QDialog#libraryWindow QToolButton[segmentButton="true"]:hover:!checked {
+ background: transparent; color: #e6e6e6; border: 0;
+}
+
+/* Color Analysis Toolbar & Heatmap Matrix */
+QFrame#reportToolbar { background: transparent; border: 0; border-bottom: 1px solid #383838; }
+QDialog#libraryWindow QLabel#reportCoverageSummary { border-top: 1px solid #383838; padding-top: 6px; }
+QLabel#reportNeutralChromaValue, QLabel#reportLabLightnessValue {
+ font-family: Consolas, "Cascadia Mono", "Courier New", monospace; font-weight: 600;
+}
+QTableWidget#reportCoverage {
+ background: transparent; border: 0; outline: 0;
+}
+QTableWidget#reportCoverage QHeaderView { background: transparent; }
+QTableWidget#reportCoverage QHeaderView::section:horizontal {
+ background: transparent; color: #9a9a9a; border: 0; border-bottom: 1px solid #383838; padding: 4px 4px; font-size: 11px; font-weight: 500;
+}
+QTableWidget#reportCoverage QHeaderView::section:vertical {
+ background: transparent; color: #d8d8d8; border: 0; border-bottom: 1px solid #2e2e2e; padding: 2px 10px 2px 2px; font-size: 12px;
+}
+QTableWidget#reportCoverage QTableCornerButton::section {
+ background: transparent; border: 0; border-bottom: 1px solid #383838;
+}
+
+QFrame#libraryFeedbackBar { background: #232323; border: 0; border-top: 1px solid #383838; }
+QLabel#libraryFeedback { color: #9a9a9a; font-size: 12px; }
+   ]]></string>
+  </property>
   <layout class="QVBoxLayout" name="windowLayout">
+   <property name="spacing"><number>0</number></property>
    <property name="leftMargin"><number>0</number></property>
    <property name="topMargin"><number>0</number></property>
    <property name="rightMargin"><number>0</number></property>
    <property name="bottomMargin"><number>0</number></property>
    <item>
-    <widget class="QWidget" name="libraryContent">
-     <layout class="QVBoxLayout" name="contentLayout" stretch="1,0">
-      <property name="leftMargin"><number>16</number></property>
-      <property name="topMargin"><number>14</number></property>
-      <property name="rightMargin"><number>16</number></property>
-      <property name="bottomMargin"><number>14</number></property>
+    <widget class="QWidget" name="libraryTitleBar">
+     <property name="minimumSize"><size><width>0</width><height>30</height></size></property>
+     <property name="maximumSize"><size><width>16777215</width><height>30</height></size></property>
+     <layout class="QHBoxLayout" name="titleBarLayout">
+      <property name="spacing"><number>0</number></property>
+      <property name="leftMargin"><number>0</number></property>
+      <property name="topMargin"><number>0</number></property>
+      <property name="rightMargin"><number>0</number></property>
+      <property name="bottomMargin"><number>0</number></property>
       <item>
-       <layout class="QHBoxLayout" name="columnsLayout" stretch="0,1">
-        <property name="spacing"><number>16</number></property>
-        <item>
-         <layout class="QVBoxLayout" name="actionsLayout">
-          <item>
-           <widget class="QLabel" name="librarySectionTitle">
-            <property name="text"><string>图库</string></property>
-            <property name="sectionTitle" stdset="0"><bool>true</bool></property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QPushButton" name="libraryNewButton">
-            <property name="text"><string>新建图库…</string></property>
-            <property name="autoDefault"><bool>false</bool></property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QPushButton" name="libraryImportButton">
-            <property name="text"><string>导入图库…</string></property>
-            <property name="autoDefault"><bool>false</bool></property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QPushButton" name="libraryDefaultButton">
-            <property name="text"><string>设为默认</string></property>
-            <property name="autoDefault"><bool>false</bool></property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QPushButton" name="libraryRemoveButton">
-            <property name="text"><string>移除图库…</string></property>
-            <property name="autoDefault"><bool>false</bool></property>
-           </widget>
-          </item>
-          <item>
-           <spacer name="assetsGap">
-            <property name="orientation"><enum>Qt::Orientation::Vertical</enum></property>
-            <property name="sizeType"><enum>QSizePolicy::Policy::Fixed</enum></property>
-            <property name="sizeHint" stdset="0"><size><width>0</width><height>8</height></size></property>
-           </spacer>
-          </item>
-          <item>
-           <widget class="QLabel" name="assetsSectionTitle">
-            <property name="text"><string>素材操作</string></property>
-            <property name="sectionTitle" stdset="0"><bool>true</bool></property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QPushButton" name="libraryAppendButton">
-            <property name="text"><string>追加素材…</string></property>
-            <property name="autoDefault"><bool>false</bool></property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QPushButton" name="libraryOpenButton">
-            <property name="text"><string>打开目录</string></property>
-            <property name="autoDefault"><bool>false</bool></property>
-           </widget>
-          </item>
-          <item>
-           <spacer name="maintenanceGap">
-            <property name="orientation"><enum>Qt::Orientation::Vertical</enum></property>
-            <property name="sizeType"><enum>QSizePolicy::Policy::Fixed</enum></property>
-            <property name="sizeHint" stdset="0"><size><width>0</width><height>8</height></size></property>
-           </spacer>
-          </item>
-          <item>
-           <widget class="QLabel" name="maintenanceSectionTitle">
-            <property name="text"><string>图库维护</string></property>
-            <property name="sectionTitle" stdset="0"><bool>true</bool></property>
-           </widget>
-          </item>
-          <item><widget class="QPushButton" name="normalizeImagesButton">
-           <property name="text"><string>批量图片归一化…</string></property>
-           <property name="autoDefault"><bool>false</bool></property>
-          </widget></item>
-          <item><widget class="QPushButton" name="libraryMaterialsButton">
-           <property name="text"><string>素材与使用统计…</string></property>
-           <property name="autoDefault"><bool>false</bool></property>
-          </widget></item>
-          <item><widget class="QPushButton" name="libraryStitchButton">
-           <property name="text"><string>预览与拼接导出…</string></property>
-           <property name="autoDefault"><bool>false</bool></property>
-          </widget></item>
-          <item><widget class="QPushButton" name="libraryPurgeButton">
-           <property name="text"><string>清理缺失记录…</string></property>
-           <property name="autoDefault"><bool>false</bool></property>
-          </widget></item>
-          <item>
-           <widget class="QPushButton" name="libraryReportButton">
-            <property name="text"><string>图库报告</string></property>
-            <property name="autoDefault"><bool>false</bool></property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QPushButton" name="libraryCheckButton">
-            <property name="text"><string>完整性检查</string></property>
-            <property name="autoDefault"><bool>false</bool></property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QPushButton" name="librarySyncButton">
-            <property name="text"><string>同步来源</string></property>
-            <property name="autoDefault"><bool>false</bool></property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QPushButton" name="librarySettingsButton">
-            <property name="text"><string>图库设置…</string></property>
-            <property name="autoDefault"><bool>false</bool></property>
-           </widget>
-          </item>
-          <item>
-           <spacer name="actionsSpacer">
-            <property name="orientation"><enum>Qt::Orientation::Vertical</enum></property>
-            <property name="sizeType"><enum>QSizePolicy::Policy::Expanding</enum></property>
-            <property name="sizeHint" stdset="0"><size><width>0</width><height>0</height></size></property>
-           </spacer>
-          </item>
-         </layout>
-        </item>
-        <item>
-         <widget class="QStackedWidget" name="libraryViews">
-          <property name="currentIndex"><number>0</number></property>
-          <widget class="QWidget" name="libraryOverview">
-           <layout class="QVBoxLayout" name="overviewLayout" stretch="0,1">
-            <property name="leftMargin"><number>0</number></property>
-            <property name="topMargin"><number>0</number></property>
-            <property name="rightMargin"><number>0</number></property>
-            <property name="bottomMargin"><number>0</number></property>
-            <item>
-             <widget class="QLabel" name="libraryHeading">
-              <property name="sectionTitle" stdset="0"><bool>true</bool></property>
-             </widget>
-            </item>
-            <item>
-             <widget class="QListView" name="libraryList">
-              <property name="accessibleName"><string>我的图库</string></property>
-              <property name="editTriggers"><set>QAbstractItemView::EditTrigger::NoEditTriggers</set></property>
-              <property name="wordWrap"><bool>true</bool></property>
-              <property name="spacing"><number>5</number></property>
-              <property name="styleSheet"><string notr="true">QListView::item { padding: 9px 14px; border-radius: 5px; }</string></property>
-             </widget>
-            </item>
-           </layout>
-          </widget>
-          <widget class="QWidget" name="libraryReportPage">
-           <layout class="QVBoxLayout" name="reportLayout" stretch="0,0,1">
-            <property name="leftMargin"><number>0</number></property>
-            <property name="topMargin"><number>0</number></property>
-            <property name="rightMargin"><number>0</number></property>
-            <property name="bottomMargin"><number>0</number></property>
-            <item>
-             <layout class="QHBoxLayout" name="reportHeaderLayout" stretch="0,1">
-              <item>
-               <widget class="QPushButton" name="reportBackButton">
-                <property name="text"><string>返回图库</string></property>
-                <property name="autoDefault"><bool>false</bool></property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QLabel" name="reportHeading">
-                <property name="textFormat"><enum>Qt::TextFormat::PlainText</enum></property>
-                <property name="sectionTitle" stdset="0"><bool>true</bool></property>
-               </widget>
-              </item>
-             </layout>
-            </item>
-            <item>
-             <widget class="QLabel" name="reportHealth">
-              <property name="wordWrap"><bool>true</bool></property>
-             </widget>
-            </item>
-            <item><widget class="QPushButton" name="reportCharts">
-             <property name="text"><string>LAB 色域与色度分布…</string></property>
-             <property name="autoDefault"><bool>false</bool></property>
-            </widget></item>
-            <item>
-             <layout class="QHBoxLayout" name="reportPlotsLayout" stretch="1,2">
-              <item>
-               <layout class="QVBoxLayout" name="reportColorsLayout">
-                <item>
-                 <widget class="QLabel" name="reportColorsTitle">
-                  <property name="text"><string>平均 LAB 色相分布</string></property>
-                  <property name="sectionTitle" stdset="0"><bool>true</bool></property>
-                 </widget>
-                </item>
-                <item>
-                 <widget class="QTableWidget" name="reportColors">
-                  <property name="accessibleName"><string>平均 LAB 色相分布</string></property>
-                  <property name="editTriggers"><set>QAbstractItemView::EditTrigger::NoEditTriggers</set></property>
-                  <property name="selectionMode"><enum>QAbstractItemView::SelectionMode::NoSelection</enum></property>
-                  <property name="alternatingRowColors"><bool>true</bool></property>
-                  <attribute name="verticalHeaderVisible"><bool>false</bool></attribute>
-                  <column><property name="text"><string>色系</string></property></column>
-                  <column><property name="text"><string>数量</string></property></column>
-                  <column><property name="text"><string>占比</string></property></column>
-                 </widget>
-                </item>
-               </layout>
-              </item>
-              <item>
-               <layout class="QVBoxLayout" name="reportCoverageLayout">
-                <item>
-                 <widget class="QLabel" name="reportCoverageTitle">
-                  <property name="text"><string>亮度 L* 与色系覆盖</string></property>
-                  <property name="sectionTitle" stdset="0"><bool>true</bool></property>
-                 </widget>
-                </item>
-                <item>
-                 <widget class="QTableWidget" name="reportCoverage">
-                  <property name="accessibleName"><string>亮度 L* 与色系覆盖</string></property>
-                  <property name="editTriggers"><set>QAbstractItemView::EditTrigger::NoEditTriggers</set></property>
-                  <property name="selectionMode"><enum>QAbstractItemView::SelectionMode::NoSelection</enum></property>
-                  <property name="alternatingRowColors"><bool>true</bool></property>
-                  <column><property name="text"><string notr="true">0–12.5</string></property></column>
-                  <column><property name="text"><string notr="true">12.5–25</string></property></column>
-                  <column><property name="text"><string notr="true">25–37.5</string></property></column>
-                  <column><property name="text"><string notr="true">37.5–50</string></property></column>
-                  <column><property name="text"><string notr="true">50–62.5</string></property></column>
-                  <column><property name="text"><string notr="true">62.5–75</string></property></column>
-                  <column><property name="text"><string notr="true">75–87.5</string></property></column>
-                  <column><property name="text"><string notr="true">87.5–100</string></property></column>
-                 </widget>
-                </item>
-               </layout>
-              </item>
-             </layout>
-            </item>
-           </layout>
-          </widget>
-         </widget>
-        </item>
-       </layout>
+       <widget class="QLabel" name="libraryTitleLabel">
+        <property name="text"><string>图库管理</string></property>
+       </widget>
       </item>
-      <!-- Keep task feedback visible when the report replaces the list. -->
       <item>
-       <widget class="QLabel" name="libraryFeedback">
-        <property name="textFormat"><enum>Qt::TextFormat::PlainText</enum></property>
-        <property name="textInteractionFlags"><set>Qt::TextInteractionFlag::TextSelectableByMouse|Qt::TextInteractionFlag::TextSelectableByKeyboard</set></property>
-        <property name="wordWrap"><bool>true</bool></property>
+       <spacer name="titleBarSpacer">
+        <property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property>
+        <property name="sizeHint" stdset="0"><size><width>40</width><height>20</height></size></property>
+       </spacer>
+      </item>
+      <item>
+       <widget class="QWidget" name="libraryCaptionControls">
+        <layout class="QHBoxLayout" name="captionControlsLayout">
+         <property name="spacing"><number>0</number></property>
+         <property name="leftMargin"><number>0</number></property>
+         <property name="topMargin"><number>0</number></property>
+         <property name="rightMargin"><number>0</number></property>
+         <property name="bottomMargin"><number>0</number></property>
+         <item>
+          <widget class="QToolButton" name="libraryCaptionClose">
+           <property name="minimumSize"><size><width>46</width><height>29</height></size></property>
+           <property name="maximumSize"><size><width>46</width><height>29</height></size></property>
+           <property name="focusPolicy"><enum>Qt::FocusPolicy::NoFocus</enum></property>
+           <property name="toolTip"><string>关闭</string></property>
+           <property name="accessibleName"><string>关闭</string></property>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QWidget" name="libraryContent">
+     <layout class="QHBoxLayout" name="masterDetailLayout">
+      <property name="spacing"><number>0</number></property>
+      <property name="leftMargin"><number>0</number></property>
+      <property name="topMargin"><number>0</number></property>
+      <property name="rightMargin"><number>0</number></property>
+      <property name="bottomMargin"><number>0</number></property>
+      <!-- LEFT SIDEBAR -->
+      <item>
+       <widget class="QFrame" name="librarySidebar">
+        <property name="minimumSize"><size><width>296</width><height>0</height></size></property>
+        <property name="maximumSize"><size><width>296</width><height>16777215</height></size></property>
+        <layout class="QVBoxLayout" name="sidebarRootLayout">
+         <property name="spacing"><number>0</number></property>
+         <property name="leftMargin"><number>0</number></property>
+         <property name="topMargin"><number>0</number></property>
+         <property name="rightMargin"><number>0</number></property>
+         <property name="bottomMargin"><number>0</number></property>
+         <item>
+          <widget class="QStackedWidget" name="sidebarStack">
+           <property name="currentIndex"><number>0</number></property>
+           <!-- Expanded Sidebar -->
+           <widget class="QWidget" name="sidebarExpandedPage">
+            <layout class="QVBoxLayout" name="sidebarExpandedLayout">
+             <property name="spacing"><number>0</number></property>
+             <property name="leftMargin"><number>0</number></property>
+             <property name="topMargin"><number>0</number></property>
+             <property name="rightMargin"><number>0</number></property>
+             <property name="bottomMargin"><number>0</number></property>
+             <item>
+              <widget class="QFrame" name="sidebarHeader">
+               <layout class="QVBoxLayout" name="sidebarHeaderLayout">
+                <property name="spacing"><number>8</number></property>
+                <property name="leftMargin"><number>12</number></property>
+                <property name="topMargin"><number>10</number></property>
+                <property name="rightMargin"><number>10</number></property>
+                <property name="bottomMargin"><number>10</number></property>
+                <item>
+                 <layout class="QHBoxLayout" name="sidebarTitleRow">
+                  <property name="spacing"><number>6</number></property>
+                  <item>
+                   <widget class="QLabel" name="sidebarTitle">
+                    <property name="text"><string>我的图库</string></property>
+                   </widget>
+                  </item>
+                  <item>
+                   <widget class="QLabel" name="libraryCountBadge">
+                    <property name="text"><string notr="true">0</string></property>
+                   </widget>
+                  </item>
+                  <item>
+                   <spacer name="sidebarTitleSpacer">
+                    <property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property>
+                    <property name="sizeHint" stdset="0"><size><width>20</width><height>10</height></size></property>
+                   </spacer>
+                  </item>
+                  <item>
+                   <widget class="QToolButton" name="collapseSidebarButton">
+                    <property name="focusPolicy"><enum>Qt::FocusPolicy::NoFocus</enum></property>
+                    <property name="toolTip"><string>收起图库列表</string></property>
+                    <property name="accessibleName"><string>收起图库列表</string></property>
+                   </widget>
+                  </item>
+                 </layout>
+                </item>
+                <item>
+                 <layout class="QHBoxLayout" name="sidebarActionsRow" stretch="1,1">
+                  <property name="spacing"><number>8</number></property>
+                  <item>
+                   <widget class="QPushButton" name="libraryNewButton">
+                    <property name="text"><string>+ 新建图库</string></property>
+                    <property name="primary" stdset="0"><bool>true</bool></property>
+                    <property name="autoDefault"><bool>false</bool></property>
+                   </widget>
+                  </item>
+                  <item>
+                   <widget class="QPushButton" name="libraryImportButton">
+                    <property name="text"><string>导入图库</string></property>
+                    <property name="autoDefault"><bool>false</bool></property>
+                   </widget>
+                  </item>
+                 </layout>
+                </item>
+               </layout>
+              </widget>
+             </item>
+             <item>
+              <widget class="QScrollArea" name="libraryCardsScroll">
+               <property name="widgetResizable"><bool>true</bool></property>
+               <property name="horizontalScrollBarPolicy"><enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum></property>
+               <widget class="QWidget" name="libraryCardsContainer">
+                <layout class="QVBoxLayout" name="libraryCardsLayout">
+                 <property name="spacing"><number>10</number></property>
+                 <property name="leftMargin"><number>10</number></property>
+                 <property name="topMargin"><number>10</number></property>
+                 <property name="rightMargin"><number>10</number></property>
+                 <property name="bottomMargin"><number>10</number></property>
+                </layout>
+               </widget>
+              </widget>
+             </item>
+            </layout>
+           </widget>
+           <!-- Collapsed 48px Mini Rail -->
+           <widget class="QWidget" name="sidebarCollapsedPage">
+            <layout class="QVBoxLayout" name="sidebarCollapsedLayout">
+             <property name="spacing"><number>8</number></property>
+             <property name="leftMargin"><number>6</number></property>
+             <property name="topMargin"><number>10</number></property>
+             <property name="rightMargin"><number>6</number></property>
+             <property name="bottomMargin"><number>10</number></property>
+             <item alignment="Qt::AlignmentFlag::AlignHCenter">
+              <widget class="QToolButton" name="expandSidebarButton">
+               <property name="focusPolicy"><enum>Qt::FocusPolicy::NoFocus</enum></property>
+               <property name="toolTip"><string>展开图库列表</string></property>
+               <property name="accessibleName"><string>展开图库列表</string></property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QFrame" name="collapsedDivider">
+               <property name="minimumSize"><size><width>0</width><height>1</height></size></property>
+               <property name="maximumSize"><size><width>16777215</width><height>1</height></size></property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QScrollArea" name="miniRailScroll">
+               <property name="widgetResizable"><bool>true</bool></property>
+               <property name="horizontalScrollBarPolicy"><enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum></property>
+               <widget class="QWidget" name="miniRailContainer">
+                <layout class="QVBoxLayout" name="miniRailLayout">
+                 <property name="spacing"><number>8</number></property>
+                 <property name="leftMargin"><number>0</number></property>
+                 <property name="topMargin"><number>2</number></property>
+                 <property name="rightMargin"><number>0</number></property>
+                 <property name="bottomMargin"><number>2</number></property>
+                </layout>
+               </widget>
+              </widget>
+             </item>
+            </layout>
+           </widget>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <!-- RIGHT WORKSPACE -->
+      <item>
+       <widget class="QWidget" name="libraryWorkspace">
+        <layout class="QVBoxLayout" name="workspaceRootLayout">
+         <property name="spacing"><number>0</number></property>
+         <property name="leftMargin"><number>0</number></property>
+         <property name="topMargin"><number>0</number></property>
+         <property name="rightMargin"><number>0</number></property>
+         <property name="bottomMargin"><number>0</number></property>
+         <item>
+          <widget class="QStackedWidget" name="workspaceStateStack">
+           <property name="currentIndex"><number>0</number></property>
+           <!-- Page 0: Empty Library State -->
+           <widget class="QWidget" name="emptyWorkspacePage">
+            <layout class="QVBoxLayout" name="emptyWorkspaceLayout">
+             <item>
+              <spacer name="emptyTopSpacer">
+               <property name="orientation"><enum>Qt::Orientation::Vertical</enum></property>
+               <property name="sizeHint" stdset="0"><size><width>20</width><height>40</height></size></property>
+              </spacer>
+             </item>
+             <item alignment="Qt::AlignmentFlag::AlignHCenter">
+              <widget class="QLabel" name="emptyTitle">
+               <property name="text"><string>尚未添加图库</string></property>
+               <property name="sectionTitle" stdset="0"><bool>true</bool></property>
+              </widget>
+             </item>
+             <item>
+              <layout class="QHBoxLayout" name="emptyButtonsRow">
+               <property name="spacing"><number>10</number></property>
+               <item><spacer name="emptyBtnLeft"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>20</width><height>10</height></size></property></spacer></item>
+               <item>
+                <widget class="QPushButton" name="emptyNewButton">
+                 <property name="text"><string>+ 新建图库</string></property>
+                 <property name="primary" stdset="0"><bool>true</bool></property>
+                 <property name="autoDefault"><bool>false</bool></property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QPushButton" name="emptyImportButton">
+                 <property name="text"><string>导入图库</string></property>
+                 <property name="autoDefault"><bool>false</bool></property>
+                </widget>
+               </item>
+               <item><spacer name="emptyBtnRight"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>20</width><height>10</height></size></property></spacer></item>
+              </layout>
+             </item>
+             <item>
+              <spacer name="emptyBottomSpacer">
+               <property name="orientation"><enum>Qt::Orientation::Vertical</enum></property>
+               <property name="sizeHint" stdset="0"><size><width>20</width><height>40</height></size></property>
+              </spacer>
+             </item>
+            </layout>
+           </widget>
+           <!-- Page 1: Detail Workspace -->
+           <widget class="QWidget" name="detailWorkspacePage">
+            <layout class="QVBoxLayout" name="detailWorkspaceLayout">
+             <property name="spacing"><number>0</number></property>
+             <property name="leftMargin"><number>0</number></property>
+             <property name="topMargin"><number>0</number></property>
+             <property name="rightMargin"><number>0</number></property>
+             <property name="bottomMargin"><number>0</number></property>
+             <!-- Contextual Header -->
+             <item>
+              <widget class="QFrame" name="libraryDetailHeader">
+               <layout class="QHBoxLayout" name="detailHeaderLayout">
+                <property name="spacing"><number>12</number></property>
+                <property name="leftMargin"><number>16</number></property>
+                <property name="topMargin"><number>10</number></property>
+                <property name="rightMargin"><number>16</number></property>
+                <property name="bottomMargin"><number>10</number></property>
+                <item>
+                 <layout class="QVBoxLayout" name="detailIdentityLayout">
+                  <property name="spacing"><number>3</number></property>
+                  <item>
+                   <layout class="QHBoxLayout" name="detailTitleRow">
+                    <property name="spacing"><number>8</number></property>
+                    <item>
+                     <widget class="QLabel" name="detailName">
+                      <property name="textFormat"><enum>Qt::TextFormat::PlainText</enum></property>
+                     </widget>
+                    </item>
+                    <item>
+                     <widget class="QLabel" name="detailTypeBadge"/>
+                    </item>
+                    <item>
+                     <widget class="QToolButton" name="detailDefaultBadge">
+                      <property name="text"><string>默认</string></property>
+                      <property name="toolButtonStyle"><enum>Qt::ToolButtonStyle::ToolButtonTextBesideIcon</enum></property>
+                      <property name="focusPolicy"><enum>Qt::FocusPolicy::NoFocus</enum></property>
+                     </widget>
+                    </item>
+                    <item>
+                     <spacer name="detailTitleSpacer">
+                      <property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property>
+                      <property name="sizeHint" stdset="0"><size><width>20</width><height>10</height></size></property>
+                     </spacer>
+                    </item>
+                   </layout>
+                  </item>
+                  <item>
+                   <widget class="QLabel" name="detailPath">
+                    <property name="textFormat"><enum>Qt::TextFormat::PlainText</enum></property>
+                    <property name="textInteractionFlags"><set>Qt::TextInteractionFlag::TextSelectableByMouse</set></property>
+                   </widget>
+                  </item>
+                 </layout>
+                </item>
+                <item>
+                 <layout class="QHBoxLayout" name="detailHeaderActions">
+                  <property name="spacing"><number>6</number></property>
+                  <item>
+                   <widget class="QPushButton" name="detailPrimaryAction">
+                    <property name="primary" stdset="0"><bool>true</bool></property>
+                    <property name="autoDefault"><bool>false</bool></property>
+                   </widget>
+                  </item>
+                  <item>
+                   <widget class="QToolButton" name="detailOpenDirButton">
+                    <property name="toolTip"><string>打开目录</string></property>
+                    <property name="accessibleName"><string>打开目录</string></property>
+                    <property name="minimumSize"><size><width>30</width><height>28</height></size></property>
+                   </widget>
+                  </item>
+                 </layout>
+                </item>
+               </layout>
+              </widget>
+             </item>
+             <!-- 5 Workspace Tabs -->
+             <item>
+              <widget class="QFrame" name="libraryTabsBarFrame">
+               <layout class="QHBoxLayout" name="tabsBarLayout">
+                <property name="leftMargin"><number>12</number></property>
+                <property name="topMargin"><number>0</number></property>
+                <property name="rightMargin"><number>12</number></property>
+                <property name="bottomMargin"><number>0</number></property>
+                <item>
+                 <widget class="QTabBar" name="libraryTabBar">
+                  <property name="drawBase"><bool>false</bool></property>
+                  <property name="expanding"><bool>false</bool></property>
+                 </widget>
+                </item>
+                <item>
+                 <spacer name="tabsBarSpacer">
+                  <property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property>
+                  <property name="sizeHint" stdset="0"><size><width>20</width><height>10</height></size></property>
+                 </spacer>
+                </item>
+               </layout>
+              </widget>
+             </item>
+             <!-- Tab Stack -->
+             <item>
+              <widget class="QStackedWidget" name="libraryTabStack">
+               <property name="currentIndex"><number>0</number></property>
+               <!-- TAB 0: OVERVIEW -->
+               <widget class="QWidget" name="tabOverview">
+                <layout class="QVBoxLayout" name="tabOverviewOuter">
+                 <property name="leftMargin"><number>0</number></property>
+                 <property name="topMargin"><number>0</number></property>
+                 <property name="rightMargin"><number>0</number></property>
+                 <property name="bottomMargin"><number>0</number></property>
+                 <item>
+                  <widget class="QScrollArea" name="overviewScroll">
+                   <property name="widgetResizable"><bool>true</bool></property>
+                   <property name="horizontalScrollBarPolicy"><enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum></property>
+                   <widget class="QWidget" name="overviewScrollContent">
+                    <layout class="QVBoxLayout" name="overviewContentLayout">
+                     <property name="spacing"><number>12</number></property>
+                     <property name="leftMargin"><number>16</number></property>
+                     <property name="topMargin"><number>14</number></property>
+                     <property name="rightMargin"><number>16</number></property>
+                     <property name="bottomMargin"><number>14</number></property>
+                     <!-- Top Row: 16:9 Stitch Hero + 2x2 KPI Grid -->
+                     <item>
+                      <layout class="QHBoxLayout" name="overviewHeroRow" stretch="11,10">
+                       <property name="spacing"><number>14</number></property>
+                       <item>
+                        <widget class="QFrame" name="overviewStitchCard">
+                         <property name="cardPanel" stdset="0"><bool>true</bool></property>
+                         <layout class="QVBoxLayout" name="overviewStitchCardLayout">
+                          <property name="spacing"><number>0</number></property>
+                          <property name="leftMargin"><number>1</number></property>
+                          <property name="topMargin"><number>1</number></property>
+                          <property name="rightMargin"><number>1</number></property>
+                          <property name="bottomMargin"><number>1</number></property>
+                          <item>
+                           <widget class="QWidget" name="overviewStitchHost">
+                            <property name="minimumSize"><size><width>260</width><height>196</height></size></property>
+                            <layout class="QVBoxLayout" name="overviewStitchHostLayout">
+                             <property name="leftMargin"><number>0</number></property>
+                             <property name="topMargin"><number>0</number></property>
+                             <property name="rightMargin"><number>0</number></property>
+                             <property name="bottomMargin"><number>0</number></property>
+                            </layout>
+                           </widget>
+                          </item>
+                          <item>
+                           <widget class="QFrame" name="overviewStitchInfoBar">
+                            <layout class="QHBoxLayout" name="overviewStitchInfoLayout">
+                             <property name="spacing"><number>8</number></property>
+                             <property name="leftMargin"><number>12</number></property>
+                             <property name="topMargin"><number>8</number></property>
+                             <property name="rightMargin"><number>12</number></property>
+                             <property name="bottomMargin"><number>8</number></property>
+                             <item><widget class="QLabel" name="overviewHeroSpec"><property name="text"><string notr="true">—</string></property></widget></item>
+                             <item><widget class="QLabel" name="overviewCudaTag"><property name="text"><string notr="true">CUDA</string></property><property name="metaTag" stdset="0"><bool>true</bool></property></widget></item>
+                             <item><widget class="QLabel" name="overviewCropTag"><property name="muted" stdset="0"><bool>true</bool></property></widget></item>
+                             <item><spacer name="overviewHeroInfoSpacer"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>10</width><height>10</height></size></property></spacer></item>
+                             <item><widget class="QLabel" name="overviewStartupTag"><property name="muted" stdset="0"><bool>true</bool></property></widget></item>
+                            </layout>
+                           </widget>
+                          </item>
+                         </layout>
+                        </widget>
+                       </item>
+                       <item>
+                        <layout class="QGridLayout" name="overviewKpiGrid">
+                         <property name="horizontalSpacing"><number>12</number></property>
+                         <property name="verticalSpacing"><number>12</number></property>
+                         <!-- KPI 1: 素材规模 -->
+                         <item row="0" column="0">
+                          <widget class="QFrame" name="kpiScaleCard">
+                           <property name="cardPanel" stdset="0"><bool>true</bool></property>
+                           <layout class="QVBoxLayout" name="kpiScaleLayout">
+                            <property name="leftMargin"><number>14</number></property><property name="topMargin"><number>12</number></property><property name="rightMargin"><number>14</number></property><property name="bottomMargin"><number>12</number></property>
+                            <item><widget class="QLabel" name="kpiScaleTitle"><property name="text"><string>素材规模</string></property><property name="kpiTitle" stdset="0"><bool>true</bool></property></widget></item>
+                            <item><spacer name="kpiScaleSpacer"><property name="orientation"><enum>Qt::Orientation::Vertical</enum></property><property name="sizeHint" stdset="0"><size><width>10</width><height>10</height></size></property></spacer></item>
+                            <item><widget class="QLabel" name="kpiTotalValue"><property name="text"><string notr="true">—</string></property><property name="kpiValue" stdset="0"><bool>true</bool></property></widget></item>
+                            <item><widget class="QLabel" name="kpiBytesSub"><property name="text"><string notr="true">—</string></property><property name="kpiSub" stdset="0"><bool>true</bool></property></widget></item>
+                           </layout>
+                          </widget>
+                         </item>
+                         <!-- KPI 2: 色彩覆盖 -->
+                         <item row="0" column="1">
+                          <widget class="QFrame" name="kpiCoverageCard">
+                           <property name="cardPanel" stdset="0"><bool>true</bool></property>
+                           <layout class="QVBoxLayout" name="kpiCoverageLayout">
+                            <property name="leftMargin"><number>14</number></property><property name="topMargin"><number>12</number></property><property name="rightMargin"><number>14</number></property><property name="bottomMargin"><number>12</number></property>
+                            <item><widget class="QLabel" name="kpiCoverageTitle"><property name="text"><string>色彩覆盖</string></property><property name="kpiTitle" stdset="0"><bool>true</bool></property></widget></item>
+                            <item><spacer name="kpiCoverageSpacer"><property name="orientation"><enum>Qt::Orientation::Vertical</enum></property><property name="sizeHint" stdset="0"><size><width>10</width><height>10</height></size></property></spacer></item>
+                            <item><widget class="QLabel" name="kpiCoverageValue"><property name="text"><string notr="true">—</string></property><property name="kpiValue" stdset="0"><bool>true</bool></property></widget></item>
+                            <item><widget class="QLabel" name="kpiCoverageSub"><property name="text"><string notr="true">—</string></property><property name="kpiSub" stdset="0"><bool>true</bool></property></widget></item>
+                           </layout>
+                          </widget>
+                         </item>
+                         <!-- KPI 3: 使用率 -->
+                         <item row="1" column="0">
+                          <widget class="QFrame" name="kpiUsageCard">
+                           <property name="cardPanel" stdset="0"><bool>true</bool></property>
+                           <layout class="QVBoxLayout" name="kpiUsageLayout">
+                            <property name="leftMargin"><number>14</number></property><property name="topMargin"><number>12</number></property><property name="rightMargin"><number>14</number></property><property name="bottomMargin"><number>12</number></property>
+                            <item><widget class="QLabel" name="kpiUsageTitle"><property name="text"><string>使用率</string></property><property name="kpiTitle" stdset="0"><bool>true</bool></property></widget></item>
+                            <item><spacer name="kpiUsageSpacer"><property name="orientation"><enum>Qt::Orientation::Vertical</enum></property><property name="sizeHint" stdset="0"><size><width>10</width><height>10</height></size></property></spacer></item>
+                            <item><widget class="QLabel" name="kpiUsageValue"><property name="text"><string notr="true">—</string></property><property name="kpiValue" stdset="0"><bool>true</bool></property></widget></item>
+                            <item><widget class="QLabel" name="kpiHotspotSub"><property name="text"><string notr="true">—</string></property><property name="kpiSub" stdset="0"><bool>true</bool></property></widget></item>
+                           </layout>
+                          </widget>
+                         </item>
+                         <!-- KPI 4: 完整性 -->
+                         <item row="1" column="1">
+                          <widget class="QFrame" name="kpiHealthCard">
+                           <property name="cardPanel" stdset="0"><bool>true</bool></property>
+                           <layout class="QVBoxLayout" name="kpiHealthLayout">
+                            <property name="leftMargin"><number>14</number></property><property name="topMargin"><number>12</number></property><property name="rightMargin"><number>14</number></property><property name="bottomMargin"><number>12</number></property>
+                            <item><widget class="QLabel" name="kpiHealthTitle"><property name="text"><string>完整性</string></property><property name="kpiTitle" stdset="0"><bool>true</bool></property></widget></item>
+                            <item><spacer name="kpiHealthSpacer"><property name="orientation"><enum>Qt::Orientation::Vertical</enum></property><property name="sizeHint" stdset="0"><size><width>10</width><height>10</height></size></property></spacer></item>
+                            <item><widget class="QLabel" name="kpiHealthValue"><property name="text"><string>未检查</string></property><property name="kpiValue" stdset="0"><bool>true</bool></property></widget></item>
+                            <item><widget class="QLabel" name="kpiCheckedAtSub"><property name="text"><string notr="true">—</string></property><property name="kpiSub" stdset="0"><bool>true</bool></property></widget></item>
+                           </layout>
+                          </widget>
+                         </item>
+                        </layout>
+                       </item>
+                      </layout>
+                     </item>
+                     <!-- Middle Card: Color & Lightness Glance -->
+                     <item>
+                      <widget class="QFrame" name="overviewColorCard">
+                       <property name="cardPanel" stdset="0"><bool>true</bool></property>
+                       <layout class="QVBoxLayout" name="overviewColorLayout">
+                        <property name="spacing"><number>10</number></property>
+                        <property name="leftMargin"><number>14</number></property><property name="topMargin"><number>12</number></property><property name="rightMargin"><number>14</number></property><property name="bottomMargin"><number>12</number></property>
+                        <item>
+                         <layout class="QHBoxLayout" name="overviewColorHeader">
+                          <property name="spacing"><number>8</number></property>
+                          <item><widget class="QLabel" name="overviewColorHeading"><property name="text"><string>色域与明暗</string></property><property name="cardHeading" stdset="0"><bool>true</bool></property></widget></item>
+                          <item><widget class="QWidget" name="overviewGapBadgesHost"><layout class="QHBoxLayout" name="overviewGapBadgesLayout"><property name="spacing"><number>6</number></property><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property></layout></widget></item>
+                          <item><spacer name="overviewColorSpacer"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>20</width><height>10</height></size></property></spacer></item>
+                          <item><widget class="QPushButton" name="overviewGotoReportButton"><property name="text"><string>详情 ›</string></property><property name="linkButton" stdset="0"><bool>true</bool></property><property name="autoDefault"><bool>false</bool></property></widget></item>
+                         </layout>
+                        </item>
+                        <item><widget class="QWidget" name="overviewHueRibbonHost"><layout class="QVBoxLayout" name="overviewHueRibbonLayout"><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property></layout></widget></item>
+                        <item><widget class="QWidget" name="overviewToneBarHost"><layout class="QVBoxLayout" name="overviewToneBarLayout"><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property></layout></widget></item>
+                        <item>
+                         <layout class="QHBoxLayout" name="overviewToneTextRow">
+                          <item><widget class="QLabel" name="overviewToneSummary"><property name="muted" stdset="0"><bool>true</bool></property></widget></item>
+                          <item><spacer name="overviewToneSpacer"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>20</width><height>10</height></size></property></spacer></item>
+                          <item><widget class="QLabel" name="overviewLRangeLabel"><property name="muted" stdset="0"><bool>true</bool></property></widget></item>
+                         </layout>
+                        </item>
+                       </layout>
+                      </widget>
+                     </item>
+                     <!-- Bottom Card: Health Diagnostics -->
+                     <item>
+                      <widget class="QFrame" name="overviewHealthCard">
+                       <property name="cardPanel" stdset="0"><bool>true</bool></property>
+                       <layout class="QVBoxLayout" name="overviewHealthLayout">
+                        <property name="spacing"><number>10</number></property>
+                        <property name="leftMargin"><number>14</number></property><property name="topMargin"><number>12</number></property><property name="rightMargin"><number>14</number></property><property name="bottomMargin"><number>12</number></property>
+                        <item>
+                         <layout class="QHBoxLayout" name="overviewHealthHeader">
+                          <property name="spacing"><number>8</number></property>
+                          <item><widget class="QLabel" name="overviewHealthHeading"><property name="text"><string>健康体检</string></property><property name="cardHeading" stdset="0"><bool>true</bool></property></widget></item>
+                          <item><spacer name="overviewHealthSpacer"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>20</width><height>10</height></size></property></spacer></item>
+                          <item>
+                           <widget class="QPushButton" name="overviewPurgeButton">
+                            <property name="text"><string>清理缺失记录</string></property>
+                            <property name="warningAction" stdset="0"><bool>true</bool></property>
+                            <property name="autoDefault"><bool>false</bool></property>
+                           </widget>
+                          </item>
+                          <item>
+                           <widget class="QFrame" name="checkSplitFrame">
+                            <layout class="QHBoxLayout" name="checkSplitLayout">
+                             <property name="spacing"><number>0</number></property>
+                             <property name="leftMargin"><number>0</number></property>
+                             <property name="topMargin"><number>0</number></property>
+                             <property name="rightMargin"><number>0</number></property>
+                             <property name="bottomMargin"><number>0</number></property>
+                             <item>
+                              <widget class="QPushButton" name="checkSplitButton">
+                               <property name="text"><string>完整性检查</string></property>
+                               <property name="toolTip"><string>校验数据库、特征与文件可读性</string></property>
+                               <property name="autoDefault"><bool>false</bool></property>
+                              </widget>
+                             </item>
+                             <item>
+                              <widget class="QFrame" name="checkSplitSep">
+                               <property name="minimumSize"><size><width>1</width><height>0</height></size></property>
+                               <property name="maximumSize"><size><width>1</width><height>16777215</height></size></property>
+                              </widget>
+                             </item>
+                             <item>
+                              <widget class="QToolButton" name="checkDropButton">
+                               <property name="text"><string notr="true">▾</string></property>
+                               <property name="toolTip"><string>更多检查模式</string></property>
+                               <property name="accessibleName"><string>更多检查模式</string></property>
+                              </widget>
+                             </item>
+                            </layout>
+                           </widget>
+                          </item>
+                         </layout>
+                        </item>
+                        <item>
+                         <widget class="QLabel" name="healthStatusStrip">
+                          <property name="muted" stdset="0"><bool>true</bool></property>
+                         </widget>
+                        </item>
+                        <item>
+                         <widget class="QWidget" name="healthIssueGrid">
+                          <layout class="QHBoxLayout" name="healthIssueGridLayout">
+                           <property name="spacing"><number>10</number></property>
+                           <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
+                           <item><widget class="QFrame" name="tileMissing"><property name="metricTile" stdset="0"><bool>true</bool></property><layout class="QVBoxLayout" name="lMissing"><property name="leftMargin"><number>10</number></property><property name="topMargin"><number>8</number></property><property name="rightMargin"><number>10</number></property><property name="bottomMargin"><number>8</number></property><item><widget class="QLabel" name="lblMissingTitle"><property name="text"><string>缺失</string></property><property name="kpiTitle" stdset="0"><bool>true</bool></property></widget></item><item><widget class="QLabel" name="healthMissingCount"><property name="text"><string notr="true">0</string></property></widget></item></layout></widget></item>
+                           <item><widget class="QFrame" name="tileUnreadable"><property name="metricTile" stdset="0"><bool>true</bool></property><layout class="QVBoxLayout" name="lUnreadable"><property name="leftMargin"><number>10</number></property><property name="topMargin"><number>8</number></property><property name="rightMargin"><number>10</number></property><property name="bottomMargin"><number>8</number></property><item><widget class="QLabel" name="lblUnreadableTitle"><property name="text"><string>不可读</string></property><property name="kpiTitle" stdset="0"><bool>true</bool></property></widget></item><item><widget class="QLabel" name="healthUnreadableCount"><property name="text"><string notr="true">0</string></property></widget></item></layout></widget></item>
+                           <item><widget class="QFrame" name="tileCorrupt"><property name="metricTile" stdset="0"><bool>true</bool></property><layout class="QVBoxLayout" name="lCorrupt"><property name="leftMargin"><number>10</number></property><property name="topMargin"><number>8</number></property><property name="rightMargin"><number>10</number></property><property name="bottomMargin"><number>8</number></property><item><widget class="QLabel" name="lblCorruptTitle"><property name="text"><string>损坏</string></property><property name="kpiTitle" stdset="0"><bool>true</bool></property></widget></item><item><widget class="QLabel" name="healthCorruptCount"><property name="text"><string notr="true">0</string></property></widget></item></layout></widget></item>
+                           <item><widget class="QFrame" name="tileInvalid"><property name="metricTile" stdset="0"><bool>true</bool></property><layout class="QVBoxLayout" name="lInvalid"><property name="leftMargin"><number>10</number></property><property name="topMargin"><number>8</number></property><property name="rightMargin"><number>10</number></property><property name="bottomMargin"><number>8</number></property><item><widget class="QLabel" name="lblInvalidTitle"><property name="text"><string>无效特征</string></property><property name="kpiTitle" stdset="0"><bool>true</bool></property></widget></item><item><widget class="QLabel" name="healthInvalidCount"><property name="text"><string notr="true">0</string></property></widget></item></layout></widget></item>
+                          </layout>
+                         </widget>
+                        </item>
+                        <item>
+                         <widget class="QWidget" name="healthWarningsContainer">
+                          <layout class="QVBoxLayout" name="healthWarningsLayout">
+                           <property name="spacing"><number>6</number></property>
+                           <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>6</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
+                          </layout>
+                         </widget>
+                        </item>
+                       </layout>
+                      </widget>
+                     </item>
+                     <item>
+                      <spacer name="overviewBottomSpacer">
+                       <property name="orientation"><enum>Qt::Orientation::Vertical</enum></property>
+                       <property name="sizeHint" stdset="0"><size><width>20</width><height>10</height></size></property>
+                      </spacer>
+                     </item>
+                    </layout>
+                   </widget>
+                  </widget>
+                 </item>
+                </layout>
+               </widget>
+               <!-- TAB 1: MATERIALS -->
+               <widget class="QWidget" name="tabMaterials">
+                <layout class="QVBoxLayout" name="tabMaterialsLayout">
+                 <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
+                </layout>
+               </widget>
+               <!-- TAB 2: COLOR ANALYSIS -->
+               <widget class="QWidget" name="tabColorAnalysis">
+                <layout class="QVBoxLayout" name="tabReportOuter">
+                 <property name="spacing"><number>0</number></property>
+                 <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
+                 <!-- Inline Toolbar -->
+                 <item>
+                  <widget class="QFrame" name="reportToolbar">
+                   <layout class="QHBoxLayout" name="reportToolbarLayout">
+                    <property name="spacing"><number>12</number></property>
+                    <property name="leftMargin"><number>16</number></property><property name="topMargin"><number>10</number></property><property name="rightMargin"><number>16</number></property><property name="bottomMargin"><number>10</number></property>
+                    <item>
+                     <widget class="QFrame" name="reportSubSegment">
+                      <property name="segmentBar" stdset="0"><bool>true</bool></property>
+                      <layout class="QHBoxLayout" name="reportSubSegmentLayout">
+                       <property name="spacing"><number>2</number></property>
+                       <property name="leftMargin"><number>2</number></property><property name="topMargin"><number>2</number></property><property name="rightMargin"><number>2</number></property><property name="bottomMargin"><number>2</number></property>
+                       <item>
+                        <widget class="QToolButton" name="reportBasicSubButton">
+                         <property name="text"><string>分布与覆盖</string></property>
+                         <property name="checkable"><bool>true</bool></property>
+                         <property name="checked"><bool>true</bool></property>
+                         <property name="autoExclusive"><bool>true</bool></property>
+                         <property name="segmentButton" stdset="0"><bool>true</bool></property>
+                        </widget>
+                       </item>
+                       <item>
+                        <widget class="QToolButton" name="reportGamutSubButton">
+                         <property name="text"><string>LAB 色域与色度</string></property>
+                         <property name="checkable"><bool>true</bool></property>
+                         <property name="autoExclusive"><bool>true</bool></property>
+                         <property name="segmentButton" stdset="0"><bool>true</bool></property>
+                        </widget>
+                       </item>
+                      </layout>
+                     </widget>
+                    </item>
+                    <item>
+                     <widget class="QLabel" name="reportChromaLabel">
+                      <property name="text"><string>中性色 C*</string></property>
+                      <property name="muted" stdset="0"><bool>true</bool></property>
+                     </widget>
+                    </item>
+                    <item>
+                     <widget class="QSlider" name="reportNeutralChromaSlider">
+                      <property name="minimum"><number>1</number></property>
+                      <property name="maximum"><number>20</number></property>
+                      <property name="value"><number>5</number></property>
+                      <property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property>
+                      <property name="maximumSize"><size><width>110</width><height>24</height></size></property>
+                      <property name="accessibleName"><string>中性色阈值</string></property>
+                     </widget>
+                    </item>
+                    <item>
+                     <widget class="QLabel" name="reportNeutralChromaValue">
+                      <property name="text"><string notr="true">5</string></property>
+                      <property name="minimumSize"><size><width>20</width><height>0</height></size></property>
+                     </widget>
+                    </item>
+                    <item>
+                     <spacer name="reportToolbarSpacer">
+                      <property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property>
+                      <property name="sizeHint" stdset="0"><size><width>20</width><height>10</height></size></property>
+                     </spacer>
+                    </item>
+                    <item>
+                     <widget class="QWidget" name="reportGapsHost">
+                      <layout class="QHBoxLayout" name="reportGapsLayout">
+                       <property name="spacing"><number>6</number></property>
+                       <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
+                      </layout>
+                     </widget>
+                    </item>
+                   </layout>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QScrollArea" name="reportScroll">
+                   <property name="widgetResizable"><bool>true</bool></property>
+                   <property name="horizontalScrollBarPolicy"><enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum></property>
+                   <widget class="QWidget" name="reportScrollContent">
+                    <layout class="QVBoxLayout" name="reportScrollLayout">
+                     <property name="leftMargin"><number>16</number></property><property name="topMargin"><number>14</number></property><property name="rightMargin"><number>16</number></property><property name="bottomMargin"><number>16</number></property>
+                     <item>
+                      <widget class="QStackedWidget" name="reportSubStack">
+                       <property name="currentIndex"><number>0</number></property>
+                       <!-- Sub-view 0: Distribution & Coverage -->
+                       <widget class="QWidget" name="reportBasicPage">
+                        <layout class="QVBoxLayout" name="reportBasicLayout">
+                         <property name="spacing"><number>14</number></property>
+                         <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
+                         <item>
+                          <layout class="QHBoxLayout" name="reportTopChartsRow" stretch="11,10">
+                           <property name="spacing"><number>14</number></property>
+                           <item>
+                            <widget class="QFrame" name="reportHueCard">
+                             <property name="cardPanel" stdset="0"><bool>true</bool></property>
+                             <layout class="QVBoxLayout" name="reportHueCardLayout">
+                              <property name="spacing"><number>8</number></property>
+                              <property name="leftMargin"><number>14</number></property><property name="topMargin"><number>12</number></property><property name="rightMargin"><number>14</number></property><property name="bottomMargin"><number>12</number></property>
+                              <item>
+                               <layout class="QHBoxLayout" name="reportHueHeader">
+                                <item><widget class="QLabel" name="reportHueTitle"><property name="text"><string>色相分布</string></property><property name="cardHeading" stdset="0"><bool>true</bool></property></widget></item>
+                                <item><spacer name="reportHueSpacer"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>10</width><height>10</height></size></property></spacer></item>
+                                <item><widget class="QLabel" name="reportTotalLabel"><property name="muted" stdset="0"><bool>true</bool></property></widget></item>
+                               </layout>
+                              </item>
+                              <item><widget class="QWidget" name="reportHueBarsHost"><layout class="QVBoxLayout" name="reportHueBarsLayout"><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property></layout></widget></item>
+                             </layout>
+                            </widget>
+                           </item>
+                           <item>
+                            <widget class="QFrame" name="reportLightnessCard">
+                             <property name="cardPanel" stdset="0"><bool>true</bool></property>
+                             <layout class="QVBoxLayout" name="reportLightnessCardLayout">
+                              <property name="spacing"><number>8</number></property>
+                              <property name="leftMargin"><number>14</number></property><property name="topMargin"><number>12</number></property><property name="rightMargin"><number>14</number></property><property name="bottomMargin"><number>12</number></property>
+                              <item>
+                               <layout class="QHBoxLayout" name="reportLHeader">
+                                <item><widget class="QLabel" name="reportLTitle"><property name="text"><string>亮度 L*</string></property><property name="cardHeading" stdset="0"><bool>true</bool></property></widget></item>
+                                <item><spacer name="reportLSpacer"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>10</width><height>10</height></size></property></spacer></item>
+                                <item><widget class="QLabel" name="reportLRangeLabel"><property name="muted" stdset="0"><bool>true</bool></property></widget></item>
+                               </layout>
+                              </item>
+                              <item><widget class="QWidget" name="reportLHistHost"><layout class="QVBoxLayout" name="reportLHistLayout"><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property></layout></widget></item>
+                              <item><widget class="QLabel" name="reportCoverageSummary"><property name="muted" stdset="0"><bool>true</bool></property></widget></item>
+                             </layout>
+                            </widget>
+                           </item>
+                          </layout>
+                         </item>
+                         <item>
+                          <widget class="QFrame" name="reportMatrixCard">
+                           <property name="cardPanel" stdset="0"><bool>true</bool></property>
+                           <layout class="QVBoxLayout" name="reportMatrixCardLayout">
+                            <property name="spacing"><number>8</number></property>
+                            <property name="leftMargin"><number>14</number></property><property name="topMargin"><number>12</number></property><property name="rightMargin"><number>14</number></property><property name="bottomMargin"><number>12</number></property>
+                            <item>
+                             <layout class="QHBoxLayout" name="reportMatrixHeader">
+                              <item><widget class="QLabel" name="reportCoverageTitle"><property name="text"><string>色系 × 亮度 L* 覆盖</string></property><property name="cardHeading" stdset="0"><bool>true</bool></property></widget></item>
+                              <item><spacer name="reportMatrixSpacer"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>10</width><height>10</height></size></property></spacer></item>
+                              <item><widget class="QLabel" name="reportMatrixLegend"><property name="text"><string>虚线：0 或 &lt;0.1%</string></property><property name="muted" stdset="0"><bool>true</bool></property></widget></item>
+                             </layout>
+                            </item>
+                            <item>
+                             <widget class="QTableWidget" name="reportCoverage">
+                              <property name="minimumSize"><size><width>0</width><height>356</height></size></property>
+                              <property name="frameShape"><enum>QFrame::Shape::NoFrame</enum></property>
+                              <property name="showGrid"><bool>false</bool></property>
+                              <property name="accessibleName"><string>色系 × 亮度 L* 覆盖</string></property>
+                              <property name="editTriggers"><set>QAbstractItemView::EditTrigger::NoEditTriggers</set></property>
+                              <property name="selectionMode"><enum>QAbstractItemView::SelectionMode::NoSelection</enum></property>
+                              <column><property name="text"><string notr="true">0–12.5</string></property></column>
+                              <column><property name="text"><string notr="true">12.5–25</string></property></column>
+                              <column><property name="text"><string notr="true">25–37.5</string></property></column>
+                              <column><property name="text"><string notr="true">37.5–50</string></property></column>
+                              <column><property name="text"><string notr="true">50–62.5</string></property></column>
+                              <column><property name="text"><string notr="true">62.5–75</string></property></column>
+                              <column><property name="text"><string notr="true">75–87.5</string></property></column>
+                              <column><property name="text"><string notr="true">87.5–100</string></property></column>
+                             </widget>
+                            </item>
+                           </layout>
+                          </widget>
+                         </item>
+                        </layout>
+                       </widget>
+                       <!-- Sub-view 1: LAB Gamut & Chroma -->
+                       <widget class="QWidget" name="reportGamutPage">
+                        <layout class="QHBoxLayout" name="reportGamutLayout" stretch="0,1">
+                         <property name="spacing"><number>14</number></property>
+                         <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
+                         <item>
+                          <widget class="QFrame" name="reportLabCard">
+                           <property name="cardPanel" stdset="0"><bool>true</bool></property>
+                           <layout class="QVBoxLayout" name="reportLabCardLayout">
+                            <property name="spacing"><number>8</number></property>
+                            <property name="leftMargin"><number>14</number></property><property name="topMargin"><number>12</number></property><property name="rightMargin"><number>14</number></property><property name="bottomMargin"><number>12</number></property>
+                            <item>
+                             <layout class="QHBoxLayout" name="reportLabHeader">
+                              <item><widget class="QLabel" name="reportLabTitle"><property name="text"><string notr="true">LAB a* / b*</string></property><property name="cardHeading" stdset="0"><bool>true</bool></property></widget></item>
+                              <item><spacer name="reportLabSpacer"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>10</width><height>10</height></size></property></spacer></item>
+                              <item><widget class="QCheckBox" name="reportFullCoordsCheck"><property name="text"><string>完整坐标</string></property></widget></item>
+                             </layout>
+                            </item>
+                            <item>
+                             <layout class="QHBoxLayout" name="reportLabSliceRow">
+                              <item><widget class="QLabel" name="reportLabSliceLabel"><property name="text"><string notr="true">L*</string></property><property name="muted" stdset="0"><bool>true</bool></property></widget></item>
+                              <item><widget class="QSlider" name="reportLabLightnessSlider"><property name="minimum"><number>15</number></property><property name="maximum"><number>90</number></property><property name="value"><number>65</number></property><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property></widget></item>
+                              <item><widget class="QLabel" name="reportLabLightnessValue"><property name="text"><string notr="true">65</string></property><property name="minimumSize"><size><width>24</width><height>0</height></size></property></widget></item>
+                             </layout>
+                            </item>
+                            <item><widget class="QWidget" name="reportLabPlotHost"><layout class="QVBoxLayout" name="reportLabPlotLayout"><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property></layout></widget></item>
+                            <item><spacer name="reportLabSpacerBottom"><property name="orientation"><enum>Qt::Orientation::Vertical</enum></property><property name="sizeHint" stdset="0"><size><width>10</width><height>10</height></size></property></spacer></item>
+                           </layout>
+                          </widget>
+                         </item>
+                         <item>
+                          <widget class="QFrame" name="reportChromaCard">
+                           <property name="cardPanel" stdset="0"><bool>true</bool></property>
+                           <layout class="QVBoxLayout" name="reportChromaCardLayout">
+                            <property name="spacing"><number>8</number></property>
+                            <property name="leftMargin"><number>14</number></property><property name="topMargin"><number>12</number></property><property name="rightMargin"><number>14</number></property><property name="bottomMargin"><number>12</number></property>
+                            <item>
+                             <layout class="QHBoxLayout" name="reportChromaHeader">
+                              <item><widget class="QLabel" name="reportChromaTitle"><property name="text"><string>色度分布（低 / 中 / 高 C*）</string></property><property name="cardHeading" stdset="0"><bool>true</bool></property></widget></item>
+                              <item><spacer name="reportChromaSpacer"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>10</width><height>10</height></size></property></spacer></item>
+                              <item><widget class="QLabel" name="reportChromaRangeLabel"><property name="text"><string notr="true">&lt;20 · 20–45 · ≥45</string></property><property name="muted" stdset="0"><bool>true</bool></property></widget></item>
+                             </layout>
+                            </item>
+                            <item><widget class="QWidget" name="reportChromaBarsHost"><layout class="QVBoxLayout" name="reportChromaBarsLayout"><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property></layout></widget></item>
+                            <item><spacer name="reportChromaSpacerBottom"><property name="orientation"><enum>Qt::Orientation::Vertical</enum></property><property name="sizeHint" stdset="0"><size><width>10</width><height>10</height></size></property></spacer></item>
+                           </layout>
+                          </widget>
+                         </item>
+                        </layout>
+                       </widget>
+                      </widget>
+                     </item>
+                    </layout>
+                   </widget>
+                  </widget>
+                 </item>
+                </layout>
+               </widget>
+               <!-- TAB 3: STITCH PREVIEW -->
+               <widget class="QWidget" name="tabStitch">
+                <layout class="QVBoxLayout" name="tabStitchLayout">
+                 <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
+                </layout>
+               </widget>
+               <!-- TAB 4: SETTINGS -->
+               <widget class="QWidget" name="tabSettings">
+                <layout class="QVBoxLayout" name="tabSettingsLayout">
+                 <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
+                </layout>
+               </widget>
+               <!-- PAGE 5: UNAVAILABLE STATE -->
+               <widget class="QWidget" name="unavailablePage">
+                <layout class="QVBoxLayout" name="unavailableLayout">
+                 <item><spacer name="unavailTop"><property name="orientation"><enum>Qt::Orientation::Vertical</enum></property><property name="sizeHint" stdset="0"><size><width>20</width><height>40</height></size></property></spacer></item>
+                 <item alignment="Qt::AlignmentFlag::AlignHCenter"><widget class="QLabel" name="unavailableTitle"><property name="text"><string>目录不可用</string></property><property name="sectionTitle" stdset="0"><bool>true</bool></property></widget></item>
+                 <item alignment="Qt::AlignmentFlag::AlignHCenter"><widget class="QLabel" name="unavailableReason"><property name="muted" stdset="0"><bool>true</bool></property><property name="wordWrap"><bool>true</bool></property><property name="alignment"><set>Qt::AlignmentFlag::AlignCenter</set></property></widget></item>
+                 <item>
+                  <layout class="QHBoxLayout" name="unavailButtonsRow">
+                   <property name="spacing"><number>10</number></property>
+                   <item><spacer name="unavailBtnL"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>20</width><height>10</height></size></property></spacer></item>
+                   <item><widget class="QPushButton" name="unavailableSettingsButton"><property name="text"><string>图库设置</string></property><property name="autoDefault"><bool>false</bool></property></widget></item>
+                   <item><widget class="QPushButton" name="unavailableRemoveButton"><property name="text"><string>从列表移除…</string></property><property name="danger" stdset="0"><bool>true</bool></property><property name="autoDefault"><bool>false</bool></property></widget></item>
+                   <item><spacer name="unavailBtnR"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>20</width><height>10</height></size></property></spacer></item>
+                  </layout>
+                 </item>
+                 <item><spacer name="unavailBottom"><property name="orientation"><enum>Qt::Orientation::Vertical</enum></property><property name="sizeHint" stdset="0"><size><width>20</width><height>40</height></size></property></spacer></item>
+                </layout>
+               </widget>
+              </widget>
+             </item>
+            </layout>
+           </widget>
+          </widget>
+         </item>
+         <!-- Bottom Feedback Strip -->
+         <item>
+          <widget class="QFrame" name="libraryFeedbackBar">
+           <layout class="QHBoxLayout" name="feedbackBarLayout">
+            <property name="leftMargin"><number>14</number></property>
+            <property name="topMargin"><number>6</number></property>
+            <property name="rightMargin"><number>14</number></property>
+            <property name="bottomMargin"><number>6</number></property>
+            <item>
+             <widget class="QLabel" name="libraryFeedback">
+              <property name="textFormat"><enum>Qt::TextFormat::PlainText</enum></property>
+              <property name="textInteractionFlags"><set>Qt::TextInteractionFlag::TextSelectableByMouse|Qt::TextInteractionFlag::TextSelectableByKeyboard</set></property>
+              <property name="wordWrap"><bool>true</bool></property>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+         </item>
+        </layout>
        </widget>
       </item>
      </layout>

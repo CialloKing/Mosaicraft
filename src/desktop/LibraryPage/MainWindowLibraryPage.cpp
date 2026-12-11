@@ -1,43 +1,50 @@
 #include "MainWindow.h"
-#include "core/ApiJson.h"
-#include <QJsonDocument>
-
-#include "LibraryLocation.h"
+#include "LibraryCardWidget.h"
+#include "LibraryColorWidgets.h"
 #include "LibraryDialog.h"
+#include "LibraryIcons.h"
+#include "LibraryLocation.h"
+#include "LibraryMaterialsWidget.h"
+#include "LibrarySettingsWidget.h"
+#include "LibraryStitchWidget.h"
+#include "LibraryWindowDialog.h"
+#include "compute/TemplateFeatureSizes.h"
+#include "core/ApiJson.h"
+#include "core/DatabaseService.h"
+#include "core/LibraryStitch.h"
 #include "core/ManagedLibrary.h"
 #include "core/OutputPublication.h"
 #include "ui_LibraryWindow.h"
+#include "ui_MainWindow.h"
 
+#include <QCheckBox>
 #include <QDateTime>
 #include <QDesktopServices>
-#include <QDialog>
-#include <QHeaderView>
-#include <QLocale>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QInputDialog>
-#include <QItemSelectionModel>
+#include <QHeaderView>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QLabel>
-#include <QListView>
+#include <QLocale>
+#include <QMenu>
 #include <QMessageBox>
+#include <QPointer>
 #include <QPushButton>
 #include <QSignalBlocker>
-#include <QStackedWidget>
-#include <QStandardItemModel>
+#include <QSlider>
+#include <QTabBar>
 #include <QTableWidget>
-#include <QTextDocument>
+#include <QTimer>
+#include <QToolButton>
 #include <QUrl>
 
+#include <algorithm>
 #include <numeric>
 
 namespace
 {
-QString selection(const QListView *list)
-{
-    return list->currentIndex().data(Qt::UserRole).toString();
-}
-
 QJsonObject libraryStamp(const QString &database)
 {
     const QFileInfo info(database), wal(database + "-wal");
@@ -49,89 +56,261 @@ QString displayPath(const QString &path)
 {
     return QDir::toNativeSeparators(path);
 }
+
+bool isCudaTemplateSize(int w, int h)
+{
+    for (const auto &size : mosaicraft::cuda::templateFeatureSizes)
+    {
+        if (size.width == w && size.height == h)
+        {
+            return true;
+        }
+    }
+    return false;
 }
+
+QString cropModeDisplay(const QString &mode)
+{
+    if (mode == QStringLiteral("smart-anime")) return QCoreApplication::translate("MainWindow", "智能裁剪 · 动漫");
+    if (mode == QStringLiteral("smart-real")) return QCoreApplication::translate("MainWindow", "智能裁剪 · 真人");
+    return QCoreApplication::translate("MainWindow", "中心裁剪");
+}
+
+QString cropDeviceDisplay(const QString &device)
+{
+    if (device == QStringLiteral("cuda")) return QStringLiteral("CUDA");
+    if (device == QStringLiteral("vulkan")) return QStringLiteral("Vulkan");
+    if (device == QStringLiteral("cuda+vulkan")) return QStringLiteral("CUDA + Vulkan");
+    if (device == QStringLiteral("cpu")) return QStringLiteral("CPU");
+    return QCoreApplication::translate("MainWindow", "自动");
+}
+
+QString gapLabel(const QString &key)
+{
+    if (key == QStringLiteral("dark")) return QCoreApplication::translate("MainWindow", "缺暗部");
+    if (key == QStringLiteral("mid")) return QCoreApplication::translate("MainWindow", "缺中间调");
+    if (key == QStringLiteral("green-deficient")) return QCoreApplication::translate("MainWindow", "缺绿色");
+    if (key == QStringLiteral("red-deficient")) return QCoreApplication::translate("MainWindow", "缺红色");
+    if (key == QStringLiteral("blue-deficient")) return QCoreApplication::translate("MainWindow", "缺蓝色");
+    if (key == QStringLiteral("yellow-deficient")) return QCoreApplication::translate("MainWindow", "缺黄色");
+    return key;
+}
+
+QString localizeHealthMessage(const QString &text)
+{
+    if (text.startsWith(QStringLiteral("Missing image files: ")))
+    {
+        return QCoreApplication::translate("MainWindow", "缺失素材文件：%1 个").arg(text.mid(21));
+    }
+    if (text.startsWith(QStringLiteral("Invalid features for image ")))
+    {
+        return QCoreApplication::translate("MainWindow", "素材 #%1 的特征无效").arg(text.mid(27));
+    }
+    if (text == QStringLiteral("Dark images severely underrepresented"))
+        return QCoreApplication::translate("MainWindow", "暗部素材明显偏少");
+    if (text == QStringLiteral("Mid-tone images underrepresented"))
+        return QCoreApplication::translate("MainWindow", "中间调素材偏少");
+    if (text == QStringLiteral("Lacking green-toned images"))
+        return QCoreApplication::translate("MainWindow", "缺少绿色系素材");
+    if (text == QStringLiteral("Lacking red/warm-toned images"))
+        return QCoreApplication::translate("MainWindow", "缺少红色/暖色系素材");
+    if (text == QStringLiteral("Lacking blue/cool-toned images"))
+        return QCoreApplication::translate("MainWindow", "缺少蓝色/冷色系素材");
+    if (text == QStringLiteral("Lacking yellow-toned images"))
+        return QCoreApplication::translate("MainWindow", "缺少黄色系素材");
+    if (text == QStringLiteral(">50% images absent from recorded usage (historical usage may be incomplete)"))
+        return QCoreApplication::translate("MainWindow", "超过 50% 素材尚无使用记录");
+    if (text == QStringLiteral("Small subset dominates matching"))
+        return QCoreApplication::translate("MainWindow", "少量热点素材占据过高匹配比例");
+    if (text == QStringLiteral("Restore missing image files or run library purge"))
+        return QCoreApplication::translate("MainWindow", "恢复缺失文件或执行「清理缺失记录」");
+    if (text == QStringLiteral("Add night / indoor / low-light photos"))
+        return QCoreApplication::translate("MainWindow", "补充夜景 / 室内 / 低照度素材");
+    if (text == QStringLiteral("Add overcast / shadow / twilight scenes"))
+        return QCoreApplication::translate("MainWindow", "补充阴天 / 阴影 / 黄昏等中间调素材");
+    if (text == QStringLiteral("Diversify green-red color range"))
+        return QCoreApplication::translate("MainWindow", "丰富绿—红轴向的色彩分布");
+    if (text == QStringLiteral("Diversify blue-yellow color range"))
+        return QCoreApplication::translate("MainWindow", "丰富蓝—黄轴向的色彩分布");
+    if (text == QStringLiteral("Use library usage to inspect recorded targets and tile counts"))
+        return QCoreApplication::translate("MainWindow", "可在「素材浏览」中查看素材使用次数与分布");
+    return text;
+}
+
+void clearLayout(QLayout *layout)
+{
+    while (auto *item = layout->takeAt(0))
+    {
+        if (auto *widget = item->widget())
+        {
+            widget->hide();
+            widget->deleteLater();
+        }
+        delete item;
+    }
+}
+} // namespace
 
 void MainWindow::setupLibraryWindow()
 {
-    libraryWindow = new QDialog(this, Qt::Window);
-    libraryWindow->setAttribute(Qt::WA_QuitOnClose, false);
+    libraryWindow = new LibraryWindowDialog(this);
     libraryUi = std::make_unique<Ui::LibraryWindow>();
     libraryUi->setupUi(libraryWindow);
 
-    libraryModel = new QStandardItemModel(libraryUi->libraryList);
-    libraryUi->libraryList->setModel(libraryModel);
-    libraryUi->reportColors->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    // Custom dark Windows title bar: title only (no icon) + close button only.
+    libraryUi->libraryTitleLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
+    libraryUi->libraryCaptionClose->setText(QChar(0xe8bb));
+    connect(libraryUi->libraryCaptionClose, &QToolButton::clicked, libraryWindow, &QWidget::close);
+    libraryWindow->installTitleBar(libraryUi->libraryTitleBar, libraryUi->libraryCaptionClose);
+    libraryWindow->setCloseGuard([this] { return confirmLibrarySettingsLeave(); });
+
+    // Left sidebar collapse/expand controls (owned inside left sidebar area).
+    libraryUi->collapseSidebarButton->setIcon(library_icons::collapseSidebar());
+    libraryUi->collapseSidebarButton->setIconSize(QSize(16, 16));
+    libraryUi->expandSidebarButton->setIcon(library_icons::expandSidebar());
+    libraryUi->expandSidebarButton->setIconSize(QSize(16, 16));
+    connect(libraryUi->collapseSidebarButton, &QToolButton::clicked, this, [this] { setLibrarySidebarCollapsed(true); });
+    connect(libraryUi->expandSidebarButton, &QToolButton::clicked, this, [this] { setLibrarySidebarCollapsed(false); });
+    libraryUi->libraryCardsLayout->addStretch(1);
+    libraryUi->miniRailLayout->addStretch(1);
+
+    // New / Import buttons
+    connect(libraryUi->libraryNewButton, &QPushButton::clicked, this, &MainWindow::createLibrary);
+    connect(libraryUi->libraryImportButton, &QPushButton::clicked, this, &MainWindow::importLibrary);
+    connect(libraryUi->emptyNewButton, &QPushButton::clicked, this, &MainWindow::createLibrary);
+    connect(libraryUi->emptyImportButton, &QPushButton::clicked, this, &MainWindow::importLibrary);
+
+    // Contextual right header
+    libraryUi->detailDefaultBadge->setAttribute(Qt::WA_TransparentForMouseEvents);
+    libraryUi->detailDefaultBadge->setIcon(library_icons::pinBadge());
+    libraryUi->detailDefaultBadge->setIconSize(QSize(12, 12));
+    libraryUi->detailOpenDirButton->setIcon(library_icons::folder());
+    libraryUi->detailOpenDirButton->setIconSize(QSize(16, 16));
+    connect(libraryUi->detailOpenDirButton, &QToolButton::clicked, this, [this]
+    {
+        openLibraryDirectoryById(selectedLibraryId);
+    });
+    connect(libraryUi->detailPrimaryAction, &QPushButton::clicked, this, [this]
+    {
+        if (const auto *entry = libraries.find(selectedLibraryId))
+        {
+            if (entry->managed) syncLibrary();
+            else appendLibrary();
+        }
+    });
+
+    // 5 Workspace Tabs
+    libraryUi->libraryTabBar->addTab(tr("概览"));
+    libraryUi->libraryTabBar->addTab(tr("素材浏览"));
+    libraryUi->libraryTabBar->addTab(tr("色彩分析"));
+    libraryUi->libraryTabBar->addTab(tr("拼接预览"));
+    libraryUi->libraryTabBar->addTab(tr("图库设置"));
+    connect(libraryUi->libraryTabBar, &QTabBar::currentChanged, this, &MainWindow::setLibraryTab);
+
+    // Tab 0: Overview visual widgets
+    overviewStitchCanvas = new StitchThumbCanvas(libraryUi->overviewStitchHost);
+    overviewStitchCanvas->setObjectName(QStringLiteral("overviewStitchCanvas"));
+    overviewStitchCanvas->setMinimumHeight(196);
+    overviewStitchCanvas->setInteractive(true);
+    overviewStitchCanvas->setToolTip(tr("点击查看拼接预览"));
+    libraryUi->overviewStitchHostLayout->addWidget(overviewStitchCanvas);
+    connect(overviewStitchCanvas, &StitchThumbCanvas::clicked, this, &MainWindow::showLibraryStitch);
+
+    overviewHueRibbon = new HueRibbonWidget(libraryUi->overviewHueRibbonHost);
+    libraryUi->overviewHueRibbonLayout->addWidget(overviewHueRibbon);
+    connect(overviewHueRibbon, &HueRibbonWidget::clicked, this, &MainWindow::showLibraryReport);
+    connect(libraryUi->overviewGotoReportButton, &QPushButton::clicked, this, &MainWindow::showLibraryReport);
+
+    overviewToneBar = new ToneBarWidget(libraryUi->overviewToneBarHost);
+    libraryUi->overviewToneBarLayout->addWidget(overviewToneBar);
+    libraryUi->healthWarningsLayout->setSizeConstraint(QLayout::SetMinimumSize);
+    libraryUi->overviewHealthLayout->setSizeConstraint(QLayout::SetMinimumSize);
+
+    auto *checkMenu = new QMenu(libraryUi->checkSplitFrame);
+    auto *basicCheckAction = checkMenu->addAction(tr("普通检查"));
+    auto *deepCheckAction = checkMenu->addAction(tr("深度检查（像素摘要）"));
+    connect(libraryUi->checkSplitButton, &QPushButton::clicked, this, [this] { checkSelectedLibrary(false); });
+    connect(libraryUi->checkDropButton, &QToolButton::clicked, this, [this, checkMenu]
+    {
+        const QPoint below = libraryUi->checkSplitFrame->mapToGlobal(QPoint(libraryUi->checkSplitFrame->width(),
+                                                                            libraryUi->checkSplitFrame->height() + 2));
+        const QSize hint = checkMenu->sizeHint();
+        checkMenu->popup(QPoint(below.x() - hint.width(), below.y()));
+    });
+    connect(basicCheckAction, &QAction::triggered, this, [this] { checkSelectedLibrary(false); });
+    connect(deepCheckAction, &QAction::triggered, this, [this] { checkSelectedLibrary(true); });
+    connect(libraryUi->overviewPurgeButton, &QPushButton::clicked, this, &MainWindow::purgeLibraryRecords);
+
+    // Tab 1: Materials browser
+    libraryMaterialsWidget = new LibraryMaterialsWidget(tasks, libraryUi->tabMaterials);
+    libraryUi->tabMaterialsLayout->addWidget(libraryMaterialsWidget);
+    connect(libraryMaterialsWidget, &LibraryMaterialsWidget::exportUsageRequested, this, &MainWindow::exportLibraryUsage);
+    connect(libraryMaterialsWidget, &LibraryMaterialsWidget::purgeRequested, this, &MainWindow::purgeLibraryRecords);
+    connect(libraryMaterialsWidget, &LibraryMaterialsWidget::feedbackMessage, libraryUi->libraryFeedback, &QLabel::setText);
+
+    // Tab 2: Color analysis charts
+    reportHueBars = new HueBarListWidget(libraryUi->reportHueBarsHost);
+    libraryUi->reportHueBarsLayout->addWidget(reportHueBars);
+    reportLHist = new LightnessHistWidget(libraryUi->reportLHistHost);
+    libraryUi->reportLHistLayout->addWidget(reportLHist);
+    reportLabPlot = new LabGamutPlotWidget(libraryUi->reportLabPlotHost);
+    libraryUi->reportLabPlotLayout->addWidget(reportLabPlot, 0, Qt::AlignHCenter);
+    reportChromaBars = new ChromaBreakdownWidget(libraryUi->reportChromaBarsHost);
+    libraryUi->reportChromaBarsLayout->addWidget(reportChromaBars);
     libraryUi->reportCoverage->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
 
-    connect(libraryUi->reportBackButton, &QPushButton::clicked, this, [this]
+    connect(libraryUi->reportBasicSubButton, &QToolButton::clicked, this, [this]
     {
-        libraryUi->libraryViews->setCurrentWidget(libraryUi->libraryOverview);
-        updateLibraryActions();
+        libraryUi->reportSubStack->setCurrentIndex(0);
+    });
+    connect(libraryUi->reportGamutSubButton, &QToolButton::clicked, this, [this]
+    {
+        libraryUi->reportSubStack->setCurrentIndex(1);
+    });
+    connect(libraryUi->reportLabLightnessSlider, &QSlider::valueChanged, this, [this](int value)
+    {
+        libraryUi->reportLabLightnessValue->setText(QString::number(value));
+        reportLabPlot->setSliceLightness(value);
+    });
+    connect(libraryUi->reportFullCoordsCheck, &QCheckBox::toggled, reportLabPlot, &LabGamutPlotWidget::setFullCoords);
+
+    reportChromaDelay = new QTimer(libraryWindow);
+    reportChromaDelay->setSingleShot(true);
+    reportChromaDelay->setInterval(180);
+    connect(reportChromaDelay, &QTimer::timeout, this, [this] { requestLibraryReport(false); });
+    connect(libraryUi->reportNeutralChromaSlider, &QSlider::valueChanged, this, [this](int value)
+    {
+        libraryUi->reportNeutralChromaValue->setText(QString::number(value));
+        reportChromaDelay->start();
     });
 
-    connect(libraryUi->libraryImportButton, &QPushButton::clicked, this, &MainWindow::importLibrary);
-    connect(libraryUi->libraryNewButton, &QPushButton::clicked, this, &MainWindow::createLibrary);
-    connect(libraryUi->librarySettingsButton, &QPushButton::clicked, this, &MainWindow::editLibrary);
-    connect(libraryUi->libraryAppendButton, &QPushButton::clicked, this, &MainWindow::appendLibrary);
-    connect(libraryUi->librarySyncButton, &QPushButton::clicked, this, &MainWindow::syncLibrary);
-    connect(libraryUi->normalizeImagesButton, &QPushButton::clicked, this, &MainWindow::normalizeLibraryImages);
-    connect(libraryUi->reportCharts, &QPushButton::clicked, this, &MainWindow::showLibraryCharts);
-    connect(libraryUi->libraryMaterialsButton, &QPushButton::clicked, this, &MainWindow::showLibraryMaterials);
-    connect(libraryUi->libraryStitchButton, &QPushButton::clicked, this, &MainWindow::showLibraryStitch);
-    connect(libraryUi->libraryPurgeButton, &QPushButton::clicked, this, &MainWindow::purgeLibraryRecords);
-    connect(libraryUi->libraryReportButton, &QPushButton::clicked, this, &MainWindow::showLibraryReport);
-    connect(libraryUi->libraryCheckButton, &QPushButton::clicked, this, &MainWindow::checkSelectedLibrary);
-    connect(libraryUi->libraryList->selectionModel(), &QItemSelectionModel::currentChanged,
-        this, &MainWindow::updateLibraryActions);
-    connect(libraryUi->libraryOpenButton, &QPushButton::clicked, this, [this]
+    // Tab 3: Stitch preview
+    libraryStitchWidget = new LibraryStitchWidget(tasks, libraryUi->tabStitch);
+    libraryUi->tabStitchLayout->addWidget(libraryStitchWidget);
+
+    // Tab 4: Inline Settings
+    librarySettingsWidget = new LibrarySettingsWidget(libraryUi->tabSettings);
+    libraryUi->tabSettingsLayout->addWidget(librarySettingsWidget);
+    connect(librarySettingsWidget, &LibrarySettingsWidget::saveRequested, this, [this](const LibraryEntry &updated)
     {
-        if (const auto *entry = libraries.find(selection(libraryUi->libraryList)))
-        {
-            const auto database = libraryDatabaseAt(entry->root, entry->managed);
-            const auto directory = database.isEmpty() ? entry->root : QFileInfo(database).absolutePath();
-            if (!QDesktopServices::openUrl(QUrl::fromLocalFile(directory)))
-            {
-                libraryUi->libraryFeedback->setText(
-                    tr("系统无法打开图库“%1”的目录“%2”。").arg(entry->name, displayPath(directory)));
-            }
-        }
+        saveLibrarySettings(updated);
     });
-    connect(libraryUi->libraryDefaultButton, &QPushButton::clicked, this, [this]
+    connect(librarySettingsWidget, &LibrarySettingsWidget::removeRequested, this, &MainWindow::removeLibraryById);
+    connect(librarySettingsWidget, &LibrarySettingsWidget::openRootRequested, this, [this](const QString &)
     {
-        const auto id = selection(libraryUi->libraryList);
-        if (const auto *entry = libraries.find(id))
-        {
-            const auto copy = *entry;
-            libraryUi->libraryFeedback->setText(libraries.store(copy, true) ? tr("已设置默认图库。")
-                : tr("无法将“%1”设为默认图库。\n%2").arg(copy.name, libraries.error()));
-            refreshLibraryPage(id);
-        }
+        openLibraryDirectoryById(selectedLibraryId);
     });
-    connect(libraryUi->libraryRemoveButton, &QPushButton::clicked, this, [this]
+
+    // Unavailable state actions
+    connect(libraryUi->unavailableSettingsButton, &QPushButton::clicked, this, &MainWindow::editLibrary);
+    connect(libraryUi->unavailableRemoveButton, &QPushButton::clicked, this, [this]
     {
-        const auto id = selection(libraryUi->libraryList);
-        const auto *entry = libraries.find(id);
-        const auto name = entry ? entry->name : QString{};
-        if (entry && QMessageBox::question(libraryWindow, tr("移除图库"),
-                 tr("从列表移除“%1”？图库文件会保留。").arg(name),
-                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes)
-        {
-            if (libraries.remove(id))
-            {
-                cancelStartupLibraryCheck(id);
-                librarySummaries.remove(id);
-                libraryReports.remove(id);
-                libraryUi->libraryFeedback->setText(tr("已移除图库。"));
-            }
-            else
-            {
-                libraryUi->libraryFeedback->setText(tr("无法移除图库“%1”。\n%2").arg(name, libraries.error()));
-            }
-            refreshLibraryPage();
-        }
+        removeLibraryById(selectedLibraryId);
     });
+
     libraryUi->libraryFeedback->setText(libraries.error());
-    updateLibraryActions();
+    setLibrarySidebarCollapsed(false);
+    refreshLibraryPage();
 }
 
 void MainWindow::showLibraryWindow()
@@ -139,6 +318,17 @@ void MainWindow::showLibraryWindow()
     const bool opening = !libraryWindow->isVisible();
     if (opening)
     {
+        if (!libraryCapabilitiesProbed)
+        {
+            libraryCapabilitiesProbed = true;
+            probeCapabilities(*libraryWindow, [this](const DesktopCapabilities &capabilities)
+            {
+                if (librarySettingsWidget)
+                {
+                    librarySettingsWidget->applyCapabilities(capabilities);
+                }
+            });
+        }
         refreshLibraryPage();
     }
     if (libraryWindow->isMinimized())
@@ -151,105 +341,738 @@ void MainWindow::showLibraryWindow()
     if (opening)
     {
         loadLibrarySummaries();
+        loadLibraryThumbnails();
+        requestLibraryReport(false);
     }
+}
+
+void MainWindow::setLibrarySidebarCollapsed(bool collapsed)
+{
+    librarySidebarCollapsed = collapsed;
+    libraryUi->sidebarStack->setCurrentIndex(collapsed ? 1 : 0);
+    const int width = collapsed ? 44 : 296;
+    libraryUi->librarySidebar->setMinimumWidth(width);
+    libraryUi->librarySidebar->setMaximumWidth(width);
+}
+
+bool MainWindow::confirmLibrarySettingsLeave()
+{
+    if (!librarySettingsWidget || !librarySettingsWidget->isDirty())
+    {
+        return true;
+    }
+    const auto reply = QMessageBox::question(libraryWindow, tr("图库设置"),
+        tr("当前图库设置尚未保存，要保存更改吗？"),
+        QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
+    if (reply == QMessageBox::Cancel)
+    {
+        return false;
+    }
+    if (reply == QMessageBox::Discard)
+    {
+        librarySettingsWidget->resetToLoaded();
+        return true;
+    }
+    LibraryEntry next;
+    QString error;
+    if (!librarySettingsWidget->validateAndBuild(next, error))
+    {
+        libraryUi->libraryFeedback->setText(error);
+        setLibraryTab(4);
+        return false;
+    }
+    return saveLibrarySettings(next);
+}
+
+void MainWindow::selectLibrary(const QString &id, bool force)
+{
+    if (id == selectedLibraryId && !force)
+    {
+        return;
+    }
+    if (!force && !confirmLibrarySettingsLeave())
+    {
+        return;
+    }
+    selectedLibraryId = id;
+    if (const auto *entry = libraries.find(selectedLibraryId))
+    {
+        const bool available = !libraryDatabaseAt(entry->root, entry->managed).isEmpty();
+        if (!available && libraryTabIndex != 4)
+        {
+            const QSignalBlocker blocker(libraryUi->libraryTabBar);
+            libraryTabIndex = 0;
+            libraryUi->libraryTabBar->setCurrentIndex(0);
+        }
+    }
+    refreshLibraryPage(selectedLibraryId);
+}
+
+void MainWindow::setLibraryTab(int index)
+{
+    if (index < 0 || index > 4)
+    {
+        return;
+    }
+    libraryTabIndex = index;
+    if (libraryUi->libraryTabBar->currentIndex() != index)
+    {
+        const QSignalBlocker blocker(libraryUi->libraryTabBar);
+        libraryUi->libraryTabBar->setCurrentIndex(index);
+    }
+    refreshLibraryDetail();
 }
 
 void MainWindow::refreshLibraryPage(const QString &select)
 {
-    if (!select.isEmpty() && select != selection(libraryUi->libraryList))
+    if (!select.isEmpty())
     {
-        libraryUi->libraryViews->setCurrentWidget(libraryUi->libraryOverview);
+        selectedLibraryId = select;
     }
-    const auto selected = select.isEmpty() ? selection(libraryUi->libraryList) : select;
-    const QSignalBlocker blocker(libraryUi->libraryList->selectionModel());
-    libraryModel->clear();
-    for (const auto &entry : libraries.entries())
+    const auto &entries = libraries.entries();
+    if (!libraries.find(selectedLibraryId))
     {
-        const auto name = entry.id == libraries.defaultId() ? tr("%1（默认）").arg(entry.name) : entry.name;
-        const auto type = entry.managed ? tr("托管图库") : tr("独立图库");
+        if (!libraries.defaultId().isEmpty() && libraries.find(libraries.defaultId()))
+        {
+            selectedLibraryId = libraries.defaultId();
+        }
+        else if (!entries.isEmpty())
+        {
+            selectedLibraryId = entries.first().id;
+        }
+        else
+        {
+            selectedLibraryId.clear();
+        }
+    }
+
+    // Rebuild sidebar cards & collapsed mini rail
+    libraryCards.clear();
+    libraryMiniButtons.clear();
+    while (libraryUi->libraryCardsLayout->count() > 1)
+    {
+        auto *item = libraryUi->libraryCardsLayout->takeAt(0);
+        if (auto *w = item->widget())
+        {
+            w->hide();
+            w->deleteLater();
+        }
+        delete item;
+    }
+    while (libraryUi->miniRailLayout->count() > 1)
+    {
+        auto *item = libraryUi->miniRailLayout->takeAt(0);
+        if (auto *w = item->widget())
+        {
+            w->hide();
+            w->deleteLater();
+        }
+        delete item;
+    }
+
+    const QLocale locale;
+    for (const auto &entry : entries)
+    {
+        const auto db = libraryDatabaseAt(entry.root, entry.managed);
+        const bool available = !db.isEmpty();
         const auto summary = librarySummaries.value(entry.id);
         const auto summaryError = summary["error"].toString();
-        const auto db = libraryDatabaseAt(entry.root, entry.managed);
-        QString detail = db.isEmpty() ? (entry.managed && !entry.source.isEmpty() && !isManagedLibraryRoot(entry.root)
-                                            ? tr("待更新") : tr("不可用")) : tr("待读取摘要");
-        if (!db.isEmpty() && !summaryError.isEmpty())
-        {
-            detail = summaryError.section('\n', 0, 0);
-        }
-        else if (!db.isEmpty() && summary.contains("total"))
-        {
-            const auto width = summary["width"].toInt();
-            const auto height = summary["height"].toInt();
-            const auto divisor = std::gcd(width, height);
-            detail = tr("%1 × %2 · %L3 张素材").arg(width).arg(height).arg(summary["total"].toInteger());
-            if (divisor > 0)
-            {
-                detail += QStringLiteral(" · %1:%2").arg(width / divisor).arg(height / divisor);
-            }
-        }
-        QString checked = tr("尚未检查");
         const auto check = entry.check;
-        if (!db.isEmpty() && check["database"].toString() == db)
+        const bool hasValidCheck = available && check["database"].toString() == db;
+
+        LibraryCardData data;
+        data.id = entry.id;
+        data.name = entry.name;
+        data.managed = entry.managed;
+        data.isDefault = entry.id == libraries.defaultId();
+        data.available = available;
+        data.selected = entry.id == selectedLibraryId;
+        data.busy = busy();
+        data.canOpenDir = QFileInfo(entry.root).isDir();
+        data.canSetDefault = available && !data.isDefault && summaryError.isEmpty();
+        data.canPrimaryOp = entry.managed ? !entry.source.isEmpty() : available;
+        data.toolTip = !available ? libraryDatabaseUnavailable(entry)
+            : summaryError.isEmpty() ? displayPath(db) : summaryError;
+
+        if (!available)
         {
-            const auto time = QDateTime::fromString(check["at"].toString(), Qt::ISODate).toLocalTime();
-            checked = tr("%1 · %2").arg(check["ok"].toBool() ? tr("检查通过") : tr("检查有异常"),
-                                        QLocale().toString(time, QLocale::ShortFormat));
-            if (check.contains("bytes"))
+            data.metaText = entry.managed && !entry.source.isEmpty() && !isManagedLibraryRoot(entry.root)
+                ? tr("待同步建库") : tr("目录不可用");
+            data.statusText = tr("不可用");
+            data.statusTone = 3;
+        }
+        else
+        {
+            QStringList parts;
+            if (!summaryError.isEmpty())
             {
-                checked += tr(" · %1").arg(QLocale().formattedDataSize(check["bytes"].toInteger()));
+                parts << summaryError.section('\n', 0, 0);
+            }
+            else if (summary.contains("total"))
+            {
+                const int w = summary["width"].toInt();
+                const int h = summary["height"].toInt();
+                const int d = std::gcd(w, h);
+                QString dim = QStringLiteral("%1 × %2").arg(w).arg(h);
+                if (d > 0)
+                {
+                    dim += QStringLiteral(" (%1:%2)").arg(w / d).arg(h / d);
+                }
+                parts << dim << tr("%L1 张").arg(summary["total"].toInteger());
+            }
+            else
+            {
+                parts << tr("读取摘要中…");
+            }
+            if (hasValidCheck && check.contains("bytes"))
+            {
+                parts << locale.formattedDataSize(check["bytes"].toInteger());
+            }
+            data.metaText = parts.join(QStringLiteral(" · "));
+
+            if (hasValidCheck)
+            {
+                if (check["ok"].toBool())
+                {
+                    data.statusText = tr("正常");
+                    data.statusTone = 1;
+                }
+                else
+                {
+                    const auto health = check["health"].toObject();
+                    const qint64 issues = health["missingFiles"].toInteger() + health["unreadableFiles"].toInteger() +
+                                          health["corruptImages"].toInteger() + health["invalidFeatures"].toInteger();
+                    data.statusText = issues > 0 ? tr("%L1 项异常").arg(issues) : tr("有异常");
+                    data.statusTone = 2;
+                }
+            }
+            else
+            {
+                data.statusText = tr("未检查");
+                data.statusTone = 0;
+            }
+            if (const auto it = libraryThumbs.constFind(entry.id); it != libraryThumbs.cend() && it->stamp == libraryStamp(db))
+            {
+                data.thumbnail = it->pixmap;
             }
         }
-        auto *item = new QStandardItem(tr("%1\n%2\n%3 · %4\n%5")
-            .arg(name, displayPath(entry.root), type, detail, checked));
-        item->setToolTip(Qt::convertFromPlainText(db.isEmpty() ? libraryDatabaseUnavailable(entry)
-                                                             : summaryError.isEmpty() ? displayPath(db) : summaryError));
-        item->setData(entry.id, Qt::UserRole);
-        libraryModel->appendRow(item);
-        if (entry.id == selected)
+
+        auto *card = new LibraryCardWidget(libraryUi->libraryCardsContainer);
+        card->setData(data);
+        connect(card, &LibraryCardWidget::selected, this, [this](const QString &id) { selectLibrary(id); });
+        connect(card, &LibraryCardWidget::setDefaultRequested, this, &MainWindow::setDefaultLibraryById);
+        connect(card, &LibraryCardWidget::primaryActionRequested, this, [this](const QString &id)
         {
-            libraryUi->libraryList->setCurrentIndex(item->index());
+            selectLibrary(id);
+            if (const auto *e = libraries.find(id))
+            {
+                if (e->managed) syncLibrary();
+                else appendLibrary();
+            }
+        });
+        connect(card, &LibraryCardWidget::openDirRequested, this, &MainWindow::openLibraryDirectoryById);
+        connect(card, &LibraryCardWidget::settingsRequested, this, [this](const QString &id)
+        {
+            selectLibrary(id);
+            setLibraryTab(4);
+        });
+        connect(card, &LibraryCardWidget::contextMenuRequested, this, &MainWindow::showLibraryCardMenu);
+        libraryUi->libraryCardsLayout->insertWidget(libraryUi->libraryCardsLayout->count() - 1, card);
+        libraryCards.insert(entry.id, card);
+
+        auto *mini = new MiniLibraryButton(libraryUi->miniRailContainer);
+        mini->setData(data);
+        connect(mini, &MiniLibraryButton::selected, this, [this](const QString &id) { selectLibrary(id); });
+        connect(mini, &MiniLibraryButton::contextMenuRequested, this, &MainWindow::showLibraryCardMenu);
+        libraryUi->miniRailLayout->insertWidget(libraryUi->miniRailLayout->count() - 1, mini, 0, Qt::AlignHCenter);
+        libraryMiniButtons.insert(entry.id, mini);
+    }
+
+    libraryUi->libraryCountBadge->setText(QString::number(entries.size()));
+    libraryUi->workspaceStateStack->setCurrentIndex(entries.isEmpty() ? 0 : 1);
+
+    refreshLibraryDetail();
+    updateLibraryActions();
+    if (libraryWindow->isVisible())
+    {
+        loadLibraryThumbnails();
+    }
+}
+
+void MainWindow::refreshLibraryDetail()
+{
+    const auto *entry = libraries.find(selectedLibraryId);
+    if (!entry)
+    {
+        libraryMaterialsWidget->setLibrary({}, false);
+        libraryStitchWidget->setLibrary({}, {}, false);
+        return;
+    }
+
+    const auto db = libraryDatabaseAt(entry->root, entry->managed);
+    const bool available = !db.isEmpty();
+
+    // Header
+    libraryUi->detailName->setText(entry->name);
+    libraryUi->detailTypeBadge->setText(entry->managed ? tr("托管") : tr("独立"));
+    libraryUi->detailDefaultBadge->setVisible(entry->id == libraries.defaultId());
+    libraryUi->detailPath->setText(displayPath(entry->root));
+    libraryUi->detailPrimaryAction->setText(entry->managed ? tr("同步来源") : tr("追加素材…"));
+
+    // Tab enabled states (Settings tab always enabled so broken paths can be inspected/removed)
+    for (int i = 0; i < 4; ++i)
+    {
+        libraryUi->libraryTabBar->setTabEnabled(i, available);
+    }
+    libraryUi->libraryTabBar->setTabEnabled(4, true);
+
+    const bool showUnavailable = !available && libraryTabIndex != 4;
+    if (showUnavailable)
+    {
+        libraryUi->unavailableReason->setText(libraryDatabaseUnavailable(*entry));
+        libraryUi->libraryTabStack->setCurrentIndex(5);
+    }
+    else
+    {
+        libraryUi->libraryTabStack->setCurrentIndex(libraryTabIndex);
+    }
+
+    // Settings tab data (preserve dirty user edits if same library)
+    const auto summary = librarySummaries.value(entry->id);
+    const QSize fallbackSize = summary.contains("width")
+        ? QSize(summary["width"].toInt(), summary["height"].toInt()) : QSize{};
+    if (!librarySettingsWidget->isDirty())
+    {
+        librarySettingsWidget->setEntry(*entry, fallbackSize);
+    }
+
+    // Materials & Stitch widgets
+    libraryMaterialsWidget->setLibrary(db, available && !showUnavailable && libraryTabIndex == 1);
+    libraryStitchWidget->setLibrary(entry->name, db, available && !showUnavailable && libraryTabIndex == 3);
+
+    // Overview & Color Analysis stats
+    if (available)
+    {
+        const auto cached = libraryReports.value(entry->id);
+        const auto stamp = libraryStamp(db);
+        const QJsonObject stats = cached["stamp"] == stamp ? cached["stats"].toObject() : QJsonObject{};
+        renderLibraryOverview(*entry, stats);
+        if (!stats.isEmpty())
+        {
+            renderLibraryReport(*entry, stats);
+        }
+        else if (libraryWindow->isVisible() && (libraryTabIndex == 0 || libraryTabIndex == 2))
+        {
+            requestLibraryReport(false);
         }
     }
-    const auto count = libraryModel->rowCount();
-    if (count && !libraryUi->libraryList->currentIndex().isValid())
+}
+
+void MainWindow::renderLibraryOverview(const LibraryEntry &entry, const QJsonObject &stats)
+{
+    const auto db = libraryDatabaseAt(entry.root, entry.managed);
+    const auto summary = librarySummaries.value(entry.id);
+    const auto check = entry.check;
+    const bool hasCheck = !db.isEmpty() && check["database"].toString() == db;
+    const auto health = hasCheck ? check["health"].toObject() : QJsonObject{};
+    const QLocale locale;
+
+    // 16:9 Stitch hero canvas
+    overviewStitchCanvas->setUnavailable(db.isEmpty());
+    if (const auto it = libraryThumbs.constFind(entry.id); it != libraryThumbs.cend() && !db.isEmpty() && it->stamp == libraryStamp(db))
     {
-        libraryUi->libraryList->setCurrentIndex(libraryModel->index(0, 0));
+        overviewStitchCanvas->setPixmap(it->pixmap);
     }
-    libraryUi->libraryHeading->setText(tr("我的图库 · %L1 个").arg(count));
-    const auto emptyHint = tr("新建或导入图库即可开始。");
-    if (count == 0 && libraryUi->libraryFeedback->text().isEmpty())
+    else
     {
-        libraryUi->libraryFeedback->setText(emptyHint);
+        overviewStitchCanvas->setPixmap({});
     }
-    else if (count != 0 && libraryUi->libraryFeedback->text() == emptyHint)
+
+    // Hero bottom spec bar
+    const int w = summary.contains("width") ? summary["width"].toInt() : entry.options.size.width();
+    const int h = summary.contains("height") ? summary["height"].toInt() : entry.options.size.height();
+    const int d = std::gcd(w, h);
+    QString spec = (w > 0 && h > 0) ? QStringLiteral("%1 × %2").arg(w).arg(h) : QStringLiteral("—");
+    if (d > 0)
     {
-        libraryUi->libraryFeedback->clear();
+        spec += QStringLiteral(" · %1:%2").arg(w / d).arg(h / d);
     }
-    updateLibraryActions();
+    libraryUi->overviewHeroSpec->setText(spec);
+    libraryUi->overviewCudaTag->setVisible(isCudaTemplateSize(w, h));
+    QString cropDesc = cropModeDisplay(entry.options.cropMode);
+    if (entry.options.cropMode != QStringLiteral("center"))
+    {
+        cropDesc += QStringLiteral(" (%1)").arg(cropDeviceDisplay(entry.options.cropDevice));
+    }
+    libraryUi->overviewCropTag->setText(cropDesc);
+    libraryUi->overviewStartupTag->setText(entry.checkOnStartup ? tr("启动检查") : QString{});
+
+    // KPI 1: 素材规模
+    const qint64 total = summary.contains("total") ? summary["total"].toInteger() : stats["total"].toInteger(-1);
+    libraryUi->kpiTotalValue->setText(total >= 0 ? tr("%L1 张").arg(total) : QStringLiteral("—"));
+    libraryUi->kpiBytesSub->setText(hasCheck && check.contains("bytes")
+        ? locale.formattedDataSize(check["bytes"].toInteger()) : QStringLiteral("—"));
+
+    // KPI 2: 色彩覆盖 & Color Glance
+    const auto colors = stats["colors"].toObject();
+    const auto hue = colors["hue"].toArray();
+    const auto hueLightness = colors["hueLightness"].toArray();
+    const auto grayLightness = colors["grayLightness"].toArray();
+    const bool validColors = hue.size() == 24 && hueLightness.size() == 24 * 8 && grayLightness.size() == 8;
+
+    std::array<qint64, 13> groupCounts{};
+    QStringList groupNames;
+    for (const auto &g : kLibraryHueGroups)
+    {
+        groupNames << tr(g.name);
+    }
+    int coveredCells = 0;
+    if (validColors)
+    {
+        for (int row = 0; row < 13; ++row)
+        {
+            const auto &group = kLibraryHueGroups[row];
+            qint64 pop = group.bins ? 0 : colors["gray"].toInteger();
+            for (int b = 0; b < group.bins; ++b)
+            {
+                pop += hue.at((group.first + b) % 24).toInteger();
+            }
+            groupCounts[row] = pop;
+            for (int band = 0; band < 8; ++band)
+            {
+                qint64 cell = group.bins ? 0 : grayLightness.at(band).toInteger();
+                for (int b = 0; b < group.bins; ++b)
+                {
+                    cell += hueLightness.at(((group.first + b) % 24) * 8 + band).toInteger();
+                }
+                if (cell > 0)
+                {
+                    ++coveredCells;
+                }
+            }
+        }
+    }
+    overviewHueRibbon->setCounts(groupCounts, groupNames);
+
+    clearLayout(libraryUi->overviewGapBadgesLayout);
+    QStringList gapTexts;
+    for (const auto &v : stats["coverageGaps"].toArray())
+    {
+        const QString g = gapLabel(v.toString());
+        if (!g.isEmpty())
+        {
+            gapTexts << g;
+            auto *pill = new QLabel(g, libraryUi->overviewGapBadgesHost);
+            pill->setProperty("gapPill", true);
+            libraryUi->overviewGapBadgesLayout->addWidget(pill);
+        }
+    }
+    if (validColors)
+    {
+        libraryUi->kpiCoverageValue->setText(QStringLiteral("%1 / 104").arg(coveredCells));
+        libraryUi->kpiCoverageSub->setText(gapTexts.isEmpty() ? tr("均衡") : gapTexts.join(QStringLiteral(" · ")));
+        libraryUi->kpiCoverageSub->setStyleSheet(gapTexts.isEmpty()
+            ? QStringLiteral("color: #129E68; font-size: 12px;")
+            : QStringLiteral("color: #e3b341; font-size: 12px;"));
+    }
+    else
+    {
+        libraryUi->kpiCoverageValue->setText(QStringLiteral("—"));
+        libraryUi->kpiCoverageSub->setText(QStringLiteral("—"));
+        libraryUi->kpiCoverageSub->setStyleSheet(QString{});
+    }
+
+    // Lightness bar (from health if present, else from stats brightness)
+    double darkPct = 0, midPct = 0, brightPct = 0;
+    bool hasTone = false;
+    if (!health.isEmpty() && health.contains("brightness"))
+    {
+        const auto br = health["brightness"].toObject();
+        darkPct = br["darkPct"].toDouble();
+        midPct = br["midPct"].toDouble();
+        brightPct = br["brightPct"].toDouble();
+        hasTone = true;
+    }
+    else if (!stats.isEmpty() && stats["total"].toInteger() > 0)
+    {
+        const auto br = stats["brightness"].toObject();
+        const double denom = double(stats["total"].toInteger());
+        darkPct = 100.0 * br["dark"].toInteger() / denom;
+        midPct = 100.0 * br["mid"].toInteger() / denom;
+        brightPct = 100.0 * br["bright"].toInteger() / denom;
+        hasTone = true;
+    }
+    overviewToneBar->setFractions(darkPct, midPct, brightPct);
+    libraryUi->overviewToneSummary->setText(hasTone
+        ? tr("暗 %1% · 中 %2% · 亮 %3%")
+            .arg(locale.toString(darkPct, 'f', 1), locale.toString(midPct, 'f', 1), locale.toString(brightPct, 'f', 1))
+        : QStringLiteral("—"));
+    if (!stats.isEmpty() && stats.contains("lab"))
+    {
+        const auto lab = stats["lab"].toObject();
+        libraryUi->overviewLRangeLabel->setText(QStringLiteral("L* %1–%2")
+            .arg(locale.toString(lab["minL"].toDouble() * 100.0 / 255.0, 'f', 1),
+                 locale.toString(lab["maxL"].toDouble() * 100.0 / 255.0, 'f', 1)));
+    }
+    else
+    {
+        libraryUi->overviewLRangeLabel->clear();
+    }
+
+    // KPI 3: 使用率
+    if (!health.isEmpty() && health.contains("usage"))
+    {
+        const auto usage = health["usage"].toObject();
+        const auto hotspot = health["hotspot"].toObject();
+        libraryUi->kpiUsageValue->setText(QStringLiteral("%1%").arg(locale.toString(usage["usedPct"].toDouble(), 'f', 1)));
+        libraryUi->kpiHotspotSub->setText(tr("Top 1% 占 %1%").arg(locale.toString(hotspot["topHotspotTilePct"].toDouble(), 'f', 1)));
+    }
+    else
+    {
+        libraryUi->kpiUsageValue->setText(QStringLiteral("—"));
+        libraryUi->kpiHotspotSub->setText(tr("未检查"));
+    }
+
+    // KPI 4: 完整性 & Health Section
+    if (hasCheck)
+    {
+        const bool ok = check["ok"].toBool();
+        const auto time = QDateTime::fromString(check["at"].toString(), Qt::ISODate).toLocalTime();
+        libraryUi->kpiHealthValue->setText(ok ? tr("正常") : tr("有异常"));
+        libraryUi->kpiHealthValue->setStyleSheet(ok
+            ? QStringLiteral("color: #129E68; font-size: 18px; font-weight: 600;")
+            : QStringLiteral("color: #e3b341; font-size: 18px; font-weight: 600;"));
+        libraryUi->kpiCheckedAtSub->setText(locale.toString(time, QLocale::ShortFormat));
+
+        const qint64 missing = health["missingFiles"].toInteger();
+        const qint64 unreadable = health["unreadableFiles"].toInteger();
+        const qint64 corrupt = health["corruptImages"].toInteger();
+        const qint64 invalid = health["invalidFeatures"].toInteger();
+        const bool hasIssues = (missing + unreadable + corrupt + invalid) > 0;
+
+        libraryUi->overviewPurgeButton->setVisible(missing > 0);
+        libraryUi->healthStatusStrip->setVisible(!hasIssues);
+        libraryUi->healthIssueGrid->setVisible(hasIssues);
+        if (!hasIssues)
+        {
+            libraryUi->healthStatusStrip->setText(tr("<span style=\"color:#129E68;\">●</span> 0 缺失 · 0 不可读 · 0 损坏 · 0 无效特征"));
+            libraryUi->healthStatusStrip->setTextFormat(Qt::RichText);
+            libraryUi->healthStatusStrip->setStyleSheet(QStringLiteral("color: #9a9a9a; font-size: 12px;"));
+        }
+        else
+        {
+            const auto setMetric = [&](QLabel *lbl, qint64 val)
+            {
+                lbl->setText(locale.toString(val));
+                lbl->setStyleSheet(val > 0
+                    ? QStringLiteral("color: #f85149; font-size: 15px; font-weight: bold;")
+                    : QStringLiteral("color: #e3e3e3; font-size: 15px; font-weight: bold;"));
+            };
+            setMetric(libraryUi->healthMissingCount, missing);
+            setMetric(libraryUi->healthUnreadableCount, unreadable);
+            setMetric(libraryUi->healthCorruptCount, corrupt);
+            setMetric(libraryUi->healthInvalidCount, invalid);
+        }
+
+        clearLayout(libraryUi->healthWarningsLayout);
+        const auto warnings = health["warnings"].toArray();
+        const auto recs = health["recommendations"].toArray();
+        const int minRowH = qMax(18, libraryUi->healthWarningsContainer->fontMetrics().lineSpacing() + 2);
+        for (const auto &w : warnings)
+        {
+            auto *lbl = new QLabel(QStringLiteral("▲ ") + localizeHealthMessage(w.toString()), libraryUi->healthWarningsContainer);
+            lbl->setWordWrap(true);
+            lbl->setMinimumHeight(minRowH);
+            lbl->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
+            lbl->setStyleSheet(QStringLiteral("color: #e3b341; font-size: 12px;"));
+            libraryUi->healthWarningsLayout->addWidget(lbl);
+        }
+        for (const auto &r : recs)
+        {
+            auto *lbl = new QLabel(QStringLiteral("• ") + localizeHealthMessage(r.toString()), libraryUi->healthWarningsContainer);
+            lbl->setWordWrap(true);
+            lbl->setMinimumHeight(minRowH);
+            lbl->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
+            lbl->setStyleSheet(QStringLiteral("color: #a4a4a4; font-size: 12px;"));
+            libraryUi->healthWarningsLayout->addWidget(lbl);
+        }
+        libraryUi->healthWarningsContainer->setVisible(!warnings.isEmpty() || !recs.isEmpty());
+        libraryUi->healthWarningsContainer->updateGeometry();
+        libraryUi->overviewHealthCard->updateGeometry();
+        libraryUi->overviewScrollContent->adjustSize();
+    }
+    else
+    {
+        libraryUi->kpiHealthValue->setText(tr("未检查"));
+        libraryUi->kpiHealthValue->setStyleSheet(QStringLiteral("color: #a0a0a0; font-size: 18px; font-weight: bold;"));
+        libraryUi->kpiCheckedAtSub->setText(QStringLiteral("—"));
+        libraryUi->overviewPurgeButton->setVisible(false);
+        libraryUi->healthIssueGrid->setVisible(false);
+        libraryUi->healthWarningsContainer->setVisible(false);
+        libraryUi->healthStatusStrip->setVisible(true);
+        libraryUi->healthStatusStrip->setTextFormat(Qt::PlainText);
+        libraryUi->healthStatusStrip->setText(tr("尚未执行完整性检查"));
+        libraryUi->healthStatusStrip->setStyleSheet(QStringLiteral("color: #9a9a9a;"));
+    }
 }
 
 void MainWindow::updateLibraryActions()
 {
-    const auto *entry = libraries.find(selection(libraryUi->libraryList));
-    const bool enabled = entry && !busy();
-    const bool management = libraryUi->libraryViews->currentWidget() == libraryUi->libraryOverview;
-    libraryUi->libraryOpenButton->setEnabled(enabled && QFileInfo(entry->root).isDir());
-    libraryUi->libraryDefaultButton->setEnabled(enabled && management && entry->id != libraries.defaultId() &&
-        !libraryDatabaseAt(entry->root, entry->managed).isEmpty() && !librarySummaries.value(entry->id).contains("error"));
-    libraryUi->libraryRemoveButton->setEnabled(enabled && management);
-    libraryUi->librarySettingsButton->setEnabled(enabled && management);
-    libraryUi->libraryAppendButton->setEnabled(enabled && management && !entry->managed &&
-        !libraryDatabaseAt(entry->root, false).isEmpty());
-    libraryUi->librarySyncButton->setEnabled(enabled && management && entry->managed && !entry->source.isEmpty());
-    libraryUi->libraryNewButton->setEnabled(!busy() && management);
-    libraryUi->libraryImportButton->setEnabled(!busy() && management);
-    const bool available = enabled && !libraryDatabaseAt(entry->root, entry->managed).isEmpty();
-    libraryUi->normalizeImagesButton->setEnabled(!busy());
-    libraryUi->libraryMaterialsButton->setEnabled(available);
-    libraryUi->libraryStitchButton->setEnabled(available);
-    libraryUi->libraryPurgeButton->setEnabled(available);
-    libraryUi->libraryReportButton->setEnabled(available && management);
-    libraryUi->libraryCheckButton->setEnabled(available);
+    const bool isBusy = busy();
+    const auto *entry = libraries.find(selectedLibraryId);
+    const bool hasEntry = entry != nullptr;
+    const QString db = hasEntry ? libraryDatabaseAt(entry->root, entry->managed) : QString{};
+    const bool available = hasEntry && !db.isEmpty();
+
+    libraryUi->libraryNewButton->setEnabled(!isBusy);
+    libraryUi->libraryImportButton->setEnabled(!isBusy);
+    libraryUi->emptyNewButton->setEnabled(!isBusy);
+    libraryUi->emptyImportButton->setEnabled(!isBusy);
+    ui->normalizeImagesButton->setEnabled(!isBusy);
+
+    if (hasEntry)
+    {
+        const bool canPrimary = entry->managed ? !entry->source.isEmpty() : available;
+        libraryUi->detailPrimaryAction->setEnabled(!isBusy && canPrimary);
+        libraryUi->detailOpenDirButton->setEnabled(!isBusy && QFileInfo(entry->root).isDir());
+        libraryUi->checkSplitButton->setEnabled(!isBusy && available);
+        libraryUi->checkDropButton->setEnabled(!isBusy && available);
+        libraryUi->overviewPurgeButton->setEnabled(!isBusy && available);
+        libraryUi->unavailableRemoveButton->setEnabled(!isBusy);
+        libraryUi->unavailableSettingsButton->setEnabled(!isBusy);
+    }
+    if (libraryMaterialsWidget) libraryMaterialsWidget->setBusy(isBusy);
+    if (librarySettingsWidget) librarySettingsWidget->setBusy(isBusy);
+}
+
+void MainWindow::setDefaultLibraryById(const QString &id)
+{
+    if (busy() || id == libraries.defaultId())
+    {
+        return;
+    }
+    if (const auto *entry = libraries.find(id))
+    {
+        const auto copy = *entry;
+        libraryUi->libraryFeedback->setText(libraries.store(copy, true)
+            ? tr("已将“%1”设为默认图库。").arg(copy.name)
+            : tr("无法将“%1”设为默认图库。\n%2").arg(copy.name, libraries.error()));
+        refreshLibraryPage(id);
+    }
+}
+
+void MainWindow::openLibraryDirectoryById(const QString &id)
+{
+    if (const auto *entry = libraries.find(id))
+    {
+        const auto database = libraryDatabaseAt(entry->root, entry->managed);
+        const auto directory = database.isEmpty() ? entry->root : QFileInfo(database).absolutePath();
+        if (!QDesktopServices::openUrl(QUrl::fromLocalFile(directory)))
+        {
+            libraryUi->libraryFeedback->setText(
+                tr("系统无法打开图库“%1”的目录“%2”。").arg(entry->name, displayPath(directory)));
+        }
+    }
+}
+
+void MainWindow::removeLibraryById(const QString &id)
+{
+    if (busy())
+    {
+        return;
+    }
+    const auto *entry = libraries.find(id);
+    if (!entry)
+    {
+        return;
+    }
+    const auto name = entry->name;
+    if (QMessageBox::question(libraryWindow, tr("移除图库"),
+            tr("从列表移除“%1”？图库文件会保留。").arg(name),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+    {
+        return;
+    }
+    if (libraries.remove(id))
+    {
+        cancelStartupLibraryCheck(id);
+        if (const auto taskId = libraryThumbTasks.take(id))
+        {
+            tasks.cancel(taskId);
+        }
+        libraryThumbs.remove(id);
+        librarySummaries.remove(id);
+        libraryReports.remove(id);
+        if (selectedLibraryId == id)
+        {
+            selectedLibraryId.clear();
+            if (librarySettingsWidget)
+            {
+                librarySettingsWidget->resetToLoaded();
+            }
+        }
+        libraryUi->libraryFeedback->setText(tr("已移除图库。"));
+    }
+    else
+    {
+        libraryUi->libraryFeedback->setText(tr("无法移除图库“%1”。\n%2").arg(name, libraries.error()));
+    }
+    refreshLibraryPage();
+}
+
+void MainWindow::showLibraryCardMenu(const QString &id, const QPoint &globalPos)
+{
+    const auto *entry = libraries.find(id);
+    if (!entry)
+    {
+        return;
+    }
+    const auto db = libraryDatabaseAt(entry->root, entry->managed);
+    const bool available = !db.isEmpty();
+    const bool isBusy = busy();
+    const bool isDefault = entry->id == libraries.defaultId();
+
+    QMenu menu(libraryWindow);
+    auto *primaryAct = menu.addAction(entry->managed ? library_icons::sync() : library_icons::append(),
+                                      entry->managed ? tr("同步来源") : tr("追加素材…"));
+    primaryAct->setEnabled(!isBusy && (entry->managed ? !entry->source.isEmpty() : available));
+    auto *defaultAct = menu.addAction(library_icons::pin(isDefault), tr("设为默认"));
+    defaultAct->setEnabled(!isBusy && available && !isDefault && !librarySummaries.value(id).contains("error"));
+    auto *openAct = menu.addAction(library_icons::folder(), tr("打开目录"));
+    openAct->setEnabled(!isBusy && QFileInfo(entry->root).isDir());
+    menu.addSeparator();
+    auto *checkBasicAct = menu.addAction(tr("普通完整性检查"));
+    checkBasicAct->setEnabled(!isBusy && available);
+    auto *checkDeepAct = menu.addAction(tr("深度完整性检查"));
+    checkDeepAct->setEnabled(!isBusy && available);
+    auto *purgeAct = menu.addAction(tr("清理缺失记录…"));
+    purgeAct->setEnabled(!isBusy && available);
+    auto *stitchAct = menu.addAction(tr("拼接预览与导出"));
+    stitchAct->setEnabled(available);
+    menu.addSeparator();
+    auto *settingsAct = menu.addAction(library_icons::gear(), tr("图库设置"));
+    settingsAct->setEnabled(!isBusy);
+    auto *removeAct = menu.addAction(tr("从列表移除…"));
+    removeAct->setEnabled(!isBusy);
+
+    connect(primaryAct, &QAction::triggered, this, [this, id]
+    {
+        selectLibrary(id);
+        if (const auto *e = libraries.find(id))
+        {
+            if (e->managed) syncLibrary();
+            else appendLibrary();
+        }
+    });
+    connect(defaultAct, &QAction::triggered, this, [this, id] { setDefaultLibraryById(id); });
+    connect(openAct, &QAction::triggered, this, [this, id] { openLibraryDirectoryById(id); });
+    connect(checkBasicAct, &QAction::triggered, this, [this, id] { selectLibrary(id); setLibraryTab(0); checkSelectedLibrary(false); });
+    connect(checkDeepAct, &QAction::triggered, this, [this, id] { selectLibrary(id); setLibraryTab(0); checkSelectedLibrary(true); });
+    connect(purgeAct, &QAction::triggered, this, [this, id] { selectLibrary(id); purgeLibraryRecords(); });
+    connect(stitchAct, &QAction::triggered, this, [this, id] { selectLibrary(id); setLibraryTab(3); });
+    connect(settingsAct, &QAction::triggered, this, [this, id] { selectLibrary(id); setLibraryTab(4); });
+    connect(removeAct, &QAction::triggered, this, [this, id] { removeLibraryById(id); });
+    menu.exec(globalPos);
 }
 
 void MainWindow::loadLibrarySummaries()
@@ -263,6 +1086,137 @@ void MainWindow::loadLibrarySummaries()
             return;
         }
     }
+}
+
+void MainWindow::loadLibraryThumbnails()
+{
+    for (const auto &entry : libraries.entries())
+    {
+        const auto db = libraryDatabaseAt(entry.root, entry.managed);
+        if (db.isEmpty() || libraryThumbTasks.contains(entry.id))
+        {
+            continue;
+        }
+        const auto stamp = libraryStamp(db);
+        if (const auto it = libraryThumbs.constFind(entry.id); it != libraryThumbs.cend() && it->stamp == stamp)
+        {
+            continue;
+        }
+        const QString id = entry.id;
+        const std::string dbStd = db.toStdString();
+        auto pixels = std::make_shared<cv::Mat>();
+        const QPointer<MainWindow> self(this);
+        const quint64 taskId = tasks.submit([dbStd, pixels](auto &, auto &runtime)
+        {
+            mosaicraft::LibraryStitchLayout layout;
+            const auto plan = mosaicraft::planLibraryStitch(dbStd, {"16:9", 0}, layout);
+            if (!plan.ok || layout.columns <= 0 || layout.rows <= 0)
+            {
+                return plan;
+            }
+            *pixels = mosaicraft::renderLibraryStitchPreview(layout, cv::Rect(0, 0, layout.columns, layout.rows), 560, &runtime);
+            return mosaicraft::ServiceResult::success();
+        }, [self, id, stamp, pixels](quint64 finishedId, DesktopTaskResult result)
+        {
+            if (!self || self->libraryThumbTasks.value(id) != finishedId)
+            {
+                return;
+            }
+            self->libraryThumbTasks.remove(id);
+            if (!std::get<mosaicraft::ServiceResult>(result).ok || pixels->empty())
+            {
+                return;
+            }
+            const QImage img = QImage(pixels->data, pixels->cols, pixels->rows, pixels->step, QImage::Format_BGR888).copy();
+            const QPixmap px = QPixmap::fromImage(img);
+            self->libraryThumbs.insert(id, {stamp, px});
+            if (auto *card = self->libraryCards.value(id))
+            {
+                card->setThumbnail(px);
+            }
+            if (auto *mini = self->libraryMiniButtons.value(id))
+            {
+                mini->setThumbnail(px);
+            }
+            if (self->selectedLibraryId == id && self->overviewStitchCanvas)
+            {
+                self->overviewStitchCanvas->setPixmap(px);
+            }
+        }, {}, {}, true);
+        libraryThumbTasks.insert(id, taskId);
+    }
+}
+
+void MainWindow::requestLibraryReport(bool foreground)
+{
+    const auto *entry = libraries.find(selectedLibraryId);
+    if (!entry)
+    {
+        return;
+    }
+    const auto database = libraryDatabaseAt(entry->root, entry->managed);
+    if (database.isEmpty())
+    {
+        return;
+    }
+    const int neutralChroma = libraryUi->reportNeutralChromaSlider->value();
+    const auto stamp = libraryStamp(database);
+    const auto cached = libraryReports.value(entry->id);
+    const int cachedChroma = cached["stats"].toObject()["colors"].toObject()["neutralChroma"].toInt(-1);
+    if (cached["stamp"] == stamp && cachedChroma == neutralChroma)
+    {
+        renderLibraryOverview(*entry, cached["stats"].toObject());
+        renderLibraryReport(*entry, cached["stats"].toObject());
+        return;
+    }
+    if (foreground)
+    {
+        tasks.cancel(libraryReportTask);
+        libraryReportTask = 0;
+        mosaicraft::DatabaseRequest read;
+        read.neutralChroma = neutralChroma;
+        runLibraryTask("report-library", libraryReadRequest(database), tr("正在统计图库覆盖…"), *entry, false, read);
+        return;
+    }
+    tasks.cancel(libraryReportTask);
+    const QString id = entry->id;
+    const std::string dbStd = database.toStdString();
+    const QPointer<MainWindow> self(this);
+    libraryReportTask = tasks.submit([dbStd, neutralChroma](auto &, auto &runtime)
+    {
+        mosaicraft::DatabaseRequest req;
+        req.dbPath = dbStd;
+        req.neutralChroma = neutralChroma;
+        auto res = mosaicraft::DatabaseService().stats(req, &runtime);
+        QJsonObject data;
+        if (res.status.ok)
+        {
+            data = QJsonDocument::fromJson(QByteArray::fromStdString(
+                mosaicraft::databaseStatsToJson(res.stats).dump())).object();
+        }
+        return DesktopToolResult{std::move(res.status), std::move(data)};
+    }, [self, id, stamp](quint64 finishedId, DesktopTaskResult result)
+    {
+        if (!self || self->libraryReportTask != finishedId)
+        {
+            return;
+        }
+        self->libraryReportTask = 0;
+        const auto &tool = std::get<DesktopToolResult>(result);
+        if (!tool.status.ok || tool.data.isEmpty())
+        {
+            return;
+        }
+        self->libraryReports.insert(id, {{"stamp", stamp}, {"stats", tool.data}});
+        if (self->selectedLibraryId == id)
+        {
+            if (const auto *current = self->libraries.find(id))
+            {
+                self->renderLibraryOverview(*current, tool.data);
+                self->renderLibraryReport(*current, tool.data);
+            }
+        }
+    }, {}, {}, true);
 }
 
 void MainWindow::importLibrary()
@@ -326,6 +1280,8 @@ void MainWindow::finishLibraryTask(const JobState &task, const mosaicraft::Deskt
             appendLog(notice);
             refreshLibraryPage(entry.id);
             loadLibrarySummaries();
+            loadLibraryThumbnails();
+            requestLibraryReport(false);
         }
         else
         {
@@ -341,10 +1297,16 @@ void MainWindow::finishLibraryTask(const JobState &task, const mosaicraft::Deskt
         const bool changed = appended || result.rebuilt.value_or(false);
         if (changed)
         {
-            // Append recovery can change paths even when processing new files fails.
             invalidateLibraryPreviews(entry.root);
             librarySummaries.remove(entry.id);
             libraryReports.remove(entry.id);
+            libraryThumbs.remove(entry.id);
+            if (const auto thumbTask = libraryThumbTasks.take(entry.id))
+            {
+                tasks.cancel(thumbTask);
+            }
+            if (libraryMaterialsWidget) libraryMaterialsWidget->invalidate();
+            if (libraryStitchWidget) libraryStitchWidget->invalidate();
             if (!entry.check.isEmpty())
             {
                 auto updated = entry;
@@ -354,7 +1316,6 @@ void MainWindow::finishLibraryTask(const JobState &task, const mosaicraft::Deskt
                     appendLog(tr("无法清除图库“%1”的旧检查记录。\n%2").arg(entry.name, libraries.error()));
                 }
             }
-            libraryUi->libraryViews->setCurrentWidget(libraryUi->libraryOverview);
         }
         if (ok)
         {
@@ -369,6 +1330,8 @@ void MainWindow::finishLibraryTask(const JobState &task, const mosaicraft::Deskt
         if (changed && !task.cancelRequested)
         {
             loadLibrarySummaries();
+            loadLibraryThumbnails();
+            requestLibraryReport(false);
         }
     }
     else if (operation == "report-library")
@@ -378,6 +1341,7 @@ void MainWindow::finishLibraryTask(const JobState &task, const mosaicraft::Deskt
             const auto stats = QJsonDocument::fromJson(QByteArray::fromStdString(
                 mosaicraft::databaseStatsToJson(*result.stats).dump())).object();
             libraryReports.insert(entry.id, {{"stamp", libraryStamp(task.destination)}, {"stats", stats}});
+            renderLibraryOverview(entry, stats);
             renderLibraryReport(entry, stats);
             libraryUi->libraryFeedback->clear();
         }
@@ -413,8 +1377,8 @@ void MainWindow::finishLibraryTask(const JobState &task, const mosaicraft::Deskt
     updateLibraryActions();
 }
 
-QString MainWindow::saveLibraryCheck(const QString &id, const QString &database, bool ok, const mosaicraft::DesktopLibraryResult &result,
-                                    const QString &message)
+QString MainWindow::saveLibraryCheck(const QString &id, const QString &database, bool ok,
+                                     const mosaicraft::DesktopLibraryResult &result, const QString &message)
 {
     const auto *entry = libraries.find(id);
     if (!entry)
@@ -451,11 +1415,6 @@ QString MainWindow::saveLibraryCheck(const QString &id, const QString &database,
     {
         refreshLibraryPage();
     }
-    if (saved && selection(libraryUi->libraryList) == id && libraryReports.contains(id) &&
-        libraryUi->libraryViews->currentWidget() == libraryUi->libraryReportPage)
-    {
-        renderLibraryReport(checked, libraryReports.value(id)["stats"].toObject());
-    }
     if (!saved)
     {
         return tr("已检查图库“%1”，但检查结果未保存。\n%2").arg(checked.name, libraries.error());
@@ -464,7 +1423,7 @@ QString MainWindow::saveLibraryCheck(const QString &id, const QString &database,
     {
         return tr("图库完整性检查通过。");
     }
-    return tr("图库“%1”发现完整性异常。缺失文件 %L2 个，无法读取 %L3 个，损坏图像 %L4 张，无效特征 %L5 条。详情见图库报告。")
+    return tr("图库“%1”发现完整性异常。缺失文件 %L2 个，无法读取 %L3 个，损坏图像 %L4 张，无效特征 %L5 条。")
         .arg(checked.name).arg(health["missingFiles"].toInteger()).arg(health["unreadableFiles"].toInteger())
         .arg(health["corruptImages"].toInteger()).arg(health["invalidFeatures"].toInteger());
 }
@@ -488,9 +1447,13 @@ void MainWindow::createLibrary()
 
 void MainWindow::normalizeLibraryImages()
 {
+    if (busy())
+    {
+        return;
+    }
     LibraryEntry entry;
     bool makeDefault = false;
-    if (!editLibraryEntry(libraryWindow, entry, true, makeDefault, deviceProbe(), true))
+    if (!editLibraryEntry(this, entry, true, makeDefault, deviceProbe(), true))
     {
         return;
     }
@@ -502,7 +1465,7 @@ void MainWindow::normalizeLibraryImages()
 void MainWindow::runNormalization(mosaicraft::BuildRequest request, const LibraryEntry &entry)
 {
     auto record = buildTaskRecord("normalize-library", request, entry);
-    runToolTask(true, tr("正在归一化图片…"), [request = std::move(request)](auto &, auto &runtime) mutable
+    runToolTask(false, tr("正在归一化图片…"), [request = std::move(request)](auto &, auto &runtime) mutable
     {
         mosaicraft::OutputPublication output(request.outputDir, true, false, {request.inputDir});
         request.outputDir = output.workPath();
@@ -514,7 +1477,16 @@ void MainWindow::runNormalization(mosaicraft::BuildRequest request, const Librar
         return DesktopToolResult{std::move(status), {}};
     }, [this, directory = entry.root](const DesktopToolResult &)
     {
-        libraryUi->libraryFeedback->setText(tr("图片归一化完成。输出目录为“%1”。").arg(displayPath(directory)));
+        const QString notice = tr("图片归一化完成。输出目录为“%1”。").arg(displayPath(directory));
+        appendLog(notice);
+        if (libraryWindow->isVisible())
+        {
+            libraryUi->libraryFeedback->setText(notice);
+        }
+        else
+        {
+            QMessageBox::information(this, tr("批量图片归一化"), notice);
+        }
     }, std::move(record));
 }
 
@@ -563,7 +1535,8 @@ void MainWindow::restoreLibraryParameters(const QString &type, mosaicraft::Build
                      QString::fromStdString(cropModeName(request.cropMode)),
                      QString::fromStdString(cropDeviceName(request.cropDevice.value_or(CropDevice::Auto)))};
     bool makeDefault = false;
-    if (!editLibraryEntry(libraryWindow, entry, true, makeDefault, deviceProbe(), request.normalizeOnly))
+    QWidget *parent = request.normalizeOnly ? static_cast<QWidget *>(this) : static_cast<QWidget *>(libraryWindow);
+    if (!editLibraryEntry(parent, entry, true, makeDefault, deviceProbe(), request.normalizeOnly))
     {
         return;
     }
@@ -592,42 +1565,45 @@ void MainWindow::restoreLibraryParameters(const QString &type, mosaicraft::Build
 
 void MainWindow::editLibrary()
 {
-    const auto *entry = libraries.find(selection(libraryUi->libraryList));
-    if (!entry)
+    if (!libraries.find(selectedLibraryId))
     {
         return;
     }
-    auto edited = *entry;
-    const auto summary = librarySummaries.value(edited.id);
-    if (edited.managed && edited.source.isEmpty() && summary.contains("width"))
+    setLibraryTab(4);
+}
+
+bool MainWindow::saveLibrarySettings(const LibraryEntry &edited)
+{
+    const auto *current = libraries.find(edited.id);
+    if (!current)
     {
-        edited.options.size = {summary["width"].toInt(), summary["height"].toInt()};
+        refreshLibraryPage();
+        return false;
     }
-    bool makeDefault = false;
-    if (editLibraryEntry(libraryWindow, edited, false, makeDefault, deviceProbe()))
+    auto updated = edited;
+    // Keep a check that completed while editing settings.
+    updated.check = current->check;
+    const bool saved = libraries.store(updated);
+    if (saved && !updated.checkOnStartup)
     {
-        const auto *current = libraries.find(edited.id);
-        if (!current)
-        {
-            refreshLibraryPage();
-            return;
-        }
-        // Keep a check that completed while the settings dialog was open.
-        edited.check = current->check;
-        const auto saved = libraries.store(edited);
-        if (saved && !edited.checkOnStartup)
-        {
-            cancelStartupLibraryCheck(edited.id);
-        }
-        libraryUi->libraryFeedback->setText(saved ? tr("图库设置已保存。")
-            : tr("无法保存图库“%1”的设置。\n%2").arg(edited.name, libraries.error()));
-        refreshLibraryPage(edited.id);
+        cancelStartupLibraryCheck(updated.id);
     }
+    libraryUi->libraryFeedback->setText(saved ? tr("图库设置已保存。")
+        : tr("无法保存图库“%1”的设置。\n%2").arg(updated.name, libraries.error()));
+    if (saved && librarySettingsWidget)
+    {
+        const auto summary = librarySummaries.value(updated.id);
+        const QSize fallbackSize = summary.contains("width")
+            ? QSize(summary["width"].toInt(), summary["height"].toInt()) : QSize{};
+        librarySettingsWidget->setEntry(updated, fallbackSize);
+    }
+    refreshLibraryPage(updated.id);
+    return saved;
 }
 
 void MainWindow::appendLibrary()
 {
-    const auto *entry = libraries.find(selection(libraryUi->libraryList));
+    const auto *entry = libraries.find(selectedLibraryId);
     if (!entry || entry->managed)
     {
         return;
@@ -647,7 +1623,7 @@ void MainWindow::appendLibrary()
 
 void MainWindow::syncLibrary()
 {
-    const auto *entry = libraries.find(selection(libraryUi->libraryList));
+    const auto *entry = libraries.find(selectedLibraryId);
     if (!entry || !entry->managed)
     {
         return;
@@ -744,7 +1720,7 @@ QString MainWindow::libraryFailure(const mosaicraft::ServiceResult &result, cons
 }
 
 QString MainWindow::libraryTaskFailure(const QString &operation, const LibraryEntry &entry, const QString &database,
-                                      const QString &reason) const
+                                       const QString &reason) const
 {
     const QPair<QString, QString> actions[] =
     {
@@ -801,57 +1777,27 @@ QString MainWindow::libraryDatabaseUnavailable(const LibraryEntry &entry) const
     return tr("图库目录中找不到可用的数据库“%1”。").arg(displayPath(QDir(entry.root).filePath(databaseFile)));
 }
 
-void MainWindow::checkSelectedLibrary()
+void MainWindow::checkSelectedLibrary(bool deep)
 {
-    if (const auto *entry = libraries.find(selection(libraryUi->libraryList)))
+    if (const auto *entry = libraries.find(selectedLibraryId))
     {
         const auto database = libraryDatabaseAt(entry->root, entry->managed);
         if (!database.isEmpty())
         {
-            QMessageBox mode(QMessageBox::Question, tr("图库完整性检查"),
-                tr("深度检查会解码图片并验证已记录的像素摘要。"),
-                QMessageBox::Cancel, libraryWindow);
-            auto *basic = mode.addButton(tr("普通检查"), QMessageBox::AcceptRole);
-            auto *deep = mode.addButton(tr("深度检查"), QMessageBox::ActionRole);
-            mode.setDefaultButton(basic);
-            mode.exec();
-            if (mode.clickedButton() == basic || mode.clickedButton() == deep)
-            {
-                mosaicraft::DatabaseRequest read;
-                read.deep = mode.clickedButton() == deep;
-                runLibraryTask("check-library", libraryReadRequest(database, entry->root),
-                               tr("正在检查图库文件和特征…"), *entry, false, read);
-            }
+            mosaicraft::DatabaseRequest read;
+            read.deep = deep;
+            runLibraryTask("check-library", libraryReadRequest(database, entry->root),
+                           tr("正在检查图库文件和特征…"), *entry, false, read);
         }
     }
 }
 
 void MainWindow::showLibraryReport()
 {
-    if (const auto *entry = libraries.find(selection(libraryUi->libraryList)))
+    if (!libraries.find(selectedLibraryId))
     {
-        const auto database = libraryDatabaseAt(entry->root, entry->managed);
-        if (database.isEmpty())
-        {
-            return;
-        }
-        const auto cached = libraryReports.value(entry->id);
-        const auto saved = cached["stats"].toObject()["colors"].toObject()["neutralChroma"];
-        const int previous = saved.toInt(mosaicraft::ColorDistribution::defaultNeutralChroma);
-        bool accepted = false;
-        mosaicraft::DatabaseRequest read;
-        read.neutralChroma = QInputDialog::getInt(libraryWindow, tr("图库报告"), tr("中性色阈值"), previous,
-            mosaicraft::ColorDistribution::minNeutralChroma, mosaicraft::ColorDistribution::chromaLimits[0], 1, &accepted);
-        if (!accepted)
-        {
-            return;
-        }
-        if (cached["stamp"] == libraryStamp(database) && read.neutralChroma == previous)
-        {
-            renderLibraryReport(*entry, cached["stats"].toObject());
-            updateLibraryActions();
-            return;
-        }
-        runLibraryTask("report-library", libraryReadRequest(database), tr("正在统计图库覆盖…"), *entry, false, read);
+        return;
     }
+    setLibraryTab(2);
+    requestLibraryReport(true);
 }
