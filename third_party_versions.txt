@@ -1,33 +1,35 @@
 # Mosaicraft 第三方依赖版本追踪
-# 更新方法：下载对应版本的单头文件覆盖本地路径
+# 以 vcpkg 锁定、SDK 清单及各源码引用为准。每周检查见 GitHub Actions 的 Dependency updates。
 # ============================================================
 
 # 原生依赖由 vcpkg.json 固定，三个自定义 triplet 仅构建 Release 动态库。
-vcpkg        a0400024711b283056538ac19ced80b91a83c24c  https://github.com/microsoft/vcpkg
+vcpkg        c555ddb088e4d4f0c8769ad606e54946a71f49de  https://github.com/microsoft/vcpkg
+vcpkg-tool   2026-11-30  https://github.com/microsoft/vcpkg-tool
 OpenCV       5.1.0     https://github.com/opencv/opencv; commit and SHA-512 in cmake/ports/opencv5
                        core/imgproc/imgcodecs; optional dnn/objdetect for smart crop
 opencv_contrib 5.1.0    https://github.com/opencv/opencv_contrib; cudev for CUDA DNN
-libjpeg-turbo 3.1.4.1
-libjxl       0.11.2    https://github.com/libjxl/libjxl
-libavif      1.4.2     https://github.com/AOMediaCodec/libavif; libaom encoder
-libpng       1.6.58
-libwebp      1.6.0#2
-libtiff      4.7.1      JPEG/LZMA/ZIP
-liblzma      5.8.3
-zlib         1.3.2#1
-SQLite       3.53.2#1
+libjpeg-turbo 3.2.1#1
+libjxl       0.13.0    https://github.com/libjxl/libjxl
+Brotli       1.2.1     https://github.com/google/brotli
+libavif      1.4.2#1   https://github.com/AOMediaCodec/libavif
+libaom       3.15.3    https://aomedia.googlesource.com/aom
+libpng       1.6.59#1
+libwebp      1.6.0#3
+libtiff      4.7.2      JPEG/LZMA/ZIP
+liblzma      5.8.5
+zlib         1.4
+SQLite       3.55.0
 CUDA toolkit 13.5.0     nvcc/cudart/cuobjdump 13.5.37, CCCL 13.3.5.0.6; sm_75/80/86/89/90/100/120 + compute_75/80/86/89/90/100/120 PTX; cloud hashes: cmake/cuda-13.5.json
 
-cpp-httplib   v0.20.0    https://github.com/yhirose/cpp-httplib      third_party/cpp-httplib/httplib.h
+cpp-httplib   v0.70.0    https://github.com/yhirose/cpp-httplib      third_party/cpp-httplib/httplib.h
 nlohmann-json v3.12.0    https://github.com/nlohmann/json            third_party/nlohmann-json/json.hpp
-hnswlib       PR #508    https://github.com/nmslib/hnswlib/pull/508  third_party/hnswlib
-doctest       v2.4.11    https://github.com/doctest/doctest          third_party/doctest/doctest.h
+hnswlib       v0.9.0     https://github.com/nmslib/hnswlib           third_party/hnswlib
+doctest       v2.5.3     https://github.com/doctest/doctest          third_party/doctest/doctest.h
+OpenSeadragon v6.1.1     https://github.com/openseadragon/openseadragon  src/core/DeepZoomWriter.h
 
 # hnswlib 说明：
-#   PR #508 添加了 HNSWLIB_ERR_OVERRIDE 宏（自定义错误流），主分支未合并。
-#   且 third_party/hnswlib/stop_condition.h 为项目自行扩展（多向量搜索停止条件），
-#   官方 hnswlib 不包含此文件。因此 hnswlib 无法直接用 FetchContent，
-#   必须保留本地魔改版。
+#   本地包含 UTF-8 路径、索引读写校验、边界检查和索引重置修复。
+#   更新上游版本时保留这些补丁。
 
 miniz         3.1.2 / 77d0dce8627735138c51770d1799a1ef48f2117d  third_party/miniz
-PicoSHA2      161cb3fc4170fa7a3eca9e582cebd27cc4d1fe29  third_party/picosha2
+PicoSHA2      v1.0.1 / 161cb3fc4170fa7a3eca9e582cebd27cc4d1fe29  third_party/picosha2

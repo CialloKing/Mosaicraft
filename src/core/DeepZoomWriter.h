@@ -375,7 +375,7 @@ public:
     <p>then open <code>http://localhost:8080/)" << stem << R"(.html</code></p>
   </div>
 </div>
-<script src="https://unpkg.com/openseadragon@4.1.1/build/openseadragon/openseadragon.min.js"></script>
+<script src="https://unpkg.com/openseadragon@6.1.1/build/openseadragon/openseadragon.min.js"></script>
 <script>
   (() => {
     const fail = (message, local = false) => {
@@ -392,7 +392,7 @@ public:
     try {
       const viewer = window.OpenSeadragon({
         id: "viewer",
-        prefixUrl: "https://unpkg.com/openseadragon@4.1.1/build/openseadragon/images/",
+        prefixUrl: "https://unpkg.com/openseadragon@6.1.1/build/openseadragon/images/",
         showNavigator: true,
         navigatorPosition: "BOTTOM_RIGHT",
         navigatorHeight: 140,
