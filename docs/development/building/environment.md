@@ -97,6 +97,8 @@ cmake -DDESKTOP=ON -DQT_ROOT="$HOME/Qt/6.12.0/macos" \
 
 > **Windows vcpkg 与 ARM64**：脚本按 `-DVCPKG_ROOT` → `VCPKG_ROOT` 环境变量 → Visual Studio 2026 集成的 `VC/vcpkg` → 自动在 `build/tools/vcpkg` 准备锁定版本的顺序解析 vcpkg；同一构建目录切换 vcpkg 来源时自动刷新缓存。构建 ARM64 时追加 `-DTARGET_ARCH=arm64` 并将 `-DQT_ROOT` 指向 ARM64 套件。
 
+GitHub Actions 的 **Dependency updates** 每周一北京时间 09:17 比对 vcpkg 依赖、仓库内第三方库和 Vulkan 工具版本。Qt 和 CUDA 相关依赖不参加周检。结果在运行摘要中，也可手动运行该工作流。
+
 ---
 
 <a id="route-b-auto-setup"></a>

@@ -21,7 +21,7 @@ shared = all_jobs or changed(
     "cmake/ports/*", "cmake/triplets/*", "cmake/Prepare*.cmake", "cmake/Packaging.cmake",
     "src/CMakeLists.txt", "cmake/WindowsVcpkg.cmake", "cmake/DeployRuntime.cmake.in",
     "cmake/*.h.in", "cmake/InstallVcpkgWithProgress.ps1", "cmake/ReleaseChecks.cmake",
-    "cmake/smart-crop-models.json", "cmake/smart-crop-vulkan.json",
+    "cmake/smart-crop-models.json", "cmake/smart-crop-vulkan.json", "cmake/vcpkg-tool.json",
 )
 desktop_files = [p for p in paths if p.startswith("src/desktop/") and not p.startswith("src/desktop/installer/")]
 desktop = shared or bool(desktop_files) or changed("tests/desktop/*", "tests/test_desktop.cpp", "cmake/qt-sdk.json")
