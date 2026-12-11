@@ -592,6 +592,92 @@ bool parseMosaicRequestJson(const std::string &body, MosaicRequest &request, Req
         }
         cfg.jxlEffort = intValue;
     }
+    if (getIntField(values, {"avifQuality"}, intValue, error))
+    {
+        if (!requireIntBetween("avifQuality", intValue, 0, 100, error))
+        {
+            return false;
+        }
+        cfg.avif.quality = intValue;
+    }
+    if (getIntField(values, {"avifSpeed"}, intValue, error))
+    {
+        if (!requireIntBetween("avifSpeed", intValue, 0, 10, error))
+        {
+            return false;
+        }
+        cfg.avif.speed = intValue;
+    }
+    if (getIntField(values, {"avifDepth"}, intValue, error))
+    {
+        if (!requireIntBetween("avifDepth", intValue, 8, 12, error))
+        {
+            return false;
+        }
+        cfg.avif.depth = intValue;
+    }
+    getBoolField(values, {"avifLossless"}, cfg.avif.lossless, error);
+    getStringField(values, {"avifChroma"}, cfg.avif.chroma, error);
+    getStringField(values, {"avifGrid"}, cfg.avif.grid, error);
+    getStringField(values, {"avifCodec"}, cfg.avif.codec, error);
+    getStringField(values, {"avifRange"}, cfg.avif.range, error);
+    getStringField(values, {"avifMatrix"}, cfg.avif.matrix, error);
+    if (getIntField(values, {"avifTileWidth"}, intValue, error))
+    {
+        if (!requireIntBetween("avifTileWidth", intValue, 0, 8192, error))
+        {
+            return false;
+        }
+        cfg.avif.tileWidth = intValue;
+    }
+    if (getIntField(values, {"avifTileHeight"}, intValue, error))
+    {
+        if (!requireIntBetween("avifTileHeight", intValue, 0, 8192, error))
+        {
+            return false;
+        }
+        cfg.avif.tileHeight = intValue;
+    }
+    if (getIntField(values, {"avifWorkers"}, intValue, error))
+    {
+        if (!requireIntBetween("avifWorkers", intValue, 0, 256, error))
+        {
+            return false;
+        }
+        cfg.avif.workers = intValue;
+    }
+    if (getIntField(values, {"avifThreadsPerWorker"}, intValue, error))
+    {
+        if (!requireIntBetween("avifThreadsPerWorker", intValue, 0, 256, error))
+        {
+            return false;
+        }
+        cfg.avif.threadsPerWorker = intValue;
+    }
+    if (getIntField(values, {"avifTileRowsLog2"}, intValue, error))
+    {
+        if (!requireIntBetween("avifTileRowsLog2", intValue, 0, 6, error))
+        {
+            return false;
+        }
+        cfg.avif.tileRowsLog2 = intValue;
+    }
+    if (getIntField(values, {"avifTileColsLog2"}, intValue, error))
+    {
+        if (!requireIntBetween("avifTileColsLog2", intValue, 0, 6, error))
+        {
+            return false;
+        }
+        cfg.avif.tileColsLog2 = intValue;
+    }
+    if (getIntField(values, {"avifMemoryMiB"}, intValue, error))
+    {
+        if (!requireIntBetween("avifMemoryMiB", intValue, 0, 2147483647, error))
+        {
+            return false;
+        }
+        cfg.avif.memoryMiB = intValue;
+    }
     if (getIntField(values, keysFor("pngLevel"), intValue, error))
     {
         if (!requireIntBetween("pngLevel", intValue, 1, 9, error))
@@ -780,6 +866,16 @@ bool parseMosaicRequestJson(const std::string &body, MosaicRequest &request, Req
             values.contains("generatePreview"))
         {
             error = "tiles/deepzoom encode JPEG and do not support the selected encoding options";
+            return false;
+        }
+    }
+    for (const auto *key : {"avifQuality", "avifSpeed", "avifDepth", "avifLossless", "avifChroma", "avifGrid", "avifCodec", "avifRange", "avifMatrix", "avifTileWidth", "avifTileHeight", "avifWorkers", "avifThreadsPerWorker", "avifTileRowsLog2", "avifTileColsLog2", "avifMemoryMiB"})
+    {
+        if (values.contains(key) && (cfg.outputMode != OutputMode::Image ||
+            (cfg.formatExplicit && detail::normalizeOutputFormat(cfg.outputFormat) != "avif")))
+        {
+            error.field = key;
+            error = "AVIF options require AVIF image output";
             return false;
         }
     }

@@ -37,6 +37,7 @@ struct MosaicPlan
     std::string mode, writeMode;
     ByteRange matchingRam, writingRam, fileBytes;
     std::optional<ByteRange> matchingVram;
+    std::optional<AvifGridPlan> avif;
     std::vector<std::string> warnings;
 };
 

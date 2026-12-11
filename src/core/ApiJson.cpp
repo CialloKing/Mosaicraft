@@ -249,6 +249,8 @@ nlohmann::json jobSnapshotToJson(const JobSnapshot &job, bool detail)
     return body;
 }
 
+static void writeAvifOptions(nlohmann::json &value, const AvifEncodingOptions &options);
+
 nlohmann::json mosaicRequestToJson(const MosaicRequest &request)
 {
     const auto &cfg = request.config;
@@ -304,6 +306,7 @@ nlohmann::json mosaicRequestToJson(const MosaicRequest &request)
     value["analyze"] = cfg.analyze;
     value["pngLevel"] = cfg.pngCompressionLevel;
     value["writeMode"] = cfg.writeMode;
+    writeAvifOptions(value, cfg.avif);
     value["quality"] = cfg.jpegQuality;
     if (cfg.outputMode == OutputMode::Image)
     {
@@ -329,6 +332,75 @@ nlohmann::json mosaicRequestToJson(const MosaicRequest &request)
         }
     }
     return value;
+}
+
+static void writeAvifOptions(nlohmann::json &value, const AvifEncodingOptions &options)
+{
+    const AvifEncodingOptions defaults;
+    if (options.quality != defaults.quality)
+    {
+        value["avifQuality"] = options.quality;
+    }
+    if (options.speed != defaults.speed)
+    {
+        value["avifSpeed"] = options.speed;
+    }
+    if (options.depth != defaults.depth)
+    {
+        value["avifDepth"] = options.depth;
+    }
+    if (options.lossless != defaults.lossless)
+    {
+        value["avifLossless"] = options.lossless;
+    }
+    if (options.chroma != defaults.chroma)
+    {
+        value["avifChroma"] = options.chroma;
+    }
+    if (options.grid != defaults.grid)
+    {
+        value["avifGrid"] = options.grid;
+    }
+    if (options.codec != defaults.codec)
+    {
+        value["avifCodec"] = options.codec;
+    }
+    if (options.range != defaults.range)
+    {
+        value["avifRange"] = options.range;
+    }
+    if (options.matrix != defaults.matrix)
+    {
+        value["avifMatrix"] = options.matrix;
+    }
+    if (options.tileWidth != defaults.tileWidth)
+    {
+        value["avifTileWidth"] = options.tileWidth;
+    }
+    if (options.tileHeight != defaults.tileHeight)
+    {
+        value["avifTileHeight"] = options.tileHeight;
+    }
+    if (options.workers != defaults.workers)
+    {
+        value["avifWorkers"] = options.workers;
+    }
+    if (options.threadsPerWorker != defaults.threadsPerWorker)
+    {
+        value["avifThreadsPerWorker"] = options.threadsPerWorker;
+    }
+    if (options.tileRowsLog2 != defaults.tileRowsLog2)
+    {
+        value["avifTileRowsLog2"] = options.tileRowsLog2;
+    }
+    if (options.tileColsLog2 != defaults.tileColsLog2)
+    {
+        value["avifTileColsLog2"] = options.tileColsLog2;
+    }
+    if (options.memoryMiB != defaults.memoryMiB)
+    {
+        value["avifMemoryMiB"] = options.memoryMiB;
+    }
 }
 
 nlohmann::json projectRequestToJson(const ProjectRequest &request)
@@ -367,6 +439,7 @@ nlohmann::json projectRequestToJson(const ProjectRequest &request)
             value["jxlEffort"] = cfg.jxlEffort;
             value["pngLevel"] = cfg.pngCompressionLevel;
             value["writeMode"] = cfg.writeMode;
+            writeAvifOptions(value, cfg.avif);
             value["generatePreview"] = cfg.generatePreview;
         }
     }

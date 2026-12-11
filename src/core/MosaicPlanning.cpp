@@ -348,16 +348,33 @@ ServiceResult planMosaic(MosaicRequest request, MosaicPlan &plan)
     const uint64_t overlay = config.overlayStrength > 0 ? TileCompositor::workingBytes({plan.output.tileWidth, plan.output.tileHeight}) : 0;
     const auto workers = std::min<uint64_t>(count, outputThreadLimit(config, plan.output));
     // 至少使用两次的素材才会进入缓存，选图之前用图库和格数给出上界。
-    const auto budget = outputBudget(config, plan.output, config.overlayStrength > 0 ? targetBytes : 0,
-                                     overlay * workers, std::min<uint64_t>(plan.libraryCount,
-                                         plan.output.format == "jxl" ? count : count / 2));
+    OutputBudget budget{};
+    try
+    {
+        budget = outputBudget(config, plan.output, config.overlayStrength > 0 ? targetBytes : 0,
+                              overlay * workers, std::min<uint64_t>(plan.libraryCount,
+                                  detail::isSingleImageOnlyFormat(plan.output.format) ? count : count / 2));
+    }
+    catch (const std::invalid_argument &error)
+    {
+        return ServiceResult::failure(1, error.what(), "invalid_argument", "format");
+    }
+    if (plan.output.format == "avif")
+    {
+        plan.avif = budget.avif;
+        if (budget.avif.grid)
+        {
+            plan.warnings.push_back("avif_grid_viewer_limits");
+        }
+    }
     if (auto error = outputMemoryError(plan.output, budget); !error.empty())
     {
         return ServiceResult::failure(3, error, "out_of_memory", "format");
     }
     plan.rawBytes = budget.rawBytes;
     plan.writeMode = single ? (budget.stream ? "stream" : "batch") : "tiles";
-    const auto minimum = plan.output.format == "jxl" ? uint64_t(plan.output.tileWidth) * plan.output.tileHeight * 3
+    const auto minimum = plan.avif ? uint64_t(plan.avif->tile.width) * plan.avif->tile.height * 3
+        : plan.output.format == "jxl" ? uint64_t(plan.output.tileWidth) * plan.output.tileHeight * 3
                                                     : budget.stream ? budget.rowBytes : budget.rawBytes;
     plan.writingRam = single ? ByteRange{minimum,
                                          budget.stream ? budget.streamBytes : budget.batchBytes}

@@ -62,6 +62,11 @@ ApiResponse mosaicPlanResponse(const std::string &body)
         return resultResponse(400, result);
     }
     const auto &output = plan.output;
+    const nlohmann::json avif = !plan.avif ? nlohmann::json(nullptr) : nlohmann::json{
+        {"grid", plan.avif->grid}, {"columns", plan.avif->columns}, {"rows", plan.avif->rows},
+        {"tileCount", plan.avif->count()}, {"tileWidth", plan.avif->tile.width}, {"tileHeight", plan.avif->tile.height},
+        {"chroma", plan.avif->chroma}, {"workers", plan.avif->workers}, {"threadsPerWorker", plan.avif->threads},
+        {"codecBytes", plan.avif->bytes}};
     return {200, apiOkJson("plan",
         {{"sourceWidth", plan.sourceWidth}, {"sourceHeight", plan.sourceHeight},
          {"workingWidth", plan.target.width}, {"workingHeight", plan.target.height},
@@ -72,7 +77,7 @@ ApiResponse mosaicPlanResponse(const std::string &body)
          {"matchingRam", byteRangeJson(plan.matchingRam)}, {"writingRam", byteRangeJson(plan.writingRam)},
          {"matchingVram", plan.matchingVram ? byteRangeJson(*plan.matchingVram) : nlohmann::json(nullptr)},
          {"fileBytes", plan.fileBytes.high ? byteRangeJson(plan.fileBytes) : nlohmann::json(nullptr)},
-         {"warnings", plan.warnings}})};
+         {"avif", avif}, {"warnings", plan.warnings}})};
 }
 
 ServiceResult mosaicCoverageResult(const MosaicRequest &request, nlohmann::json &data, RuntimeContext *runtime)

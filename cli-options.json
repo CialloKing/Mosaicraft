@@ -198,6 +198,150 @@
     "advanced": true
   },
   {
+    "name": "avif-quality",
+    "short": "",
+    "type": "int",
+    "field": "avifQuality",
+    "commands": "create render",
+    "help": "Quality 0..100, defaults to the legacy quality",
+    "advanced": true
+  },
+  {
+    "name": "avif-speed",
+    "short": "",
+    "type": "int",
+    "field": "avifSpeed",
+    "commands": "create render",
+    "help": "Encoder speed 0..10",
+    "advanced": true
+  },
+  {
+    "name": "avif-depth",
+    "short": "",
+    "type": "int",
+    "field": "avifDepth",
+    "commands": "create render",
+    "help": "Output bit depth 8, 10 or 12",
+    "advanced": true
+  },
+  {
+    "name": "avif-lossless",
+    "short": "",
+    "type": "bool",
+    "field": "avifLossless",
+    "commands": "create render",
+    "help": "Encode RGB losslessly with AOM",
+    "advanced": true
+  },
+  {
+    "name": "avif-chroma",
+    "short": "",
+    "type": "string",
+    "field": "avifChroma",
+    "commands": "create render",
+    "help": "Chroma sampling auto, 420, 422 or 444",
+    "advanced": true
+  },
+  {
+    "name": "avif-grid",
+    "short": "",
+    "type": "string",
+    "field": "avifGrid",
+    "commands": "create render",
+    "help": "Grid selection auto, on or off",
+    "advanced": true
+  },
+  {
+    "name": "avif-codec",
+    "short": "",
+    "type": "string",
+    "field": "avifCodec",
+    "commands": "create render",
+    "help": "Encoder auto, aom, svt or rav1e if available",
+    "advanced": true
+  },
+  {
+    "name": "avif-range",
+    "short": "",
+    "type": "string",
+    "field": "avifRange",
+    "commands": "create render",
+    "help": "Color range auto, full or limited",
+    "advanced": true
+  },
+  {
+    "name": "avif-matrix",
+    "short": "",
+    "type": "string",
+    "field": "avifMatrix",
+    "commands": "create render",
+    "help": "Color matrix auto, bt601, bt709 or identity",
+    "advanced": true
+  },
+  {
+    "name": "avif-tile-width",
+    "short": "",
+    "type": "int",
+    "field": "avifTileWidth",
+    "commands": "create render",
+    "help": "Grid tile width, 0 for auto",
+    "advanced": true
+  },
+  {
+    "name": "avif-tile-height",
+    "short": "",
+    "type": "int",
+    "field": "avifTileHeight",
+    "commands": "create render",
+    "help": "Grid tile height, 0 for auto",
+    "advanced": true
+  },
+  {
+    "name": "avif-workers",
+    "short": "",
+    "type": "int",
+    "field": "avifWorkers",
+    "commands": "create render",
+    "help": "Parallel Grid workers, 0 for auto",
+    "advanced": true
+  },
+  {
+    "name": "avif-threads-per-worker",
+    "short": "",
+    "type": "int",
+    "field": "avifThreadsPerWorker",
+    "commands": "create render",
+    "help": "Encoder threads per worker, 0 for auto",
+    "advanced": true
+  },
+  {
+    "name": "avif-tile-rows-log2",
+    "short": "",
+    "type": "int",
+    "field": "avifTileRowsLog2",
+    "commands": "create render",
+    "help": "Internal AV1 tile row log2, 0..6",
+    "advanced": true
+  },
+  {
+    "name": "avif-tile-cols-log2",
+    "short": "",
+    "type": "int",
+    "field": "avifTileColsLog2",
+    "commands": "create render",
+    "help": "Internal AV1 tile column log2, 0..6",
+    "advanced": true
+  },
+  {
+    "name": "avif-memory-mib",
+    "short": "",
+    "type": "int",
+    "field": "avifMemoryMiB",
+    "commands": "create render",
+    "help": "Output memory budget in MiB, 0 for auto",
+    "advanced": true
+  },
+  {
     "name": "jxl-effort",
     "short": "",
     "type": "int",
