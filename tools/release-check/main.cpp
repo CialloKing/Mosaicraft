@@ -636,9 +636,19 @@ void scenarios(Api &api, const fs::path &root, const Json &contracts, bool vulka
         oversized["nativeTileW"] = 20000;
         oversized["nativeTileH"] = 1;
         oversized["outputPath"] = output("oversized.avif");
+        const bool supportsAvifGrid = supports("planMosaic", "avifGrid");
+        require(!current || supportsAvifGrid, "Current build lacks AVIF Grid planning");
+        if (supportsAvifGrid)
+        {
+            const auto plan = api.json("/api/mosaic/plan", oversized).at("plan");
+            require(plan.at("format") == "avif" && plan.at("width") == 40000 && plan.at("height") == 2 &&
+                    plan.at("avif").at("grid") == true && plan.at("avif").at("tileCount").get<int>() > 1,
+                    "Automatic AVIF Grid must preserve the requested format and dimensions");
+            oversized["avifGrid"] = "off";
+        }
         api.error("POST", "/api/mosaic/plan", 400, oversized.dump());
         require(!fs::exists(root / "oversized.avif") && !fs::exists(root / "oversized.png"),
-                "An oversized AVIF may not change format");
+                "Planning an oversized AVIF must not create output files");
     }
     const auto packed = api.job("project-pack", {{"projectPath", output("portable-artwork")},
                                  {"outputPath", output("portable-artwork.zip")}}, output("portable-artwork"),
