@@ -4,6 +4,14 @@
 
 本页区分当前源码与公开安装包，详细历史记录见[历史档案](../README.md)。软件与数据版本的唯一来源是根目录 contracts.json；安装后的实际能力以该包 BUILD_INFO.txt、contracts.json 和 --help-all 为准。
 
+## v1.15.36
+
+- CLI、Web UI、Qt 和 HTTP API 支持主拼图与工程重渲导出 JPEG XL 和 AVIF。两种格式在质量 100 时逐像素无损。AVIF 超过尺寸或内存预算时返回错误。
+- JPEG XL 按矩形直接合成，可根据可用内存自动选择内部缓冲或可定位的流式写出。编码力度默认 3，可设为 1～10。进度按已读取的 8×8 块统计。
+- Qt 和 Web UI 每 0.1 秒刷新任务计时，AVIF 等无法提供百分比的阶段也会继续计时。
+- 更新至 libjxl 0.13.0、libaom 3.15.3 与新的 vcpkg 基线。GitHub Actions 每周检查 Qt 和 CUDA 之外的依赖更新。
+- HTTP API 升至 1.17，新增 `jxlEffort`、JXL 块进度和运行中任务耗时。图库格式为 1。
+
 ## v1.15.35
 
 - CLI 新增 `library stitch`，Web UI 新增「图库拼接」，Qt 新增「预览与拼接导出」。三端按图库文件编号以素材原尺寸拼接，支持目标宽高比和自定义列数，末行剩余格位留空。
