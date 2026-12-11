@@ -18,6 +18,7 @@ public:
     MosaicRegionRenderer(cv::Size tile, int columns, size_t count, Load load);
     void render(cv::Rect region, cv::Mat &rgb);
     void renderPadded(cv::Rect region, cv::Size paddedSize, cv::Mat &rgb);
+    void reuseFailures(cv::Rect source, cv::Rect destination);
     int failures() const { return failures_; }
 
 private:

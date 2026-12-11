@@ -690,12 +690,25 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             const auto encodeStart = now();
             if (avif)
             {
-                writeAvif(stats.path, budget.avif, config.avif, config.jpegQuality,
+                stats.avif = writeAvif(stats.path, budget.avif, config.avif, config.jpegQuality,
                     [&](cv::Rect rectangle, cv::Size padded, cv::Mat &rgb)
                     {
                         pressure.check();
                         renderer.renderPadded(rectangle, padded, rgb);
-                    }, runtime);
+                    }, runtime,
+                    [&](size_t i) -> int64_t
+                    {
+                        // 图库拼接直接读文件，以顺序索引区分素材。普通渲染按入库 ID 共享解码。
+                        if (selected[i] < 0)
+                        {
+                            return INT64_MIN;
+                        }
+                        return exactTiles ? selected[i] : recordAt(i).id;
+                    },
+                    [&](cv::Rect source, cv::Rect destination)
+                    {
+                        renderer.reuseFailures(source, destination);
+                    });
             }
             else
             {

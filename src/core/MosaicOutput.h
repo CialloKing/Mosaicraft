@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AvifWriter.h"
 #include "Database.h"
 #include "MosaicEngine.h"
 #include "OutputPlan.h"
@@ -49,6 +50,7 @@ size_t outputCacheBudget(uint64_t total, uint64_t available, uint64_t writerByte
 
 struct OutputStats
 {
+    AvifOutputStats avif;
     int matched = 0;
     int failed = 0;
     double placementMs = 0;

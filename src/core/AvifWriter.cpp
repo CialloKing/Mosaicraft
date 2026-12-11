@@ -8,9 +8,11 @@
 #include <condition_variable>
 #include <fstream>
 #include <mutex>
+#include <numeric>
 #include <optional>
 #include <stdexcept>
 #include <thread>
+#include <unordered_map>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -128,7 +130,7 @@ public:
         locate(0, grid);
     }
 
-    void tile(unsigned index, const EncodedAvifTile &tile)
+    void writeTile(unsigned index, const EncodedAvifTile &tile)
     {
         if (properties_.empty())
         {
@@ -160,6 +162,12 @@ public:
             items_.at(index + 1).config = unsigned(config - properties_.begin() + 1);
         }
         locate(index + 1, tile.payload);
+    }
+
+    uint64_t referenceTile(unsigned index, unsigned source)
+    {
+        items_.at(index + 1) = items_.at(source + 1);
+        return items_[index + 1].length;
     }
 
     uint64_t bytes() const { return position_; }
@@ -323,16 +331,111 @@ private:
     uint64_t position_ = 0, metaStart_ = 0, mdatStart_ = 0;
 };
 
-void encodeGrid(std::ofstream &file, const AvifGridPlan &plan, const AvifEncodingOptions &options,
-                int quality, const AvifRender &render, RuntimeContext *runtime)
+struct GridTasks
 {
+    std::vector<unsigned> encode, nextBlock;
+};
+
+GridTasks groupMaterials(const AvifGridPlan &plan, const AvifMaterialId &materialAt, RuntimeContext *runtime)
+{
+    GridTasks tasks;
+    const unsigned count = plan.count();
+    tasks.nextBlock.assign(count, count);
+    tasks.encode.reserve(count);
+    if (!plan.materialReuseEnabled || !materialAt)
+    {
+        tasks.encode.resize(count);
+        std::iota(tasks.encode.begin(), tasks.encode.end(), 0);
+        return tasks;
+    }
+    const auto tileW = plan.tile.width / plan.materialsPerBlockX;
+    const auto tileH = plan.tile.height / plan.materialsPerBlockY;
+    const unsigned materialColumns = plan.size.width / tileW;
+    const auto start = [&](cv::Rect region)
+    {
+        return size_t(region.y / tileH) * materialColumns + region.x / tileW;
+    };
+    const auto sameMaterials = [&](cv::Rect lhs, cv::Rect rhs)
+    {
+        if (lhs.size() != rhs.size())
+        {
+            return false;
+        }
+        const auto a = start(lhs), b = start(rhs);
+        for (unsigned y = 0; y < lhs.height / tileH; ++y)
+        {
+            for (unsigned x = 0; x < lhs.width / tileW; ++x)
+            {
+                const auto offset = size_t(y) * materialColumns + x;
+                if (materialAt(a + offset) != materialAt(b + offset))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+    // 哈希只用来找候选。用原布局逐项比较，既保留顺序也无需复制素材 ID 矩阵。
+    std::unordered_multimap<uint64_t, unsigned> groups;
+    groups.reserve(count);
+    for (unsigned index = 0; index < count; ++index)
+    {
+        if (runtime && index % 64 == 0)
+        {
+            runtime->checkCanceled();
+        }
+        const auto region = plan.region(index);
+        const auto first = start(region);
+        uint64_t key = (uint64_t(region.width) << 32) | uint32_t(region.height);
+        for (unsigned y = 0; y < region.height / tileH; ++y)
+        {
+            for (unsigned x = 0; x < region.width / tileW; ++x)
+            {
+                key = (key ^ uint64_t(materialAt(first + size_t(y) * materialColumns + x))) * 1099511628211ULL;
+            }
+        }
+        const auto [begin, end] = groups.equal_range(key);
+        const auto match = std::find_if(begin, end, [&](const auto &entry)
+        {
+            return sameMaterials(region, plan.region(entry.second));
+        });
+        if (match == end)
+        {
+            groups.emplace(key, index);
+            tasks.encode.push_back(index);
+        }
+        else
+        {
+            const auto source = match->second;
+            tasks.nextBlock[index] = tasks.nextBlock[source];
+            tasks.nextBlock[source] = index;
+        }
+    }
+    return tasks;
+}
+
+void encodeGrid(std::ofstream &file, const AvifGridPlan &plan, const AvifEncodingOptions &options,
+                int quality, const AvifRender &render, RuntimeContext *runtime, const AvifMaterialId &materialAt,
+                const AvifReuseFailures &reuseFailures, AvifOutputStats &stats)
+{
+    using Clock = std::chrono::steady_clock;
+    const auto elapsed = [](Clock::time_point start)
+    {
+        return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+    };
+    const auto groupStart = Clock::now();
+    const auto tasks = groupMaterials(plan, materialAt, runtime);
+    stats.dedupMs += plan.materialReuseEnabled ? elapsed(groupStart) : 0;
+    stats.gridCells = plan.count();
+    stats.uniqueEncodeTasks = unsigned(tasks.encode.size());
     Muxer muxer(file, plan);
     struct Slot
     {
         unsigned index = 0;
         std::optional<EncodedAvifTile> tile;
+        double encodingMs = 0;
     };
-    std::vector<Slot> slots(plan.workers);
+    std::vector<Slot> slots(std::min(plan.workers, stats.uniqueEncodeTasks));
     std::mutex mutex;
     std::condition_variable changed;
     bool stop = false;
@@ -362,7 +465,7 @@ void encodeGrid(std::ofstream &file, const AvifGridPlan &plan, const AvifEncodin
     {
         for (auto &slot : slots)
         {
-            threads.emplace_back([&slot, &render, &plan, &options, &quality, &changed, &mutex, &stop, &next, &error, &cancel]()
+            threads.emplace_back([&]()
             {
                 try
                 {
@@ -373,19 +476,21 @@ void encodeGrid(std::ofstream &file, const AvifGridPlan &plan, const AvifEncodin
                         {
                             std::unique_lock lock(mutex);
                             changed.wait(lock, [&] { return stop || !slot.tile; });
-                            if (stop || next == plan.count())
+                            if (stop || next == tasks.encode.size())
                             {
                                 return;
                             }
-                            index = next++;
+                            index = tasks.encode[next++];
                         }
                         cancel();
                         render(plan.region(index), plan.tile, rgb);
                         cancel();
+                        const auto start = Clock::now();
                         auto tile = extractAvifTile(encodeAvif(rgb, plan, options, quality));
                         {
                             std::lock_guard lock(mutex);
                             slot.index = index;
+                            slot.encodingMs = elapsed(start);
                             slot.tile.emplace(std::move(tile));
                         }
                         changed.notify_all();
@@ -421,15 +526,33 @@ void encodeGrid(std::ofstream &file, const AvifGridPlan &plan, const AvifEncodin
             }
             const auto index = ready->index;
             auto tile = std::move(*ready->tile);
+            stats.encodingMs += ready->encodingMs;
             lock.unlock();
             // 持有槽位直到写盘完成，使编码中和等待落盘的项共用同一内存额度。
-            muxer.tile(index, tile);
+            const auto muxStart = Clock::now();
+            muxer.writeTile(index, tile);
+            ++written;
+            ++stats.actualEncodes;
+            for (auto alias = tasks.nextBlock[index]; alias != plan.count(); alias = tasks.nextBlock[alias])
+            {
+                if (stats.materialReuseHits % 64 == 0)
+                {
+                    cancel();
+                }
+                stats.dedupSavedBytes += muxer.referenceTile(alias, index);
+                ++stats.materialReuseHits;
+                ++written;
+                if (reuseFailures)
+                {
+                    reuseFailures(plan.region(index), plan.region(alias));
+                }
+            }
+            stats.muxingMs += elapsed(muxStart);
             tile.source.reset();
             lock.lock();
             ready->tile.reset();
             lock.unlock();
             changed.notify_all();
-            ++written;
             if (runtime && written < plan.count())
             {
                 runtime->metric("avifBytesWritten", double(muxer.bytes()));
@@ -442,7 +565,9 @@ void encodeGrid(std::ofstream &file, const AvifGridPlan &plan, const AvifEncodin
             runtime->metric("avifBytesWritten", double(muxer.bytes()));
             runtime->stage("finishing_encoding");
         }
+        const auto muxStart = Clock::now();
         muxer.finish();
+        stats.muxingMs += elapsed(muxStart);
     }
     catch (...)
     {
@@ -453,9 +578,11 @@ void encodeGrid(std::ofstream &file, const AvifGridPlan &plan, const AvifEncodin
 }
 } // namespace
 
-void writeAvif(const std::string &path, const AvifGridPlan &plan, const AvifEncodingOptions &options,
-               int legacyQuality, const AvifRender &render, RuntimeContext *runtime)
+AvifOutputStats writeAvif(const std::string &path, const AvifGridPlan &plan, const AvifEncodingOptions &options,
+                          int legacyQuality, const AvifRender &render, RuntimeContext *runtime,
+                          const AvifMaterialId &materialAt, const AvifReuseFailures &reuseFailures)
 {
+    AvifOutputStats stats;
     PartialFile partial(path);
     std::ofstream file;
     file.exceptions(std::ios::badbit | std::ios::failbit);
@@ -468,7 +595,7 @@ void writeAvif(const std::string &path, const AvifGridPlan &plan, const AvifEnco
             {
                 runtime->advance("avif_tiles", 0, plan.count(), "tiles", true);
             }
-            encodeGrid(file, plan, options, legacyQuality, render, runtime);
+            encodeGrid(file, plan, options, legacyQuality, render, runtime, materialAt, reuseFailures, stats);
         }
         else
         {
@@ -493,6 +620,7 @@ void writeAvif(const std::string &path, const AvifGridPlan &plan, const AvifEnco
     {
         runtime->advance("avif_tiles", plan.count(), plan.count(), "tiles", true);
     }
+    return stats;
 }
 
 } // namespace mosaicraft
