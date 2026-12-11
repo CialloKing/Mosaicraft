@@ -5,7 +5,6 @@
 
 #ifdef Q_OS_WIN
 #include "../WindowsTitleBar.h"
-#include <dwmapi.h>
 #include <windowsx.h>
 #endif
 
@@ -70,40 +69,15 @@ void LibraryWindowDialog::setVisible(bool visible)
         ensureWindowsFrame();
     }
 
-    const auto hwnd = reinterpret_cast<HWND>(internalWinId());
-    // Windows can compose a blank surface as soon as the native window is shown.
-    const BOOL cloak = TRUE;
-    ++m_opening;
-    m_waitingForFirstPaint = hwnd && SUCCEEDED(DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, &cloak, sizeof(cloak)));
+    m_firstFrame.prepare(internalWinId());
     QDialog::setVisible(true);
-    if (hwnd && isVisible())
-    {
-        RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW | RDW_NOERASE);
-    }
+    m_firstFrame.requestPaint(*this);
 }
 
 void LibraryWindowDialog::paintEvent(QPaintEvent *event)
 {
     QDialog::paintEvent(event);
-    if (!m_waitingForFirstPaint)
-    {
-        return;
-    }
-    m_waitingForFirstPaint = false;
-    const auto opening = m_opening;
-    // The backing store flushes after the widget and its children finish painting.
-    QMetaObject::invokeMethod(this, [this, opening]
-    {
-        const auto hwnd = reinterpret_cast<HWND>(internalWinId());
-        if (!hwnd || !isVisible() || opening != m_opening)
-        {
-            return;
-        }
-        GdiFlush();
-        DwmFlush();
-        const BOOL reveal = FALSE;
-        DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, &reveal, sizeof(reveal));
-    }, Qt::QueuedConnection);
+    m_firstFrame.painted(*this);
 }
 #endif
 

@@ -3,6 +3,7 @@
 #include "LibraryLocation.h"
 
 #include <QDir>
+#include <QGuiApplication>
 #include <QStatusBar>
 #include <QTimer>
 
@@ -10,8 +11,8 @@
 
 void MainWindow::start(const QString &path)
 {
-    show();
-    QTimer::singleShot(0, this, [this, path] {
+    const auto runStartupTasks = [this, path]
+    {
         if (!isVisible())
         {
             return;
@@ -21,8 +22,27 @@ void MainWindow::start(const QString &path)
             openPath(path);
         }
         startLibraryChecks();
-    });
+    };
+#ifdef Q_OS_WIN
+    if (QGuiApplication::platformName() == QStringLiteral("windows") &&
+        firstFrame.prepare(internalWinId(), runStartupTasks))
+    {
+        show();
+        firstFrame.requestPaint(*this);
+        return;
+    }
+#endif
+    show();
+    QTimer::singleShot(0, this, runStartupTasks);
 }
+
+#ifdef Q_OS_WIN
+void MainWindow::paintEvent(QPaintEvent *event)
+{
+    QMainWindow::paintEvent(event);
+    firstFrame.painted(*this);
+}
+#endif
 
 void MainWindow::startLibraryChecks()
 {

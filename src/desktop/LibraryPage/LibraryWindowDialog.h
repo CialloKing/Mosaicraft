@@ -3,6 +3,10 @@
 #include <QDialog>
 #include <functional>
 
+#ifdef Q_OS_WIN
+#include "WindowsFirstFrame.h"
+#endif
+
 class QCloseEvent;
 class QPaintEvent;
 class QWidget;
@@ -33,8 +37,7 @@ private:
 #ifdef Q_OS_WIN
     void ensureWindowsFrame();
     WId m_frameWindow = 0;
-    quint64 m_opening = 0;
-    bool m_waitingForFirstPaint = false;
+    WindowsFirstFrame m_firstFrame;
 #endif
 
     QWidget *m_titleBar = nullptr;

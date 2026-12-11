@@ -15,6 +15,10 @@
 
 #include <memory>
 
+#ifdef Q_OS_WIN
+#include "WindowsFirstFrame.h"
+#endif
+
 class QAction;
 class QCloseEvent;
 class QDialog;
@@ -27,6 +31,7 @@ class QListWidgetItem;
 class QStandardItemModel;
 class QPushButton;
 class QNetworkAccessManager;
+class QPaintEvent;
 class QPlainTextEdit;
 class QProgressBar;
 class QSettings;
@@ -69,6 +74,7 @@ protected:
     void dropEvent(QDropEvent *event) override;
     bool eventFilter(QObject *object, QEvent *event) override;
 #ifdef Q_OS_WIN
+    void paintEvent(QPaintEvent *event) override;
     bool nativeEvent(const QByteArray &eventType, void *message, qintptr *result) override;
 #endif
 
@@ -286,6 +292,9 @@ private:
     void checkUpdates();
 
     std::unique_ptr<Ui::MainWindow> ui;
+#ifdef Q_OS_WIN
+    WindowsFirstFrame firstFrame;
+#endif
     QSettings &settings;
     LibraryRegistry libraries;
     QGraphicsScene *canvasScene;
