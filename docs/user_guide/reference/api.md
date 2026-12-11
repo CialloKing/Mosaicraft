@@ -190,7 +190,7 @@ Base-image overlay is enabled by `overlayStrength`; `0.2` blends 80% tile pixels
 
 推导的 JPG（单轴上限 65,500）或 WebP（16,383）超限时保留尺寸，改存 PNG；显式 `format: "jpg"/"webp"` 超限时缩小输出 Tile，保留格式。整数取整可能改变比例；网格任一轴的块数已超编码上限时，显式模式失败，需要 PNG/TIFF 或分块。PNG/TIFF 仍检查现有尺寸和资源上限。分块和 DeepZoom 继续使用原分片规则。
 
-JXL 与 AVIF 支持主拼图单图输出和工程单图重渲。JXL 直接合成矩形写出原尺寸成品。AVIF 超过单轴、像素总数或内存预算时返回诊断，用户可选择其他原尺寸输出格式。两种格式的 `quality: 100`（默认）为逐像素无损，`1..99` 为有损。附件 MIME 分别为 `image/jxl` 与 `image/avif`，预览附件仍是 JPEG。
+JXL 与 AVIF 支持主拼图单图输出和工程单图重渲。JXL 直接合成矩形写出原尺寸成品。AVIF 在自动模式下按尺寸和预算选择单图或 Grid，`writeMode: "stream"` 强制 Grid。使用 `avifLossless: true` 启用 RGB 逐像素无损。`avifQuality` 缺省时继承 `quality`。附件 MIME 分别为 `image/jxl` 与 `image/avif`，预览附件仍是 JPEG。
 
 JXL 的 `jxlEffort` 范围为 1～10，默认 3。`writeMode: "auto"` 根据可用内存选择，`"stream"` 允许编码器回填成品文件，`"batch"` 缓冲压缩数据。编码阶段的 `jxl_blocks` 活动记录已读取的 8×8 块。运行中的任务通过 `jobElapsedSeconds` 返回当前耗时。
 
@@ -325,7 +325,7 @@ Returns the complete snapshot. `outputPath` retains its requested-path meaning; 
 | `runtime` | `featureBackend/scoreBackend/fallbackReason`、实际 `format/width/height/matched/failed`、`metrics`，以及可选 `outputPlan` |
 | `artifacts` | 已成功关闭的文件/目录：`id/kind/path/mime/bytes/directory`；路径为规范化绝对路径 |
 | `request` | 规范请求参数，供页面恢复编辑；恢复不会自动执行 |
-| `canCancel` | 仅排队任务为 `true` |
+| `canCancel` | 排队任务及正在分块编码的 AVIF Grid 任务为 `true` |
 
 后端值为 `cpu`、`template_cuda`、`compatible_cuda` 或 `none`；未检测时为空。`metrics` 仅在采集后含数据，不能将空对象解释为耗时为零。阶段计数最多每 200ms 更新一次，阶段切换及诊断立即可见；归一化与特征处理可能并行，应分别显示，不拼接整体百分比。阶段结束、计数达到总量或主图落盘不代表任务已经成功。
 
@@ -362,8 +362,8 @@ Returns the complete snapshot. `outputPath` retains its requested-path meaning; 
 
 ### `DELETE /api/jobs/{id}`
 
-取消排队的任务。运行中的任务不会被中断，返回 HTTP 409。
-Cancels a queued job. Running jobs are not interrupted and return HTTP 409.
+取消排队的任务，或请求停止正在分块编码的 AVIF Grid。其他运行阶段返回 HTTP 409。
+Cancels a queued job or requests cancellation during AVIF Grid encoding. Other running stages return HTTP 409.
 
 ### `GET|DELETE /api/history`
 
@@ -381,7 +381,7 @@ Cancels a queued job. Running jobs are not interrupted and return HTTP 409.
 
 ### `POST /api/mosaic/plan` 与 `POST /api/mosaic/sample-size`
 
-规划接受标准生成参数，返回 `plan` 中的工作图、网格、成品尺寸、有效 Tile、实际格式、路径、文件数量上界及警告。`rawBytes` 为未压缩 RGB 体积，`matchingRam`、`matchingVram`、`writingRam`、`fileBytes` 为 `{low, high}` 字节估算。CPU 构建或强制 CPU 时显存项为空。JXL、AVIF 的 `fileBytes` 为 `null`，可通过选图抽样估算实际体积。规划不执行匹配或写入输出。
+规划接受标准生成参数，返回 `plan` 中的工作图、网格、成品尺寸、有效 Tile、实际格式、路径、文件数量上界及警告。`rawBytes` 为未压缩 RGB 体积，`matchingRam`、`matchingVram`、`writingRam`、`fileBytes` 为 `{low, high}` 字节估算。CPU 构建或强制 CPU 时显存项为空。JXL、AVIF 的 `fileBytes` 为 `null`，可通过选图抽样估算实际体积。规划不执行匹配或写入输出。AVIF 规划另返回 `plan.avif`，包含 `grid`、`columns`、`rows`、`tileCount`、`tileWidth`、`tileHeight`、`chroma`、`workers`、`threadsPerWorker` 和 `codecBytes`。运行中的 Grid 写出以 `avif_tiles` 上报进度，可通过 `DELETE /api/jobs/{id}` 请求取消。
 
 采样额外接受 `previewId` 和可选 `previewEdits`，返回 202。通过现有预览 GET/DELETE 接口查询或取消。成功状态含 `preview.fileSample`，记录 `bytes`、`pixels` 和 `regions`。最多抽取 16 个区域、编码 400 万像素。分块按 JPEG 文件数外推，DeepZoom 按各层的像素和 JPEG 文件数外推。采样成功后返回估算区间。
 

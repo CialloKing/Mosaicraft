@@ -101,9 +101,20 @@
 
 旧 `--target-upscale` 已移除。以前只用 `--target-upscale 2` 的命令可改为 `--target-size 200%` 以获得同样的工作图尺寸，但缩放后的像素或选图可能不同。如果旧命令还指定了中间尺寸，请改用最终工作图的像素尺寸，或重新选择百分比；不再模拟先缩放再放大的效果。
 
-单图 `--format` 优先于后缀。JPG/WebP 超限时，推导格式转等尺寸 PNG，显式格式缩小输出图块。JXL 按编码器请求直接合成矩形，保留原尺寸。AVIF 超出编码尺寸或内存预算时停止导出并提示原因。
+单图 `--format` 优先于后缀。JPG/WebP 超限时，推导格式转等尺寸 PNG，显式格式缩小输出图块。JXL 按编码器请求直接合成矩形，保留原尺寸。AVIF 保留原尺寸。自动模式优先对普通尺寸使用原生单图编码，较大输出使用 AVIF Grid。
 
-JPEG、WebP、JXL 和 AVIF 的 `--quality` 范围为 1～100，默认 100。JXL 和 AVIF 的 100 为逐像素无损，1～99 为有损。`--thumbnail` 可另外保存 JPEG 预览。`--png-compression` 默认 6、范围 1～9。`--overwrite` 允许替换已有文件，目录只允许覆盖可识别且没有额外文件的 Mosaicraft 输出。工程与 ZIP 先暂存后发布，失败保留旧输出。
+JPEG、WebP、JXL 和 AVIF 的 `--quality` 范围为 1～100，默认 100。JXL 的 100 为逐像素无损。普通 AVIF 的旧配置仍可用通用质量 100 获得无损，大幅面和自定义选项请显式使用 `--avif-lossless`。`--thumbnail` 可另外保存 JPEG 预览。`--png-compression` 默认 6、范围 1～9。`--overwrite` 允许替换已有文件，目录只允许覆盖可识别且没有额外文件的 Mosaicraft 输出。工程与 ZIP 先暂存后发布，失败保留旧输出。
+
+#### AVIF Grid
+
+```text
+mosaicraft create target.png --library library --output result.avif --write-mode stream --avif-lossless
+```
+
+- `--write-mode stream` 强制 Grid，`batch` 强制单图，`--avif-grid auto|on|off` 可控制 Grid 选择。Grid 将压缩块连续写进一个 AVIF 文件，支持超过 4 GiB。查看器可能限制解码尺寸、像素或块数。
+- `--avif-quality` 为 0～100，默认继承 `--quality`。`--avif-lossless` 使用 AOM、8 位、全范围 4:4:4 和恒等矩阵。`--avif-depth` 支持 8、10 或 12，`--avif-chroma` 支持 auto、420、422 或 444。奇数尺寸的 Grid 可选 auto 或 444。
+- `--avif-speed` 为 0～10，默认 6。`--avif-tile-width`、`--avif-tile-height`、`--avif-workers`、`--avif-threads-per-worker` 和 `--avif-memory-mib` 的 0 表示自动。可用内存不足时会减少并发或缩小自动选定的块。
+- `create --help-all` 列出编码器、色彩范围、矩阵和 AV1 内部划分等参数。Ctrl+C 请求在当前编码块结束后停止，未完成的文件会被清理。
 
 JXL 的 `--write-mode auto` 会按可用内存选择策略。`stream` 直接写出并回填成品文件，`batch` 由编码器缓冲压缩数据。两种策略都按矩形合成输入。使用 `--jxl-effort 1..10` 调整编码力度，默认 3。
 

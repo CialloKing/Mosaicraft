@@ -194,7 +194,7 @@
     "type": "int",
     "field": "quality",
     "commands": "create render stitch",
-    "help": "Image quality 1..100 (default 100); 100 is lossless for JXL/AVIF",
+    "help": "Image quality 1..100 (default 100); 100 is lossless for JXL and legacy AVIF single-image defaults",
     "advanced": true
   },
   {
