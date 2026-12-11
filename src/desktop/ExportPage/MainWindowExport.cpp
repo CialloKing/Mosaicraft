@@ -6,6 +6,9 @@
 #include "ui_MainWindow.h"
 
 #include <QDesktopServices>
+#include <QClipboard>
+#include <QDialogButtonBox>
+#include <QFormLayout>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -59,6 +62,7 @@ void MainWindow::setupExport()
     connect(view, &ImagePreviewView::zoomChanged, this, [this](qreal scale) {
         ui->exportZoomLevel->setText(scale > 0 ? QLocale().toString(scale * 100, 'f', scale < 0.1 ? 1 : 0) + "%" : QString{});
     });
+    connect(ui->avifOptionsButton, &QPushButton::clicked, this, &MainWindow::showAvifOptions);
     connect(ui->outputPlanButton, &QPushButton::clicked, this, &MainWindow::showOutputPlan);
     connect(ui->chooseOutputButton, &QPushButton::clicked, this, &MainWindow::chooseOutput);
     connect(ui->startExportButton, &QPushButton::clicked, this, &MainWindow::exportDocument);
@@ -133,15 +137,16 @@ void MainWindow::updateOutputControls()
     ui->formatLabel->setVisible(image);
     ui->outputFormat->setVisible(image);
     ui->qualityLabel->setVisible(quality);
-    ui->qualityLabel->setText(fixedWriter ? tr("质量（100 为无损）")
+    ui->qualityLabel->setText(format == "avif" ? tr("AVIF 继承质量") : fixedWriter ? tr("质量（100 为无损）")
         : image && format == "webp" ? tr("WebP 质量") : tr("JPEG 质量"));
     ui->outputQuality->setVisible(quality);
     ui->pngLabel->setVisible(png);
     ui->outputPng->setVisible(png);
     ui->jxlEffortLabel->setVisible(jxl);
     ui->outputJxlEffort->setVisible(jxl);
-    ui->writeModeLabel->setVisible(image && format != "avif");
-    ui->writeMode->setVisible(image && format != "avif");
+    ui->writeModeLabel->setVisible(image);
+    ui->writeMode->setVisible(image);
+    ui->avifOptionsButton->setVisible(image && format == "avif");
     ui->exportThumbnail->setVisible(image);
     ui->analyzeExport->setVisible(!portable);
     ui->outputPath->setPlaceholderText(QDir::toNativeSeparators(suggestedOutput()));
@@ -311,6 +316,157 @@ mosaicraft::ProjectRequest MainWindow::buildProjectRequest(const Document &docum
     return request;
 }
 
+void MainWindow::showAvifOptions()
+{
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("AVIF 编码设置"));
+    auto *form = new QFormLayout(&dialog);
+    const auto spin = [&](const QString &label, int value, int minimum, int maximum, const QString &special = {})
+    {
+        auto *input = new QSpinBox(&dialog);
+        input->setRange(minimum, maximum);
+        input->setSpecialValueText(special);
+        input->setValue(value);
+        form->addRow(label, input);
+        return input;
+    };
+    const auto combo = [&](const QString &label, const QString &value, const QStringList &items)
+    {
+        auto *input = new QComboBox(&dialog);
+        input->addItems(items);
+        input->setCurrentText(value);
+        form->addRow(label, input);
+        return input;
+    };
+    auto *quality = spin(tr("质量"), int(avifOptions.quality), -1, 100, tr("继承通用质量"));
+    auto *speed = spin(tr("编码速度"), int(avifOptions.speed), 0, 10);
+    auto *depth = combo(tr("位深"), QString::number(avifOptions.depth), {"8", "10", "12"});
+    auto *lossless = new QCheckBox(&dialog);
+    lossless->setChecked(avifOptions.lossless);
+    form->addRow(tr("RGB 像素级无损"), lossless);
+    auto *chroma = combo(tr("色度采样"), QString::fromStdString(avifOptions.chroma), {"auto", "420", "422", "444"});
+    auto *grid = combo(tr("Grid"), QString::fromStdString(avifOptions.grid), {"auto", "on", "off"});
+    auto *codec = combo(tr("编码器"), QString::fromStdString(avifOptions.codec), {"auto", "aom", "svt", "rav1e"});
+    auto *range = combo(tr("色彩范围"), QString::fromStdString(avifOptions.range), {"auto", "full", "limited"});
+    auto *matrix = combo(tr("色彩矩阵"), QString::fromStdString(avifOptions.matrix), {"auto", "bt601", "bt709", "identity"});
+    auto *tileWidth = spin(tr("块宽"), int(avifOptions.tileWidth), 0, 8192, tr("自动"));
+    auto *tileHeight = spin(tr("块高"), int(avifOptions.tileHeight), 0, 8192, tr("自动"));
+    auto *workers = spin(tr("并发块数"), int(avifOptions.workers), 0, 256, tr("自动"));
+    auto *threadsPerWorker = spin(tr("每块线程数"), int(avifOptions.threadsPerWorker), 0, 256, tr("自动"));
+    auto *tileRowsLog2 = spin(tr("AV1 内部行 log₂"), int(avifOptions.tileRowsLog2), -1, 6, tr("自动"));
+    auto *tileColsLog2 = spin(tr("AV1 内部列 log₂"), int(avifOptions.tileColsLog2), -1, 6, tr("自动"));
+    auto *memoryMiB = spin(tr("写出预算 MiB"), int(avifOptions.memoryMiB), 0, 2147483647, tr("自动"));
+    for (int index = codec->count() - 1; index > 0; --index)
+    {
+        if (!mosaicraft::avifEncoderAvailable(codec->itemText(index).toStdString()))
+        {
+            codec->removeItem(index);
+        }
+    }
+    const auto read = [&]()
+    {
+        mosaicraft::AvifEncodingOptions result;
+        result.quality = quality->value();
+        result.speed = speed->value();
+        result.depth = depth->currentText().toInt();
+        result.lossless = lossless->isChecked();
+        result.chroma = chroma->currentText().toStdString();
+        result.grid = grid->currentText().toStdString();
+        result.codec = codec->currentText().toStdString();
+        result.range = range->currentText().toStdString();
+        result.matrix = matrix->currentText().toStdString();
+        result.tileWidth = tileWidth->value();
+        result.tileHeight = tileHeight->value();
+        result.workers = workers->value();
+        result.threadsPerWorker = threadsPerWorker->value();
+        result.tileRowsLog2 = tileRowsLog2->value();
+        result.tileColsLog2 = tileColsLog2->value();
+        result.memoryMiB = memoryMiB->value();
+        return result;
+    };
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    auto *copy = buttons->addButton(tr("复制 CLI 参数"), QDialogButtonBox::ActionRole);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    connect(copy, &QPushButton::clicked, &dialog, [&]
+    {
+        const auto value = read();
+        const mosaicraft::AvifEncodingOptions defaults;
+        QString command = "--format avif --write-mode " + ui->writeMode->currentData().toString() +
+                          " --quality " + QString::number(ui->outputQuality->value());
+        if (value.quality != defaults.quality)
+        {
+            command += " --avif-quality " + QString::number(value.quality);
+        }
+        if (value.speed != defaults.speed)
+        {
+            command += " --avif-speed " + QString::number(value.speed);
+        }
+        if (value.depth != defaults.depth)
+        {
+            command += " --avif-depth " + QString::number(value.depth);
+        }
+        if (value.lossless)
+        {
+            command += " --avif-lossless";
+        }
+        if (value.chroma != defaults.chroma)
+        {
+            command += " --avif-chroma " + QString::fromStdString(value.chroma);
+        }
+        if (value.grid != defaults.grid)
+        {
+            command += " --avif-grid " + QString::fromStdString(value.grid);
+        }
+        if (value.codec != defaults.codec)
+        {
+            command += " --avif-codec " + QString::fromStdString(value.codec);
+        }
+        if (value.range != defaults.range)
+        {
+            command += " --avif-range " + QString::fromStdString(value.range);
+        }
+        if (value.matrix != defaults.matrix)
+        {
+            command += " --avif-matrix " + QString::fromStdString(value.matrix);
+        }
+        if (value.tileWidth != defaults.tileWidth)
+        {
+            command += " --avif-tile-width " + QString::number(value.tileWidth);
+        }
+        if (value.tileHeight != defaults.tileHeight)
+        {
+            command += " --avif-tile-height " + QString::number(value.tileHeight);
+        }
+        if (value.workers != defaults.workers)
+        {
+            command += " --avif-workers " + QString::number(value.workers);
+        }
+        if (value.threadsPerWorker != defaults.threadsPerWorker)
+        {
+            command += " --avif-threads-per-worker " + QString::number(value.threadsPerWorker);
+        }
+        if (value.tileRowsLog2 != defaults.tileRowsLog2)
+        {
+            command += " --avif-tile-rows-log2 " + QString::number(value.tileRowsLog2);
+        }
+        if (value.tileColsLog2 != defaults.tileColsLog2)
+        {
+            command += " --avif-tile-cols-log2 " + QString::number(value.tileColsLog2);
+        }
+        if (value.memoryMiB != defaults.memoryMiB)
+        {
+            command += " --avif-memory-mib " + QString::number(value.memoryMiB);
+        }
+        QApplication::clipboard()->setText(command);
+    });
+    if (dialog.exec() == QDialog::Accepted)
+    {
+        avifOptions = read();
+    }
+}
+
 void MainWindow::applyEncodingOptions(mosaicraft::MosaicEngine::Config &config) const
 {
     using mosaicraft::OutputMode;
@@ -321,6 +477,10 @@ void MainWindow::applyEncodingOptions(mosaicraft::MosaicEngine::Config &config) 
         config.formatExplicit = !config.outputFormat.empty();
         config.writeMode = ui->writeMode->currentData().toString().toStdString();
         config.generatePreview = ui->exportThumbnail->isChecked();
+        if (config.outputFormat == "avif")
+        {
+            config.avif = avifOptions;
+        }
         if (config.outputFormat == "jxl")
         {
             config.jxlEffort = ui->outputJxlEffort->value();

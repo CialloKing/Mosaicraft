@@ -439,6 +439,24 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
     <div class="row">
       <div class="field"><label>输出格式 --format</label><select id="m-format" title="自动：输出后缀优先，否则使用输入后缀"><option value="">自动：输出后缀优先，否则使用输入后缀</option><option value="jpg">JPG</option><option value="png">PNG</option><option value="webp">WebP</option><option value="tiff">TIFF</option><option value="jxl">JPEG XL</option><option value="avif">AVIF</option></select></div>
       <div class="field"><label for="m-quality">编码质量 --quality</label><input type="number" id="m-quality" value="100" min="1" max="100" title="JPEG XL 和 AVIF 的 100 为无损"></div>
+      <details id="m-avif-settings" hidden><summary>AVIF 编码设置</summary>
+        <div class="field"><label for="m-avif-quality">质量</label><input type="number" id="m-avif-quality" min="0" max="100" placeholder="继承通用质量"></div>
+        <div class="field"><label for="m-avif-speed">编码速度</label><input type="number" id="m-avif-speed" min="0" max="10" placeholder="6"></div>
+        <div class="field"><label for="m-avif-depth">位深</label><select id="m-avif-depth"><option value="">自动</option><option value="8">8</option><option value="10">10</option><option value="12">12</option></select></div>
+        <div class="field"><label for="m-avif-lossless">RGB 像素级无损</label><input type="checkbox" id="m-avif-lossless"></div>
+        <div class="field"><label for="m-avif-chroma">色度采样</label><select id="m-avif-chroma"><option value="">自动</option><option value="420">420</option><option value="422">422</option><option value="444">444</option></select></div>
+        <div class="field"><label for="m-avif-grid">Grid</label><select id="m-avif-grid"><option value="">自动</option><option value="on">on</option><option value="off">off</option></select></div>
+        <div class="field"><label for="m-avif-codec">编码器</label><select id="m-avif-codec"><option value="">自动</option><option value="aom">aom</option></select></div>
+        <div class="field"><label for="m-avif-range">色彩范围</label><select id="m-avif-range"><option value="">自动</option><option value="full">full</option><option value="limited">limited</option></select></div>
+        <div class="field"><label for="m-avif-matrix">色彩矩阵</label><select id="m-avif-matrix"><option value="">自动</option><option value="bt601">bt601</option><option value="bt709">bt709</option><option value="identity">identity</option></select></div>
+        <div class="field"><label for="m-avif-tile-width">块宽</label><input type="number" id="m-avif-tile-width" min="0" max="8192" placeholder="自动"></div>
+        <div class="field"><label for="m-avif-tile-height">块高</label><input type="number" id="m-avif-tile-height" min="0" max="8192" placeholder="自动"></div>
+        <div class="field"><label for="m-avif-workers">并发块数</label><input type="number" id="m-avif-workers" min="0" max="256" placeholder="自动"></div>
+        <div class="field"><label for="m-avif-threads-per-worker">每块线程数</label><input type="number" id="m-avif-threads-per-worker" min="0" max="256" placeholder="自动"></div>
+        <div class="field"><label for="m-avif-tile-rows-log2">AV1 内部行 log₂</label><input type="number" id="m-avif-tile-rows-log2" min="0" max="6" placeholder="自动"></div>
+        <div class="field"><label for="m-avif-tile-cols-log2">AV1 内部列 log₂</label><input type="number" id="m-avif-tile-cols-log2" min="0" max="6" placeholder="自动"></div>
+        <div class="field"><label for="m-avif-memory-mib">写出预算 MiB</label><input type="number" id="m-avif-memory-mib" min="0" max="2147483647" placeholder="自动"></div>
+      </details>
       <div class="field" id="m-jxl-effort-row" hidden><label for="m-jxl-effort">JPEG XL 编码力度</label><input type="number" id="m-jxl-effort" min="1" max="10" placeholder="3"></div>
       <div class="field"><label>PNG 压缩级别 --png-compression</label><select id="m-pnglevel"><option value="">默认(6)</option><option value="1">1 最快</option><option value="3">3 平衡</option><option value="6">6 较小</option><option value="9">9 最小</option></select></div>
       <div class="field"><label>写入模式 --write-mode</label><select id="m-writemode"><option value="">auto(自动)</option><option value="stream">stream(流式低内存)</option><option value="batch">batch(全量缓冲)</option></select></div>
@@ -761,6 +779,24 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
     <div class="field"><label>工程种子</label><input id="r-seed" type="number" min="0" max="4294967295" placeholder="继承工程"></div>
     <div class="field"><label>线程上限</label><input id="r-threads" type="number" min="0" max="256" value="0"></div>
     <div class="field"><label for="r-quality">编码质量</label><input id="r-quality" type="number" min="1" max="100" placeholder="100" title="JPEG XL 和 AVIF 的 100 为无损"></div>
+      <details id="r-avif-settings" hidden><summary>AVIF 编码设置</summary>
+        <div class="field"><label for="r-avif-quality">质量</label><input type="number" id="r-avif-quality" min="0" max="100" placeholder="继承通用质量"></div>
+        <div class="field"><label for="r-avif-speed">编码速度</label><input type="number" id="r-avif-speed" min="0" max="10" placeholder="6"></div>
+        <div class="field"><label for="r-avif-depth">位深</label><select id="r-avif-depth"><option value="">自动</option><option value="8">8</option><option value="10">10</option><option value="12">12</option></select></div>
+        <div class="field"><label for="r-avif-lossless">RGB 像素级无损</label><input type="checkbox" id="r-avif-lossless"></div>
+        <div class="field"><label for="r-avif-chroma">色度采样</label><select id="r-avif-chroma"><option value="">自动</option><option value="420">420</option><option value="422">422</option><option value="444">444</option></select></div>
+        <div class="field"><label for="r-avif-grid">Grid</label><select id="r-avif-grid"><option value="">自动</option><option value="on">on</option><option value="off">off</option></select></div>
+        <div class="field"><label for="r-avif-codec">编码器</label><select id="r-avif-codec"><option value="">自动</option><option value="aom">aom</option></select></div>
+        <div class="field"><label for="r-avif-range">色彩范围</label><select id="r-avif-range"><option value="">自动</option><option value="full">full</option><option value="limited">limited</option></select></div>
+        <div class="field"><label for="r-avif-matrix">色彩矩阵</label><select id="r-avif-matrix"><option value="">自动</option><option value="bt601">bt601</option><option value="bt709">bt709</option><option value="identity">identity</option></select></div>
+        <div class="field"><label for="r-avif-tile-width">块宽</label><input type="number" id="r-avif-tile-width" min="0" max="8192" placeholder="自动"></div>
+        <div class="field"><label for="r-avif-tile-height">块高</label><input type="number" id="r-avif-tile-height" min="0" max="8192" placeholder="自动"></div>
+        <div class="field"><label for="r-avif-workers">并发块数</label><input type="number" id="r-avif-workers" min="0" max="256" placeholder="自动"></div>
+        <div class="field"><label for="r-avif-threads-per-worker">每块线程数</label><input type="number" id="r-avif-threads-per-worker" min="0" max="256" placeholder="自动"></div>
+        <div class="field"><label for="r-avif-tile-rows-log2">AV1 内部行 log₂</label><input type="number" id="r-avif-tile-rows-log2" min="0" max="6" placeholder="自动"></div>
+        <div class="field"><label for="r-avif-tile-cols-log2">AV1 内部列 log₂</label><input type="number" id="r-avif-tile-cols-log2" min="0" max="6" placeholder="自动"></div>
+        <div class="field"><label for="r-avif-memory-mib">写出预算 MiB</label><input type="number" id="r-avif-memory-mib" min="0" max="2147483647" placeholder="自动"></div>
+      </details>
     <div class="field" id="r-jxl-effort-row" hidden><label for="r-jxl-effort">JPEG XL 编码力度</label><input type="number" id="r-jxl-effort" min="1" max="10" placeholder="3"></div>
     <div class="field"><label>PNG 压缩</label><input id="r-png" type="number" min="1" max="9" placeholder="6"></div>
     <div class="field"><label>写入模式</label><select id="r-write"><option value="">自动</option><option value="stream">流式</option><option value="batch">全量</option></select></div>
@@ -2014,6 +2050,7 @@ function buildMosaicPayload(previewOnly = false) {
     if (payload.outputMode === 'image') {
       setIfValue(payload, 'format', 'm-format');
       setIfValue(payload, 'writeMode', 'm-writemode');
+      addAvifFields(payload, 'm');
       if (usesJxl('m')) setIfNumber(payload, 'jxlEffort', 'm-jxl-effort', 'JPEG XL 编码力度', {integer:true,min:1,max:10});
       setIfNumber(payload, 'pngLevel', 'm-pnglevel', 'PNG 压缩级别', { integer: true, min: 1, max: 9 });
       if (!document.getElementById('m-preview').disabled) setIfChecked(payload, 'generatePreview', 'm-preview');
@@ -2042,9 +2079,27 @@ function buildMosaicPayload(previewOnly = false) {
   return payload;
 }
 
-function usesJxl(prefix) {
+const avifFormFields = [["avifQuality","avif-quality","int","质量",100],["avifSpeed","avif-speed","int","编码速度",10],["avifDepth","avif-depth","int","位深",0],["avifLossless","avif-lossless","bool","RGB 像素级无损",0],["avifChroma","avif-chroma","string","色度采样",0],["avifGrid","avif-grid","string","Grid",0],["avifCodec","avif-codec","string","编码器",0],["avifRange","avif-range","string","色彩范围",0],["avifMatrix","avif-matrix","string","色彩矩阵",0],["avifTileWidth","avif-tile-width","int","块宽",8192],["avifTileHeight","avif-tile-height","int","块高",8192],["avifWorkers","avif-workers","int","并发块数",256],["avifThreadsPerWorker","avif-threads-per-worker","int","每块线程数",256],["avifTileRowsLog2","avif-tile-rows-log2","int","AV1 内部行 log₂",6],["avifTileColsLog2","avif-tile-cols-log2","int","AV1 内部列 log₂",6],["avifMemoryMiB","avif-memory-mib","int","写出预算 MiB",2147483647]];
+function addAvifFields(payload, prefix) {
+  if (effectiveImageFormat(prefix) !== 'avif') return;
+  for (const [key, name, type, label, max] of avifFormFields) {
+    const id = prefix + '-' + name;
+    if (type === 'bool') {
+      if (val(id)) payload[key] = true;
+    } else if (type === 'int' || key === 'avifDepth') {
+      setIfNumber(payload, key, id, label, {integer:true,min:0,max:max || 12});
+    } else {
+      setIfValue(payload, key, id);
+    }
+  }
+}
+function effectiveImageFormat(prefix) {
   const suffix = id => /\.(jxl|avif|png|jpe?g|webp|tiff?)$/i.exec(val(id))?.[1].toLowerCase();
-  return (val(prefix + '-format') || suffix(prefix + '-output') || (prefix === 'm' && suffix('m-input'))) === 'jxl';
+  return val(prefix + '-format') || suffix(prefix + '-output') || (prefix === 'm' && suffix('m-input'));
+}
+
+function usesJxl(prefix) {
+  return effectiveImageFormat(prefix) === 'jxl';
 }
 
 function buildProjectPayload() {
@@ -2065,6 +2120,7 @@ function buildProjectPayload() {
     setIfNumber(payload, 'quality', 'r-quality', '编码质量', {integer:true,min:1,max:100});
     if (payload.outputMode === 'image') {
       setIfValue(payload, 'format', 'r-format'); setIfValue(payload, 'writeMode', 'r-write');
+      addAvifFields(payload, 'r');
       if (usesJxl('r')) setIfNumber(payload, 'jxlEffort', 'r-jxl-effort', 'JPEG XL 编码力度', {integer:true,min:1,max:10});
       setIfNumber(payload, 'pngLevel', 'r-png', 'PNG 压缩', {integer:true,min:1,max:9});
       setIfChecked(payload, 'generatePreview', 'r-thumbnail');
@@ -2373,6 +2429,7 @@ function progressStageLabel(stage, fallback) {
 
 const ACTIVITY_LABELS = {
   normalization: '归一化（含跳过）', features: '特征处理（含跳过）', database_write: '写入数据库',
+  avif_tiles: 'AVIF 已写入',
   source_files: '已发现素材', matching: '匹配', output_rows: '输出行', tiles: '图块', jxl_blocks: 'JPEG XL 已读取',
   index_entries: '索引条目', compared_tiles: '已比较格子', sample_regions: '样本区域',
   index_vectors: '索引向量', assets: '素材', resources: '资源文件',
@@ -2737,6 +2794,10 @@ function restoreRequestParameters(job) {
   taskStore.note = '参数已恢复，请检查后点击运行。'; renderTaskArea();
 }
 
+for (const [key, name] of avifFormFields) {
+  FORM_FIELDS.mosaic[key] = 'm-' + name;
+  FORM_FIELDS.project[key] = 'r-' + name;
+}
 let formModel = { valid: false, payload: null };
 let restoringDraft = false;
 let mosaicTargetTouched = false;
@@ -2925,6 +2986,8 @@ function syncPreviewOption() {
   const projectMode = val('r-mode'), action = val('r-action');
   for (const id of ['r-format','r-png','r-write','r-thumbnail']) document.getElementById(id).disabled = projectMode !== 'image' || action !== 'render';
   document.getElementById('r-quality').disabled = projectMode === 'html' || action !== 'render';
+  document.getElementById('m-avif-settings').hidden = incompatible || effectiveImageFormat('m') !== 'avif';
+  document.getElementById('r-avif-settings').hidden = projectMode !== 'image' || action !== 'render' || effectiveImageFormat('r') !== 'avif';
   document.getElementById('m-jxl-effort-row').hidden = incompatible || !usesJxl('m');
   document.getElementById('r-jxl-effort-row').hidden = projectMode !== 'image' || action !== 'render' || !usesJxl('r');
   for (const id of ['m-format','m-pnglevel','m-writemode']) document.getElementById(id).disabled = incompatible;
@@ -2934,7 +2997,7 @@ function syncPreviewOption() {
     : serverAvailable && !hasFeature('output-format-policy')
     ? '当前服务使用旧版格式规则；新格式优先级与超限适配需要更新服务。'
     : ({jxl: 'JPEG XL 保留完整尺寸，自动按可用内存选择内部缓冲或可定位的流式输出。',
-        avif: 'AVIF 保留原尺寸，超过编码尺寸或内存预算时停止导出。'}[val('m-format')] ||
+        avif: 'AVIF 保留原尺寸，大图可用 Grid 分块写出。'}[val('m-format')] ||
        '自动推导的 JPG/WebP 超限时改存 PNG，保留完整尺寸；显式选择 JPG/WebP 时缩小输出 Tile。');
   preview.disabled = incompatible || unsupported;
   document.getElementById('preview-hint').textContent = incompatible

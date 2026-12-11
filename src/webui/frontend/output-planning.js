@@ -8,6 +8,7 @@ const outputPlanning = (() => {
   const sampleStatus = document.getElementById('m-plan-sample-status');
   const progressBox = document.getElementById('m-plan-sample-progress');
   const warningLabels = {
+    avif_grid_viewer_limits: '查看器可能限制 AVIF Grid 解码尺寸或总像素数。',
     output_scaled: '显式格式超过像素上限，输出 Tile 将缩小。',
     output_format_changed: '自动推导的格式超过像素上限，将使用 PNG。',
     tile_aspect_mismatch: '输出 Tile 和图库素材的宽高比不同。',
@@ -46,6 +47,11 @@ const outputPlanning = (() => {
       ['写入 RAM', `${range(plan.writingRam)} · ${plan.writeMode}`],
       ['预计文件体积', `${plan.fileBytes ? range(plan.fileBytes) : '需抽样'} · 最多 ${plan.files.toLocaleString()} 个文件`]
     ];
+    if (plan.avif) {
+      const {grid, columns, rows: tileRows, tileWidth, tileHeight, chroma, workers} = plan.avif;
+      rows.push(['AVIF 编码', (grid ? 'Grid' : '单图') + ' · ' + columns + ' × ' + tileRows +
+        ' 块 · 每块 ' + tileWidth + ' × ' + tileHeight + ' px · YUV ' + chroma + ' · 并发 ' + workers]);
+    }
     result.innerHTML = `<dl>${rows.map(([label, value]) => `<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`).join('')}</dl>` +
       plan.warnings.map(code => `<p class="hint">${escapeHtml(warningLabels[code] || code)}</p>`).join('');
     status.textContent = 'RAM、显存和文件体积为估算范围。';

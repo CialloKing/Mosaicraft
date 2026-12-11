@@ -84,6 +84,17 @@ void MainWindow::showOutputPlan()
                 : tr("输出文件体积估算 %1 · 约 %L2 个文件")
                     .arg(plan.fileBytes.high ? sizeRange(plan.fileBytes) : tr("需抽样")).arg(plan.files)
         };
+        if (plan.avif)
+        {
+            const auto &avif = *plan.avif;
+            lines.append(tr("AVIF %1 · %L2 × %L3 块 · 每块 %L4 × %L5 px · YUV %6 · %L7 个编码工作线程组")
+                .arg(avif.grid ? tr("Grid") : tr("单图")).arg(avif.columns).arg(avif.rows)
+                .arg(avif.tile.width).arg(avif.tile.height).arg(avif.chroma).arg(avif.workers));
+            if (avif.grid)
+            {
+                lines.append(tr("查看器可能限制 Grid 解码尺寸或总像素数。"));
+            }
+        }
         if (plan.matchingVram)
         {
             lines.append(tr("匹配显存估算 %1").arg(sizeRange(*plan.matchingVram)));
