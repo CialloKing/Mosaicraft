@@ -6,7 +6,6 @@
 #include "ui_MainWindow.h"
 
 #include <QDesktopServices>
-#include <QClipboard>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QDir>
@@ -385,82 +384,9 @@ void MainWindow::showAvifOptions()
         return result;
     };
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    auto *copy = buttons->addButton(tr("复制 CLI 参数"), QDialogButtonBox::ActionRole);
     form->addRow(buttons);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    connect(copy, &QPushButton::clicked, &dialog, [&]
-    {
-        const auto value = read();
-        const mosaicraft::AvifEncodingOptions defaults;
-        QString command = "--format avif --write-mode " + ui->writeMode->currentData().toString() +
-                          " --quality " + QString::number(ui->outputQuality->value());
-        if (value.quality != defaults.quality)
-        {
-            command += " --avif-quality " + QString::number(value.quality);
-        }
-        if (value.speed != defaults.speed)
-        {
-            command += " --avif-speed " + QString::number(value.speed);
-        }
-        if (value.depth != defaults.depth)
-        {
-            command += " --avif-depth " + QString::number(value.depth);
-        }
-        if (value.lossless)
-        {
-            command += " --avif-lossless";
-        }
-        if (value.chroma != defaults.chroma)
-        {
-            command += " --avif-chroma " + QString::fromStdString(value.chroma);
-        }
-        if (value.grid != defaults.grid)
-        {
-            command += " --avif-grid " + QString::fromStdString(value.grid);
-        }
-        if (value.codec != defaults.codec)
-        {
-            command += " --avif-codec " + QString::fromStdString(value.codec);
-        }
-        if (value.range != defaults.range)
-        {
-            command += " --avif-range " + QString::fromStdString(value.range);
-        }
-        if (value.matrix != defaults.matrix)
-        {
-            command += " --avif-matrix " + QString::fromStdString(value.matrix);
-        }
-        if (value.tileWidth != defaults.tileWidth)
-        {
-            command += " --avif-tile-width " + QString::number(value.tileWidth);
-        }
-        if (value.tileHeight != defaults.tileHeight)
-        {
-            command += " --avif-tile-height " + QString::number(value.tileHeight);
-        }
-        if (value.workers != defaults.workers)
-        {
-            command += " --avif-workers " + QString::number(value.workers);
-        }
-        if (value.threadsPerWorker != defaults.threadsPerWorker)
-        {
-            command += " --avif-threads-per-worker " + QString::number(value.threadsPerWorker);
-        }
-        if (value.tileRowsLog2 != defaults.tileRowsLog2)
-        {
-            command += " --avif-tile-rows-log2 " + QString::number(value.tileRowsLog2);
-        }
-        if (value.tileColsLog2 != defaults.tileColsLog2)
-        {
-            command += " --avif-tile-cols-log2 " + QString::number(value.tileColsLog2);
-        }
-        if (value.memoryMiB != defaults.memoryMiB)
-        {
-            command += " --avif-memory-mib " + QString::number(value.memoryMiB);
-        }
-        QApplication::clipboard()->setText(command);
-    });
     if (dialog.exec() == QDialog::Accepted)
     {
         avifOptions = read();
