@@ -4,6 +4,13 @@
 
 本页区分当前源码与公开安装包，详细历史记录见[历史档案](../README.md)。软件与数据版本的唯一来源是根目录 contracts.json；安装后的实际能力以该包 BUILD_INFO.txt、contracts.json 和 --help-all 为准。
 
+## v1.15.38
+
+- CLI、Web UI、Qt 和 HTTP API 的 AVIF 导出支持自动分块。大尺寸输出可以按原尺寸写为单个 AVIF Grid 文件，编码阶段显示分块进度并支持取消。
+- AVIF 支持显式无损以及质量、色度采样、位深和分块参数。HTTP API 升至 1.18，图库格式为 1。
+- 重构 Qt 图库管理界面，集中显示图库概览、素材浏览、色彩分析、拼接预览和设置。
+- 修复 Windows Qt 客户端启动和打开图库时的首帧白屏，以及打开系统文件选择框和图库管理时的标题栏闪白。
+
 ## v1.15.37
 
 - Windows 正式离线安装器使用 Qt Installer Framework 4.11.1 构建。
