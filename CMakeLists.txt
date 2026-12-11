@@ -237,7 +237,6 @@ endif()
 target_link_libraries(mosaicraft_regression_tests PRIVATE
     Mosaicraft::Core
     "${MOSAICRAFT_JXL_LIBRARY}"
-    avif
 )
 target_include_directories(mosaicraft_regression_tests PRIVATE
     ${CMAKE_SOURCE_DIR}

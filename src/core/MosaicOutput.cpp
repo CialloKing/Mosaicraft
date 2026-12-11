@@ -1,4 +1,5 @@
 #include "MosaicOutput.h"
+#include "AvifWriter.h"
 #include "HostMemory.h"
 #include "BigTiffWriter.h"
 #include "DeepZoomWriter.h"
@@ -133,11 +134,23 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
                     stream, {}, limit, static_cast<size_t>(std::min<uint64_t>(codec, SIZE_MAX)), threads,
                     !known || required <= limit};
         }
-        // AVIF 的画布、4:4:4 平面与 AV1 编码工作区可以同时存活。
-        const auto required = add(fixed, add(rawBytes * 8, 64 * MiB));
-        const auto cache = outputCacheBudget(sample.total, available, required, tileBytes, reusableTiles);
-        return {rawBytes, rowBytes, add(required, cache), add(required, cache), cache, rgbRows, false, {},
-                limit, 0, 0, !known || required <= limit};
+        fixed = add(fixed, uint64_t(plan.tilesX) * plan.tilesY);
+        const auto previewRows = config.generatePreview ? std::min(plan.tileHeight, rgbRows) : rgbRows;
+        if (config.generatePreview)
+        {
+            fixed = add(fixed, width * 3 * previewRows);
+        }
+        const auto headroom = known ? limit : 512 * MiB;
+        const auto effective = config.avif.memoryMiB && config.avif.memoryMiB <= UINT64_MAX / MiB
+            ? std::min(headroom, config.avif.memoryMiB * MiB) : headroom;
+        const auto avif = planAvif({plan.width, plan.height}, {plan.tileWidth, plan.tileHeight}, config.avif,
+                                   config.writeMode, outputThreadLimit(config, plan), effective - std::min(effective, fixed));
+        const auto required = add(fixed, avif.bytes);
+        const auto slack = effective - std::min(effective, required);
+        const auto cache = outputCacheBudget(sample.total, available, headroom - std::min(headroom, slack / 4),
+                                             tileBytes, reusableTiles);
+        return {rawBytes, rowBytes, add(required, cache), add(required, cache), cache, previewRows, avif.grid, {},
+                limit, 0, 0, true, avif};
     }
     const uint64_t streamBytes = add(add(fixed, rowBytes), rowBytes);
     const uint64_t batchBytes = add(add(streamBytes, rawBytes), rawBytes);
@@ -212,10 +225,8 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         const int tileW = plan.tileWidth, tileH = plan.tileHeight;
         const int width = plan.width, height = plan.height;
         const auto &path = plan.path;
-        if (plan.format == "avif" && !cv::haveImageWriter(".avif"))
-        {
-            throw std::runtime_error("AVIF encoding is unavailable in this OpenCV build");
-        }
+        const bool avif = plan.format == "avif";
+        const bool regions = jxl || avif;
         const size_t count = static_cast<size_t>(tilesX) * tilesY;
         if (selected.size() != count)
         {
@@ -250,13 +261,13 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             if (!exactTiles && selected[i] >= 0)
             {
                 const auto id = recordAt(i).id;
-                reusableTiles += ++useCounts[id] == (jxl ? 1 : 2);
+                reusableTiles += ++useCounts[id] == (regions ? 1 : 2);
             }
         }
         for (const auto &tile : verifiedTiles)
         {
             verifiedBytes += tile.pixels.total() * tile.pixels.elemSize();
-            reusableTiles += !jxl && useCounts.at(tile.id) == 1;
+            reusableTiles += !regions && useCounts.at(tile.id) == 1;
         }
         const auto memory = outputHostMemory();
         auto budgetConfig = config;
@@ -301,7 +312,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             stats.cacheFinalBudgetBytes = pressure.finalBudget();
             stats.cacheLockWaitMs = std::chrono::duration<double, std::milli>(observed.lockWait).count();
         };
-        if (!jxl)
+        if (!regions)
         {
             cache.setUseCounts(std::move(useCounts));
         }
@@ -316,7 +327,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         verifiedTiles.clear();
         auto finish = [&](size_t i)
         {
-            if (!jxl && !exactTiles && selected[i] >= 0)
+            if (!regions && !exactTiles && selected[i] >= 0)
             {
                 cache.finishUse(recordAt(i).id, tileW, tileH);
             }
@@ -328,8 +339,8 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         const unsigned placementSlots = pngImage && budget.stream ? std::min(workers, static_cast<unsigned>(tilesX)) : workers;
         const auto poolSize = reserveEncoder ? std::min(placementSlots, outputThreads - 1)
             : static_cast<unsigned>(std::max<size_t>(placementSlots, budget.png.workers));
-        WorkerPool pool(jxl ? 1 : poolSize);
-        stats.workerSlots = jxl ? budget.jxlThreads : pool.size();
+        WorkerPool pool(regions ? 1 : poolSize);
+        stats.workerSlots = jxl ? budget.jxlThreads : avif ? budget.avif.workers : pool.size();
         std::atomic<int> failures{0};
         std::atomic<int64_t> loadingNs{0}, decodeNs{0}, resizeNs{0};
         std::atomic<int64_t> samplingNs{0}, blendingNs{0};
@@ -475,7 +486,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         const auto &format = plan.format;
         const int rgbRows = budget.rgbRows;
         const bool stream = budget.stream;
-        const bool rgbOutput = jxl || (stream && format == "png") || budget.png.workers;
+        const bool rgbOutput = regions || (stream && format == "png") || budget.png.workers;
         std::cout << "  output: " << (stream ? "stream" : "batch") << std::endl;
 
         std::unique_ptr<PreviewAccumulator> preview;
@@ -647,7 +658,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                 }
             }
         };
-        if (stream && !jxl)
+        if (stream && !regions)
         {
             openWriter();
             if (runtime)
@@ -655,7 +666,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                 runtime->advance("output_rows", 0, height, "rows");
             }
         }
-        if (jxl)
+        if (regions)
         {
             MosaicRegionRenderer renderer({tileW, tileH}, tilesX, count, [&](size_t index)
             {
@@ -671,8 +682,20 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                 runtime->stage("encoding_output");
             }
             const auto encodeStart = now();
-            writeJxl(stats.path, {width, height},
-                     {config.jpegQuality, config.jxlEffort, budget.jxlThreads, budget.jxlBytes, stream}, render, runtime);
+            if (avif)
+            {
+                writeAvif(stats.path, budget.avif, config.avif, config.jpegQuality,
+                    [&](cv::Rect rectangle, cv::Size padded, cv::Mat &rgb)
+                    {
+                        pressure.check();
+                        renderer.renderPadded(rectangle, padded, rgb);
+                    }, runtime);
+            }
+            else
+            {
+                writeJxl(stats.path, {width, height},
+                         {config.jpegQuality, config.jxlEffort, budget.jxlThreads, budget.jxlBytes, stream}, render, runtime);
+            }
             stats.encodingMs = elapsed(encodeStart);
             if (needsPreview)
             {
@@ -839,13 +862,6 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                 if (!writer.writeMat(canvas.data, static_cast<int>(canvas.step), encodedRows) || !writer.close())
                 {
                     throw std::runtime_error("TIFF write failed");
-                }
-            }
-            else if (format == "avif")
-            {
-                if (!imwriteUnicode(stats.path, canvas, {cv::IMWRITE_AVIF_QUALITY, config.jpegQuality}))
-                {
-                    throw std::runtime_error("AVIF write failed");
                 }
             }
             else if (!imwriteUnicode(

@@ -124,17 +124,21 @@ bool makeOutputPlan(const OutputFormat &format, const std::string &path, int til
     result.originalHeight = static_cast<int64_t>(tilesY) * tileHeight;
     const int limit = format.format == "jpg" ? 65500 : format.format == "webp" ? 16383 : 0;
     const int64_t longest = std::max(result.originalWidth, result.originalHeight);
-    if (isSingleImageOnlyFormat(format.format))
+    if (format.format == "avif" && longest > 256LL * 8192)
     {
-        // AVIF 使用单图项，限制为 libavif 默认解码器可读的尺寸和像素数。
-        const int64_t maxAxis = format.format == "avif" ? 32768 : (1LL << 30);
-        const int64_t maxPixels = format.format == "avif" ? (1LL << 28) : (1LL << 40);
+        error = "output dimension exceeds the maximum AVIF Grid coverage";
+        return false;
+    }
+    if (format.format == "jxl")
+    {
+        constexpr int64_t maxAxis = 1LL << 30;
+        constexpr int64_t maxPixels = 1LL << 40;
         if (longest > maxAxis || result.originalWidth > maxPixels / result.originalHeight)
         {
             error = std::to_string(result.originalWidth) + " x " + std::to_string(result.originalHeight) +
                     " exceeds the " + format.format + " output limit of " + std::to_string(maxAxis) +
                     " pixels per side and " + std::to_string(maxPixels) + " pixels total. Choose " +
-                    (format.format == "avif" ? "JXL, PNG or TIFF" : "PNG or TIFF") + " for full size.";
+                    "PNG or TIFF for full size.";
             return false;
         }
     }

@@ -24,6 +24,7 @@ struct OutputBudget
     size_t jxlBytes = 0;
     unsigned jxlThreads = 0;
     bool fits = true;
+    AvifGridPlan avif;
 };
 
 struct VerifiedOutputTile

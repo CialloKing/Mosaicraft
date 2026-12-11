@@ -17,7 +17,7 @@ void require(bool condition)
     }
 }
 
-using Bytes = std::span<const uint8_t>;
+using Bytes = AvifBytes;
 struct Reader
 {
     Bytes bytes;
@@ -120,7 +120,9 @@ std::unique_ptr<AvifData> encodeAvif(const cv::Mat &rgb, const AvifGridPlan &pla
     }
     image->colorPrimaries = AVIF_COLOR_PRIMARIES_BT709;
     image->transferCharacteristics = AVIF_TRANSFER_CHARACTERISTICS_SRGB;
-    image->matrixCoefficients = o.lossless || o.matrix == "identity" ? AVIF_MATRIX_COEFFICIENTS_IDENTITY :
+    const bool legacyLossless = o.quality == -1 && legacyQuality == 100 && o.depth == 8 &&
+        plan.chroma == 444 && o.range == "auto" && o.matrix == "auto";
+    image->matrixCoefficients = o.lossless || legacyLossless || o.matrix == "identity" ? AVIF_MATRIX_COEFFICIENTS_IDENTITY :
         o.matrix == "bt709" ? AVIF_MATRIX_COEFFICIENTS_BT709 : AVIF_MATRIX_COEFFICIENTS_BT601;
     image->yuvRange = o.range == "limited" ? AVIF_RANGE_LIMITED : AVIF_RANGE_FULL;
     avifRGBImage input;

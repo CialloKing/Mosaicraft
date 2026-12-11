@@ -52,6 +52,7 @@ add_library(mosaicraft_core SHARED
     JxlWriter.cpp
     AvifGridPlanner.cpp
     AvifTileEncoder.cpp
+    AvifWriter.cpp
     ParallelPngWriter.cpp
     OutputPlan.cpp
     MosaicPlanning.cpp
@@ -156,7 +157,7 @@ find_path(MOSAICRAFT_JXL_INCLUDE_DIR jxl/encode.h REQUIRED)
 find_library(MOSAICRAFT_JXL_LIBRARY NAMES jxl libjxl REQUIRED)
 find_library(MOSAICRAFT_JXL_THREADS_LIBRARY NAMES jxl_threads libjxl_threads REQUIRED)
 target_include_directories(mosaicraft_core PRIVATE "${MOSAICRAFT_JXL_INCLUDE_DIR}")
-target_link_libraries(mosaicraft_core PRIVATE "${MOSAICRAFT_JXL_LIBRARY}" "${MOSAICRAFT_JXL_THREADS_LIBRARY}")
+target_link_libraries(mosaicraft_core PRIVATE avif "${MOSAICRAFT_JXL_LIBRARY}" "${MOSAICRAFT_JXL_THREADS_LIBRARY}")
 
 target_link_libraries(mosaicraft_core PUBLIC
     mosaicraft_archive
