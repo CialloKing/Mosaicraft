@@ -140,6 +140,9 @@ MainWindow::MainWindow(QSettings &settings, QWidget *parent)
 MainWindow::~MainWindow()
 {
     tasks.shutdown();
+    // The library widgets cancel their tasks during destruction. Their queue must still exist.
+    libraryWindow->removeEventFilter(this);
+    delete libraryWindow;
 }
 
 void MainWindow::setupMenu()
