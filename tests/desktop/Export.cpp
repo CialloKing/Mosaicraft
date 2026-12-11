@@ -1,6 +1,7 @@
 #include "DesktopSmokeWindow.h"
 #include "PreviewImage.h"
 #include "core/MosaicSelection.h"
+#include "core/UnicodeIO.h"
 #include "ui_MainWindow.h"
 
 #include <QApplication>
@@ -116,7 +117,10 @@ int DesktopSmokeWindow::exportImageFormats()
         const auto bytes = file.open(QIODevice::ReadOnly) ? file.read(12) : QByteArray{};
         const bool signature = format == "jxl" ? bytes.startsWith(QByteArray::fromHex("ff0a")) || bytes.mid(4, 4) == "JXL "
                                               : bytes.mid(4, 8) == "ftypavif";
-        const bool expectedLocation = QFileInfo(result.outputLocation) == QFileInfo(path);
+        // Windows runner 的临时目录可能使用 8.3 短路径，发布时会解析成长路径。
+        std::error_code pathError;
+        const bool expectedLocation = std::filesystem::equivalent(mosaicraft::u8path(result.outputLocation.toStdString()),
+            mosaicraft::u8path(path.toStdString()), pathError);
         const bool hasPreview = !result.resultThumbnail.isNull();
         if (!require(finished && result.exportSucceeded && expectedLocation && signature && hasPreview &&
                      result.resultSize == QSize(192, 160),
