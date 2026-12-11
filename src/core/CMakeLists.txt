@@ -48,6 +48,7 @@ add_library(mosaicraft_core SHARED
     DatabaseSchema.cpp
     LibraryColorOrder.cpp
     MosaicOutput.cpp
+    MosaicRegionRenderer.cpp
     JxlWriter.cpp
     ParallelPngWriter.cpp
     OutputPlan.cpp

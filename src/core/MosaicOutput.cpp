@@ -6,6 +6,7 @@
 #include "ImageCache.h"
 #include "JpgStreamWriter.h"
 #include "JxlWriter.h"
+#include "MosaicRegionRenderer.h"
 #include "OutputCachePressure.h"
 #include "OutputPlan.h"
 #include "PngStreamWriter.h"
@@ -656,40 +657,14 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         }
         if (jxl)
         {
-            // 同一格可能被多个交叠矩形读取，失败只按格位计数。
-            std::vector<uint8_t> missing(count, 0);
-            std::mutex missingMutex;
+            MosaicRegionRenderer renderer({tileW, tileH}, tilesX, count, [&](size_t index)
+            {
+                return load(index, false);
+            });
             auto render = [&](cv::Rect rectangle, cv::Mat &rgb)
             {
                 pressure.check();
-                const int right = rectangle.x + rectangle.width - 1;
-                const int bottom = rectangle.y + rectangle.height - 1;
-                for (int y = rectangle.y / tileH; y <= bottom / tileH; ++y)
-                {
-                    for (int x = rectangle.x / tileW; x <= right / tileW; ++x)
-                    {
-                        const size_t index = static_cast<size_t>(y) * tilesX + x;
-                        const cv::Rect tile(x * tileW, y * tileH, tileW, tileH);
-                        const auto overlap = rectangle & tile;
-                        auto part = rgb(overlap - rectangle.tl());
-                        auto image = load(index, false);
-                        if (image)
-                        {
-                            // 缩放和叠图作用于完整贴图，裁剪后保持原有采样坐标。
-                            cv::cvtColor((*image)(overlap - tile.tl()), part, cv::COLOR_BGR2RGB);
-                        }
-                        else
-                        {
-                            part.setTo(cv::Scalar::all(64));
-                            std::lock_guard lock(missingMutex);
-                            if (!missing[index])
-                            {
-                                missing[index] = 1;
-                                ++failures;
-                            }
-                        }
-                    }
-                }
+                renderer.render(rectangle, rgb);
             };
             if (runtime)
             {
@@ -716,6 +691,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                     offset += count;
                 }
             }
+            failures += renderer.failures();
         }
         else if (stream && !reserveEncoder && (pngImage || config.threads > 0))
         {
