@@ -5,6 +5,7 @@
 
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
+#include <dwmapi.h>
 #include <windowsx.h>
 #endif
 
@@ -58,19 +59,51 @@ void LibraryWindowDialog::setCloseGuard(std::function<bool()> guard)
 #ifdef Q_OS_WIN
 void LibraryWindowDialog::setVisible(bool visible)
 {
-    const bool opening = visible && !isVisible() && m_customTitleBar;
-    if (opening && !m_frameConfigured)
+    if (!visible || isVisible() || !m_customTitleBar)
+    {
+        QDialog::setVisible(visible);
+        return;
+    }
+    const auto windowId = internalWinId();
+    if (!windowId || windowId != m_frameWindow)
     {
         ensureWindowsFrame();
     }
 
-    QDialog::setVisible(visible);
     const auto hwnd = reinterpret_cast<HWND>(internalWinId());
-    if (opening && hwnd && isVisible())
+    // Windows can compose a blank surface as soon as the native window is shown.
+    const BOOL cloak = TRUE;
+    ++m_opening;
+    m_waitingForFirstPaint = hwnd && SUCCEEDED(DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, &cloak, sizeof(cloak)));
+    QDialog::setVisible(true);
+    if (hwnd && isVisible())
     {
-        // Paint the themed client area before returning to the caller to load library data.
         RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW | RDW_NOERASE);
     }
+}
+
+void LibraryWindowDialog::paintEvent(QPaintEvent *event)
+{
+    QDialog::paintEvent(event);
+    if (!m_waitingForFirstPaint)
+    {
+        return;
+    }
+    m_waitingForFirstPaint = false;
+    const auto opening = m_opening;
+    // The backing store flushes after the widget and its children finish painting.
+    QMetaObject::invokeMethod(this, [this, opening]
+    {
+        const auto hwnd = reinterpret_cast<HWND>(internalWinId());
+        if (!hwnd || !isVisible() || opening != m_opening)
+        {
+            return;
+        }
+        GdiFlush();
+        DwmFlush();
+        const BOOL reveal = FALSE;
+        DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, &reveal, sizeof(reveal));
+    }, Qt::QueuedConnection);
 }
 #endif
 
@@ -96,8 +129,13 @@ void LibraryWindowDialog::closeEvent(QCloseEvent *event)
 #ifdef Q_OS_WIN
 void LibraryWindowDialog::ensureWindowsFrame()
 {
-    m_frameConfigured = true;
-    const auto hwnd = reinterpret_cast<HWND>(winId());
+    // Qt can destroy the native window on close even when the dialog object is reused.
+    m_frameWindow = winId();
+    const auto hwnd = reinterpret_cast<HWND>(m_frameWindow);
+    if (!hwnd)
+    {
+        return;
+    }
     auto style = GetWindowLongPtrW(hwnd, GWL_STYLE);
     style |= WS_SYSMENU | WS_THICKFRAME;
     style &= ~(WS_MINIMIZEBOX | WS_MAXIMIZEBOX);

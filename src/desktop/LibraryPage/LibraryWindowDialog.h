@@ -4,6 +4,7 @@
 #include <functional>
 
 class QCloseEvent;
+class QPaintEvent;
 class QWidget;
 
 class LibraryWindowDialog final : public QDialog
@@ -24,17 +25,20 @@ public Q_SLOTS:
 protected:
     void closeEvent(QCloseEvent *event) override;
 #ifdef Q_OS_WIN
+    void paintEvent(QPaintEvent *event) override;
     bool nativeEvent(const QByteArray &eventType, void *message, qintptr *result) override;
 #endif
 
 private:
 #ifdef Q_OS_WIN
     void ensureWindowsFrame();
+    WId m_frameWindow = 0;
+    quint64 m_opening = 0;
+    bool m_waitingForFirstPaint = false;
 #endif
 
     QWidget *m_titleBar = nullptr;
     QWidget *m_closeButton = nullptr;
     std::function<bool()> m_closeGuard;
     bool m_customTitleBar = false;
-    bool m_frameConfigured = false;
 };
