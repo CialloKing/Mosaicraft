@@ -140,17 +140,18 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
         {
             fixed = add(fixed, width * 3 * previewRows);
         }
-        const auto headroom = known ? limit : 512 * MiB;
+        // AVIF 能减少编码槽位，保留当前可用内存的一半即可继续按块输出。
+        const auto headroom = known ? std::max(limit, available / 2) : 512 * MiB;
         const auto effective = config.avif.memoryMiB && config.avif.memoryMiB <= UINT64_MAX / MiB
             ? std::min(headroom, config.avif.memoryMiB * MiB) : headroom;
         const auto avif = planAvif({plan.width, plan.height}, {plan.tileWidth, plan.tileHeight}, config.avif,
                                    config.writeMode, outputThreadLimit(config, plan), effective - std::min(effective, fixed));
         const auto required = add(fixed, avif.bytes);
         const auto slack = effective - std::min(effective, required);
-        const auto cache = outputCacheBudget(sample.total, available, headroom - std::min(headroom, slack / 4),
-                                             tileBytes, reusableTiles);
-        return {rawBytes, rowBytes, add(required, cache), add(required, cache), cache, previewRows, avif.grid, {},
-                limit, 0, 0, true, avif};
+        const auto demand = tileBytes && reusableTiles > UINT64_MAX / tileBytes ? UINT64_MAX : tileBytes * reusableTiles;
+        const auto cached = size_t(std::min<uint64_t>({demand, slack / 4, SIZE_MAX}));
+        return {rawBytes, rowBytes, add(required, cached), add(required, cached), cached, previewRows, avif.grid, {},
+                effective, 0, 0, true, avif};
     }
     const uint64_t streamBytes = add(add(fixed, rowBytes), rowBytes);
     const uint64_t batchBytes = add(add(streamBytes, rawBytes), rawBytes);

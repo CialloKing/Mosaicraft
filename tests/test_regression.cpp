@@ -2924,11 +2924,21 @@ TEST_CASE("JXL and AVIF lossless output preserves mosaic pixels")
     detail::OutputPlan plan;
     std::string error;
     REQUIRE(detail::makeOutputPlan({"avif", "output_extension"}, avif, 11, 2, 197, 31, true, plan, error));
-    CHECK_FALSE(outputMemoryError(plan, outputBudget(config, plan, 0, 0, 0, {1ULL << 30, 1ULL << 20})).empty());
-    for (const auto *source : {"explicit", "output_extension", "input_extension"})
-    {
-        CHECK_FALSE(detail::makeOutputPlan({"avif", source}, avif, 2, 1, 18000, 1, true, plan, error));
-    }
+    CHECK_THROWS_AS(outputBudget(config, plan, 0, 0, 0, {1ULL << 30, 1ULL << 20}), std::invalid_argument);
+    REQUIRE(detail::makeOutputPlan({"avif", "explicit"}, avif, 50, 50, 2000, 2000, true, plan, error));
+    const auto large = outputBudget(config, plan, 0, 0, 0, {8 * hostGiB, 4 * hostGiB});
+    CHECK(large.avif.grid);
+    CHECK(large.avif.size == cv::Size(100000, 100000));
+    CHECK(large.avif.count() > 1);
+    config.avif.lossless = true;
+    config.avif.tileWidth = 128;
+    config.avif.tileHeight = 64;
+    config.writeMode = "stream";
+    REQUIRE(writeIndexedMosaicOutput(config, avif, 11, 2, 197, 31, {tile}, selected, stats, target));
+    const auto decoded = imreadUnicode(avif);
+    REQUIRE(decoded.size() == expected.size());
+    CHECK(cv::norm(expected, decoded, cv::NORM_INF) == 0);
+    config.writeMode = "auto";
     config.outputFormat = "jxl";
     const auto jxl = utf8(workspace.outputDir() / "result.jxl");
     REQUIRE(detail::makeOutputPlan({"jxl", "explicit"}, jxl, 80, 20, 1000, 1000, true, plan, error));

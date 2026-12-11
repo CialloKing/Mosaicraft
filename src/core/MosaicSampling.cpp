@@ -1,4 +1,5 @@
 #include "MosaicPlanning.h"
+#include "AvifTileEncoder.h"
 #include "DeepZoomLayout.h"
 #include "ImageCache.h"
 #include "JxlWriter.h"
@@ -77,10 +78,6 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
     {
         codec = {cv::IMWRITE_TIFF_COMPRESSION, plan.rawBytes < 400ULL * 1024 * 1024 ? 5 : 1};
     }
-    else if (out.format == "avif")
-    {
-        codec = {cv::IMWRITE_AVIF_QUALITY, cfg.jpegQuality};
-    }
     else
     {
         codec = {out.format == "webp" ? cv::IMWRITE_WEBP_QUALITY : cv::IMWRITE_JPEG_QUALITY, cfg.jpegQuality};
@@ -151,6 +148,23 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
                         {
                             cv::cvtColor(pixels(rect), rgb, cv::COLOR_BGR2RGB);
                         }, runtime);
+                }
+                catch (const std::exception &error)
+                {
+                    return ServiceResult::failure(1, error.what(), "sample_unavailable");
+                }
+            }
+            else if (plan.avif)
+            {
+                try
+                {
+                    cv::Mat rgb;
+                    cv::cvtColor(pixels, rgb, cv::COLOR_BGR2RGB);
+                    auto codecPlan = *plan.avif;
+                    codecPlan.threads = 1;
+                    auto encoded = encodeAvif(rgb, codecPlan, cfg.avif, cfg.jpegQuality);
+                    encodedBytes += codecPlan.grid ? extractAvifTile(std::move(encoded)).payload.size()
+                                                   : encoded->data.size;
                 }
                 catch (const std::exception &error)
                 {
