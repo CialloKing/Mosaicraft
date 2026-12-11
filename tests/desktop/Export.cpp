@@ -21,6 +21,7 @@
 #include <QWheelEvent>
 
 #include <chrono>
+#include <cstdio>
 #include <memory>
 #include <thread>
 
@@ -115,11 +116,19 @@ int DesktopSmokeWindow::exportImageFormats()
         const auto bytes = file.open(QIODevice::ReadOnly) ? file.read(12) : QByteArray{};
         const bool signature = format == "jxl" ? bytes.startsWith(QByteArray::fromHex("ff0a")) || bytes.mid(4, 4) == "JXL "
                                               : bytes.mid(4, 8) == "ftypavif";
-        if (!require(finished && result.exportSucceeded && QFileInfo(result.outputLocation) == QFileInfo(path) &&
-                     signature && !result.resultThumbnail.isNull() && result.resultSize == QSize(192, 160),
+        const bool expectedLocation = QFileInfo(result.outputLocation) == QFileInfo(path);
+        const bool hasPreview = !result.resultThumbnail.isNull();
+        if (!require(finished && result.exportSucceeded && expectedLocation && signature && hasPreview &&
+                     result.resultSize == QSize(192, 160),
                      "codec export writes the expected file and retains a preview"))
         {
-            qWarning().noquote() << logOutput->toPlainText();
+            // 输出 UTF-8，避免打包验收日志把 Windows 上的中文路径和错误消息替换成问号。
+            std::fprintf(stderr, "Codec export %s: finished=%d succeeded=%d samePath=%d signature=%s preview=%d size=%dx%d\n"
+                         "Expected: %s\nActual: %s\nFile error: %s\n%s\n",
+                         format.toUtf8().constData(), finished, result.exportSucceeded, expectedLocation,
+                         bytes.toHex().constData(), hasPreview, result.resultSize.width(), result.resultSize.height(),
+                         path.toUtf8().constData(), result.outputLocation.toUtf8().constData(),
+                         file.errorString().toUtf8().constData(), logOutput->toPlainText().toUtf8().constData());
             return 1;
         }
         qInfo().noquote() << "Verified Qt export" << format << "192x160," << file.size() << "bytes";
