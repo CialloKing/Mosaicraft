@@ -105,7 +105,7 @@ GitHub Actions 的 **Dependency updates** 每周一北京时间 09:17 比对 vcp
 
 ## 路线 B：从零开始自动搭建
 
-仅需安装操作系统最小编译工具链，其余锁定 SDK（Qt 6.12.0、Qt IFW 4.11.0、CUDA 13.5.0、Vulkan、ncnn、模型）与 vcpkg 依赖（OpenCV 5.1.0 等）均由 `PrepareDevelopment.cmake` 自动下载校验。
+仅需安装操作系统最小编译工具链，其余锁定 SDK（Qt 6.12.0、Qt IFW 4.11.1、CUDA 13.5.0、Vulkan、ncnn、模型）与 vcpkg 依赖（OpenCV 5.1.0 等）均由 `PrepareDevelopment.cmake` 自动下载校验。
 
 ### Windows
 

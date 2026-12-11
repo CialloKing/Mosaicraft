@@ -2,10 +2,10 @@
   "version": "6.12.0",
   "repository": "https://download.qt.io/online/qtsdkrepository",
   "installerFramework": {
-    "version": "4.11.0",
+    "version": "4.11.1",
     "mirror": "https://mirrors.nju.edu.cn/qt/online/qtsdkrepository",
-    "path": "windows_x86/ifw/tools_ifw_411/qt.tools.ifw.411/4.11.0-0-202603231357ifw-win-x64.7z",
-    "sha256": "c47201c4f6a82a8b607daa245237f40831d78425e904edd1514b71fd17efefc1"
+    "path": "windows_x86/ifw/tools_ifw_411/qt.tools.ifw.411/4.11.1-0-202612021339ifw-win-x64.7z",
+    "sha256": "f97a2911755d0d7022e12b1e87eafa130e4a22ab3bacbc49d47b314e89983b6f"
   },
   "platforms": {
     "windows-x64": {
