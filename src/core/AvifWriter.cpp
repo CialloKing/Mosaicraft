@@ -106,7 +106,7 @@ private:
 class Muxer
 {
 public:
-    Muxer(std::ofstream &file, const AvifGridPlan &plan) : file_(file), plan_(plan), items_(plan.count() + 1)
+    Muxer(std::fstream &file, const AvifGridPlan &plan) : file_(file), plan_(plan), items_(plan.count() + 1)
     {
         Boxes header;
         header.box("ftyp", [&]
@@ -128,9 +128,13 @@ public:
         grid.number(plan.size.width, 4);
         grid.number(plan.size.height, 4);
         locate(0, grid);
+        if (plan.payloadDedupEnabled)
+        {
+            payloads_.reserve(plan.count());
+        }
     }
 
-    void writeTile(unsigned index, const EncodedAvifTile &tile)
+    bool writeTile(unsigned index, const EncodedAvifTile &tile, AvifOutputStats &stats)
     {
         if (properties_.empty())
         {
@@ -161,7 +165,21 @@ public:
         {
             items_.at(index + 1).config = unsigned(config - properties_.begin() + 1);
         }
+        if (plan_.payloadDedupEnabled)
+        {
+            const auto start = std::chrono::steady_clock::now();
+            const auto duplicate = findPayload(index + 1, tile.payload);
+            stats.dedupMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+            if (duplicate)
+            {
+                // 字节范围相同也保留每个 Item 自己的 av1C 属性关联。
+                items_[index + 1].offset = duplicate->offset;
+                items_[index + 1].length = duplicate->length;
+                return true;
+            }
+        }
         locate(index + 1, tile.payload);
+        return false;
     }
 
     uint64_t referenceTile(unsigned index, unsigned source)
@@ -171,10 +189,12 @@ public:
     }
 
     uint64_t bytes() const { return position_; }
+    uint64_t metadataBytes() const { return items_[0].offset + items_[0].length; }
 
     void finish()
     {
         Boxes b;
+        b.reserve(size_t(mdatStart_ - metaStart_));
         const bool wide = items_.size() > 65535;
         const unsigned idWidth = wide ? 4 : 2;
         b.box("meta", [&]
@@ -301,6 +321,40 @@ private:
         unsigned config = 0;
     };
 
+    const Item *findPayload(unsigned item, Bytes payload)
+    {
+        const std::string_view bytes(reinterpret_cast<const char *>(payload.data()), payload.size());
+        const auto hash = std::hash<std::string_view>{}(bytes);
+        const auto [first, last] = payloads_.equal_range(hash);
+        for (auto it = first; it != last; ++it)
+        {
+            const auto &stored = items_[it->second];
+            if (stored.length == payload.size() && payloadMatches(stored, payload))
+            {
+                return &stored;
+            }
+        }
+        payloads_.emplace(hash, item);
+        return nullptr;
+    }
+
+    bool payloadMatches(const Item &stored, Bytes payload)
+    {
+        // 在同一文件的读写方向之间显式定位，刷新已写数据并恢复追加位置。
+        file_.seekg(std::streamoff(stored.offset));
+        std::array<uint8_t, 64 * 1024> buffer;
+        bool equal = true;
+        for (size_t offset = 0; offset < payload.size() && equal;)
+        {
+            const auto take = std::min(buffer.size(), payload.size() - offset);
+            file_.read(reinterpret_cast<char *>(buffer.data()), std::streamsize(take));
+            equal = std::equal(buffer.data(), buffer.data() + take, payload.data() + offset);
+            offset += take;
+        }
+        file_.seekp(std::streamoff(position_));
+        return equal;
+    }
+
     void seek(uint64_t offset)
     {
         file_.seekp(std::streamoff(offset));
@@ -324,10 +378,11 @@ private:
         append(data);
     }
 
-    std::ofstream &file_;
+    std::fstream &file_;
     AvifGridPlan plan_;
     std::vector<Item> items_;
     std::vector<std::vector<uint8_t>> properties_;
+    std::unordered_multimap<size_t, unsigned> payloads_;
     uint64_t position_ = 0, metaStart_ = 0, mdatStart_ = 0;
 };
 
@@ -414,7 +469,7 @@ GridTasks groupMaterials(const AvifGridPlan &plan, const AvifMaterialId &materia
     return tasks;
 }
 
-void encodeGrid(std::ofstream &file, const AvifGridPlan &plan, const AvifEncodingOptions &options,
+void encodeGrid(std::fstream &file, const AvifGridPlan &plan, const AvifEncodingOptions &options,
                 int quality, const AvifRender &render, RuntimeContext *runtime, const AvifMaterialId &materialAt,
                 const AvifReuseFailures &reuseFailures, AvifOutputStats &stats)
 {
@@ -465,7 +520,7 @@ void encodeGrid(std::ofstream &file, const AvifGridPlan &plan, const AvifEncodin
     {
         for (auto &slot : slots)
         {
-            threads.emplace_back([&]()
+            threads.emplace_back([&, slot = &slot]()
             {
                 try
                 {
@@ -475,7 +530,7 @@ void encodeGrid(std::ofstream &file, const AvifGridPlan &plan, const AvifEncodin
                         unsigned index;
                         {
                             std::unique_lock lock(mutex);
-                            changed.wait(lock, [&] { return stop || !slot.tile; });
+                            changed.wait(lock, [&] { return stop || !slot->tile; });
                             if (stop || next == tasks.encode.size())
                             {
                                 return;
@@ -489,9 +544,9 @@ void encodeGrid(std::ofstream &file, const AvifGridPlan &plan, const AvifEncodin
                         auto tile = extractAvifTile(encodeAvif(rgb, plan, options, quality));
                         {
                             std::lock_guard lock(mutex);
-                            slot.index = index;
-                            slot.encodingMs = elapsed(start);
-                            slot.tile.emplace(std::move(tile));
+                            slot->index = index;
+                            slot->encodingMs = elapsed(start);
+                            slot->tile.emplace(std::move(tile));
                         }
                         changed.notify_all();
                     }
@@ -530,7 +585,12 @@ void encodeGrid(std::ofstream &file, const AvifGridPlan &plan, const AvifEncodin
             lock.unlock();
             // 持有槽位直到写盘完成，使编码中和等待落盘的项共用同一内存额度。
             const auto muxStart = Clock::now();
-            muxer.writeTile(index, tile);
+            const double priorDedupMs = stats.dedupMs;
+            if (muxer.writeTile(index, tile, stats))
+            {
+                ++stats.payloadDedupHits;
+                stats.dedupSavedBytes += tile.payload.size();
+            }
             ++written;
             ++stats.actualEncodes;
             for (auto alias = tasks.nextBlock[index]; alias != plan.count(); alias = tasks.nextBlock[alias])
@@ -547,7 +607,7 @@ void encodeGrid(std::ofstream &file, const AvifGridPlan &plan, const AvifEncodin
                     reuseFailures(plan.region(index), plan.region(alias));
                 }
             }
-            stats.muxingMs += elapsed(muxStart);
+            stats.muxingMs += elapsed(muxStart) - (stats.dedupMs - priorDedupMs);
             tile.source.reset();
             lock.lock();
             ready->tile.reset();
@@ -567,6 +627,7 @@ void encodeGrid(std::ofstream &file, const AvifGridPlan &plan, const AvifEncodin
         }
         const auto muxStart = Clock::now();
         muxer.finish();
+        stats.metadataBytes = muxer.metadataBytes();
         stats.muxingMs += elapsed(muxStart);
     }
     catch (...)
@@ -584,11 +645,11 @@ AvifOutputStats writeAvif(const std::string &path, const AvifGridPlan &plan, con
 {
     AvifOutputStats stats;
     PartialFile partial(path);
-    std::ofstream file;
+    std::fstream file;
     file.exceptions(std::ios::badbit | std::ios::failbit);
     try
     {
-        file.open(partial.file(), std::ios::binary | std::ios::trunc);
+        file.open(partial.file(), std::ios::binary | std::ios::in | std::ios::out | std::ios::trunc);
         if (plan.grid)
         {
             if (runtime)
