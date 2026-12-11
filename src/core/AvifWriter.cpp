@@ -7,6 +7,7 @@
 #include <array>
 #include <condition_variable>
 #include <fstream>
+#include <memory>
 #include <mutex>
 #include <numeric>
 #include <optional>
@@ -340,25 +341,46 @@ private:
 
     bool payloadMatches(const Item &stored, Bytes payload)
     {
-        // 在同一文件的读写方向之间显式定位，刷新已写数据并恢复追加位置。
-        file_.seekg(std::streamoff(stored.offset));
-        std::array<uint8_t, 64 * 1024> buffer;
-        bool equal = true;
-        for (size_t offset = 0; offset < payload.size() && equal;)
+        if (bufferedOffset_ == stored.offset)
         {
-            const auto take = std::min(buffer.size(), payload.size() - offset);
-            file_.read(reinterpret_cast<char *>(buffer.data()), std::streamsize(take));
-            equal = std::equal(buffer.data(), buffer.data() + take, payload.data() + offset);
+            return std::equal(payload.begin(), payload.end(), compareBuffer_.get());
+        }
+        constexpr size_t smallCapacity = 64 * 1024;
+        constexpr size_t largeCapacity = 1024 * 1024;
+        const size_t capacity = payload.size() <= smallCapacity ? smallCapacity : largeCapacity;
+        if (compareCapacity_ < capacity)
+        {
+            compareBuffer_.reset(new uint8_t[capacity]);
+            compareCapacity_ = capacity;
+        }
+        // 仅保留一块完整码流，连续命中同一范围时可直接从内存逐字节核对。
+        bufferedOffset_.reset();
+        file_.seekg(std::streamoff(stored.offset));
+        // 定位读会同步先前的写入，等到确实追加数据时再切回写入位置。
+        needsAppendSeek_ = true;
+        const auto buffer = compareBuffer_.get();
+        for (size_t offset = 0; offset < payload.size();)
+        {
+            const auto take = std::min(compareCapacity_, payload.size() - offset);
+            file_.read(reinterpret_cast<char *>(buffer), std::streamsize(take));
+            if (take == payload.size())
+            {
+                bufferedOffset_ = stored.offset;
+            }
+            if (!std::equal(buffer, buffer + take, payload.data() + offset))
+            {
+                return false;
+            }
             offset += take;
         }
-        file_.seekp(std::streamoff(position_));
-        return equal;
+        return true;
     }
 
     void seek(uint64_t offset)
     {
         file_.seekp(std::streamoff(offset));
         position_ = offset;
+        needsAppendSeek_ = false;
     }
 
     void append(Bytes data)
@@ -366,6 +388,10 @@ private:
         if (data.size() > uint64_t(INT64_MAX) - position_)
         {
             throw std::runtime_error("AVIF file exceeds 64-bit seek range");
+        }
+        if (needsAppendSeek_)
+        {
+            seek(position_);
         }
         file_.write(reinterpret_cast<const char *>(data.data()), std::streamsize(data.size()));
         position_ += data.size();
@@ -383,6 +409,10 @@ private:
     std::vector<Item> items_;
     std::vector<std::vector<uint8_t>> properties_;
     std::unordered_multimap<size_t, unsigned> payloads_;
+    std::unique_ptr<uint8_t[]> compareBuffer_;
+    size_t compareCapacity_ = 0;
+    std::optional<uint64_t> bufferedOffset_;
+    bool needsAppendSeek_ = false;
     uint64_t position_ = 0, metaStart_ = 0, mdatStart_ = 0;
 };
 
