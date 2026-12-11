@@ -2895,6 +2895,113 @@ TEST_CASE("bounded cache shares immutable pixels and output modes agree")
         2, 3, 18, 32, records, selected, stats));
 }
 
+TEST_CASE("AVIF material Grid respects geometry, position effects and memory")
+{
+    constexpr uint64_t budget = 512ULL * 1024 * 1024;
+    AvifEncodingOptions options;
+    options.gridPolicy = AvifGridPolicy::Material;
+    const auto plan = [&](int columns, int rows, cv::Size tile, AvifMaterialLayout layout = {})
+    {
+        return planAvif({columns * tile.width, rows * tile.height}, tile, options, "stream", 8, budget, layout);
+    };
+    auto grid = plan(256, 255, {64, 64});
+    CHECK(grid.singleMaterialGrid);
+    CHECK(grid.count() == 65280);
+    CHECK(grid.threads == 1);
+    grid = plan(256, 256, {64, 64});
+    CHECK(grid.materialAligned);
+    CHECK(grid.materialsPerBlockX * grid.materialsPerBlockY == 2);
+    CHECK(grid.count() == 32768);
+    grid = plan(257, 513, {64, 64});
+    CHECK(grid.materialsPerBlockX == 2);
+    CHECK(grid.materialsPerBlockY == 3);
+    CHECK(grid.region(grid.count() - 1).width == 64);
+    grid = plan(6, 6, {65, 65});
+    CHECK(grid.materialAligned);
+    CHECK(grid.tile == cv::Size(130, 130));
+    grid = plan(6, 6, {65, 65}, {false, true});
+    CHECK_FALSE(grid.materialAligned);
+    CHECK_FALSE(grid.materialReuseEnabled);
+    CHECK(grid.payloadDedupEnabled);
+    CHECK(std::string_view(grid.fallbackReason) == "position_dependent_pixels");
+    options.tileWidth = 64;
+    options.tileHeight = 64;
+    CHECK_THROWS(plan(4, 2, {64, 64}, {false, true}));
+    CHECK_THROWS(planAvif({256, 256}, {64, 64}, options, "stream", 8, 32 * 1024 * 1024));
+    options = {};
+    CHECK_FALSE(planAvif({256, 256}, {64, 64}, options, "auto", 8, budget, {true, false}).grid);
+    CHECK(planAvif({256, 256}, {64, 64}, options, "auto", 8, budget, {true, true}).singleMaterialGrid);
+}
+
+TEST_CASE("AVIF shares material and exact payload extents without changing pixels")
+{
+    TempWorkspace workspace;
+    const auto compactPath = workspace.outputDir() / "compact.avif";
+    const auto separatePath = workspace.outputDir() / "separate.avif";
+    const std::array material{1, 2, 1, 2, 2, 1, 3, 2, 1, 1, 1};
+    cv::Mat rgb(64, int(material.size() * 32), CV_8UC3);
+    for (int i = 0; i < int(material.size()); ++i)
+    {
+        rgb(cv::Rect(i * 32, 0, 32, 64)).setTo(material[i] == 2 ? cv::Scalar(192, 25, 230) : cv::Scalar(21, 90, 12));
+    }
+    const auto render = [&](cv::Rect region, cv::Size padded, cv::Mat &output)
+    {
+        cv::copyMakeBorder(rgb(region), output, 0, padded.height - region.height, 0, padded.width - region.width,
+                           cv::BORDER_REPLICATE | cv::BORDER_ISOLATED);
+    };
+    AvifEncodingOptions options;
+    options.gridPolicy = AvifGridPolicy::Material;
+    options.speed = 9;
+    const auto plan = [&]
+    {
+        return planAvif(rgb.size(), {32, 64}, options, "stream", 4, 512ULL * 1024 * 1024, {true, true});
+    };
+    const auto materialAt = [&](size_t index) { return material.at(index); };
+    for (bool lossless : {true, false})
+    {
+        options.lossless = lossless;
+        options.deduplicate = true;
+        const auto compact = writeAvif(utf8(compactPath), plan(), options, 75, render, nullptr, materialAt);
+        options.deduplicate = false;
+        const auto separate = writeAvif(utf8(separatePath), plan(), options, 75, render, nullptr, materialAt);
+        CHECK(compact.gridCells == 6);
+        CHECK(compact.uniqueEncodeTasks == 5);
+        CHECK(compact.actualEncodes == 5);
+        CHECK(compact.materialReuseHits == 1);
+        CHECK(compact.payloadDedupHits == 2);
+        CHECK(separate.actualEncodes == 6);
+        CHECK(std::filesystem::file_size(separatePath) - std::filesystem::file_size(compactPath) == compact.dedupSavedBytes);
+        const auto decoded = imreadUnicode(utf8(compactPath));
+        REQUIRE(decoded.size() == rgb.size());
+        CHECK(cv::norm(decoded, imreadUnicode(utf8(separatePath)), cv::NORM_INF) == 0);
+        if (lossless)
+        {
+            cv::Mat expected;
+            cv::cvtColor(rgb, expected, cv::COLOR_RGB2BGR);
+            CHECK(cv::norm(decoded, expected, cv::NORM_INF) == 0);
+        }
+    }
+    options.deduplicate = true;
+    const auto partialPath = workspace.outputDir() / "canceled.avif";
+    std::atomic_bool canceled{false};
+    RuntimeContext runtime(false, {}, [&](const ProgressSnapshot &progress)
+    {
+        for (const auto &item : progress.activities)
+        {
+            if (item.id == "avif_encodes" && item.completed > 0)
+            {
+                canceled.store(true);
+            }
+        }
+    }, &canceled);
+    CHECK_THROWS(writeAvif(utf8(partialPath), plan(), options, 75, render, &runtime, materialAt));
+    CHECK_FALSE(std::filesystem::exists(partialPath));
+    for (const auto &item : std::filesystem::directory_iterator(workspace.outputDir()))
+    {
+        CHECK_FALSE(item.is_directory());
+    }
+}
+
 TEST_CASE("JXL and AVIF lossless output preserves mosaic pixels")
 {
     TempWorkspace workspace;
