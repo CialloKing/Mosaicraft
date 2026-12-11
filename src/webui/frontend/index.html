@@ -2384,14 +2384,13 @@ async function refreshTasks() {
 async function pollJob(id) { setCurrentJob(id); }
 async function cancelCurrentJob() {
   const job = taskStore.detail;
-  if (!job || job.state !== 'queued') return;
+  if (!job?.canCancel) return;
   const id = job.id;
   const generation = taskStore.generation;
   const data = await deleteJson('/api/jobs/' + encodeURIComponent(id));
   if (generation !== taskStore.generation) return;
   if (data.job) taskStore.detail = data.job;
-  taskStore.note = data.ok ? '排队任务已取消。' : data.status === 409
-    ? '任务已经开始运行，当前版本仅支持取消排队任务。' : data.message || '取消请求失败。';
+  taskStore.note = data.ok ? '已请求取消，等待当前编码块退出。' : data.message || '取消请求失败。';
   renderTaskArea();
   scheduleTaskRefresh(0);
 }
@@ -2656,8 +2655,8 @@ function renderTaskArea() {
   document.getElementById('task-note').textContent = taskStore.note;
   const job = taskStore.detail;
   const cancel = document.getElementById('btn-cancel-job');
-  cancel.disabled = !job || job.state !== 'queued';
-  cancel.title = job && job.state === 'running' ? '运行中任务暂不支持取消' : '仅可取消排队任务';
+  cancel.disabled = !job?.canCancel;
+  cancel.title = '取消排队或正在编码的 AVIF Grid 任务';
   for (const id of ['btn-restore-task', 'btn-copy-diagnostics', 'btn-export-diagnostics']) document.getElementById(id).disabled = !job;
   const detail = document.getElementById('task-detail');
   let html = job ? renderJobStatus(job) + renderComputeStatus(job.runtime, job.state) + renderTaskProgress(job) + renderTaskDiagnostic(job) : '<p class="hint">选择任务查看进度和诊断。</p>';

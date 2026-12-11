@@ -1683,13 +1683,13 @@ ApiResponse apiGetJobArtifact(const ApiRequest &request, const JobManager &jobs)
 ApiResponse apiCancelJob(const std::string& id, JobManager& jobs)
 {
     JobSnapshot snapshot;
-    if (jobs.cancelQueuedJob(id, snapshot)) {
+    if (jobs.cancelJob(id, snapshot)) {
         return {200, apiJobJson(snapshot)};
     }
     if (snapshot.id.empty()) {
         return {404, apiErrorJson("job not found")};
     }
-    return {409, apiJobErrorJson("only queued jobs can be canceled", snapshot)};
+    return {409, apiJobErrorJson("job cannot be canceled at its current stage", snapshot)};
 }
 
 ApiResponse apiDatabaseStats(const ApiQueryParams& query, const std::string& body)

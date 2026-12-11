@@ -92,6 +92,7 @@ public:
     bool waitJob(const std::string& id, JobSnapshot& out);
     std::vector<JobSnapshot> listJobs() const;
     bool cancelQueuedJob(const std::string& id, JobSnapshot& out);
+    bool cancelJob(const std::string &id, JobSnapshot &out);
     int clearFinishedJobs();
     bool getEvents(const std::string &id, uint64_t after, size_t limit, EventPage &out) const;
     const std::string &sessionId() const
@@ -103,7 +104,9 @@ private:
     struct JobRecord
     {
         JobSnapshot snapshot;
-        std::shared_ptr<RuntimeContext> runtime = std::make_shared<RuntimeContext>();
+        std::atomic_bool canceled{false};
+        std::shared_ptr<RuntimeContext> runtime = std::make_shared<RuntimeContext>(
+            true, RuntimeContext::StageHandler{}, RuntimeContext::ProgressHandler{}, &canceled);
         MosaicRequest request;
         BuildRequest buildRequest;
         ProjectRequest projectRequest;

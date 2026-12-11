@@ -678,7 +678,7 @@ std::vector<ApiEndpointMetadata> apiEndpointMetadata()
                      {"id", "artifactId"}),
             endpoint("GET", "/api/jobs/{id}", "get job status", "jobs", ApiOperation::GetJob, ApiRequestShape::JobId,
                      {"id"}, {"id"}),
-            endpoint("DELETE", "/api/jobs/{id}", "cancel queued job", "jobs", ApiOperation::CancelJob,
+            endpoint("DELETE", "/api/jobs/{id}", "cancel a queued job or active AVIF Grid encoding", "jobs", ApiOperation::CancelJob,
                      ApiRequestShape::JobId, {"id"}, {"id"}, true),
             endpoint("POST", "/api/jobs/database", "run a database task with progress", "jobs",
                      ApiOperation::SubmitDatabaseJob, ApiRequestShape::Body,

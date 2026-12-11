@@ -430,9 +430,10 @@ void encodeGrid(std::ofstream &file, const AvifGridPlan &plan, const AvifEncodin
             lock.unlock();
             changed.notify_all();
             ++written;
-            if (runtime)
+            if (runtime && written < plan.count())
             {
-                runtime->advance("avif_tiles", written, plan.count() + 1, "tiles");
+                runtime->metric("avifBytesWritten", double(muxer.bytes()));
+                runtime->advance("avif_tiles", written, plan.count(), "tiles");
             }
         }
         cancel();
@@ -465,7 +466,7 @@ void writeAvif(const std::string &path, const AvifGridPlan &plan, const AvifEnco
         {
             if (runtime)
             {
-                runtime->advance("avif_tiles", 0, plan.count() + 1, "tiles", true);
+                runtime->advance("avif_tiles", 0, plan.count(), "tiles", true);
             }
             encodeGrid(file, plan, options, legacyQuality, render, runtime);
         }
@@ -490,7 +491,7 @@ void writeAvif(const std::string &path, const AvifGridPlan &plan, const AvifEnco
     partial.commit();
     if (runtime && plan.grid)
     {
-        runtime->advance("avif_tiles", plan.count() + 1, plan.count() + 1, "tiles", true);
+        runtime->advance("avif_tiles", plan.count(), plan.count(), "tiles", true);
     }
 }
 

@@ -13,6 +13,8 @@
 #include "core/UnicodeIO.h"
 #include "core/Version.h"
 #include <algorithm>
+#include <atomic>
+#include <csignal>
 #include <cmath>
 #include <cstdlib>
 #include <iomanip>
@@ -25,6 +27,14 @@ using namespace mosaicraft;
 using json = nlohmann::json;
 namespace
 {
+static_assert(std::atomic_bool::is_always_lock_free);
+std::atomic_bool interrupted{false};
+
+void interrupt(int)
+{
+    interrupted.store(true, std::memory_order_relaxed);
+}
+
 struct Arguments
 {
     std::string group, command, input;
@@ -602,7 +612,21 @@ int runMain(const std::vector<std::string> &argv)
     ServiceResult result;
     json data;
     Arguments args;
-    RuntimeContext runtime(false);
+    RuntimeContext runtime(false, {}, [quiet](const ProgressSnapshot &progress)
+    {
+        if (quiet)
+        {
+            return;
+        }
+        for (const auto &activity : progress.activities)
+        {
+            if (activity.id == "avif_tiles")
+            {
+                std::cerr << "  AVIF: " << activity.completed << '/' << activity.total << " tiles, "
+                          << activity.completed * 100 / activity.total << "%\n";
+            }
+        }
+    }, &interrupted);
     try
     {
         if (argv.size() == 2 && (argv[1] == "--version" || argv[1] == "-V"))
@@ -619,6 +643,10 @@ int runMain(const std::vector<std::string> &argv)
         DiagnosticBuffer buffer(quiet);
         const StreamGuard guard{std::cout.rdbuf(&buffer)};
         ConsoleQuickEditGuard console;
+        if (args.command == "create" || args.command == "render")
+        {
+            std::signal(SIGINT, interrupt);
+        }
         TaskResourceMonitor resources(runtime, args.has("resource-monitor"));
         runtime.checkCanceled();
         result = execute(args, data, runtime);

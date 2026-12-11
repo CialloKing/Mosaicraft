@@ -576,6 +576,34 @@ void JobManager::trimFinishedJobs()
     }
 }
 
+bool JobManager::cancelJob(const std::string &id, JobSnapshot &out)
+{
+    {
+        std::lock_guard lock(m_mutex);
+        const auto it = m_jobs.find(id);
+        if (it == m_jobs.end())
+        {
+            return false;
+        }
+        auto &record = *it->second;
+        if (record.snapshot.state == JobState::Running)
+        {
+            out = record.snapshot;
+            // 只取消正在写出分块 AVIF 的任务。发布阶段由事务接管。
+            out.result.runtime = record.runtime->snapshot();
+            const auto &progress = out.result.runtime.progress;
+            if (progress.stage == "encoding_output" && std::any_of(progress.activities.begin(),
+                progress.activities.end(), [](const auto &item) { return item.id == "avif_tiles"; }))
+            {
+                record.canceled = true;
+                return true;
+            }
+            return false;
+        }
+    }
+    return cancelQueuedJob(id, out);
+}
+
 bool JobManager::cancelQueuedJob(const std::string& id, JobSnapshot& out)
 {
     std::unique_lock<std::mutex> lock(m_mutex);
@@ -813,7 +841,8 @@ void JobManager::finishJob(const std::string& id, const ServiceResult& result,
         auto& record = it->second;
         record->snapshot.result = result;
         record->snapshot.payload = std::move(payload);
-        record->snapshot.state = result.ok ? JobState::Succeeded : JobState::Failed;
+        record->snapshot.state = result.ok ? JobState::Succeeded :
+            record->canceled ? JobState::Canceled : JobState::Failed;
         record->snapshot.finishedAt = std::chrono::system_clock::now();
         // 在发布结束状态前落盘，任务结束后重启也能读取同一条摘要。
         if (m_history && m_history->available() && !m_history->record(m_sessionId, record->snapshot))

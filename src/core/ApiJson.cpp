@@ -222,7 +222,10 @@ nlohmann::json jobSnapshotToJson(const JobSnapshot &job, bool detail)
                  {"createdAt", toUnixSeconds(job.createdAt)},
                  {"startedAt", toUnixSeconds(job.startedAt)},
                  {"finishedAt", toUnixSeconds(job.finishedAt)},
-                 {"canCancel", job.state == JobState::Queued}});
+                 {"canCancel", job.state == JobState::Queued || (job.state == JobState::Running &&
+                     job.result.runtime.progress.stage == "encoding_output" &&
+                     std::any_of(job.result.runtime.progress.activities.begin(), job.result.runtime.progress.activities.end(),
+                         [](const auto &item) { return item.id == "avif_tiles"; }))}});
     if (job.state == JobState::Queued || job.state == JobState::Running)
     {
         const auto started = job.state == JobState::Running ? job.startedAt : job.createdAt;
