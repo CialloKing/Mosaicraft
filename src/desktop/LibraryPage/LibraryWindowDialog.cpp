@@ -4,7 +4,7 @@
 #include <QGuiApplication>
 
 #ifdef Q_OS_WIN
-#include <qt_windows.h>
+#include "../WindowsTitleBar.h"
 #include <dwmapi.h>
 #include <windowsx.h>
 #endif
@@ -152,19 +152,8 @@ bool LibraryWindowDialog::nativeEvent(const QByteArray &eventType, void *message
         return QDialog::nativeEvent(eventType, message, result);
     }
     const auto msg = static_cast<const MSG *>(message);
-    if (msg->message == WM_NCCALCSIZE)
+    if (handleWindowsTitleBarFrame(*msg, result))
     {
-        auto *rect = msg->wParam
-            ? &reinterpret_cast<NCCALCSIZE_PARAMS *>(msg->lParam)->rgrc[0]
-            : reinterpret_cast<RECT *>(msg->lParam);
-        const LONG originalTop = rect->top;
-        const LRESULT defResult = DefWindowProcW(msg->hwnd, msg->message, msg->wParam, msg->lParam);
-        if (defResult == 0 && !IsZoomed(msg->hwnd) && !IsIconic(msg->hwnd))
-        {
-            // Reclaim the visible top sizing border while keeping native left/right/bottom resize gutters.
-            rect->top = originalTop;
-        }
-        *result = defResult;
         return true;
     }
     if (msg->message == WM_NCHITTEST && m_titleBar && m_titleBar->isVisible())
