@@ -1,3 +1,15 @@
+function avifGridPolicyLabel(plan) {
+  const policies = {single: '单图', large: '普通大块 Grid', manual: '手动 Grid', material: '素材 Grid'};
+  const reasons = {
+    position_dependent_pixels: '启用了按位置处理的像素效果',
+    no_repeated_materials: '没有重复素材',
+    material_grid_limits: '素材分块超出几何、色度或内存限制'
+  };
+  const label = policies[plan.avifGridPolicyUsed] || (plan.grid ? 'Grid' : '单图');
+  const reason = reasons[plan.avifGridFallbackReason];
+  return reason ? label + ' · ' + reason : label;
+}
+
 const outputPlanning = (() => {
   const panel = document.getElementById('m-output-plan');
   const summary = document.getElementById('m-plan-summary');
@@ -49,12 +61,21 @@ const outputPlanning = (() => {
     ];
     if (plan.avif) {
       const {grid, columns, rows: tileRows, tileWidth, tileHeight, chroma, workers} = plan.avif;
-      rows.push(['AVIF 编码', (grid ? 'Grid' : '单图') + ' · ' + columns + ' × ' + tileRows +
+      rows.push(['AVIF 编码', avifGridPolicyLabel(plan.avif) + ' · ' + columns + ' × ' + tileRows +
         ' 块 · 每块 ' + tileWidth + ' × ' + tileHeight + ' px · YUV ' + chroma + ' · 并发 ' + workers]);
+      if (plan.avif.materialAligned) {
+        rows.push(['每块素材布局', plan.avif.materialsPerBlockX + ' × ' + plan.avif.materialsPerBlockY]);
+      }
+      if (grid) {
+        rows.push(['AVIF 素材编码复用', plan.avif.materialReuseEnabled ? '开启' : '关闭'],
+          ['AV1 码流去重', plan.avif.payloadDedupEnabled ? '开启' : '关闭']);
+      }
     }
     result.innerHTML = `<dl>${rows.map(([label, value]) => `<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`).join('')}</dl>` +
       plan.warnings.map(code => `<p class="hint">${escapeHtml(warningLabels[code] || code)}</p>`).join('');
-    status.textContent = 'RAM、显存和文件体积为估算范围。';
+    status.textContent = 'RAM、显存和文件体积为估算范围。' +
+      (plan.avif && !['material', 'large'].includes(formModel.payload?.avifGridPolicy)
+        ? '自动策略将在导出时根据实际素材重复情况确定。' : '');
   }
 
   function updatePreview() {

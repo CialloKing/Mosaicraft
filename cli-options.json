@@ -252,6 +252,24 @@
     "advanced": true
   },
   {
+    "name": "avif-grid-policy",
+    "short": "",
+    "type": "string",
+    "field": "avifGridPolicy",
+    "commands": "create render",
+    "help": "Grid policy auto, material or large",
+    "advanced": true
+  },
+  {
+    "name": "avif-dedup",
+    "short": "",
+    "type": "string",
+    "field": "avifDedup",
+    "commands": "create render",
+    "help": "Reuse equivalent AVIF Grid data (on or off, default on)",
+    "advanced": true
+  },
+  {
     "name": "avif-codec",
     "short": "",
     "type": "string",

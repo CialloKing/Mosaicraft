@@ -154,7 +154,8 @@ void MainWindow::showTaskProgress(quint64 id, const mosaicraft::ProgressSnapshot
         {"normalization", tr("归一化")}, {"features", tr("特征处理")},
         {"matching", tr("匹配")}, {"database_write", tr("数据库写入")},
         {"index_vectors", tr("整理特征向量")}, {"index_entries", tr("插入索引向量")},
-        {"jxl_blocks", tr("JPEG XL 已读取")}
+        {"jxl_blocks", tr("JPEG XL 已读取")}, {"avif_tiles", tr("AVIF 已完成块")},
+        {"avif_encodes", tr("AV1 已编码")}, {"avif_reused", tr("素材编码已复用")}
     };
     const QHash<QString, QString> units
     {
@@ -629,6 +630,20 @@ void MainWindow::finishJob(quint64 id, DesktopTaskResult result)
     if (ok)
     {
         appendLog(completed.type == Job::Export ? tr("导出完成") : tr("预览图已生成"));
+        if (const auto &plan = body.runtime.avifPlan; plan && plan->grid)
+        {
+            const auto &metrics = body.runtime.metrics;
+            const auto value = [&](const char *key)
+            {
+                const auto it = metrics.find(key);
+                return it == metrics.end() ? 0ULL : qulonglong(it->second);
+            };
+            const auto policy = plan->materialAligned ? tr("素材 Grid") :
+                QString::fromLatin1(plan->policyUsed) == "manual" ? tr("手动 Grid") : tr("普通大块 Grid");
+            appendLog(tr("AVIF %1 · 编码 %L2 / %L3 块 · 素材复用 %L4 块 · 码流去重 %L5 块 · 节省 %L6 字节")
+                .arg(policy).arg(value("avifActualEncodes")).arg(plan->count()).arg(value("avifMaterialReuseHits"))
+                .arg(value("avifPayloadDedupHits")).arg(value("avifDedupSavedBytes")));
+        }
     }
     else if (body.runtime.diagnostic.code == "task_canceled")
     {

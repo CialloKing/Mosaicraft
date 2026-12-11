@@ -113,6 +113,8 @@ mosaicraft create target.png --library library --output result.avif --write-mode
 
 - `--write-mode stream` 强制 Grid，`batch` 强制单图，`--avif-grid auto|on|off` 可控制 Grid 选择。Grid 将压缩块连续写进一个 AVIF 文件，支持超过 4 GiB。查看器可能限制解码尺寸、像素或块数。
 - `--avif-quality` 为 0～100，默认继承 `--quality`。`--avif-lossless` 使用 AOM、8 位、全范围 4:4:4 和恒等矩阵。`--avif-depth` 支持 8、10 或 12，`--avif-chroma` 支持 auto、420、422 或 444。奇数尺寸的 Grid 可选 auto 或 444。
+- `--avif-grid-policy auto|material|large` 选择 Grid 分块策略。`auto` 根据素材重复情况、尺寸和内存选择，`material` 优先按素材边界分块并在超限时合并，`large` 使用普通大块。手动块尺寸优先。目标图叠加时使用普通分块，手动尺寸与单张素材相同会报冲突。
+- `--avif-dedup on|off` 默认开启。素材 Grid 共用重复素材的编码结果，所有 Grid 都可以共享字节完全一致的 AV1 码流。使用 `--json` 可查看实际策略、编码次数与节省字节数。
 - `--avif-speed` 为 0～10，默认 6。`--avif-tile-width`、`--avif-tile-height`、`--avif-workers`、`--avif-threads-per-worker` 和 `--avif-memory-mib` 的 0 表示自动。可用内存不足时会减少并发或缩小自动选定的块。
 - `create --help-all` 列出编码器、色彩范围、矩阵和 AV1 内部划分等参数。Ctrl+C 请求在当前编码块结束后停止，未完成的文件会被清理。
 

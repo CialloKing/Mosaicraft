@@ -1,4 +1,5 @@
 #include "RuntimeContext.h"
+#include "AvifWriter.h"
 #include "Database.h"
 #include "UnicodeIO.h"
 #include <algorithm>
@@ -51,6 +52,11 @@ std::optional<double> ProgressSnapshot::stagePercent() const
     if (activities.empty())
     {
         return {};
+    }
+    if (activities.front().id == "avif_tiles")
+    {
+        // 编码任务数与逻辑块数有关，按逻辑块进度计算总百分比。
+        return activities.front().percent();
     }
     double completed = 0, total = 0;
     for (const auto &item : activities)
@@ -302,6 +308,41 @@ void RuntimeContext::metric(const std::string &name, double value) noexcept
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         m_snapshot.metrics[name] = value;
+    }
+    catch (...)
+    {
+    }
+}
+
+void RuntimeContext::planAvifOutput(const AvifGridPlan &plan) noexcept
+{
+    try
+    {
+        std::lock_guard lock(m_mutex);
+        m_snapshot.avifPlan = plan;
+    }
+    catch (...)
+    {
+    }
+}
+
+void RuntimeContext::avifMetrics(const AvifOutputStats &stats, uint64_t writtenBytes) noexcept
+{
+    try
+    {
+        std::lock_guard lock(m_mutex);
+        auto &metrics = m_snapshot.metrics;
+        metrics["avifBytesWritten"] = double(writtenBytes);
+        metrics["avifGridCells"] = stats.gridCells;
+        metrics["avifUniqueEncodeTasks"] = stats.uniqueEncodeTasks;
+        metrics["avifActualEncodes"] = stats.actualEncodes;
+        metrics["avifMaterialReuseHits"] = stats.materialReuseHits;
+        metrics["avifPayloadDedupHits"] = stats.payloadDedupHits;
+        metrics["avifDedupSavedBytes"] = double(stats.dedupSavedBytes);
+        metrics["avifMetadataBytes"] = double(stats.metadataBytes);
+        metrics["avifEncodingMs"] = stats.encodingMs;
+        metrics["avifMuxingMs"] = stats.muxingMs;
+        metrics["avifDedupMs"] = stats.dedupMs;
     }
     catch (...)
     {

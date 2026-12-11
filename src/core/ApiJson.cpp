@@ -86,6 +86,18 @@ nlohmann::json progressToJson(const ProgressSnapshot &value)
     return progress;
 }
 
+nlohmann::json avifPlanToJson(const AvifGridPlan &plan)
+{
+    return {{"grid", plan.grid}, {"columns", plan.columns}, {"rows", plan.rows},
+            {"tileCount", plan.count()}, {"tileWidth", plan.tile.width}, {"tileHeight", plan.tile.height},
+            {"chroma", plan.chroma}, {"workers", plan.workers}, {"threadsPerWorker", plan.threads},
+            {"codecBytes", plan.bytes}, {"materialAligned", plan.materialAligned},
+            {"singleMaterialGrid", plan.singleMaterialGrid}, {"materialReuseEnabled", plan.materialReuseEnabled},
+            {"payloadDedupEnabled", plan.payloadDedupEnabled}, {"materialsPerBlockX", plan.materialsPerBlockX},
+            {"materialsPerBlockY", plan.materialsPerBlockY}, {"avifGridPolicyUsed", plan.policyUsed},
+            {"avifGridFallbackReason", plan.fallbackReason}};
+}
+
 nlohmann::json runtimeSnapshotToJson(const RuntimeSnapshot &value)
 {
     auto warnings = nlohmann::json::array();
@@ -119,6 +131,10 @@ nlohmann::json runtimeSnapshotToJson(const RuntimeSnapshot &value)
               {"matched", value.matched},
               {"failed", value.failed},
                {"metrics", value.metrics}}}};
+    if (value.avifPlan)
+    {
+        result["runtime"]["avif"] = avifPlanToJson(*value.avifPlan);
+    }
     if (value.outputPlan)
     {
         const auto &plan = *value.outputPlan;
@@ -363,6 +379,14 @@ static void writeAvifOptions(nlohmann::json &value, const AvifEncodingOptions &o
     if (options.grid != defaults.grid)
     {
         value["avifGrid"] = options.grid;
+    }
+    if (options.gridPolicy != defaults.gridPolicy)
+    {
+        value["avifGridPolicy"] = std::string(avifGridPolicyName(options.gridPolicy));
+    }
+    if (options.deduplicate != defaults.deduplicate)
+    {
+        value["avifDedup"] = "off";
     }
     if (options.codec != defaults.codec)
     {

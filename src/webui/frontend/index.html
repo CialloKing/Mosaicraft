@@ -446,6 +446,8 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
         <div class="field"><label for="m-avif-lossless">RGB 像素级无损</label><input type="checkbox" id="m-avif-lossless"></div>
         <div class="field"><label for="m-avif-chroma">色度采样</label><select id="m-avif-chroma"><option value="">自动</option><option value="420">420</option><option value="422">422</option><option value="444">444</option></select></div>
         <div class="field"><label for="m-avif-grid">Grid</label><select id="m-avif-grid"><option value="">自动</option><option value="on">on</option><option value="off">off</option></select></div>
+        <div class="field"><label for="m-avif-grid-policy">Grid 分块策略</label><select id="m-avif-grid-policy"><option value="">自动（推荐）</option><option value="material">素材分块优先</option><option value="large">普通大块优先</option></select></div>
+        <div class="field"><label for="m-avif-dedup">重复编码数据去重</label><select id="m-avif-dedup"><option value="">开启（默认）</option><option value="off">关闭</option></select></div>
         <div class="field"><label for="m-avif-codec">编码器</label><select id="m-avif-codec"><option value="">自动</option><option value="aom">aom</option></select></div>
         <div class="field"><label for="m-avif-range">色彩范围</label><select id="m-avif-range"><option value="">自动</option><option value="full">full</option><option value="limited">limited</option></select></div>
         <div class="field"><label for="m-avif-matrix">色彩矩阵</label><select id="m-avif-matrix"><option value="">自动</option><option value="bt601">bt601</option><option value="bt709">bt709</option><option value="identity">identity</option></select></div>
@@ -786,6 +788,8 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
         <div class="field"><label for="r-avif-lossless">RGB 像素级无损</label><input type="checkbox" id="r-avif-lossless"></div>
         <div class="field"><label for="r-avif-chroma">色度采样</label><select id="r-avif-chroma"><option value="">自动</option><option value="420">420</option><option value="422">422</option><option value="444">444</option></select></div>
         <div class="field"><label for="r-avif-grid">Grid</label><select id="r-avif-grid"><option value="">自动</option><option value="on">on</option><option value="off">off</option></select></div>
+        <div class="field"><label for="r-avif-grid-policy">Grid 分块策略</label><select id="r-avif-grid-policy"><option value="">自动（推荐）</option><option value="material">素材分块优先</option><option value="large">普通大块优先</option></select></div>
+        <div class="field"><label for="r-avif-dedup">重复编码数据去重</label><select id="r-avif-dedup"><option value="">开启（默认）</option><option value="off">关闭</option></select></div>
         <div class="field"><label for="r-avif-codec">编码器</label><select id="r-avif-codec"><option value="">自动</option><option value="aom">aom</option></select></div>
         <div class="field"><label for="r-avif-range">色彩范围</label><select id="r-avif-range"><option value="">自动</option><option value="full">full</option><option value="limited">limited</option></select></div>
         <div class="field"><label for="r-avif-matrix">色彩矩阵</label><select id="r-avif-matrix"><option value="">自动</option><option value="bt601">bt601</option><option value="bt709">bt709</option><option value="identity">identity</option></select></div>
@@ -2082,6 +2086,8 @@ function buildMosaicPayload(previewOnly = false) {
 const avifFormFields = [["avifQuality","avif-quality","int","质量",100],["avifSpeed","avif-speed","int","编码速度",10],["avifDepth","avif-depth","int","位深",0],["avifLossless","avif-lossless","bool","RGB 像素级无损",0],["avifChroma","avif-chroma","string","色度采样",0],["avifGrid","avif-grid","string","Grid",0],["avifCodec","avif-codec","string","编码器",0],["avifRange","avif-range","string","色彩范围",0],["avifMatrix","avif-matrix","string","色彩矩阵",0],["avifTileWidth","avif-tile-width","int","块宽",8192],["avifTileHeight","avif-tile-height","int","块高",8192],["avifWorkers","avif-workers","int","并发块数",256],["avifThreadsPerWorker","avif-threads-per-worker","int","每块线程数",256],["avifTileRowsLog2","avif-tile-rows-log2","int","AV1 内部行 log₂",6],["avifTileColsLog2","avif-tile-cols-log2","int","AV1 内部列 log₂",6],["avifMemoryMiB","avif-memory-mib","int","写出预算 MiB",2147483647]];
 function addAvifFields(payload, prefix) {
   if (effectiveImageFormat(prefix) !== 'avif') return;
+  setIfValue(payload, 'avifGridPolicy', prefix + '-avif-grid-policy');
+  setIfValue(payload, 'avifDedup', prefix + '-avif-dedup');
   for (const [key, name, type, label, max] of avifFormFields) {
     const id = prefix + '-' + name;
     if (type === 'bool') {
@@ -2428,7 +2434,7 @@ function progressStageLabel(stage, fallback) {
 
 const ACTIVITY_LABELS = {
   normalization: '归一化（含跳过）', features: '特征处理（含跳过）', database_write: '写入数据库',
-  avif_tiles: 'AVIF 已写入',
+  avif_tiles: 'AVIF 已完成块', avif_encodes: 'AV1 已编码', avif_reused: '素材编码已复用',
   source_files: '已发现素材', matching: '匹配', output_rows: '输出行', tiles: '图块', jxl_blocks: 'JPEG XL 已读取',
   index_entries: '索引条目', compared_tiles: '已比较格子', sample_regions: '样本区域',
   index_vectors: '索引向量', assets: '素材', resources: '资源文件',
@@ -2638,6 +2644,16 @@ function renderTaskDiagnostic(job) {
     const runtime = job.runtime;
     html += taskMetrics.render(job);
     html += libraryVisuals.buildSummary(runtime.build);
+    if (runtime.avif) {
+      html += '<p>AVIF ' + escapeHtml(avifGridPolicyLabel(runtime.avif)) + '</p>';
+      const metrics = runtime.metrics;
+      if (runtime.avif.grid && metrics?.avifGridCells) {
+        const number = key => Number(metrics[key] || 0).toLocaleString('zh-CN');
+        html += '<p>已编码 ' + number('avifActualEncodes') + ' / ' + number('avifUniqueEncodeTasks') +
+          ' 次 · 素材复用 ' + number('avifMaterialReuseHits') + ' 块 · 码流去重 ' + number('avifPayloadDedupHits') +
+          ' 块 · 节省 ' + number('avifDedupSavedBytes') + ' 字节</p>';
+      }
+    }
     if (Object.keys(runtime.metrics || {}).length) html += '<details data-section="metrics"><summary>性能详情（并行阶段不可相加）</summary><pre>' + escapeHtml(JSON.stringify(runtime.metrics, null, 2)) + '</pre></details>';
   }
   if (hasFeature('job-diagnostics')) {

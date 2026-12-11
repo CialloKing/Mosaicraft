@@ -87,12 +87,31 @@ void MainWindow::showOutputPlan()
         if (plan.avif)
         {
             const auto &avif = *plan.avif;
+            const QHash<QString, QString> policies{{"single", tr("单图")}, {"large", tr("普通大块 Grid")},
+                {"manual", tr("手动 Grid")}, {"material", tr("素材 Grid")}};
             lines.append(tr("AVIF %1 · %L2 × %L3 块 · 每块 %L4 × %L5 px · YUV %6 · %L7 个编码工作线程组")
-                .arg(avif.grid ? tr("Grid") : tr("单图")).arg(avif.columns).arg(avif.rows)
+                .arg(policies.value(QString::fromLatin1(avif.policyUsed))).arg(avif.columns).arg(avif.rows)
                 .arg(avif.tile.width).arg(avif.tile.height).arg(avif.chroma).arg(avif.workers));
+            if (avif.materialAligned)
+            {
+                lines.append(tr("每块包含 %L1 × %L2 张素材").arg(avif.materialsPerBlockX).arg(avif.materialsPerBlockY));
+            }
+            const QHash<QString, QString> reasons{{"position_dependent_pixels", tr("启用了按位置处理的像素效果。")},
+                {"material_grid_limits", tr("素材分块超出 AVIF Grid 几何、色度或内存限制。")}};
+            if (const auto reason = reasons.value(QString::fromLatin1(avif.fallbackReason)); !reason.isEmpty())
+            {
+                lines.append(reason);
+            }
             if (avif.grid)
             {
+                lines.append(tr("素材编码复用 %1 · 码流去重 %2")
+                    .arg(avif.materialReuseEnabled ? tr("开启") : tr("关闭"),
+                         avif.payloadDedupEnabled ? tr("开启") : tr("关闭")));
                 lines.append(tr("查看器可能限制 Grid 解码尺寸或总像素数。"));
+            }
+            if (request.config.avif.gridPolicy == mosaicraft::AvifGridPolicy::Auto)
+            {
+                lines.append(tr("自动策略将在导出时根据实际素材重复情况确定。"));
             }
         }
         if (plan.matchingVram)

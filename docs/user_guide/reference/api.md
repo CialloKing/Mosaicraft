@@ -190,6 +190,8 @@ Base-image overlay is enabled by `overlayStrength`; `0.2` blends 80% tile pixels
 
 推导的 JPG（单轴上限 65,500）或 WebP（16,383）超限时保留尺寸，改存 PNG；显式 `format: "jpg"/"webp"` 超限时缩小输出 Tile，保留格式。整数取整可能改变比例；网格任一轴的块数已超编码上限时，显式模式失败，需要 PNG/TIFF 或分块。PNG/TIFF 仍检查现有尺寸和资源上限。分块和 DeepZoom 继续使用原分片规则。
 
+`avifGridPolicy` 接受 `"auto"`、`"material"`、`"large"`，`avifDedup` 接受 `"on"`、`"off"`，默认分别为 `"auto"` 和 `"on"`。规划响应的 `plan.avif` 包含实际选中的策略及回退原因。自动策略会在取得素材布局后重新计算，任务的 `runtime.avif` 和 `runtime.metrics` 记录写出时的方案和去重统计。
+
 JXL 与 AVIF 支持主拼图单图输出和工程单图重渲。JXL 直接合成矩形写出原尺寸成品。AVIF 在自动模式下按尺寸和预算选择单图或 Grid，`writeMode: "stream"` 强制 Grid。使用 `avifLossless: true` 启用 RGB 逐像素无损。`avifQuality` 缺省时继承 `quality`。附件 MIME 分别为 `image/jxl` 与 `image/avif`，预览附件仍是 JPEG。
 
 JXL 的 `jxlEffort` 范围为 1～10，默认 3。`writeMode: "auto"` 根据可用内存选择，`"stream"` 允许编码器回填成品文件，`"batch"` 缓冲压缩数据。编码阶段的 `jxl_blocks` 活动记录已读取的 8×8 块。运行中的任务通过 `jobElapsedSeconds` 返回当前耗时。

@@ -345,6 +345,16 @@ void MainWindow::showAvifOptions()
     form->addRow(tr("RGB 像素级无损"), lossless);
     auto *chroma = combo(tr("色度采样"), QString::fromStdString(avifOptions.chroma), {"auto", "420", "422", "444"});
     auto *grid = combo(tr("Grid"), QString::fromStdString(avifOptions.grid), {"auto", "on", "off"});
+    using mosaicraft::AvifGridPolicy;
+    auto *gridPolicy = new QComboBox(&dialog);
+    gridPolicy->addItem(tr("自动（推荐）"), int(AvifGridPolicy::Auto));
+    gridPolicy->addItem(tr("素材分块优先"), int(AvifGridPolicy::Material));
+    gridPolicy->addItem(tr("普通大块优先"), int(AvifGridPolicy::Large));
+    gridPolicy->setCurrentIndex(gridPolicy->findData(int(avifOptions.gridPolicy)));
+    form->addRow(tr("Grid 分块策略"), gridPolicy);
+    auto *dedup = new QCheckBox(&dialog);
+    dedup->setChecked(avifOptions.deduplicate);
+    form->addRow(tr("重复编码数据去重"), dedup);
     auto *codec = combo(tr("编码器"), QString::fromStdString(avifOptions.codec), {"auto", "aom", "svt", "rav1e"});
     auto *range = combo(tr("色彩范围"), QString::fromStdString(avifOptions.range), {"auto", "full", "limited"});
     auto *matrix = combo(tr("色彩矩阵"), QString::fromStdString(avifOptions.matrix), {"auto", "bt601", "bt709", "identity"});
@@ -371,6 +381,8 @@ void MainWindow::showAvifOptions()
         result.lossless = lossless->isChecked();
         result.chroma = chroma->currentText().toStdString();
         result.grid = grid->currentText().toStdString();
+        result.gridPolicy = AvifGridPolicy(gridPolicy->currentData().toInt());
+        result.deduplicate = dedup->isChecked();
         result.codec = codec->currentText().toStdString();
         result.range = range->currentText().toStdString();
         result.matrix = matrix->currentText().toStdString();

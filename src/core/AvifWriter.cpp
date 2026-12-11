@@ -484,6 +484,19 @@ void encodeGrid(std::fstream &file, const AvifGridPlan &plan, const AvifEncoding
     stats.gridCells = plan.count();
     stats.uniqueEncodeTasks = unsigned(tasks.encode.size());
     Muxer muxer(file, plan);
+    const auto report = [&](bool force)
+    {
+        if (runtime)
+        {
+            runtime->avifMetrics(stats, muxer.bytes());
+            runtime->advance("avif_encodes", stats.actualEncodes, stats.uniqueEncodeTasks, "tiles", force);
+            if (const auto reused = stats.gridCells - stats.uniqueEncodeTasks; reused > 0)
+            {
+                runtime->advance("avif_reused", stats.materialReuseHits, reused, "tiles", force);
+            }
+        }
+    };
+    report(true);
     struct Slot
     {
         unsigned index = 0;
@@ -615,20 +628,25 @@ void encodeGrid(std::fstream &file, const AvifGridPlan &plan, const AvifEncoding
             changed.notify_all();
             if (runtime && written < plan.count())
             {
-                runtime->metric("avifBytesWritten", double(muxer.bytes()));
+                report(false);
                 runtime->advance("avif_tiles", written, plan.count(), "tiles");
             }
         }
         cancel();
+        const auto bytes = muxer.bytes();
         if (runtime)
         {
-            runtime->metric("avifBytesWritten", double(muxer.bytes()));
+            report(true);
             runtime->stage("finishing_encoding");
         }
         const auto muxStart = Clock::now();
         muxer.finish();
         stats.metadataBytes = muxer.metadataBytes();
         stats.muxingMs += elapsed(muxStart);
+        if (runtime)
+        {
+            runtime->avifMetrics(stats, bytes);
+        }
     }
     catch (...)
     {
@@ -644,6 +662,10 @@ AvifOutputStats writeAvif(const std::string &path, const AvifGridPlan &plan, con
                           const AvifMaterialId &materialAt, const AvifReuseFailures &reuseFailures)
 {
     AvifOutputStats stats;
+    if (runtime)
+    {
+        runtime->planAvifOutput(plan);
+    }
     PartialFile partial(path);
     std::fstream file;
     file.exceptions(std::ios::badbit | std::ios::failbit);
@@ -662,9 +684,16 @@ AvifOutputStats writeAvif(const std::string &path, const AvifGridPlan &plan, con
         {
             cv::Mat rgb;
             render(plan.region(0), plan.tile, rgb);
+            const auto start = std::chrono::steady_clock::now();
             auto output = encodeAvif(rgb, plan, options, legacyQuality);
+            stats.actualEncodes = stats.uniqueEncodeTasks = 1;
+            stats.encodingMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
             const auto bytes = output->view();
             file.write(reinterpret_cast<const char *>(bytes.data()), std::streamsize(bytes.size()));
+            if (runtime)
+            {
+                runtime->avifMetrics(stats, bytes.size());
+            }
         }
         file.close();
     }

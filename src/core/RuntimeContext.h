@@ -1,4 +1,5 @@
 #pragma once
+#include "AvifGridPlanner.h"
 #include "ColorDistribution.h"
 #include "OutputPlan.h"
 #include "TaskResources.h"
@@ -24,6 +25,7 @@ class Mat;
 
 namespace mosaicraft
 {
+struct AvifOutputStats;
 struct Diagnostic
 {
     uint64_t sequence = 0;
@@ -88,6 +90,7 @@ struct RuntimeSnapshot
     std::map<std::string, double> metrics;
     std::vector<Artifact> artifacts;
     std::optional<detail::OutputPlan> outputPlan;
+    std::optional<AvifGridPlan> avifPlan;
     std::shared_ptr<const BuildVisuals> buildVisuals;
     std::shared_ptr<const cv::Mat> outputPreview;
     std::deque<ResourceSample> resourceSamples;
@@ -131,6 +134,8 @@ class RuntimeContext
     void computeIdentity(const std::string &device, const std::string &mode, const std::string &kernel) noexcept;
     void output(int64_t width, int64_t height, const std::string &format, int matched, int failed) noexcept;
     void planOutput(const detail::OutputPlan &plan, const std::string &requestedPath) noexcept;
+    void planAvifOutput(const AvifGridPlan &plan) noexcept;
+    void avifMetrics(const AvifOutputStats &stats, uint64_t writtenBytes) noexcept;
     void metric(const std::string &name, double value) noexcept;
     void buildVisuals(BuildVisuals data) noexcept;
     void requestOutputPreview()

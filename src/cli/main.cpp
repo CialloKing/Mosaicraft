@@ -612,7 +612,7 @@ int runMain(const std::vector<std::string> &argv)
     ServiceResult result;
     json data;
     Arguments args;
-    RuntimeContext runtime(false, {}, [quiet](const ProgressSnapshot &progress)
+    RuntimeContext runtime(false, {}, [quiet, lastWritten = UINT64_MAX](const ProgressSnapshot &progress) mutable
     {
         if (quiet)
         {
@@ -620,8 +620,9 @@ int runMain(const std::vector<std::string> &argv)
         }
         for (const auto &activity : progress.activities)
         {
-            if (activity.id == "avif_tiles")
+            if (activity.id == "avif_tiles" && activity.completed != lastWritten)
             {
+                lastWritten = activity.completed;
                 std::cerr << "  AVIF: " << activity.completed << '/' << activity.total << " tiles, "
                           << activity.completed * 100 / activity.total << "%\n";
             }

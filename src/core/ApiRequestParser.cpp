@@ -619,6 +619,38 @@ bool parseMosaicRequestJson(const std::string &body, MosaicRequest &request, Req
     getBoolField(values, {"avifLossless"}, cfg.avif.lossless, error);
     getStringField(values, {"avifChroma"}, cfg.avif.chroma, error);
     getStringField(values, {"avifGrid"}, cfg.avif.grid, error);
+    std::string avifValue;
+    if (getStringField(values, {"avifGridPolicy"}, avifValue, error))
+    {
+        if (avifValue == "auto")
+        {
+            cfg.avif.gridPolicy = AvifGridPolicy::Auto;
+        }
+        else if (avifValue == "material")
+        {
+            cfg.avif.gridPolicy = AvifGridPolicy::Material;
+        }
+        else if (avifValue == "large")
+        {
+            cfg.avif.gridPolicy = AvifGridPolicy::Large;
+        }
+        else
+        {
+            error.field = "avifGridPolicy";
+            error = "AVIF Grid policy must be auto, material or large";
+            return false;
+        }
+    }
+    if (getStringField(values, {"avifDedup"}, avifValue, error))
+    {
+        if (avifValue != "on" && avifValue != "off")
+        {
+            error.field = "avifDedup";
+            error = "AVIF dedup must be on or off";
+            return false;
+        }
+        cfg.avif.deduplicate = avifValue == "on";
+    }
     getStringField(values, {"avifCodec"}, cfg.avif.codec, error);
     getStringField(values, {"avifRange"}, cfg.avif.range, error);
     getStringField(values, {"avifMatrix"}, cfg.avif.matrix, error);
@@ -869,7 +901,7 @@ bool parseMosaicRequestJson(const std::string &body, MosaicRequest &request, Req
             return false;
         }
     }
-    for (const auto *key : {"avifQuality", "avifSpeed", "avifDepth", "avifLossless", "avifChroma", "avifGrid", "avifCodec", "avifRange", "avifMatrix", "avifTileWidth", "avifTileHeight", "avifWorkers", "avifThreadsPerWorker", "avifTileRowsLog2", "avifTileColsLog2", "avifMemoryMiB"})
+    for (const auto *key : {"avifQuality", "avifSpeed", "avifDepth", "avifLossless", "avifChroma", "avifGrid", "avifGridPolicy", "avifDedup", "avifCodec", "avifRange", "avifMatrix", "avifTileWidth", "avifTileHeight", "avifWorkers", "avifThreadsPerWorker", "avifTileRowsLog2", "avifTileColsLog2", "avifMemoryMiB"})
     {
         if (values.contains(key) && (cfg.outputMode != OutputMode::Image ||
             (cfg.formatExplicit && detail::normalizeOutputFormat(cfg.outputFormat) != "avif")))
