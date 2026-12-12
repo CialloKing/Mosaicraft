@@ -1,4 +1,5 @@
 #include "DesktopSmokeWindow.h"
+#include "core/Database.h"
 #include "Dialogs.h"
 #include "LibraryLocation.h"
 #include "LibraryPage/LibraryDialog.h"
@@ -20,7 +21,9 @@
 #include <QSettings>
 #include <QSpinBox>
 #include <QStatusBar>
+#include <QTableView>
 #include <QTimer>
+#include <QToolButton>
 
 #ifdef Q_OS_WIN
 #include "WindowsPortableSettings.h"
@@ -365,6 +368,40 @@ int DesktopSmokeWindow::library()
         return view && view->model() && view->model()->rowCount() == 3;
     });
     capture("12c-library-materials", libraryWindow);
+    {
+        mosaicraft::Database db(independentDb.toStdString(), mosaicraft::Database::OpenMode::Existing);
+        const auto rows = db.metadataRecords();
+        if (!require(rows.size() == 3 && db.recordRunUsage({{rows[0].id, 9}, {rows[1].id, 1}}, "a", "a") &&
+                     db.recordRunUsage({{rows[1].id, 1}}, "b", "b"), "distinct usage rankings"))
+        {
+            return 1;
+        }
+    }
+    auto *table = libraryWindow->findChild<QTableView *>("materialsUsageTable");
+    auto *limit = libraryWindow->findChild<QSpinBox *>("materialsUsageLimit");
+    auto *tableMode = libraryWindow->findChild<QToolButton *>("materialsTableMode");
+    auto *usageFilter = libraryWindow->findChild<QComboBox *>("materialsUsageFilter");
+    if (!require(table && limit && tableMode && usageFilter, "usage ranking controls"))
+    {
+        return 1;
+    }
+    tableMode->click();
+    usageFilter->setCurrentIndex(1);
+    limit->setValue(1);
+    const auto ranked = [&](int column, int expected)
+    {
+        return waitUntil([&]
+        {
+            table->sortByColumn(column, Qt::DescendingOrder);
+        }, [&]
+        {
+            return table->model()->rowCount() == 1 && table->model()->index(0, column).data().toInt() == expected;
+        });
+    };
+    if (!require(ranked(3, 9) && ranked(2, 2), "usage limit follows tile and target rankings"))
+    {
+        return 1;
+    }
     setLibraryTab(3);
     waitUntil([] {}, [&]
     {

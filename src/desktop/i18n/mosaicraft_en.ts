@@ -2587,6 +2587,22 @@ A local Qt Widgets workspace.</translation>
 <context>
     <name>LibraryMaterialsWidget</name>
     <message>
+        <source>已使用素材排名上限</source>
+        <translation>Used material ranking limit</translation>
+    </message>
+    <message>
+        <source>前 </source>
+        <translation>Top </translation>
+    </message>
+    <message>
+        <source>不限名次</source>
+        <translation>No limit</translation>
+    </message>
+    <message>
+        <source>按独立目标数或累计格数取前 N 名，仅限制已使用素材的显示，不影响导出。</source>
+        <translation>Show the top N used materials by distinct targets or total tiles. This does not limit exports.</translation>
+    </message>
+    <message>
         <source>网格</source>
         <translation>Grid</translation>
     </message>

@@ -11,6 +11,7 @@ class QLabel;
 class QLineEdit;
 class QListView;
 class QPushButton;
+class QSpinBox;
 class QStackedWidget;
 class QStandardItemModel;
 class QTableView;
@@ -72,6 +73,8 @@ private:
 
     QWidget *m_tableControls = nullptr;
     QComboBox *m_usageFilter = nullptr;
+    QSpinBox *m_usageLimit = nullptr;
+    bool m_rankByTiles = true;
     QLineEdit *m_searchEdit = nullptr;
 
     QLabel *m_summaryLabel = nullptr;

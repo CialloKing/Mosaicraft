@@ -25,6 +25,7 @@
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSortFilterProxyModel>
+#include <QSpinBox>
 #include <QStackedWidget>
 #include <QStandardItemModel>
 #include <QStyledItemDelegate>
@@ -33,6 +34,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include <limits>
 #include <vector>
 
 struct MaterialGridItem
@@ -395,12 +397,21 @@ LibraryMaterialsWidget::LibraryMaterialsWidget(DesktopTasks &tasks, QWidget *par
     m_usageFilter->addItem(tr("全部"), QStringLiteral("all"));
     m_usageFilter->addItem(tr("已使用"), QStringLiteral("used"));
     m_usageFilter->addItem(tr("未使用"), QStringLiteral("unused"));
+    m_usageLimit = new QSpinBox(m_tableControls);
+    m_usageLimit->setObjectName(QStringLiteral("materialsUsageLimit"));
+    m_usageLimit->setAccessibleName(tr("已使用素材排名上限"));
+    m_usageLimit->setRange(0, std::numeric_limits<int>::max());
+    m_usageLimit->setPrefix(tr("前 "));
+    m_usageLimit->setSpecialValueText(tr("不限名次"));
+    m_usageLimit->setKeyboardTracking(false);
+    m_usageLimit->setToolTip(tr("按独立目标数或累计格数取前 N 名，仅限制已使用素材的显示，不影响导出。"));
     m_searchEdit = new QLineEdit(m_tableControls);
     m_searchEdit->setObjectName(QStringLiteral("materialsSearchEdit"));
     m_searchEdit->setPlaceholderText(tr("搜索文件名 / ID…"));
     m_searchEdit->setClearButtonEnabled(true);
     m_searchEdit->setMaximumWidth(200);
     tableCtrlLayout->addWidget(m_usageFilter);
+    tableCtrlLayout->addWidget(m_usageLimit);
     tableCtrlLayout->addWidget(m_searchEdit);
     m_tableControls->hide();
     toolbar->addWidget(m_tableControls);
@@ -466,6 +477,7 @@ LibraryMaterialsWidget::LibraryMaterialsWidget(DesktopTasks &tasks, QWidget *par
     m_usageProxy = new MaterialUsageProxy(m_tableView);
     m_usageProxy->setSourceModel(m_usageModel);
     m_tableView->setModel(m_usageProxy);
+    m_tableView->sortByColumn(3, Qt::DescendingOrder);
     m_tableView->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     m_tableView->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
     m_tableView->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
@@ -508,7 +520,21 @@ LibraryMaterialsWidget::LibraryMaterialsWidget(DesktopTasks &tasks, QWidget *par
     connect(m_clearAnchorButton, &QToolButton::clicked, this, &LibraryMaterialsWidget::clearAnchor);
     connect(m_usageFilter, &QComboBox::currentIndexChanged, this, [this](int index)
     {
+        m_usageLimit->setEnabled(index != 2);
         m_usageProxy->setUsageMode(index);
+    });
+    connect(m_usageLimit, &QSpinBox::valueChanged, this, &LibraryMaterialsWidget::loadUsage);
+    connect(m_tableView->horizontalHeader(), &QHeaderView::sortIndicatorChanged, this, [this](int column)
+    {
+        // Sorting the limited rows locally would miss entries in the other ranking.
+        if ((column == 2 || column == 3) && m_rankByTiles != (column == 3))
+        {
+            m_rankByTiles = column == 3;
+            if (m_usageLimit->value() > 0)
+            {
+                loadUsage();
+            }
+        }
     });
     connect(m_searchEdit, &QLineEdit::textChanged, m_usageProxy, &MaterialUsageProxy::setQuery);
 
@@ -743,9 +769,10 @@ void LibraryMaterialsWidget::loadUsage()
     m_summaryLabel->setText(tr("正在读取统计…"));
     const auto db = m_database.toStdString();
     const QPointer<LibraryMaterialsWidget> self(this);
-    m_usageTask = m_tasks.submit([db](auto &, auto &runtime)
+    const mosaicraft::DatabaseUsageRequest request{db, m_usageLimit->value(), true, m_rankByTiles, true};
+    m_usageTask = m_tasks.submit([request](auto &, auto &runtime)
     {
-        auto result = mosaicraft::DatabaseService().usage({db, 0, true, false, true}, &runtime);
+        auto result = mosaicraft::DatabaseService().usage(request, &runtime);
         QJsonArray rows;
         for (const auto &item : result.usage.unusedPreview)
         {
@@ -757,7 +784,7 @@ void LibraryMaterialsWidget::loadUsage()
                                     {"targets", item.runs}, {"tiles", item.tiles}, {"used", true}});
         }
         return DesktopToolResult{std::move(result.status), {{"rows", rows}, {"total", result.usage.total},
-            {"used", static_cast<int>(result.usage.top.size())}, {"unused", result.usage.unusedCount}}};
+            {"used", result.usage.total - result.usage.unusedCount}}};
     }, [self](quint64 id, DesktopTaskResult result)
     {
         if (!self || self->m_usageTask != id)
@@ -793,7 +820,6 @@ void LibraryMaterialsWidget::loadUsage()
         self->m_totalCount = tool.data["total"].toInt();
         self->m_usedCount = tool.data["used"].toInt();
         self->m_usageLoaded = true;
-        self->m_tableView->sortByColumn(3, Qt::DescendingOrder);
         self->updateSummaryLabel();
     }, {}, {}, true);
 }
