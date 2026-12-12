@@ -14,9 +14,11 @@
 |---|---|
 | `auto` | CUDA 智能版先用 CUDA；可捕获的 CUDA 故障会释放 GPU 会话，当前图用 CPU 重试。CPU 版直接使用 CPU，不探测。 |
 | `cpu` | 全程只用 CPU，不探测 CUDA。 |
-| `cuda` | 预检失败不创建输出；批中失败停止并报告保留的部分输出，不回退。 |
+| `cuda` | 预检失败不创建输出；运行中只在 CUDA 上重试，不回退 CPU。 |
 
-`auto` 在 CPU 续跑时由同一个 GPU worker 串行探测，最短重试间隔为 5、10、20、40、60 秒，之后最多每 60 秒重试一次。探测通过后只在下一张需要推理的图片试用，真实图片成功才计为恢复。模型与输出契约错误、CPU 推理错误仍终止；已知需要重启进程的 CUDA 错误不再探测。Windows 加载器拒绝启动或进程崩溃也不属于自动回退。
+`auto` 在 CPU 续跑时由同一个 GPU worker 串行探测，最短重试间隔为 5、10、20、40、60 秒，之后最多每 60 秒重试一次。探测通过后只在下一张需要推理的图片试用，真实图片成功才计为恢复。已知需要重启进程的 CUDA 错误不再探测。Windows 加载器拒绝启动或进程崩溃也不属于自动回退。
+
+单图推理失败后用单会话重试。同卡调度器先排空并发任务，已在主会话重试过的图片不再重复重试。若仍失败，重建会话并用小图调用 `probe()`，通过后才将原错误和路径记为 `source_skipped`。成功推理会清零连续失败计数。第三张连续失败、健康检查失败、模型或输出契约错误、显式 CUDA 上下文损坏均中止任务。
 
 摘要中的 `smartCropCpuImages`、`smartCropCudaImages` 只计成功推理的正式图片，不含探测和跳过推理的图片；两边都用过时，实际设备为 `mixed`。`smartCropCudaFallbacks` 和 `smartCropCudaRecoveries` 统计设备切换。Web 根据 `smart-crop-device-auto` 和 `smart-crop-cuda` 两个功能标记展示选项，恢复任务保留请求策略，不用实际后端覆盖它。
 
@@ -26,13 +28,15 @@
 - `smart-anime` 先按原图尺寸检测，不限制原尺寸首检的最长边。用灰色像素把输入补齐到 32 的倍数；检测框撤销补边后映射回原图。OpenCV 5.1.0 DNN 加载锁定的 DeepGHS 原版动态 ONNX，按对齐尺寸校验 `output0` 为 `1×5×N`，其中 `N` 是步长 8、16、32 的网格数之和。
 - 动漫原图长边至少 2048 且首检没有置信度达到 0.50 的有效人脸时，用同一个 DeepGHS 模型对长边 1024 的等比缩略图补检一次。只有补检得到更可靠的人脸才替换较弱的结果，未命中仍用原结果。缩略图只用于补检，不是原图尺寸上限，也不用于生成输出。
 - 动漫先保留主脸和尽可能多的其他完整人脸，再比较主脸向上、向两侧扩出的头部估计范围。保留该范围至少 **75%** 后，不再为额外的头部面积移动裁剪框，允许按前景热图和居中规则兼顾构图；也不强制裁掉能留下的头部。若保脸约束下无法达到 75%，尽量保留最大面积。该范围不是头发分割，真人仍用原规则。
-- U²-NetP 的 `320×320` 主体图输入不变；检测用补边不会进入输出。两种智能模式各用一套模型逐张处理，避免多份原尺寸张量同时占用内存；`--threads` 仍可控制中心裁剪的并行度。大图耗时和内存会上升。自动策略只允许整张原图改由 CPU 推理，不降分辨率重试；终止任务时会报告已完成的输出。
+- U²-NetP 的 `320×320` 主体图输入不变；检测用补边不会进入输出。两种智能模式各用一套模型逐张处理，避免多份原尺寸张量同时占用内存；`--threads` 仍可控制中心裁剪的并行度。大图耗时和内存会上升。自动策略只允许整张原图改由 CPU 推理，不降分辨率重试。仅归一化因推理故障终止时，CLI 可保留已写出的图片；Qt 会丢弃未发布的暂存目录。
 
 ## Vulkan 推理
 
 Vulkan 使用 ncnn 运行显著性模型与人脸检测模型。DeepGHS 的预测主干、分布回归和置信分数在设备上计算，主机解码达到阈值的候选，再用共同的边界过滤、NMS 和大图复检逻辑。显式双 GPU 策略按图为 CUDA 和 Vulkan 分配任务，按输入次序写出结果。
 
 ## CUDA 调度与配置
+
+CUTLASS 的 1×1 卷积沿 GEMM 的 N 维分块，每块最多 `65535 × ThreadblockShape::kN` 列，避免超出 `grid.y` 上限。FP32 路径保留完整的 NCHW 通道跨度，分块不改变输入尺寸或推理精度。
 
 ### CUDA I/O 流水线
 
@@ -52,7 +56,7 @@ Windows x64 CUTLASS 构建的真人和动漫智能裁剪在 `--crop-device auto`
 
 实验策略 `MOSAICRAFT_BENCH_CROP_TUNER=online` 适用于 Windows CUTLASS 的 FP32 自动会话，在独立归一化和新建图库中均可对照。生产默认沿用原来的选择。在线策略从单会话起步，用实际交付速度和有效并发评估相邻档位。被显存、解码或写出限制的窗口允许复试。读入继续使用有界队列，推理可有限地越过暂时放不进显存的队首，输出和建库交付按原序号进行。在线档案与旧档案使用不同的兼容键，`--crop-cuda-retune` 跳过档案读取。
 
-同卡调度沿用原始输出编号。并发 OOM 会收束并降低会话上限，然后在主会话重试。显式 CUDA 在隔离重试仍失败或驱动故障需要重启时报告错误。`smartCropCudaMaxSessions`、`smartCropCudaOptimalSessions` 和 `smartCropCudaPeakActiveSessions` 分别记录搜索上限、选定档位和峰值实际并发。`smartCropCudaLaneOverlapMs` 计量至少两条推理线程重叠的时间。`smartCropCudaMemoryThrottles`、`smartCropCudaLaneRetries` 和 `smartCropCudaTuningImages` 用于检查限流、重试和调优消耗。
+同卡调度沿用原始输出编号。并发 OOM 会收束并降低会话上限，然后在主会话重试。`smartCropCudaMaxSessions`、`smartCropCudaOptimalSessions` 和 `smartCropCudaPeakActiveSessions` 分别记录搜索上限、选定档位和峰值实际并发。`smartCropCudaLaneOverlapMs` 计量至少两条推理线程重叠的时间。`smartCropCudaMemoryThrottles`、`smartCropCudaLaneRetries` 和 `smartCropCudaTuningImages` 用于检查限流、重试和调优消耗。
 
 调优档案按真人、动漫以及归一化、建库独立记录。建库调优包含素材写出和特征管线背压。裁剪结果按源图编号交付，PNG 可复用裁剪像素，有损素材使用实际写出字节的解码像素。`smartCropCudaFeatureReserveBytes` 表示给同卡特征提取预留的显存，`smartCropCudaPeakReservedBytes` 表示裁剪调度器的峰值预约估算。实际显存使用可在建库时用 `--resource-monitor` 采样。
 

@@ -265,7 +265,7 @@ render 接受 outputMode、format、nativeTileW/H、quality、pngLevel、writeMo
 
 可选 `benchmark: true` 仅用于 `appendMode: true` 且非 `normalizeOnly` 的请求；其他模式开启时返回 `400`，`diagnostic.field` 为 `benchmark`。默认为 `false`，与 `resourceMonitor` 独立。成功后在 `job.runtime.metrics` 返回[图库追加分段指标](benchmark-metrics.md#library-append-metrics)。
 
-新建图库、追加素材和仅归一化接受可选 `cropMode`，取值为 `center`（默认）、`smart-real` 或 `smart-anime`。提交无效值时返回 `400`，`diagnostic.field` 为 `cropMode`。`GET /api/info` 的 `features` 通过 `smart-crop-build` 和 `smart-crop` 分别声明图库导入和归一化的智能裁剪能力。模型或推理异常会使异步任务失败。
+新建图库、追加素材和仅归一化接受可选 `cropMode`，取值为 `center`（默认）、`smart-real` 或 `smart-anime`。提交无效值时返回 `400`，`diagnostic.field` 为 `cropMode`。`GET /api/info` 的 `features` 通过 `smart-crop-build` 和 `smart-crop` 分别声明图库导入和归一化的智能裁剪能力。模型校验失败会使异步任务失败。单图推理重试失败后，若会话通过健康检查且未达到连续失败上限，任务会继续，并通过 `source_skipped` 事件报告该图的 `path` 和 `message`。
 
 `smart-real` 和 `smart-anime` 接受 `cropDevice`，可选 `auto`（默认）、`cpu` 或 `cuda`。`cpu` 跳过 CUDA 探测，`cuda` 要求 CUDA 推理成功。中心裁剪请求携带此字段时返回 `400`，`diagnostic.field` 为 `cropDevice`。`smart-crop-device-auto` 表示支持设备策略，`smart-crop-cuda` 表示编译了 CUDA 推理。与仅支持 CPU 的旧版智能归一化服务交换请求时，可省略该字段以沿用旧服务的 CPU 默认策略。
 
@@ -273,7 +273,7 @@ render 接受 outputMode、format、nativeTileW/H、quality、pngLevel、writeMo
 
 声明 `smart-crop-cuda-sessions` 的服务在新建图库、追加素材和独立归一化请求中接受 `cudaSessions`（`"auto"` 或整数 `1..8`）与 `cudaRetune`（布尔值）。请求可选择 `cropMode: "smart-real"` 或 `"smart-anime"`，并使用 `cropDevice: "auto"` 或 `"cuda"`。省略 `cropDevice` 等同于 `"auto"`。显式请求优先于服务进程的 `MOSAICRAFT_SMART_CROP_CUDA_LANES`，两者均省略时默认自动选档。`cudaRetune: true` 用于自动选档并跳过缓存读取。实际会话并发通过 `job.runtime.metrics` 查询，任务回读保留显式请求。
 
-自动模式优先用 CUDA。可捕获的 CUDA 故障触发 CPU 回退，并在后台探测恢复，随后从下一张需推理的图片切回 CUDA。模型错误和 CPU 推理错误会终止任务。`job.request.cropDevice` 保存请求策略。仅归一化时 `job.runtime.device` 报告实际推理设备，混用批次完成时为 `mixed`。建库时 `job.runtime.device` 仍表示特征提取设备，推理设备用 `smartCropCpuImages`、`smartCropCudaImages` 查看。两项图片计数均跳过预检推理。`smartCropCudaFallbacks` 和 `smartCropCudaRecoveries` 统计设备切换。
+自动模式优先用 CUDA。可捕获的 CUDA 故障触发 CPU 回退，并在后台探测恢复，随后从下一张需推理的图片切回 CUDA。健康检查失败或连续三张推理重试失败会终止任务。`job.request.cropDevice` 保存请求策略。仅归一化时 `job.runtime.device` 报告实际推理设备，混用批次完成时为 `mixed`。建库时 `job.runtime.device` 仍表示特征提取设备，推理设备用 `smartCropCpuImages`、`smartCropCudaImages` 查看。两项图片计数均跳过预检推理。`smartCropCudaFallbacks` 和 `smartCropCudaRecoveries` 统计设备切换。
 
 智能任务在 `job.runtime.metrics` 返回 `smartCropFacesFound`（检测到脸的图片数）、`smartCropMoved`、`smartCropCentered`、`smartCropMainFaceClipped` 和 `smartCropInferenceWorkerMs`（推理工作线程耗时总和）。无需裁边的图片不计入裁剪统计。仅归一化任务失败时可能有 `normalized-partial` 目录产物。
 

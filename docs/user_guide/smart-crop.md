@@ -35,10 +35,12 @@ macOS ARM64 Qt 版内置真人和动漫模型。在「新建图库」选择智�
 | --- | --- |
 | `auto` | 默认设置。具备 CUDA 推理能力时优先 CUDA，遇到可恢复的设备故障时用 CPU 处理当前图片并探测恢复 |
 | `cpu` | 使用 CPU 推理 |
-| `cuda` | 要求 CUDA 推理。预检或推理失败时终止 |
+| `cuda` | 只用 CUDA 推理，预检失败时终止，不回退 CPU |
 | `vulkan` | 新建图库和独立归一化均可使用。要求可用的 Vulkan 设备 |
 | `cuda+vulkan` | 新建图库和独立归一化均可使用。要求 NVIDIA CUDA 卡和独立的 AMD 或 Intel Vulkan 适配器、至少 8 张图片和 4 个应用线程。调度器按图片尺寸和设备忙闲分配工作 |
 
+单张图片推理失败时，程序会单独重试该图。如果重试仍失败，程序会用小图检查新会话。检查通过后，程序会跳过这张图片，并记录路径和原因。若连续三张图片重试都失败，任务会中止。模型校验或健康检查失败、指定的 CUDA 设备出现不可恢复的故障时，任务也会中止。
+
 显式 Vulkan 和双 GPU 策略在预检失败时终止。双 GPU 可以通过 `MOSAICRAFT_SMART_CROP_VULKAN_DEVICE` 指定 ncnn 的设备索引。设备索引以本机枚举结果为准。
 
-Windows x64 CUTLASS 构建在 `--crop-device auto` 选中 CUDA 或显式指定 `--crop-device cuda` 时，可以用 `--crop-cuda-sessions 1` 固定单会话，或用 `2` 至 `8` 为同一显卡请求固定会话数。自动档在少于 128 张时使用单会话，较大批次按实际吞吐选档。`--crop-cuda-retune` 可跳过缓存提示。显式 CUDA 在无法完成 CUDA 推理时返回错误。 [会话调优](../development/architecture/smart-crop.md#cuda-session-tuning)
+Windows x64 CUTLASS 构建在 `--crop-device auto` 选中 CUDA 或显式指定 `--crop-device cuda` 时，可以用 `--crop-cuda-sessions 1` 固定单会话，或用 `2` 至 `8` 为同一显卡请求固定会话数。自动档在少于 128 张时使用单会话，较大批次按实际吞吐选档。`--crop-cuda-retune` 可跳过缓存提示。 [会话调优](../development/architecture/smart-crop.md#cuda-session-tuning)
