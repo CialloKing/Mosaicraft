@@ -3,6 +3,7 @@
 #include "UnicodeIO.h"
 #include "RequestValidation.h"
 #include "SmartCrop.h"
+#include "RuntimeContext.h"
 #if MOSAICRAFT_SMART_CROP_CUTLASS
 #include "cmake/ports/opencv5/cutlass_crop_precision.hpp"
 #include "json.hpp"
@@ -139,11 +140,13 @@ cv::Mat ImageNormalizer::readLibrarySource(const std::string& inputPath, bool* r
     }
 }
 
-ImageNormalizer::ImageNormalizer(int targetWidth, int targetHeight, SmartAnalysis smartCrop, SmartCropStats *stats)
+ImageNormalizer::ImageNormalizer(int targetWidth, int targetHeight, SmartAnalysis smartCrop, SmartCropStats *stats,
+                                 RuntimeContext *runtime)
     : m_targetWidth(targetWidth)
     , m_targetHeight(targetHeight)
     , m_smartCrop(std::move(smartCrop))
     , m_smartStats(stats)
+    , m_runtime(runtime)
 {
 }
 
@@ -156,12 +159,16 @@ bool ImageNormalizer::process(const std::string& inputPath, const std::string& o
 namespace
 {
 template<class Action>
-bool normalizeStage(const std::string& inputPath, const std::string& outputPath, Action action)
+bool normalizeStage(RuntimeContext *runtime, const std::string& inputPath, const std::string& outputPath, Action action)
 {
     try
     {
         action();
         return true;
+    }
+    catch (const ImageNormalizer::WriteError &)
+    {
+        throw;
     }
     catch (const SmartCropError &error)
     {
@@ -170,6 +177,10 @@ bool normalizeStage(const std::string& inputPath, const std::string& outputPath,
     }
     catch (const std::exception& error)
     {
+        if (runtime)
+        {
+            runtime->emit("warning", "source_skipped", error.what(), "inputDir", inputPath);
+        }
         std::cerr << "ERROR: Cannot normalize " << inputPath << " -> " << outputPath << ": " << error.what() << std::endl;
         return false;
     }
@@ -254,12 +265,16 @@ ImageNormalizer::PreparedImage ImageNormalizer::prepareImage(const std::string& 
     const auto inputFormat = imageFormat(inputPath);
     const auto outputFormat = imageFormat(outputPath);
     const auto format = signedImageFormat(encoded);
+    if (encoded.empty())
+    {
+        throw std::runtime_error("cannot read input or file is empty");
+    }
     if (library && (format.empty() || format != inputFormat))
     {
         throw std::runtime_error("input signature does not match the file extension");
     }
     const bool requiresPngRewrite = format == ".png" && stripOversizedPngText(encoded);
-    auto src = encoded.empty() ? cv::Mat() : cv::imdecode(encoded, cv::IMREAD_COLOR);
+    auto src = cv::imdecode(encoded, cv::IMREAD_COLOR);
     if (src.empty())
     {
         throw std::runtime_error("cannot decode input");
@@ -327,7 +342,13 @@ void ImageNormalizer::saveImage(const std::string& outputPath, PreparedImage& im
     const auto write = [&]()
     {
         BenchmarkTimer timer(timings ? &timings->write : nullptr);
-        return writeBytesUnicode(outputPath, image.bytes);
+        const bool saved = writeBytesUnicode(outputPath, image.bytes);
+        // A service must not publish a partial library after an output disk or sharing failure.
+        if (!saved && m_runtime)
+        {
+            throw WriteError("cannot write image: " + outputPath);
+        }
+        return saved;
     };
     if (image.copyOriginal)
     {
@@ -376,7 +397,7 @@ bool ImageNormalizer::processImpl(const std::string& inputPath, const std::strin
     {
         storedPixels->release();
     }
-    return normalizeStage(inputPath, outputPath, [&]()
+    return normalizeStage(m_runtime, inputPath, outputPath, [&]()
     {
         auto image = [&]()
         {
@@ -414,7 +435,7 @@ bool ImageNormalizer::prepareStandaloneImage(const std::string& inputPath, const
                                              PreparedImage& image, StandaloneTimings& timings)
 {
     BenchmarkTimer timer(&timings.readDecodeMs);
-    return normalizeStage(inputPath, outputPath, [&]()
+    return normalizeStage(m_runtime, inputPath, outputPath, [&]()
     {
         image = prepareImage(inputPath, outputPath, false);
     });
@@ -424,7 +445,7 @@ bool ImageNormalizer::cropStandaloneImage(const std::string& inputPath, const st
                                           PreparedImage& image, StandaloneTimings& timings)
 {
     BenchmarkTimer timer(&timings.cropMs);
-    return normalizeStage(inputPath, outputPath, [&]()
+    return normalizeStage(m_runtime, inputPath, outputPath, [&]()
     {
         cropImage(image);
     });
@@ -434,7 +455,7 @@ bool ImageNormalizer::saveStandaloneImage(const std::string& inputPath, const st
                                           PreparedImage& image, StandaloneTimings& timings)
 {
     BenchmarkTimer timer(&timings.encodeWriteMs);
-    return normalizeStage(inputPath, outputPath, [&]()
+    return normalizeStage(m_runtime, inputPath, outputPath, [&]()
     {
         const auto format = imageFormat(outputPath);
         saveImage(outputPath, image, standaloneWriteParams(format), nullptr, format == ".png", nullptr);
@@ -447,7 +468,7 @@ bool ImageNormalizer::prepareLibraryImage(const std::string &inputPath, const st
     const bool prepared = [&]()
     {
         BenchmarkTimer timer(&timings.readDecodeMs);
-        return normalizeStage(inputPath, outputPath, [&]()
+        return normalizeStage(m_runtime, inputPath, outputPath, [&]()
         {
             image = prepareImage(inputPath, outputPath, true);
         });
@@ -464,7 +485,7 @@ bool ImageNormalizer::saveLibraryImage(const std::string &inputPath, const std::
                                        const LibraryEncodingOptions &encoding, cv::Mat &storedPixels, StandaloneTimings &timings)
 {
     BenchmarkTimer timer(&timings.encodeWriteMs);
-    return normalizeStage(inputPath, outputPath, [&]()
+    return normalizeStage(m_runtime, inputPath, outputPath, [&]()
     {
         const auto params = image.copyOriginal ? std::vector<int>{} : libraryWriteParams(imageFormat(outputPath), encoding);
         saveImage(outputPath, image, params, &storedPixels, false, nullptr);

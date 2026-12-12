@@ -5,11 +5,13 @@
 #include <functional>
 #include <opencv2/core.hpp>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
 namespace mosaicraft
 {
+class RuntimeContext;
 struct SmartCropAnalysis;
 struct SmartCropStats;
 
@@ -18,11 +20,15 @@ struct SmartCropStats;
 class ImageNormalizer
 {
 public:
+    struct WriteError : std::runtime_error
+    {
+        using std::runtime_error::runtime_error;
+    };
     using SmartAnalysis = std::function<SmartCropAnalysis(const cv::Mat &)>;
 
     // 默认目标尺寸与 Mosaicraft 图库规格一致
     explicit ImageNormalizer(int targetWidth = 180, int targetHeight = 320,
-                             SmartAnalysis smartCrop = {}, SmartCropStats *stats = nullptr);
+                             SmartAnalysis smartCrop = {}, SmartCropStats *stats = nullptr, RuntimeContext *runtime = nullptr);
 
     // 同尺寸、同格式时原字节保存；否则缩放、裁剪后编码。
     // storedPixels 按需返回实际保存内容的解码像素，供特征流水线使用。
@@ -116,6 +122,7 @@ private:
     int m_targetHeight;
     SmartAnalysis m_smartCrop;
     SmartCropStats *m_smartStats;
+    RuntimeContext *m_runtime;
 };
 
 } // namespace mosaicraft

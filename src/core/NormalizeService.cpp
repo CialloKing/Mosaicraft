@@ -722,7 +722,7 @@ void detail::CudaCropSchedule::save() const
 }
 #endif
 
-static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeContext &runtime, [[maybe_unused]] bool legacyTrial)
+static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeContext &runtime, [[maybe_unused]] bool legacyTrial) try
 {
     namespace fs = std::filesystem;
     std::string error, field;
@@ -840,7 +840,7 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
         WorkerPool workers(static_cast<unsigned>(slots));
         workers.run(files.size(), [&](size_t index)
         {
-            ImageNormalizer normalizer(request.normalizeWidth, request.normalizeHeight);
+            ImageNormalizer normalizer(request.normalizeWidth, request.normalizeHeight, {}, nullptr, &runtime);
             process(index, normalizer, nullptr);
         });
     }
@@ -973,16 +973,16 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
         }
 #endif
     }
-    if (failed)
-    {
-        runtime.emit("warning", "source_skipped", std::to_string(failed.load()) + " images could not be normalized");
-    }
     if (failed == files.size())
     {
         return runtimeFailure(runtime, 1, "no images could be normalized", "input_unreadable");
     }
     runtime.artifact("normalized", "directory", pathToUtf8(output));
     return ServiceResult::success("images normalized without creating a database");
+}
+catch (const ImageNormalizer::WriteError &error)
+{
+    return runtimeFailure(runtime, 2, error.what(), "output_write_failed", "outputDir", request.outputDir);
 }
 
 ServiceResult normalizeImages(const BuildRequest &request, RuntimeContext &runtime)

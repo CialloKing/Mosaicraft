@@ -223,7 +223,7 @@ ImageNormalizer SmartCropSession::normalizer(int width, int height)
     return ImageNormalizer(width, height, [this](const cv::Mat &image)
     {
         return analyze(image);
-    }, &m_stats);
+    }, &m_stats, &m_runtime);
 }
 
 std::vector<ImageNormalizer> SmartCropSession::cudaNormalizers(int count, int width, int height, bool overlapModels)
@@ -233,7 +233,7 @@ std::vector<ImageNormalizer> SmartCropSession::cudaNormalizers(int count, int wi
     result.emplace_back(width, height, [this, overlapModels](const cv::Mat &image)
     {
         return analyze(image, overlapModels);
-    }, &m_stats);
+    }, &m_stats, &m_runtime);
     m_cudaLanes.resize(count - 1);
     for (auto &lane : m_cudaLanes)
     {
@@ -249,7 +249,7 @@ std::vector<ImageNormalizer> SmartCropSession::cudaNormalizers(int count, int wi
             auto analysis = lane.session->analyze(image, overlapModels);
             ++lane.images;
             return analysis;
-        }, &lane.stats);
+        }, &lane.stats, &m_runtime);
     }
     return result;
 }
