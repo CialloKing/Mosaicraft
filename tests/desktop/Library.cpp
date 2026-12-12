@@ -249,8 +249,10 @@ int DesktopSmokeWindow::library()
     auto *stitchExport = libraryWindow->findChild<QPushButton *>("libraryStitchExport");
     auto *stitchView = libraryWindow->findChild<QGraphicsView *>("libraryStitchPreview");
     auto *stitchThumb = libraryWindow->findChild<QCheckBox *>("libraryStitchThumbnail");
+    auto *stitchThreads = libraryWindow->findChild<QSpinBox *>("libraryStitchThreads");
     if (!require(libraryUi->libraryTabStack->currentWidget() == libraryUi->tabStitch &&
-                 stitchAspect && stitchColumns && stitchExport && stitchView && stitchThumb,
+                 stitchAspect && stitchColumns && stitchExport && stitchView && stitchThumb &&
+                 stitchThreads && stitchThreads->value() == 0 && stitchThreads->maximum() == 256,
                  "the library stitch tab embeds its preview and controls"))
     {
         return 1;
@@ -263,6 +265,7 @@ int DesktopSmokeWindow::library()
         return 1;
     }
     stitchThumb->setChecked(true);
+    stitchThreads->setValue(1);
     const auto stitchPath = root.filePath("library-stitch.png");
     const auto thumbPath = root.filePath("library-stitch_preview.jpg");
     // 真实窗口平台也使用可由测试填写文件名的 Qt 对话框。

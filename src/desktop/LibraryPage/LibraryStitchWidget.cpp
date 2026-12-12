@@ -334,6 +334,17 @@ LibraryStitchWidget::LibraryStitchWidget(DesktopTasks &tasks, QWidget *parent)
     qRow->addWidget(m_qualityLabel, 1);
     qRow->addWidget(m_quality);
 
+    auto *threadRow = new QHBoxLayout;
+    auto *threadLabel = new QLabel(tr("线程上限"), m_outputControls);
+    threadLabel->setProperty("muted", true);
+    m_threads = new QSpinBox(m_outputControls);
+    m_threads->setObjectName(QStringLiteral("libraryStitchThreads"));
+    m_threads->setAccessibleName(threadLabel->text());
+    m_threads->setRange(0, 256);
+    m_threads->setSpecialValueText(tr("自动"));
+    threadRow->addWidget(threadLabel, 1);
+    threadRow->addWidget(m_threads);
+
     m_thumbnail = new QCheckBox(tr("保存结果预览图"), m_outputControls);
     m_thumbnail->setObjectName(QStringLiteral("libraryStitchThumbnail"));
 
@@ -341,6 +352,7 @@ LibraryStitchWidget::LibraryStitchWidget(DesktopTasks &tasks, QWidget *parent)
     outSec->addWidget(m_format);
     outSec->addLayout(pngRow);
     outSec->addLayout(qRow);
+    outSec->addLayout(threadRow);
     outSec->addWidget(m_thumbnail);
     inspLayout->addWidget(m_outputControls);
 
@@ -667,6 +679,7 @@ void LibraryStitchWidget::exportImage()
     request.format = m_format->currentData().toString().toStdString();
     request.quality = m_quality->value();
     request.pngLevel = m_pngLevel->value();
+    request.threads = m_threads->value();
     request.thumbnail = m_thumbnail->isChecked();
     const auto extension = QString::fromStdString(request.format);
     const auto selected = QFileDialog::getSaveFileName(window(), tr("保存图库拼接图"),

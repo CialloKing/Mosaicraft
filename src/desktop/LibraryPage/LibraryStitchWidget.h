@@ -61,6 +61,7 @@ private:
     QComboBox *m_format = nullptr;
     QSpinBox *m_quality = nullptr;
     QSpinBox *m_pngLevel = nullptr;
+    QSpinBox *m_threads = nullptr;
     QLabel *m_qualityLabel = nullptr;
     QLabel *m_pngLabel = nullptr;
     QCheckBox *m_thumbnail = nullptr;

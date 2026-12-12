@@ -2837,6 +2837,14 @@ A local Qt Widgets workspace.</translation>
 <context>
     <name>LibraryStitchWidget</name>
     <message>
+        <source>线程上限</source>
+        <translation>Thread limit</translation>
+    </message>
+    <message>
+        <source>自动</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
         <source>适合</source>
         <translation>Fit</translation>
     </message>
