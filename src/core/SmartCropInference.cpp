@@ -98,6 +98,15 @@ SmartCropCudaFault cudaFault(const cv::Exception &error)
     }
     return SmartCropCudaFault::Retryable;
 }
+
+void checkCudaError(CropDevice device, const cv::Exception &error, const char *code)
+{
+    // OpenCV also throws cv::Exception for invalid graphs and host allocations.
+    if (device == CropDevice::Cuda && (error.code == cv::Error::GpuApiCallError || error.code == cv::Error::GpuNotSupported))
+    {
+        throw SmartCropError(code, error.what(), cudaFault(error));
+    }
+}
 }
 #endif
 
@@ -342,13 +351,8 @@ auto runDnn(CropDevice device, Forward &&forward)
         }
         catch (const cv::Exception &error)
         {
-            // The locked OpenCV backend reports CUDA, cuBLAS and cuDNN failures with GPU status codes.
-            // The same forward pass can also throw graph/shape errors or fail a host allocation.
-            if (error.code != cv::Error::GpuApiCallError && error.code != cv::Error::GpuNotSupported)
-            {
-                throw;
-            }
-            throw SmartCropError("smart_crop_cuda_inference", error.what(), cudaFault(error));
+            checkCudaError(device, error, "smart_crop_cuda_inference");
+            throw;
         }
     }
 #else
@@ -898,6 +902,9 @@ SmartCropInference::SmartCropInference(const SmartCropModelPair &models, CropDev
 }
 catch (const cv::Exception &error)
 {
+#if MOSAICRAFT_SMART_CROP_CUDA
+    checkCudaError(device, error, "smart_crop_cuda_device");
+#endif
     throw SmartCropError("smart_crop_model", std::string("OpenCV could not load the smart crop models: ") + error.what());
 }
 
@@ -980,6 +987,9 @@ SmartCropAnalysis SmartCropInference::analyze(const cv::Mat &image, [[maybe_unus
 }
 catch (const cv::Exception &error)
 {
+#if MOSAICRAFT_SMART_CROP_CUDA
+    checkCudaError(m_impl->device, error, "smart_crop_cuda_inference");
+#endif
     throw SmartCropError("smart_crop_inference", std::string("OpenCV smart crop inference failed for ") +
                              std::to_string(image.cols) + "x" + std::to_string(image.rows) + ": " + error.what());
 }
