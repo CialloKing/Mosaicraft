@@ -321,6 +321,13 @@ async function checkDeepZoomFallback(browser, entry) {
           assert((await surface.boundingBox()).height > before.height);
           await page.locator('#live-preview-reset-size').click();
           await page.locator('[data-cmd="build"]').click();
+          await page.locator('#command-link').click();
+          await page.locator('#b-mode').selectOption('add');
+          await page.locator('#command-purpose').selectOption('help-all');
+          assert.match(await page.locator('#cmd-output').textContent(), /library add --help-all/);
+          await page.locator('#command-purpose').selectOption('run');
+          await page.locator('#b-mode').selectOption('build');
+          await page.locator('#command-area > summary').click();
           await page.locator('#b-input').fill(path.join(project, '..', 'photos'));
           await page.locator('#b-output').fill(path.join(project, '..', 'library'));
           const presets = page.locator('#b-size-presets button');

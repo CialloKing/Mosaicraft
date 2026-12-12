@@ -1288,7 +1288,9 @@ function generateCommand() {
     renderGeneratedCommand(tab, payload);
   } catch (error) {
     formModel = {valid:false, tab, payload:null};
-    if (val('command-purpose') !== 'run') renderGeneratedCommand(tab, {});
+    if (val('command-purpose') !== 'run') renderGeneratedCommand(tab, {
+      appendMode:val('b-mode') === 'add', normalizeOnly:val('b-mode') === 'normalize', outputDir:val('u-export')
+    });
     else {
       document.getElementById('cmd-output').textContent = '';
       document.getElementById('btn-copy-command').disabled = true;
@@ -1307,6 +1309,9 @@ function generateCommand() {
 }
 
 function updateCommandShellHint() {
+  const help = val('command-purpose').startsWith('help');
+  document.getElementById('command-json').disabled = help;
+  document.getElementById('command-quiet').disabled = help;
   const shell = document.getElementById('command-shell').value;
   const hints = {
     powershell: '在 Windows PowerShell 5.1 中执行；用 $PSVersionTable.PSVersion 查看版本。程序在当前目录时填写 .\\mosaicraft.exe。',
@@ -1352,8 +1357,12 @@ function initializeCommandShell() {
   select.value = commandShell.supported(saved.shell) ? saved.shell :
     commandShell.defaultForPlatform(navigator.userAgentData?.platform || navigator.platform || '');
   if (typeof saved.executable === 'string') executable.value = saved.executable;
+  const json = document.getElementById('command-json');
+  const quiet = document.getElementById('command-quiet');
+  json.checked = saved.json === true;
+  quiet.checked = saved.quiet === true;
   const refresh = () => {
-    saveJson('mosaicraft-command-v1', {shell:select.value, executable:executable.value});
+    saveJson('mosaicraft-command-v1', {shell:select.value, executable:executable.value, json:json.checked, quiet:quiet.checked});
     document.getElementById('copy-feedback').style.display = 'none';
     updateCommandShellHint();
     generateCommand();
@@ -1600,6 +1609,7 @@ function showSubmittedJob(status, job) {
 
 async function runCommand() {
   const tab = document.querySelector('.tab.active').dataset.cmd;
+  if (tab === 'build' && buildCapabilityIssue()) return;
   if (tab === 'help' || tab === 'preview' || tab === 'dbstitch') return;
   const status = document.getElementById('run-status');
   if (submitting) return;
@@ -2296,6 +2306,16 @@ function cropDeviceIssue(device) {
   return '';
 }
 
+// The copied CLI command may target a different build than the connected service.
+function buildCapabilityIssue() {
+  if (!serverAvailable || val('b-crop') === 'center') return '';
+  if (!supportsSmartCrop(val('b-mode'))) return '当前服务仅支持中心裁剪';
+  const device = val('b-crop-device');
+  if (['auto', 'cuda'].includes(device) && (val('b-cuda-sessions') || val('b-cuda-retune')) &&
+      !hasFeature('smart-crop-cuda-sessions')) return '当前服务不支持 CUDA 会话调优';
+  return cropDeviceIssue(device);
+}
+
 function buildBuildPayload() {
   const payload = {};
   const mode = val('b-mode');
@@ -2309,13 +2329,8 @@ function buildBuildPayload() {
   payload.normalizeOnly = mode === 'normalize';
   const cropMode = val('b-crop');
   if (cropMode !== 'center') {
-    if (!supportsSmartCrop(mode)) {
-      throw uiFieldError('b-crop', '当前服务在此操作中仅支持中心裁剪。请选择中心裁剪或更换支持的发布包。');
-    }
     payload.cropMode = cropMode;
     const cropDevice = val('b-crop-device');
-    const issue = cropDeviceIssue(cropDevice);
-    if (issue) throw uiFieldError('b-crop-device', issue);
     if (!['auto', 'cpu'].includes(cropDevice) || !serverAvailable || hasFeature('smart-crop-device-auto')) {
       payload.cropDevice = cropDevice;
     }
@@ -2323,10 +2338,7 @@ function buildBuildPayload() {
     if (['auto', 'cuda'].includes(cropDevice)) {
       const sessions = val('b-cuda-sessions');
       if (sessions) payload.cudaSessions = sessions === 'auto' ? sessions : Number(sessions);
-      if (!Number(sessions)) setIfChecked(payload, 'cudaRetune', 'b-cuda-retune');
-      if (serverAvailable && !hasFeature('smart-crop-cuda-sessions') && (sessions || payload.cudaRetune)) {
-        throw uiFieldError('b-cuda-sessions', '当前服务不支持 CUDA 会话调优，请恢复默认设置并取消重新调优。');
-      }
+      if (!sessions || sessions === 'auto') setIfChecked(payload, 'cudaRetune', 'b-cuda-retune');
     }
   }
   if (!payload.normalizeOnly) {
@@ -2398,11 +2410,13 @@ function updateRunButton() {
   const mosaic = formModel.tab === 'mosaic';
   const offlineCopy = document.getElementById('m-copy-command');
   offlineCopy.hidden = serverAvailable;
-  offlineCopy.disabled = !mosaic || !formModel.valid;
+  offlineCopy.disabled = !mosaic || document.getElementById('btn-copy-command').disabled;
   const preview = document.getElementById('m-preview-start');
   preview.hidden = !serverAvailable || !hasFeature('interactive-preview');
   preview.disabled = !mosaic || preview.hidden || !interactivePreview.canStart();
-  button.disabled = submitting || !serverAvailable || !formModel.valid || interactivePreview.blocksRun(formModel.tab);
+  const issue = formModel.tab === 'build' ? buildCapabilityIssue() : '';
+  button.disabled = submitting || !serverAvailable || !formModel.valid || !!issue || interactivePreview.blocksRun(formModel.tab);
+  button.title = issue;
   button.querySelector('span').textContent = submitting ? '处理中…' : mosaic ? (interactivePreview.hasManualEdits() ? '使用当前选图生成' : '生成马赛克') : '运行';
 }
 function setCurrentJob(id) {
@@ -3111,32 +3125,19 @@ function syncPreviewOption() {
   document.getElementById('b-benchmark').disabled = !adding;
   document.getElementById('b-backend').disabled = normalizeOnly;
   document.getElementById('b-device').disabled = normalizeOnly;
-  const cropUnsupported = !supportsSmartCrop(mode);
-  for (const option of document.getElementById('b-crop').options) {
-    option.disabled = option.value !== 'center' && cropUnsupported;
-  }
-  document.getElementById('b-crop-hint').textContent = cropUnsupported
-    ? '当前服务在此操作中仅支持中心裁剪。'
-    : '每批手动选择一种类型；真人、动漫混合目录请分批处理。智能裁剪离线推理，仅移动裁剪框。同尺寸素材沿用快速路径，不执行推理。';
   const cropCudaUnsupported = serverAvailable && !hasFeature('smart-crop-cuda');
   const cropMode = val('b-crop');
   const cropDevice = document.getElementById('b-crop-device');
   document.getElementById('b-crop-device-row').hidden = cropMode === 'center';
   const sessions = document.getElementById('b-cuda-sessions');
   const retune = document.getElementById('b-cuda-retune');
-  const unavailable = serverAvailable && !hasFeature('smart-crop-cuda-sessions');
   document.getElementById('b-cuda-tuning').hidden = cropMode === 'center' || !['auto', 'cuda'].includes(cropDevice.value);
-  sessions.disabled = unavailable && !sessions.value;
   const fixed = Number(sessions.value) > 0;
   if (fixed) retune.checked = false;
-  retune.disabled = fixed || (unavailable && !retune.checked);
-  document.getElementById('b-cuda-hint').textContent = unavailable ? '当前服务不支持 CUDA 会话调优。'
-    : fixed ? '固定会话数时不执行自动调优。' : '';
-  const cudaOption = cropDevice.querySelector('[value="cuda"]');
-  cudaOption.hidden = cropCudaUnsupported && cropDevice.value !== 'cuda';
-  for (const option of cropDevice.options) {
-    option.disabled = Boolean(cropDeviceIssue(option.value));
-  }
+  retune.disabled = fixed;
+  document.getElementById('b-cuda-hint').textContent = fixed ? '固定会话数时不执行自动调优。' : '';
+  const issue = buildCapabilityIssue();
+  document.getElementById('b-crop-hint').textContent = issue ? `${issue}，当前配置仅可复制命令。` : '';
   const standardHint = serverAvailable && !hasFeature('smart-crop-device-auto')
     ? '当前服务版本不支持自动切换；自动选项沿用旧服务默认的 CPU。'
     : cropCudaUnsupported ? '当前服务未编译 CUDA 智能裁剪；自动使用 CPU。'
@@ -3145,7 +3146,7 @@ function syncPreviewOption() {
     ? 'Vulkan 支持真人和动漫裁剪。实验性 CUDA + Vulkan 另需 AMD/Intel Vulkan GPU、至少 8 张图和 4 个线程。'
     : '';
   document.getElementById('b-crop-device-hint').textContent =
-    [cropDeviceIssue(cropDevice.value) || standardHint, vulkanHint].filter(Boolean).join(' ');
+    issue ? '' : [standardHint, vulkanHint].filter(Boolean).join(' ');
   document.getElementById('build-encoding').hidden = normalizeOnly;
   document.getElementById('build-order-note').hidden = normalizeOnly;
   document.getElementById('b-output-label').textContent = adding ? '已有图库目录' : normalizeOnly ? '归一化输出目录' : '图库输出目录';
