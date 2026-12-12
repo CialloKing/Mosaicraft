@@ -109,7 +109,7 @@ function createPreviewInsights(byId, actions) {
       ? `在前 ${tile.decision.topN} 名中选中第 ${tile.decision.rank} 名 · 邻域惩罚 ${tile.decision.neighborPenalty.toFixed(3)} · 复用惩罚 ${tile.decision.reusePenalty.toFixed(3)}`
       : '当前格的自动选图排名不可用。';
     const rows = tile.candidates.map(candidate => `<tr><th scope="row">#${candidate.imageId}${candidate.imageId === tile.imageId ? '（入选）' : ''}</th><td>${candidate.score.toFixed(4)}</td>${candidate.features.map(value => `<td>${value.toFixed(4)}</td>`).join('')}</tr>`).join('');
-    const thumbs = tile.imageId > 0 ? `${SERVER_URL}/api/mosaic/preview/${encodeURIComponent(plan.id)}/image/${tile.imageId}-128` : '';
+    const thumbs = tile.imageId > 0 ? `${SERVER_URL}/api/mosaic/preview/${encodeURIComponent(plan.id)}/image/${tile.imageId}` : '';
     inspection.innerHTML = `<h4>${location}</h4><p>${escapeHtml(decision)}</p><div class="analysis-pair">
       <figure><figcaption>目标裁块</figcaption><img src="${escapeAttr(tile.target)}" alt="目标裁块"></figure>
       <figure><figcaption>入选素材</figcaption>${thumbs ? `<img src="${escapeAttr(thumbs)}" alt="入选素材">` : '无候选'}</figure></div>

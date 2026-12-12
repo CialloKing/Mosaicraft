@@ -105,7 +105,7 @@ function createPreviewPicker(byId, actions) {
         if (image.available) {
           thumb.addEventListener('load', () => { loaded++; updateThumbnails(); }, {once: true});
           thumb.addEventListener('error', () => { failed++; updateThumbnails(); }, {once: true});
-          const url = SERVER_URL + base + '/image/' + image.id + '-128';
+          const url = SERVER_URL + base + '/image/' + image.id;
           if (thumbs) {
             thumb.dataset.src = url;
             thumbs.observe(thumb);

@@ -38,7 +38,6 @@
 | `previewScoresMissReason`、`previewTileFeaturesMissReason`、`previewCandidatesMissReason` | `0` 命中；`1` 物理内存余量不足；`2` 活对象占用进程预算；`3` 单项超限；`4` 特征源版本不可用或变化；`5` 首次/键不同，正常计算；`6` 可选缓存分配失败。不查的缓存不报告原因。 |
 | `previewCacheEvicted` | 本次从工作区移除的三个缓存槽位计数，不保证对象已释放：旧预览可能仍然引用评分表。 |
 | `previewFeatureSourceVersionMs`、`previewFeatureSourceVerifyMs` | 本次查验图库特征源版本的墙钟，以及构建新评分表后复验的墙钟。分别属于准备/匹配的子区间，不与总时长相加。 |
-| `previewReferenceEncodeMs` | 在最终整理阶段缩放并编码参考 JPEG 的墙钟。 |
 
 `totalMs` 不包含客户端轮询、HTTP 响应传输和画布绘制。基准应单列 API 完成时间和浏览器首次绘制，不把两个指标混用。
 

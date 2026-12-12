@@ -1,6 +1,6 @@
 // 共用窗口几何和中心优先队列；离线工程按窗口保留位图，不设置大小上限。
 const MosaicraftViewport = (() => {
-  const cacheBudget = 64 * 1024 * 1024;
+  const cacheBudget = 512 * 1024 * 1024;
   const parallelLoads = 8;
   // 初始浏览尺度独立于放大上限，避免提高上限后首次打开只显示素材局部。
   const initialTileHeight = 256;
@@ -57,6 +57,38 @@ const MosaicraftViewport = (() => {
     else if (typeof bitmap.removeAttribute === 'function') bitmap.removeAttribute('src');
     else bitmap.src = '';
   }
+  function targetBands(start, length, span, pixels) {
+    if (span === 1) return [{offset:0, length, source:0, pixels, flip:false}];
+    const bands = [], end = start + length;
+    for (let at = start; at < end;) {
+      const block = Math.floor(at / span), stop = Math.min(end, (block + 1) * span);
+      const size = stop - at, flip = block % 2 === 1, local = at - block * span;
+      bands.push({offset:at - start, length:size, source:(flip ? span - local - size : local) / span * pixels,
+        pixels:size / span * pixels, flip});
+      at = stop;
+    }
+    return bands;
+  }
+  function drawTarget(context, target, width, height, sx, sy, sw, sh, dx, dy, dw, dh) {
+    if (sx + sw <= width && sy + sh <= height) {
+      context.drawImage(target, sx / width * target.width, sy / height * target.height,
+        sw / width * target.width, sh / height * target.height, dx, dy, dw, dh);
+      return;
+    }
+    // 原目标按记录的工作尺寸映射；反射补边分段绘制，不分配整幅放大画布。
+    const xs = targetBands(sx, sw, width, target.width), ys = targetBands(sy, sh, height, target.height);
+    for (const y of ys) for (const x of xs) {
+      const w = x.length / sw * dw, h = y.length / sh * dh;
+      const left = dx + x.offset / sw * dw, top = dy + y.offset / sh * dh;
+      context.save();
+      if (x.flip || y.flip) {
+        context.translate(x.flip ? left * 2 + w : 0, y.flip ? top * 2 + h : 0);
+        context.scale(x.flip ? -1 : 1, y.flip ? -1 : 1);
+      }
+      context.drawImage(target, x.source, y.source, x.pixels, y.pixels, left, top, w, h);
+      context.restore();
+    }
+  }
   class BitmapCache {
     constructor(budget = Infinity) { this.budget = budget; this.bytes = 0; this.entries = new Map(); }
     get(key) {
@@ -101,6 +133,6 @@ const MosaicraftViewport = (() => {
     meter.value = loaded;
   }
 
-  return {cacheBudget, parallelLoads, initialTileHeight, maxTileHeight, clamp, clip, geometry, visible, pixelBands, showAssetProgress,
+  return {cacheBudget, parallelLoads, initialTileHeight, maxTileHeight, clamp, clip, geometry, visible, pixelBands, drawTarget, showAssetProgress,
     centerFirst, releaseBitmap, BitmapCache};
 })();

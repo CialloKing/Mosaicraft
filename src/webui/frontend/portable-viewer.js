@@ -71,35 +71,10 @@
   }
   function minimum() { return Math.min(canvas.clientWidth / (columns * aspect), canvas.clientHeight / rows); }
   function maximum() { return Math.max(MosaicraftViewport.maxTileHeight, minimum()); }
-  function targetBands(start, length, span, pixels) {
-    if (span === 1) return [{offset:0, length, source:0, pixels, flip:false}];
-    const bands = [], end = start + length;
-    for (let at = start; at < end;) {
-      const block = Math.floor(at / span), stop = Math.min(end, (block + 1) * span);
-      const size = stop - at, flip = block % 2 === 1, local = at - block * span;
-      bands.push({offset:at - start, length:size, source:(flip ? span - local - size : local) / span * pixels,
-        pixels:size / span * pixels, flip});
-      at = stop;
-    }
-    return bands;
-  }
   function drawTarget(target, sx, sy, sw, sh, dx, dy, dw, dh) {
-    const preparation = data.targetPreparation, tile = data.grid.matchTile;
-    const width = preparation ? preparation.resize[0] : columns * tile[0];
-    const height = preparation ? preparation.resize[1] : rows * tile[1];
-    // 原目标按记录的工作尺寸映射；反射补边分段绘制，不分配整幅放大画布。
-    const xs = targetBands(sx, sw, width, target.width), ys = targetBands(sy, sh, height, target.height);
-    for (const y of ys) for (const x of xs) {
-      const w = x.length / sw * dw, h = y.length / sh * dh;
-      const left = dx + x.offset / sw * dw, top = dy + y.offset / sh * dh;
-      context.save();
-      if (x.flip || y.flip) {
-        context.translate(x.flip ? left * 2 + w : 0, y.flip ? top * 2 + h : 0);
-        context.scale(x.flip ? -1 : 1, y.flip ? -1 : 1);
-      }
-      context.drawImage(target, x.source, y.source, x.pixels, y.pixels, left, top, w, h);
-      context.restore();
-    }
+    const tile = data.grid.matchTile;
+    const [width, height] = data.targetPreparation?.resize ?? [columns * tile[0], rows * tile[1]];
+    MosaicraftViewport.drawTarget(context, target, width, height, sx, sy, sw, sh, dx, dy, dw, dh);
   }
   function drawGroup(key) {
     const bitmap = cache.get(key), cells = groups.get(key);

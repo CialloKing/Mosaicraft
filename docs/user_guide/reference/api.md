@@ -412,9 +412,9 @@ Preview polling also returns `preview.runtime` while queued or running, includin
 
 `GET /api/mosaic/preview/{id}` 返回 `preview.state` 和 `preview.progress`。`progress.stage` 为 `queued`、`validating`、`reading_library`、`preparing_library`、`building_index`、`matching` 或 `finalizing`。读取素材记录时，`progress.activities` 中的 `reading_library` 活动按 `images` 计数。匹配格子时，`matching` 活动按 `tiles` 计数。活动包含 `completed`、`total` 和 `unit`，`total` 未知时为 `null`。
 
-完成后状态为 `succeeded`，包含 `columns`、`rows`、行优先排列的 `imageIds`（`-1` 表示无候选）、按素材 ID 索引的 `assetVersions` 和标识网格及图库的 `editKey`。实际匹配后端见 `featureBackend`、`scoreBackend` 和 `fallbackReason`，阶段耗时见 `metrics`。实时预览沿用生成的工作图尺寸校验，并返回完整的匹配网格。向 `GET /api/mosaic/preview/{id}/image/{asset}` 请求 JPEG，`asset` 为 `reference` 或 `<imageId>-<size>`，尺寸支持 16、32、64、128，素材 ID 必须来自该预览的图库。使用 `DELETE /api/mosaic/preview/{id}` 取消或释放预览。
+完成后状态为 `succeeded`，包含 `columns`、`rows`、行优先排列的 `imageIds`（`-1` 表示无候选）、按素材 ID 索引的 `assetVersions` 和标识网格及图库的 `editKey`。实际匹配后端见 `featureBackend`、`scoreBackend` 和 `fallbackReason`，阶段耗时见 `metrics`。向 `GET /api/mosaic/preview/{id}/image/{asset}` 请求原尺寸图片，`asset` 为 `reference` 或当前预览图库中的数字素材 ID。旧链接的 `-16`、`-32`、`-64`、`-128` 后缀仍可用，但不再改变尺寸。JPEG、PNG、WebP、BMP 返回原文件字节，其他可解码格式按原尺寸转为 PNG。使用 `DELETE /api/mosaic/preview/{id}` 取消或释放预览。
 
-`reference` 返回最长边不超过 1400 像素的目标工作图，可与选图网格共用同一视角。Web UI 在当前预览上应用替换，再用有效素材 ID 判断上下左右是否重复。
+`reference` 返回原尺寸目标图。`referenceSize` 为工作图补边前的宽高，`matchTile` 为匹配块宽高；按这两组尺寸映射原图并反射补边，可与选图网格共用同一视角。Web UI 在当前预览上应用替换，再用有效素材 ID 判断上下左右是否重复。
 
 发现 `preview-editing` 后，可用 `GET /api/mosaic/preview/{id}/recommendations?position=0` 查询单格最多 60 张推荐，实际数量取决于匹配候选数和通过筛选的素材数。位置从 0 开始按行计数。`GET /api/mosaic/preview/{id}/library?q=&offset=0` 按素材 ID 顺序每页返回 24 张，可按文件名或 ID 过滤。两种列表的每项均包含 `id`、`name`、`version` 和 `available`。
 

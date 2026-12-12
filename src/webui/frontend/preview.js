@@ -563,16 +563,23 @@ const interactivePreview = (() => {
   function addBitmap(key, bitmap) {
     cache.set(key, bitmap);
     cacheBytes += bitmap.width * bitmap.height * 4;
-    for (const [oldKey, old] of cache) {
-      if (cacheBytes <= cacheBudget) break;
-      if (wanted.has(oldKey)) continue;
-      cache.delete(oldKey);
-      cacheBytes -= old.width * old.height * 4;
-      old.close();
+  }
+
+  function trimCache(referenceKey) {
+    // 画布已保留绘制结果。先回收离屏位图；同屏超出预算时也不必钉住整座图库。
+    for (const offscreenOnly of [true, false]) {
+      if (cacheBytes <= cacheBudget) return;
+      for (const [oldKey, old] of cache) {
+        if (cacheBytes <= cacheBudget) return;
+        if (oldKey === referenceKey || (offscreenOnly && wanted.has(oldKey))) continue;
+        cache.delete(oldKey);
+        cacheBytes -= old.width * old.height * 4;
+        old.close();
+      }
     }
   }
 
-  function queueImages(visible) {
+  function queueImages(visible, referenceKey, reference, opacity) {
     for (const [key, item] of loading) {
       if (wanted.get(key) !== item.url) {
         item.controller.abort();
@@ -585,17 +592,18 @@ const interactivePreview = (() => {
     const candidates = [];
     for (const [key, url] of wanted) {
       touch(key);
-      if (cache.has(key)) loadedAssets++;
+      const signature = key + (reference ? ':' + referenceKey + ':' + opacity : '');
+      if (cache.has(key) || slotsByAsset.get(key)?.every(slot => painted.get(slot.position) === signature)) loadedAssets++;
       else if (failed.get(key) === url) unavailableAssets++;
       else if (!loading.has(key)) candidates.push(key);
     }
     pendingLoads = MosaicraftViewport.centerFirst(candidates, slotsByAsset, visible,
-      showReference ? 'reference:' + plan.id : '').map(key => [key, wanted.get(key)]);
+      referenceKey).map(key => [key, wanted.get(key)]);
   }
 
   function loadImages() {
     // 几何变化到下一帧之间，上一份可见清单不能再派发请求。
-    if (layoutPending || !clip()) return;
+    if (layoutPending || !clip() || (cacheBytes > cacheBudget && dirtyAssets.size)) return;
     while (loading.size < parallelLoads && nextLoad < pendingLoads.length) {
       const [key, url] = pendingLoads[nextLoad++];
       if (cache.has(key) || loading.has(key) || failed.get(key) === url) continue;
@@ -603,7 +611,7 @@ const interactivePreview = (() => {
       const load = {controller, url};
       const previewId = plan.id;
       loading.set(key, load);
-      // 同一个素材和尺寸共享一个进行中的请求和一个解码位图。
+      // 同一版本的原图在所有缩放级别共享一次请求和解码。
       void (async () => {
         try {
           const response = await fetch(SERVER_URL + url, {signal: controller.signal});
@@ -676,14 +684,10 @@ const interactivePreview = (() => {
     }
   }
 
-  function thumbnailSize(edge, count) {
-    for (const size of [16, 32, 64, 128]) {
-      if ((edge <= size || size === 128) && count * size * size * 4 <= cacheBudget - 8 * 1024 * 1024) {
-        return size;
-      }
-      if (count * (size * 2) ** 2 * 4 > cacheBudget - 8 * 1024 * 1024) return size;
-    }
-    return 16;
+  function drawReference(ctx, image, col, row, columns, rows, x, y, w, h) {
+    const [tw, th] = plan.matchTile;
+    MosaicraftViewport.drawTarget(ctx, image, ...plan.referenceSize,
+      col * tw, row * th, columns * tw, rows * th, x, y, w, h);
   }
 
   function reusePan(previous, next, sx, sy) {
@@ -760,7 +764,8 @@ const interactivePreview = (() => {
     if (guides.height !== view.height) guides.height = view.height;
     guideContext.setTransform(view.width / g.width, 0, 0, view.height / g.height, 0, 0);
     guideContext.clearRect(0, 0, g.width, g.height);
-    if (compare) guideContext.drawImage(reference, g.x, g.y, g.tw * plan.columns, g.th * plan.rows);
+    if (compare) drawReference(guideContext, reference, 0, 0, plan.columns, plan.rows,
+      g.x, g.y, g.tw * plan.columns, g.th * plan.rows);
     if (!markers || dense) return;
 
     // 标记使用独立图层，切换时无需清空素材位图或破坏平移复用。
@@ -804,12 +809,11 @@ const interactivePreview = (() => {
     const {firstCol, lastCol, firstRow, lastRow} = MosaicraftViewport.visible(g, visible, plan.columns, plan.rows);
     const count = (lastRow - firstRow) * (lastCol - firstCol);
     densityWarning.hidden = count <= visibleTileWarning;
-    const size = thumbnailSize(Math.max(g.tw * sx, g.th * sy), count);
     const prefix = endpoint + '/' + plan.id + '/image/';
     const referenceKey = (showReference || opacity > 0) && count ? 'reference:' + plan.id : '';
     const referenceBitmap = cache.get(referenceKey);
     const reference = opacity > 0 ? referenceBitmap : undefined;
-    const content = [plan.id, editRevision, size, opacity].join('/');
+    const content = [plan.id, editRevision, opacity].join('/');
     const view = {x: g.x, y: g.y, tw: g.tw, th: g.th, width: pixelW, height: pixelH,
       left: Math.floor(visible.x0 * sx), top: Math.floor(visible.y0 * sy),
       right: Math.ceil(visible.x1 * sx), bottom: Math.ceil(visible.y1 * sy), content, reference};
@@ -830,7 +834,7 @@ const interactivePreview = (() => {
       lastGeometry = geometryKey;
     }
 
-    const keyForLayout = [geometryKey, plan.id, editRevision, size, referenceKey].join('/');
+    const keyForLayout = [geometryKey, plan.id, editRevision, referenceKey, !!reference, opacity].join('/');
     const layoutChanged = keyForLayout !== layoutKey;
     if (layoutChanged) {
       layoutKey = keyForLayout;
@@ -848,9 +852,9 @@ const interactivePreview = (() => {
           const id = edit?.imageId ?? plan.imageIds[position];
           let key = '';
           if (id > 0) {
-            key = edit ? id + ':' + edit.version + ':' + size : keys.get(id);
+            key = edit ? id + ':' + edit.version : keys.get(id);
             if (!key) {
-              key = id + ':' + plan.assetVersions[id] + ':' + size;
+              key = id + ':' + plan.assetVersions[id];
               keys.set(id, key);
             }
           }
@@ -861,7 +865,7 @@ const interactivePreview = (() => {
           slots.push(slot);
           if (key) {
             if (!wanted.has(key)) {
-              wanted.set(key, prefix + id + '-' + size);
+              wanted.set(key, prefix + id);
               slotsByAsset.set(key, []);
             }
             slotsByAsset.get(key).push(slot);
@@ -876,36 +880,35 @@ const interactivePreview = (() => {
           if (row < firstRow || row >= lastRow || col < firstCol || col >= lastCol) painted.delete(position);
         }
       }
-      queueImages(visible);
+      queueImages(visible, referenceKey, reference, opacity);
     }
 
     function draw({position, key, x, y, w, h, row, col}) {
       const bitmap = cache.get(key);
-      const signature = bitmap ? key + (reference ? ':' + referenceKey + ':' + opacity : '') : '';
+      const signature = key ? key + (reference ? ':' + referenceKey + ':' + opacity : '') : '';
       if ((painted.get(position) || '') === signature) return;
       if (bitmap && w > 0 && h > 0) {
         context.drawImage(bitmap, x, y, w, h);
         if (reference) {
-          const rw = reference.width / plan.columns;
-          const rh = reference.height / plan.rows;
           context.globalAlpha = opacity;
-          context.drawImage(reference, col * rw, row * rh, rw, rh, x, y, w, h);
+          drawReference(context, reference, col, row, 1, 1, x, y, w, h);
           context.globalAlpha = 1;
         }
       } else {
         context.fillStyle = '#11131f';
         context.fillRect(x, y, w, h);
       }
-      painted.set(position, signature);
+      painted.set(position, bitmap ? signature : '');
     }
 
     if (layoutChanged || opacity !== paintedOpacity || dirtyAssets.has(referenceKey)) {
       slots.forEach(draw);
     } else {
-      // 缩略图陆续返回时，只重画这批素材对应的格子。
+      // 原图陆续返回时，只重画这批素材对应的格子。
       for (const key of dirtyAssets) slotsByAsset.get(key)?.forEach(draw);
     }
     dirtyAssets.clear();
+    trimCache(referenceKey);
     void insights.loadScores(slots, geometryKey, count > visibleTileWarning);
     paintGuides(g, view, count, referenceKey, referenceBitmap);
     paintedOpacity = opacity;
