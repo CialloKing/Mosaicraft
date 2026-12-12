@@ -450,7 +450,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
     </div>
     <div class="output-encoding">
       <div class="field"><label for="m-format">输出格式</label><select id="m-format" title="自动：优先使用输出后缀，其次使用输入后缀"><option value="">自动</option><option value="jpg">JPG</option><option value="png">PNG</option><option value="webp">WebP</option><option value="tiff">TIFF</option><option value="jxl">JPEG XL</option><option value="avif">AVIF</option></select></div>
-      <div class="field"><label for="m-quality">编码质量</label><input type="number" id="m-quality" value="100" min="1" max="100" title="JPEG XL 和 AVIF 的 100 为无损"></div>
+      <div class="field"><label for="m-quality">编码质量</label><input type="number" id="m-quality" value="100" min="1" max="100"></div>
     </div>
     <div class="field">
       <label for="m-output" id="output-path-label">输出文件</label>
@@ -839,7 +839,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
     <div class="field"><label>输出图块 WxH</label><input id="r-tile" placeholder="留空继承工程尺寸"></div>
     <div class="field"><label>目标叠加 0～1</label><input id="r-blend" type="number" min="0" max="1" step="0.05" placeholder="继承工程"></div>
     <div class="field"><label>线程上限</label><input id="r-threads" type="number" min="0" max="256" value="0"></div>
-    <div class="field"><label for="r-quality">编码质量</label><input id="r-quality" type="number" min="1" max="100" placeholder="100" title="JPEG XL 和 AVIF 的 100 为无损"></div>
+    <div class="field"><label for="r-quality">编码质量</label><input id="r-quality" type="number" min="1" max="100" placeholder="100"></div>
       <details id="r-avif-settings" hidden><summary>AVIF 编码设置</summary>
         <div class="avif-fields">
         <div class="field"><label for="r-avif-quality">质量</label><input type="number" id="r-avif-quality" min="0" max="100" placeholder="继承通用质量"></div>
@@ -922,7 +922,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
 
   <section class="card" aria-labelledby="help-options-title">
     <h3 id="help-options-title">生成选项详解</h3>
-    <p class="help-intro">选项后面的 <code>-i</code>、<code>--thumbnail</code> 等名称对应命令行参数。网页会根据同一份表单生成命令和提交请求，初次使用可以保留默认匹配参数。</p>
+    <p class="help-intro">选项后面的 <code>--format</code>、<code>--thumbnail</code> 等名称对应命令行参数。网页会根据同一份表单生成命令和提交请求，初次使用可以保留默认匹配参数。</p>
     <details id="help-size">
       <summary>尺寸与格式：小块数量、输出大小和文件类型</summary>
       <p>先对目标图缩放与上采样，再按匹配 Tile 划网格；最后用选中的素材填充每个网格。最终尺寸由网格数和输出 Tile 尺寸共同决定，页面上的“输出宽度 / 高度”不是最终主图尺寸。</p>
@@ -931,11 +931,13 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
           <tr><td>Tile 宽度 / 高度<br><code>--match-tile</code></td><td>每个匹配区域在处理后目标图中占用的宽高，未读取图库时初始为 <code>9 × 16</code>。填写或更换图库路径后，读取图库归一化尺寸并按相同比例设置默认值，各轴至少 4；随后可手动修改。缩小可得到更多素材块和更细的整体轮廓，但匹配和输出成本更高；放大适合先快速试图或减少素材块数。尽量让宽高比与图库素材、输出 Tile 接近，以免最终画面比例改变。</td></tr>
           <tr><td>匹配前目标尺寸<br><code>--target-size</code></td><td>切块前缩放目标图。留空用原尺寸；填写 <code>1200xauto</code> 等尺寸时，<code>auto</code> 轴按原比例推导，指定双轴可能拉伸画面。填写 <code>50%</code> 或 <code>200%</code> 等百分比可等比缩放，支持最多三位小数。缩小可减少网格，放大可增加网格，但不会创造原图细节。</td></tr>
           <tr><td>输出 Tile 尺寸<br><code>--output-tile</code></td><td>每个入选素材在最终图中占用的像素，写成 <code>宽x高</code>。留空时默认 <code>180x320</code>，横向图库使用 <code>320x180</code>；手动填写的尺寸不自动旋转。需要较小文件时可按相同比例缩小，如 <code>32x18</code>；放大会使素材更易看清，但不会增加匹配块数。比例与匹配 Tile 不同时，整体画面比例也会改变。</td></tr>
-          <tr><td>输出格式<br><code>--format</code></td><td>默认自动：先看输出文件后缀，再看目标图后缀，否则用 PNG；显式选择优先，并调整不一致的输出后缀。JPG 适合照片和较小文件，PNG 适合无损保存，WebP 适合需要该格式的场景，TIFF 适合支持它的后续流程。不支持的输出后缀会报错，除非显式选择支持的格式。</td></tr>
+          <tr><td>输出格式<br><code>--format</code></td><td>默认自动：先看输出文件后缀，再看目标图后缀，否则用 PNG；显式选择优先，并调整不一致的输出后缀。主拼图和工程重渲的单图支持 JPG、PNG、WebP、TIFF、JPEG XL（JXL）和 AVIF。图库拼接只支持前四种。不支持的输出后缀会报错，除非显式选择支持的格式。</td></tr>
           <tr><td>格式尺寸上限</td><td>JPG 单轴最多 65,500 像素，WebP 为 16,383。自动推导的 JPG/WebP 超限时改存 PNG 并保留尺寸；显式选定时缩小输出 Tile 以适配。若网格某轴的块数本身超限，需改用 PNG/TIFF 或分块输出。任务“输出计划”显示适配，结果区显示实际文件。</td></tr>
-          <tr><td>编码质量<br><code>--quality</code></td><td>默认 100，范围 1～100。JPEG XL 和 AVIF 的 100 为逐像素无损，1～99 为有损。分块 JPEG 也使用此质量，JPEG 缩略图单独编码。</td></tr>
-          <tr><td>PNG 压缩级别<br><code>--png-compression</code></td><td>默认 1，范围 1～9。提高级别通常更省空间、保存更慢，不改变 PNG 像素；经常分享或归档时可尝试较高级别，频繁试图可保留 1。自动改存 PNG 时也使用此值。</td></tr>
-          <tr><td>写入模式<br><code>--write-mode</code></td><td><code>auto</code> 按估计内存自动选；<code>stream</code> 逐行分段写入，适合内存紧张的大图；<code>batch</code> 使用整图缓冲，适合内存充足的情况。流式仍需缓冲小块行，WebP 仍使用整图编码；分块输出另按小块保存。</td></tr>
+          <tr><td>编码质量<br><code>--quality</code></td><td>默认 100，范围 1～100。JPEG XL 在质量 100 时逐像素无损，编码力度 <code>--jxl-effort</code> 范围 1～10，默认 3。分块 JPEG 使用通用质量，JPEG 缩略图单独编码。</td></tr>
+          <tr><td>AVIF 无损<br><code>--avif-lossless</code></td><td>AVIF 专用质量留空、使用默认 8 位和自动范围、自动矩阵时，通用质量 100 且实际色度采样为 4:4:4 才能保证 RGB 逐像素无损。4:2:0 和 4:2:2 会丢失色度信息。单独把 <code>--avif-quality</code>（0～100）设为 100 不保证无损。需要无损时勾选“RGB 像素级无损”，其他 AVIF 参数保留默认。</td></tr>
+          <tr><td>AVIF 分块<br><code>--avif-grid</code></td><td>自动模式根据尺寸、内存和素材重复情况选择单图或 Grid。流式写入强制 Grid，整图写入强制单图。Grid 可按素材或普通大块编码，默认去重；叠加目标图时不按素材复用编码。大图可能超出查看器的解码能力。</td></tr>
+          <tr><td>PNG 压缩级别<br><code>--png-compression</code></td><td>成品默认 6，范围 1～9。提高级别通常更省空间、保存更慢，不改变 PNG 像素；快速试图可选 1。自动改存 PNG 时也使用此值。</td></tr>
+          <tr><td>写入模式<br><code>--write-mode</code></td><td><code>auto</code> 由编码器自动选择。PNG/TIFF 可用 <code>stream</code> 分段写入，或用 <code>batch</code> 整图缓冲。WebP 仍使用整图编码。JPEG XL 始终分区合成，流式直接写文件，批量模式缓冲压缩数据。AVIF 见上方分块说明。</td></tr>
         </tbody>
       </table></div>
       <p class="help-example">例如目标为 <code>90 × 160</code>、匹配 Tile 为 <code>9 × 16</code>，得到 <code>10 × 10</code> 个小块。输出 Tile 为 <code>180 × 320</code> 时主图为 <code>1800 × 3200</code>；改为 <code>18 × 32</code> 时主图为 <code>180 × 320</code>。边缘不足整块时会补边，因此网格数按各轴向上取整。</p>
@@ -966,7 +968,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
       <p>以下开关初始均关闭，浏览器恢复表单草稿后可能保留上次选择。实时预览是单独的操作，不等于这里的“生成结果预览”。</p>
       <div class="help-table-wrap"><table class="help-table">
         <thead><tr><th scope="col">选项</th><th scope="col">作用与适用场景</th></tr></thead><tbody>
-          <tr><td>生成结果预览<br><code>--thumbnail</code></td><td>正式生成单图时额外保存 <code>主图名_preview.jpg</code>，方便快速查看或分享；主图仍按设置保存。预览保持比例、不放大，宽度最多 1400、总像素最多 400 万，JPEG 质量固定 92；不能与分块或 DeepZoom 同用。预览写入失败时主图可能已经保存，查看任务结果确认。</td></tr>
+          <tr><td>生成结果预览<br><code>--thumbnail</code></td><td>正式生成单图时额外保存 <code>主图名_preview.jpg</code>，方便快速查看或分享；主图仍按设置保存。预览保持比例、不放大，宽度最多 1400、总像素最多 400 万，JPEG 质量固定 92；不能与分块、Deep Zoom 或 HTML 同用。预览写入失败时主图可能已经保存，查看任务结果确认。</td></tr>
           <tr><td>质量分析<br><code>--analyze</code></td><td>生成评分、素材频次、热力图及报告。完成后在“任务与结果”展开“质量分析”，从误差最大的格子中选一格对照目标裁块和入选素材。分数衡量基础图叠加前的选图偏差，分数越高，偏差越大。</td></tr>
           <tr><td>性能分析<br><code>--benchmark</code></td><td>显示索引、匹配、输出等阶段耗时及缓冲统计；运行较慢、需要定位瓶颈时开启。并行阶段可能重叠，耗时不能直接相加。</td></tr>
           <tr><td>资源监控</td><td>每秒采集进程 CPU 和驻留内存。CUDA 任务在驱动支持时还可显示所用设备的利用率、显存及进程显存。任务历史保留峰值和均值。</td></tr>
@@ -989,7 +991,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
       <thead><tr><th scope="col">操作</th><th scope="col">作用与使用方式</th></tr></thead><tbody>
         <tr><td>开启 / 关闭预览</td><td>开启后计算当前参数的选图；调整相关参数后等待预览更新。关闭会释放当前预览和手动选图；不需要沿用预览时可关闭后直接生成。</td></tr>
         <tr><td>刷新</td><td>预览过期或提示素材变更时刷新，重新计算当前预览。生成页提示正在更新时，等待完成或关闭预览后再运行。</td></tr>
-        <tr><td>缩放、平移与适应窗口</td><td>预览从画面中心以最大倍率打开。使用加减按钮或鼠标滚轮缩放，拖动画布平移。“适应窗口”显示完整画面。画布获得焦点时可用方向键平移、<code>+</code>/<code>-</code> 缩放、<code>0</code> 适应窗口。</td></tr>
+        <tr><td>缩放、平移与适应窗口</td><td>预览从画面中心打开，初始图块高度为 256 CSS 像素，必要时放大以适应窗口。使用加减按钮或鼠标滚轮缩放，拖动画布平移。“适应窗口”显示完整画面。画布获得焦点时可用方向键平移、<code>+</code>/<code>-</code> 缩放、<code>0</code> 适应窗口。</td></tr>
         <tr><td>目标参考图与标记</td><td>点击“目标参考图”可在同一视角对照切块前的目标图。浅黄色框标出与上下左右邻格使用同一素材的格子，蓝色角标表示手动替换。可见格过多时，放大后可查看标记。</td></tr>
         <tr><td>调整预览窗口大小</td><td>拖动画布右下角手柄改变窗口大小；手柄获得焦点后可用方向键调整，按住 Shift 加大步长。“恢复默认大小”恢复窗口尺寸，不改变生成图片尺寸。</td></tr>
         <tr><td>手动选图 / 替换素材</td><td>点击“手动选图”后选择画布格子，再从“推荐候选”或“整个图库”点选可用素材。也可让画布获得焦点并按回车选择中心格。灰色素材不可选；手动选图适合修正局部重复或不合适的画面。</td></tr>
@@ -997,7 +999,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
         <tr><td>恢复自动选图 / 清除全部替换</td><td>前者撤销当前格的手动替换，后者清除所有手动替换，并提供一次“撤销清除”。预览可用时，返回生成页会保留当前选图。</td></tr>
       </tbody>
     </table></div>
-    <p>实时预览会先匹配整张图，再按可见区域加载缩略图。可视窗口内超过 16,000 格时会提示可能卡顿。</p>
+    <p>实时预览会先匹配整张图，再按可见区域加载原尺寸图片。同一版本的素材可在不同缩放级别复用。可视窗口内超过 16,000 格时会提示可能卡顿。</p>
     <p>打开「素材复用」可定位高频素材，开启误差图层可查看窗口内合成前的选图偏差。保存方案 A 后调整匹配参数，再保存方案 B，可在同一目标、图库、网格和随机种子下比较。</p>
     <p>「任务与结果」中的本地历史保留最近 100 个已结束任务。选择两条可比较摘要，也可将任意一条的参数恢复到表单。清除历史只删除这些摘要。</p>
   </section>
@@ -1007,15 +1009,15 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
     <p>普通建库会扫描图片、归一化、提取特征并按内容去重，最后按整张图片的综合色调排序并重新编号；素材 ID 和数字文件名不是同一个概念。先确定图库尺寸，再开始建库。</p>
     <div class="help-table-wrap"><table class="help-table">
       <thead><tr><th scope="col">选项</th><th scope="col">作用、默认值与适用场景</th></tr></thead><tbody>
-        <tr><td>图片目录<br><code>-i</code></td><td>必填，指向原始素材所在文件夹。默认只扫描这一层；下级目录也要扫描时勾选“递归”。输入与输出分开时，程序处理副本，不给原始素材改名。</td></tr>
+        <tr><td>图片目录<br><code>library build &lt;目录&gt;</code></td><td>必填，指向原始素材所在文件夹。默认只扫描这一层；下级目录也要扫描时勾选“递归”。输入与输出分开时，程序处理副本，不给原始素材改名。</td></tr>
         <tr><td>输出目录<br><code>-o</code></td><td>保存归一化素材与特征的图库目录，留空为工作目录下的 <code>library</code>。每组想独立使用的素材可指定不同的输出目录；避免把输出放在将递归扫描的输入目录内部。</td></tr>
-        <tr><td>数据库<br><code>-d</code></td><td>图库索引位置；留空时在输出目录创建 <code>mosaicraft.db</code>。通常保持默认即可，生成时选择这个文件或整个图库目录；搬移或备份时同时保留数据库和完整图库资源。</td></tr>
-        <tr><td>归一化尺寸<br><code>--size</code></td><td>默认 <code>180x320</code>，格式为宽 × 高，单轴 1～8192。程序等比缩放覆盖后中心裁剪，尺寸不同可能裁掉画面边缘；横屏素材可用 <code>320x180</code>。同尺寸 PNG 也会尝试 9 级无损压缩，仅在文件变小时采用；其他同尺寸同格式素材保留原字节。已有非空图库的尺寸必须一致；改尺寸请在新目录重建。</td></tr>
-        <tr><td>线程数<br><code>-t</code></td><td>控制 CPU 图片处理线程，留空或 0 自动选择，界面支持至 256。电脑同时运行其他任务或资源占用过高时可降低；增加线程未必更快，也可能增加内存和磁盘压力。</td></tr>
+        <tr><td>已有图库<br><code>--library</code> / <code>-l</code></td><td>新建时在输出目录创建 <code>mosaicraft.db</code>。追加时选择已有图库目录，沿用其归一化尺寸。生成时可指定数据库或整个图库目录。</td></tr>
+        <tr><td>归一化尺寸<br><code>--size</code></td><td>默认 <code>180x320</code>，格式为宽 × 高，单轴 1～8192。程序等比缩放覆盖后默认中心裁剪，也可选择智能裁剪。尺寸不同时可能裁掉画面边缘；横屏素材可用 <code>320x180</code>。同尺寸 PNG 也会尝试 9 级无损压缩，仅在文件变小时采用；其他同尺寸同格式素材保留原字节。已有非空图库的尺寸必须一致；改尺寸请在新目录重建。</td></tr>
+        <tr><td>线程数<br><code>--threads</code> / <code>-j</code></td><td>控制 CPU 图片处理线程，留空或 0 自动选择，界面支持至 256。电脑同时运行其他任务或资源占用过高时可降低；增加线程未必更快，也可能增加内存和磁盘压力。</td></tr>
         <tr><td>增量模式<br><code>library add</code></td><td>向现有图库加入新素材，跳过内容重复项并刷新需要更新的特征，适合定期补充图片。仍会对全库按颜色排序、调整文件名，素材 ID 保持不变；已删除的原始素材若仍在输入目录，重新导入时可能再次入库。</td></tr>
         <tr><td>递归扫描子目录<br><code>-r</code></td><td>连同图片目录的下级文件夹一起扫描，适合素材按相册或日期分层存放。默认关闭，只扫描指定目录；不希望混入其他文件夹时保持关闭。</td></tr>
         <tr><td>仅归一化<br><code>library normalize</code></td><td>只输出统一尺寸素材，不完成匹配所需的特征提取和全库颜色重排。仅想准备尺寸一致的图片时使用；要作为马赛克图库还需正常建库。</td></tr>
-        <tr><td>跳过已有图库确认<br><code>-y</code></td><td>允许对已有记录的图库继续普通建库；新增素材通常可用增量模式。普通和增量建库都可能改变全库数字文件名；输入与输出为同一目录时，已索引原图也会被重新编号。使用前确认图库路径。</td></tr>
+        <tr><td>图库编码<br><code>--png-compression</code></td><td>新建和追加时，重新编码的 PNG 压缩级别为 0～9，默认 9；JPEG 质量为 1～100，默认 100；WebP 质量留空为无损，显式指定 1～100 为有损。仅归一化时不提供这些参数。</td></tr>
       </tbody>
     </table></div>
     <h4 id="help-cuda-templates">CUDA 分辨率模板</h4>
@@ -1804,10 +1806,10 @@ function renderApiErrorSuggestion(data) {
     tileH: 'Tile 高度不能小于 4。',
     candidates: '候选数不能小于 10。',
     quality: '编码质量必须在 1 到 100 之间。',
-    pngLevel: 'PNG 压缩级别必须在 1 到 9 之间。',
+    pngLevel: 'PNG 成品压缩级别为 1～9，建库和追加为 0～9。',
     overlayStrength: '基础图叠加强度必须在 0 到 1 之间。',
-    threads: '线程数必须为 0 或正整数。',
-    limit: 'Top N 必须为正整数。',
+    threads: '线程数必须为 0～256 的整数，0 表示自动。',
+    limit: '排行数量必须为非负整数，0 表示全部。',
     imagePath: '请检查图片路径是否为空或类型错误。',
     inputPath: '请检查目标图片路径是否为空或类型错误。',
     inputDir: '请检查图库目录路径是否为空或类型错误。',
@@ -3115,6 +3117,16 @@ function syncBuildSizePresets() {
   }
 }
 
+const avifQualityHint = '默认 8 位、自动范围和自动矩阵下，AVIF 继承通用质量 100 且采用 4:4:4 时为 RGB 无损。要确保无损，请勾选“RGB 像素级无损”。';
+for (const prefix of ['m', 'r']) {
+  const field = document.getElementById(prefix + '-avif-quality');
+  field.title = '显式指定 AVIF 质量 100 不保证 RGB 无损。' + avifQualityHint;
+  const note = document.createElement('p');
+  note.className = 'hint';
+  note.textContent = avifQualityHint;
+  field.closest('.avif-fields').before(note);
+}
+
 function syncPreviewOption() {
   syncBuildSizePresets();
   const mode = val('b-mode');
@@ -3171,8 +3183,13 @@ function syncPreviewOption() {
   document.getElementById('m-monitor').disabled = serverAvailable && !hasFeature('task-resources');
   for (const id of ['r-format','r-png','r-write','r-thumbnail']) document.getElementById(id).disabled = projectMode !== 'image' || action !== 'render';
   document.getElementById('r-quality').disabled = projectMode === 'html' || action !== 'render';
-  document.getElementById('m-avif-settings').hidden = incompatible || effectiveImageFormat('m') !== 'avif';
-  document.getElementById('r-avif-settings').hidden = projectMode !== 'image' || action !== 'render' || effectiveImageFormat('r') !== 'avif';
+  for (const prefix of ['m', 'r']) {
+    const single = prefix === 'm' ? !incompatible : projectMode === 'image' && action === 'render';
+    const format = single && effectiveImageFormat(prefix);
+    document.getElementById(prefix + '-avif-settings').hidden = format !== 'avif';
+    document.getElementById(prefix + '-quality').title = format === 'avif' ? avifQualityHint :
+      format === 'jxl' ? 'JPEG XL 质量 100 为逐像素无损。' : '通用编码质量 1～100，默认 100。';
+  }
   document.getElementById('m-jxl-effort-row').hidden = incompatible || !usesJxl('m');
   document.getElementById('r-jxl-effort-row').hidden = projectMode !== 'image' || action !== 'render' || !usesJxl('r');
   for (const id of ['m-format','m-pnglevel','m-writemode']) document.getElementById(id).disabled = incompatible;
@@ -3182,7 +3199,7 @@ function syncPreviewOption() {
     : serverAvailable && !hasFeature('output-format-policy')
     ? '当前服务使用旧版格式规则；新格式优先级与超限适配需要更新服务。'
     : ({jxl: 'JPEG XL 保留完整尺寸，自动按可用内存选择内部缓冲或可定位的流式输出。',
-        avif: 'AVIF 保留原尺寸，大图可用 Grid 分块写出。'}[val('m-format')] ||
+        avif: 'AVIF Grid 自动采样可能采用 4:2:0 或 4:2:2。' + avifQualityHint}[effectiveImageFormat('m')] ||
        '自动推导的 JPG/WebP 超限时改存 PNG，保留完整尺寸；显式选择 JPG/WebP 时缩小输出 Tile。');
   preview.disabled = incompatible || unsupported;
   document.getElementById('preview-hint').textContent = incompatible
