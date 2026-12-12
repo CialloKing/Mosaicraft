@@ -472,7 +472,8 @@ bool MainWindow::openBoundPath(const QString &path, const LibraryEntry *binding,
         const auto appearance = manifest["appearance"].toObject();
         restore("targetBlend", appearance["targetBlend"]);
         const auto seed = manifest["seed"].toInteger(-1);
-        if (seed >= 0 && seed <= 4294967295LL) restore("seedEdit", QString::number(seed));
+        // Older desktop files could record a seed override. Only the manifest is authoritative.
+        document.options["seedEdit"] = seed >= 0 && seed <= 4294967295LL ? QString::number(seed) : QString{};
     }
     if (document.target.isEmpty())
     {

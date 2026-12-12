@@ -798,12 +798,8 @@
         <translation>Smooth, edge and textured tiles use adaptive weights. Other tiles use the weights below.</translation>
     </message>
     <message>
-        <source>沿用工程种子</source>
-        <translation>Use project seed</translation>
-    </message>
-    <message>
-        <source>仅更新导出工程记录的种子，不重新匹配素材。</source>
-        <translation>Only updates the seed recorded in the exported project. Tiles are not rematched.</translation>
+        <source>重渲始终沿用原工程种子。</source>
+        <translation>Rendering always uses the original project seed.</translation>
     </message>
     <message>
         <source>随机种子</source>

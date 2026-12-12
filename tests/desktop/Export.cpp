@@ -454,12 +454,10 @@ int DesktopSmokeWindow::exportProject()
         qWarning().noquote() << logOutput->toPlainText();
         return 1;
     }
-    ui->seedEdit->setText("4294967295");
-    const auto projectSeed = buildProjectRequest(documents[activeDocument], portableExport, false).config.seed;
-    ui->seedEdit->clear();
-    if (!require(ui->seedEdit->isEnabled() && projectSeed == UINT32_MAX &&
+    if (!require(ui->seedEdit->isReadOnly() && ui->seedEdit->text() == "1024" &&
+                 !buildProjectRequest(documents[activeDocument], portableExport, false).config.seed &&
                  !buildProjectRequest(documents[activeDocument], portableExport, true).config.seed,
-                 "portable seed can be overridden or inherited without rematching"))
+                 "portable seed is read-only and never submitted as a render override"))
     {
         return 1;
     }

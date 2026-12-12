@@ -386,7 +386,12 @@ void MainWindow::restoreTaskParameters(const QJsonObject &record)
         addDocument(std::move(document));
     }
     auto &document = documents[activeDocument];
-    document.options = request["desktopOptions"].toObject();
+    auto options = request["desktopOptions"].toObject();
+    if (!manifest.isEmpty())
+    {
+        options["seedEdit"] = document.options.value("seedEdit");
+    }
+    document.options = options;
     // Older recordings kept AVIF fields only on the submitted request.
     if (!document.options.contains("avif") && request["format"] == "avif")
     {
