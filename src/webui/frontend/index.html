@@ -838,7 +838,6 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
     <div class="field"><label>图片格式</label><select id="r-format"><option value="">由文件后缀确定</option><option value="png">PNG</option><option value="jpg">JPEG</option><option value="webp">WebP</option><option value="tiff">TIFF</option><option value="jxl">JPEG XL</option><option value="avif">AVIF</option></select></div>
     <div class="field"><label>输出图块 WxH</label><input id="r-tile" placeholder="留空继承工程尺寸"></div>
     <div class="field"><label>目标叠加 0～1</label><input id="r-blend" type="number" min="0" max="1" step="0.05" placeholder="继承工程"></div>
-    <div class="field"><label>工程种子</label><input id="r-seed" type="number" min="0" max="4294967295" placeholder="继承工程"></div>
     <div class="field"><label>线程上限</label><input id="r-threads" type="number" min="0" max="256" value="0"></div>
     <div class="field"><label for="r-quality">编码质量</label><input id="r-quality" type="number" min="1" max="100" placeholder="100" title="JPEG XL 和 AVIF 的 100 为无损"></div>
       <details id="r-avif-settings" hidden><summary>AVIF 编码设置</summary>
@@ -972,7 +971,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
           <tr><td>性能分析<br><code>--benchmark</code></td><td>显示索引、匹配、输出等阶段耗时及缓冲统计；运行较慢、需要定位瓶颈时开启。并行阶段可能重叠，耗时不能直接相加。</td></tr>
           <tr><td>资源监控</td><td>每秒采集进程 CPU 和驻留内存。CUDA 任务在驱动支持时还可显示所用设备的利用率、显存及进程显存。任务历史保留峰值和均值。</td></tr>
           <tr><td>自适应权重<br><code>--adaptive-weights</code></td><td>根据各目标块的平滑、边缘和纹理特征调整匹配权重。目标同时包含平坦区域和复杂纹理时可尝试，并与关闭时的结果比较；它会改变选图，不保证所有画面都更好。</td></tr>
-          <tr><td>匹配种子<br><code>--seed</code></td><td>固定匹配随机性，便于在相同输入、版本和后端下复现选图。回导到 HTML 时可用此参数记录工程种子。</td></tr>
+          <tr><td>匹配种子<br><code>--seed</code></td><td>新建拼图时固定匹配随机性，便于在相同输入、版本和后端下复现选图。重渲始终沿用原工程种子。</td></tr>
           <tr><td>基础图叠加强度<br><code>--target-blend</code></td><td>默认 0，范围 0～1；将处理后的目标图按此比例叠在素材上，0.2 约为 80% 素材加 20% 基础图。远看轮廓不明显时可从较低值尝试；越高越弱化素材细节。</td></tr>
           <tr><td>仅 CPU<br><code>--backend cpu</code></td><td>强制 CPU，适合没有可用 CUDA 或排查 GPU 结果、资源问题。自动模式优先使用当前包的 GPU 后端（CUDA 或 Vulkan），不可用则回退 CPU。兼容模式允许 CPU 评分；快速模式允许 GPU FP32 距离。指定 GPU 资源不可用时失败。实际后端和原因以任务结果为准。</td></tr>
           <tr><td>分块输出<br><code>--mode tiles</code></td><td>在完整输出目录中生成 <code>index_files</code> 图块目录，分别保存 JPEG 素材块，适合主图过大或后续自行处理分块；结果区提供实际目录。分块不是一张完整主图，不支持同时保存单图预览。</td></tr>
@@ -2251,7 +2250,6 @@ function buildProjectPayload() {
   const size = setIfSize(payload, 'outputTile', 'r-tile', '输出图块');
   if (size) { payload.nativeTileW = size.w; payload.nativeTileH = size.h; }
   setIfNumber(payload, 'overlayStrength', 'r-blend', '目标叠加', {min:0,max:1});
-  setIfNumber(payload, 'seed', 'r-seed', '工程种子', {integer:true,min:0,max:4294967295});
   setIfNumber(payload, 'threads', 'r-threads', '线程上限', {integer:true,min:0,max:256});
   if (payload.outputMode !== 'html') {
     setIfNumber(payload, 'quality', 'r-quality', '编码质量', {integer:true,min:1,max:100});
@@ -2883,7 +2881,7 @@ Object.assign(FORM_FIELDS.build, {backend:'b-backend',device:'b-device',jpgQuali
 delete FORM_FIELDS.build.appendMode;
 delete FORM_FIELDS.build.normalizeOnly;
 FORM_FIELDS.mosaic.jxlEffort = 'm-jxl-effort';
-FORM_FIELDS.project = {projectPath:'r-project',outputPath:'r-output',outputMode:'r-mode',format:'r-format',overlayStrength:'r-blend',seed:'r-seed',threads:'r-threads',quality:'r-quality',jxlEffort:'r-jxl-effort',pngLevel:'r-png',writeMode:'r-write',generatePreview:'r-thumbnail',overwrite:'r-overwrite',deep:'r-deep'};
+FORM_FIELDS.project = {projectPath:'r-project',outputPath:'r-output',outputMode:'r-mode',format:'r-format',overlayStrength:'r-blend',threads:'r-threads',quality:'r-quality',jxlEffort:'r-jxl-effort',pngLevel:'r-png',writeMode:'r-write',generatePreview:'r-thumbnail',overwrite:'r-overwrite',deep:'r-deep'};
 Object.assign(FORM_FIELDS.project, {benchmark:'r-benchmark', resourceMonitor:'r-monitor'});
 for (const [tab, prefix] of [['mosaic', 'm'], ['project', 'r']]) {
   FORM_FIELDS[tab].avifGridPolicy = prefix + '-avif-grid-policy';
