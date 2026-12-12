@@ -306,6 +306,10 @@ const libraryVisuals = (() => {
       coverageResult.textContent = '';
       return;
     }
+    renderCoverage(coverageResult, data);
+  });
+
+  function renderCoverage(coverageResult, data) {
     const item = data.coverage;
     if (!data.ok || !item) {
       coverageResult.textContent = apiFailureMessage(data, '无法计算覆盖。');
@@ -317,7 +321,7 @@ const libraryVisuals = (() => {
     canvasPixels(coverageResult.querySelector('canvas'), item.minimumCandidates,
       count => count === 0 ? [205, 94, 108, 255] : count < item.threshold ? [222, 177, 83, 255] : [78, 136, 194, 255]);
     paint(coverageResult);
-  });
+  }
 
-  return {colorCharts, brightnessChart, paint, buildSummary, mountCatalog, clearCoverage() { coverageResult.replaceChildren(); }};
+  return {colorCharts, brightnessChart, paint, buildSummary, mountCatalog, renderCoverage, clearCoverage() { coverageResult.replaceChildren(); }};
 })();

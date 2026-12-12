@@ -1185,6 +1185,11 @@ static ApiResponse submitDatabaseJob(const std::string &body, JobManager &jobs)
         {
             return badRequest("quality must be 1..100 and pngLevel must be 1..9");
         }
+        if (options.contains("threads") && (!options["threads"].is_number_integer() ||
+                                            options["threads"] < 0 || options["threads"] > 256))
+        {
+            return badRequest("threads must be an integer in [0, 256]");
+        }
         const auto browser = browserStore().get(options["catalogId"].get<std::string>());
         if (!browser || !browser->stitch)
         {
@@ -1200,6 +1205,7 @@ static ApiResponse submitDatabaseJob(const std::string &body, JobManager &jobs)
         request.overwrite = options.value("overwrite", false);
         request.quality = options.value("quality", 100);
         request.pngLevel = options.value("pngLevel", 6);
+        request.threads = options.value("threads", 0);
         detail::OutputPlan output;
         std::string message;
         if (!planLibraryStitchOutput(*browser->stitch, request.outputPath, request.format, output, message))

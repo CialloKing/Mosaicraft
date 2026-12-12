@@ -42,25 +42,40 @@ const libraryStitch = (() => {
     draw();
   }
 
-  async function loadLayout() {
-    wantsPreview = true;
-    invalidate();
+  function layoutOptions() {
     const selected = field('aspect').value;
-    const request = {dbPath: val('stitch-db'), sort: 'number'};
-    if (!request.dbPath || !serverAvailable) return;
+    const request = {dbPath: requireValue('stitch-db', '图库')};
     if (selected === 'columns') {
       request.columns = field('columns').valueAsNumber;
       if (!Number.isInteger(request.columns) || !field('columns').checkValidity()) {
-        field('status').textContent = '请输入正整数列数。';
-        return;
+        throw uiFieldError('stitch-columns', '请输入正整数列数。');
       }
     } else {
       request.aspect = selected === 'ratio' ? field('custom').value.trim() : selected;
-      if (!/^[0-9]+:[0-9]+$/.test(request.aspect)) {
-        field('status').textContent = '请输入宽:高格式的比例，例如 4:3。';
-        return;
+      if (!/^[0-9]+:[0-9]+$/.test(request.aspect) || request.aspect.split(':').some(n => !Number(n))) {
+        throw uiFieldError('stitch-custom', '请输入宽:高格式的比例，例如 4:3。');
       }
     }
+    return request;
+  }
+
+  function exportOptions() {
+    const format = field('format').value;
+    const options = {...layoutOptions(), outputPath: requireValue('stitch-output', '输出路径'), format,
+      generatePreview: field('thumbnail').checked, overwrite: field('overwrite').checked};
+    setIfNumber(options, 'threads', 'stitch-threads', '线程上限', {integer:true, min:0, max:256});
+    if (format === 'png') setIfNumber(options, 'pngLevel', 'stitch-png', '压缩级别', {integer:true, min:1, max:9});
+    if (format === 'jpg' || format === 'webp') setIfNumber(options, 'quality', 'stitch-quality', '质量', {integer:true, min:1, max:100});
+    return options;
+  }
+
+  async function loadLayout() {
+    wantsPreview = true;
+    invalidate();
+    if (!serverAvailable) return;
+    let request;
+    try { request = {...layoutOptions(), sort:'number'}; }
+    catch (error) { field('status').textContent = error.message; return; }
     const current = revision;
     field('status').textContent = '正在读取图库…';
     const result = await postJson('/api/db/catalog', request);
@@ -214,10 +229,9 @@ const libraryStitch = (() => {
   field('output').addEventListener('input', update);
   field('export').addEventListener('click', async () => {
     if (!layout || exporting) return;
-    if (![field('quality'), field('png')].every(input => Number.isInteger(input.valueAsNumber) && input.checkValidity())) {
-      field('format-error').textContent = '请检查质量和压缩级别。';
-      return;
-    }
+    let options;
+    try { options = exportOptions(); }
+    catch (error) { highlightDiagnostic(error); return; }
     const result = field('result');
     result.replaceChildren();
     exporting = true;
@@ -225,9 +239,9 @@ const libraryStitch = (() => {
     try {
       rememberPath('stitch-output');
       const response = await runDatabaseJob('stitch', {
-        catalogId: layout.id, outputPath: val('stitch-output'), format: field('format').value,
-        quality: field('quality').valueAsNumber, pngLevel: field('png').valueAsNumber,
-        thumbnail: field('thumbnail').checked, overwrite: field('overwrite').checked
+        catalogId: layout.id, outputPath: options.outputPath, format: options.format,
+        quality: options.quality, pngLevel: options.pngLevel, threads: options.threads,
+        thumbnail: options.generatePreview, overwrite: options.overwrite
       }, result);
       if (response.ok) {
         result.textContent = '已导出。在「任务与结果」中下载主图和所选的预览图。';
@@ -239,5 +253,5 @@ const libraryStitch = (() => {
       update();
     }
   });
-  return {update};
+  return {update, exportOptions};
 })();

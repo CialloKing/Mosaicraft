@@ -705,6 +705,20 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
         <span id="b-crop-device-hint" class="hint"></span>
       </div>
     </div>
+    <div id="b-cuda-tuning" hidden>
+      <div class="row">
+        <div class="field">
+          <label for="b-cuda-sessions">CUDA 会话数</label>
+          <select id="b-cuda-sessions" title="--crop-cuda-sessions">
+            <option value="">沿用默认设置</option><option value="auto">自动调优</option>
+            <option>1</option><option>2</option><option>3</option><option>4</option>
+            <option>5</option><option>6</option><option>7</option><option>8</option>
+          </select>
+        </div>
+        <div class="chk-row"><label title="--crop-cuda-retune"><input type="checkbox" id="b-cuda-retune">重新调优</label></div>
+      </div>
+      <p class="hint" id="b-cuda-hint"></p>
+    </div>
     </div>
   </div>
   <p class="hint" id="build-order-note">图库按整体色调从 000000 重新编号。追加后旧编号可能改变；输入与输出目录相同时，原文件也会重命名。</p>
@@ -737,6 +751,13 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
     <div class="row">
       <div class="field field-full"><label>图片路径 <span class="required">*</span></label><input type="text" id="i-input" aria-required="true" placeholder="粘贴图片路径"></div>
       <div class="field field-full"><label>图库 --library（默认 ./library/mosaicraft.db）</label><input type="text" id="i-db" placeholder="粘贴目录或.db文件路径"></div>
+    </div>
+    <h3>网格覆盖分析</h3>
+    <div class="row">
+      <div class="field"><label>匹配宽度</label><input type="number" id="i-tilew" min="4" placeholder="9" title="--match-tile"></div>
+      <div class="field"><label>匹配高度</label><input type="number" id="i-tileh" min="4" placeholder="16" title="--match-tile"></div>
+      <div class="field"><label>目标尺寸</label><input id="i-target-size" placeholder="原尺寸或 50%" title="--target-size"></div>
+      <div class="field"><label>亮度范围</label><input id="i-lrange" type="number" min="0" max="255" step="any" placeholder="20" title="--l-range"></div>
     </div>
   </div>
 </div>
@@ -780,6 +801,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
       <div class="field"><label for="stitch-format">导出格式</label><select id="stitch-format"><option value="png">PNG</option><option value="jpg">JPEG</option><option value="webp">WebP</option><option value="tiff">TIFF</option></select></div>
       <div class="field" id="stitch-quality-row" hidden><label for="stitch-quality">质量</label><input id="stitch-quality" type="number" min="1" max="100" value="100"></div>
       <div class="field" id="stitch-png-row"><label for="stitch-png">压缩级别</label><input id="stitch-png" type="number" min="1" max="9" value="6"></div>
+      <div class="field"><label for="stitch-threads">线程上限</label><input id="stitch-threads" type="number" min="0" max="256" placeholder="0 = 自动"></div>
     </div>
     <div class="stitch-toolbar">
       <div class="chk-row"><label><input id="stitch-thumbnail" type="checkbox"> 保存结果预览图</label><label><input id="stitch-overwrite" type="checkbox"> 替换已有输出</label></div>
@@ -844,7 +866,13 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
     <div class="field" id="r-jxl-effort-row" hidden><label for="r-jxl-effort">JPEG XL 编码力度</label><input type="number" id="r-jxl-effort" min="1" max="10" placeholder="3"></div>
     <div class="field"><label>PNG 压缩</label><input id="r-png" type="number" min="1" max="9" placeholder="6"></div>
     <div class="field"><label>写入模式</label><select id="r-write"><option value="">自动</option><option value="stream">流式</option><option value="batch">全量</option></select></div>
-    </div><div class="chk-row"><label><input id="r-thumbnail" type="checkbox">附加单图缩略图</label><label><input id="r-overwrite" type="checkbox">覆盖已有输出</label><label><input id="r-deep" type="checkbox">深度检查</label></div>
+    </div><div class="chk-row">
+      <label><input id="r-thumbnail" type="checkbox">附加单图缩略图</label>
+      <label><input id="r-overwrite" type="checkbox">覆盖已有输出</label>
+      <label><input id="r-deep" type="checkbox">深度检查</label>
+      <label title="--benchmark"><input id="r-benchmark" type="checkbox">性能分析</label>
+      <label><input id="r-monitor" type="checkbox">资源监控</label>
+    </div>
     <p class="hint">放大图块只会重采样包内素材，不能恢复归一化前照片细节。重新渲染不会重新选图或增加图库使用记录。HTML 请发送完整 ZIP，解压后离线打开 index.html。</p>
   </section>
 </div>
@@ -1080,6 +1108,15 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
       <input id="command-executable" type="text" value="mosaicraft" placeholder="mosaicraft" spellcheck="false" aria-describedby="command-shell-hint">
     </div>
   </div>
+  <div class="command-settings">
+    <div class="field"><label for="command-purpose">命令类型</label>
+      <select id="command-purpose"><option value="run">当前操作</option><option value="help">常用参数 · --help</option><option value="help-all">全部参数 · --help-all</option><option value="devices">计算设备 · devices</option></select>
+    </div>
+    <div class="chk-row">
+      <label><input id="command-json" type="checkbox">JSON 输出</label>
+      <label><input id="command-quiet" type="checkbox">静默模式</label>
+    </div>
+  </div>
   <p class="hint" id="command-shell-hint"></p>
   <div class="cmd" id="cmd-output" aria-label="生成的命令"></div>
   <p class="hint" id="command-validation" role="status"></p>
@@ -1220,7 +1257,7 @@ function generateCommand() {
   syncPreviewOption();
   const tab = document.querySelector('.tab.active').dataset.cmd;
   interactivePreview.sync(tab);
-  const hasForm = tab !== 'help' && tab !== 'preview' && tab !== 'dbstitch';
+  const hasForm = tab !== 'help' && tab !== 'preview';
   const area = document.getElementById('command-area');
   area.hidden = !hasForm;
   document.getElementById('command-link').hidden = !hasForm;
@@ -1234,7 +1271,7 @@ function generateCommand() {
     actions.prepend(run);
     document.getElementById(mosaic ? 'mosaic-run-status' : 'other-run-status').append(status);
   }
-  document.getElementById('other-run').hidden = mosaic || !hasForm;
+  document.getElementById('other-run').hidden = mosaic || !hasForm || tab === 'dbstitch';
   const validation = document.getElementById('m-form-validation');
   validation.hidden = true;
   validation.textContent = '';
@@ -1251,10 +1288,13 @@ function generateCommand() {
     renderGeneratedCommand(tab, payload);
   } catch (error) {
     formModel = {valid:false, tab, payload:null};
-    document.getElementById('cmd-output').textContent = '';
-    document.getElementById('btn-copy-command').disabled = true;
+    if (val('command-purpose') !== 'run') renderGeneratedCommand(tab, {});
+    else {
+      document.getElementById('cmd-output').textContent = '';
+      document.getElementById('btn-copy-command').disabled = true;
+    }
     const showError = !error.missing || editedPaths.has(error.field);
-    document.getElementById('command-validation').textContent = !mosaic && showError ? error.message : '';
+    if (val('command-purpose') === 'run') document.getElementById('command-validation').textContent = !mosaic && showError ? error.message : '';
     if (mosaic && showError) {
       validation.textContent = error.message;
       validation.hidden = false;
@@ -1319,13 +1359,14 @@ function initializeCommandShell() {
     generateCommand();
   };
   select.addEventListener('change', refresh);
+  for (const id of ['command-purpose','command-json','command-quiet']) document.getElementById(id).addEventListener('change', refresh);
   executable.addEventListener('input', refresh);
   updateCommandShellHint();
 }
 
 function copyCommand(trigger)
 {
-  if (!formModel.valid || document.getElementById('btn-copy-command').disabled) return;
+  if (document.getElementById('btn-copy-command').disabled) return;
   const cmd = document.getElementById('cmd-output').textContent;
   if (trigger) {
     copyTextFromButton(cmd, trigger);
@@ -1645,12 +1686,23 @@ async function runCommand() {
       return;
     }
     if (tab === 'inspect') {
-      const data = await postJson('/api/inspect', payload);
+      // CLI inspect calculates image features on the original and applies sizing only to grid coverage.
+      const {imagePath, dbPath, ...grid} = payload;
+      const data = await postJson('/api/inspect', {imagePath, dbPath});
       if (!data.ok) {
         renderFailure(status, data);
         return;
       }
-      status.innerHTML = '<span style="color:var(--success)">✅ Done</span>' + renderInspect(data.inspect);
+      status.innerHTML = renderInspect(data.inspect);
+      if (data.inspect?.databaseAvailable && hasFeature('library-visuals')) {
+        const result = document.createElement('section');
+        result.className = 'db-result';
+        status.append(result);
+        const response = await runResultJob('/api/jobs/mosaic-coverage', {inputPath:imagePath, dbPath, ...grid}, 'mosaic-coverage', result);
+        libraryVisuals.renderCoverage(result, response);
+      } else if (Object.keys(grid).length) {
+        status.insertAdjacentHTML('beforeend', '<p class="hint">图库或覆盖分析服务不可用，仅显示原图特征。</p>');
+      }
       return;
     }
     if (tab === 'dbusage') {
@@ -2072,35 +2124,39 @@ function setIfChecked(payload, key, id) {
   if (val(id)) payload[key] = true;
 }
 
-function buildMosaicPayload(previewOnly = false) {
-  const payload = {};
-  payload.inputPath = requireValue('m-input', '目标图片');
-  setIfValue(payload, 'dbPath', 'm-db');
-  setIfNumber(payload, 'tileW', 'm-tilew', 'Tile 宽度', { integer: true, min: 4 });
-  setIfNumber(payload, 'tileH', 'm-tileh', 'Tile 高度', { integer: true, min: 4 });
+function addGridFields(payload, prefix) {
+  setIfNumber(payload, 'tileW', prefix + '-tilew', 'Tile 宽度', { integer: true, min: 4 });
+  setIfNumber(payload, 'tileH', prefix + '-tileh', 'Tile 高度', { integer: true, min: 4 });
   // CLI 的尺寸参数必须成对；两种入口共用补齐后的宽高。
   if (payload.tileW !== undefined || payload.tileH !== undefined) {
     payload.tileW ??= CLI_DEFAULTS.mosaic.tileW;
     payload.tileH ??= CLI_DEFAULTS.mosaic.tileH;
   }
-  setIfNumber(payload, 'candidates', 'm-candidates', '候选数', { integer: true, min: 10, max:10000 });
-  setIfNumber(payload, 'topNRandom', 'm-topn', 'TopN 随机', { integer: true, min: 1, max:10000 });
-  setIfNumber(payload, 'lRange', 'm-lrange', 'L 亮度范围', {min:0,max:255});
-  setIfNumber(payload, 'neighborWindow', 'm-nwin', '邻域窗口', { integer: true, min: 0, max:1000000 });
-  setIfNumber(payload, 'neighborPenalty', 'm-npen', '邻域惩罚', {min:0});
-  const targetSize = val('m-target-size');
+  setIfNumber(payload, 'lRange', prefix + '-lrange', 'L 亮度范围', {min:0,max:255});
+  const targetSize = val(prefix + '-target-size');
   if (targetSize) {
     if (!commandShell.isTargetPercentage(targetSize)) {
       const pixels = targetSize.match(/^(\d+|auto)[xX](\d+|auto)$/)?.slice(1).filter(axis => axis !== 'auto').map(Number);
       if (!pixels?.length || pixels.some(axis => axis < 1 || axis > 1000000)) {
-        throw uiFieldError('m-target-size', '须填写有效的像素尺寸（如 1200xauto），或最多三位小数的正百分比');
+        throw uiFieldError(prefix + '-target-size', '须填写有效的像素尺寸（如 1200xauto），或最多三位小数的正百分比');
       }
       if (pixels.length === 2 && pixels[0] * pixels[1] > 10_000_000_000) {
-        throw uiFieldError('m-target-size', '匹配前目标尺寸不能超过 100 亿像素');
+        throw uiFieldError(prefix + '-target-size', '匹配前目标尺寸不能超过 100 亿像素');
       }
     }
     payload.targetSize = targetSize;
   }
+}
+
+function buildMosaicPayload(previewOnly = false) {
+  const payload = {};
+  payload.inputPath = requireValue('m-input', '目标图片');
+  setIfValue(payload, 'dbPath', 'm-db');
+  addGridFields(payload, 'm');
+  setIfNumber(payload, 'candidates', 'm-candidates', '候选数', { integer: true, min: 10, max:10000 });
+  setIfNumber(payload, 'topNRandom', 'm-topn', 'TopN 随机', { integer: true, min: 1, max:10000 });
+  setIfNumber(payload, 'neighborWindow', 'm-nwin', '邻域窗口', { integer: true, min: 0, max:1000000 });
+  setIfNumber(payload, 'neighborPenalty', 'm-npen', '邻域惩罚', {min:0});
   const outTile = setIfSize(payload, 'outputTile', 'm-otile', '输出 Tile 尺寸');
   setIfNumber(payload, 'labWeight', 'm-labw', 'LAB 权重', {min:0});
   setIfNumber(payload, 'gridWeight', 'm-gridw', 'Grid 权重', {min:0});
@@ -2128,7 +2184,7 @@ function buildMosaicPayload(previewOnly = false) {
     setIfNumber(payload, 'overlayStrength', 'm-overlaystr', '基础图叠加强度', { min: 0, max: 1 });
 
     setIfChecked(payload, 'benchmark', 'm-benchmark');
-    if (hasFeature('task-resources')) setIfChecked(payload, 'resourceMonitor', 'm-monitor');
+    if (!serverAvailable || hasFeature('task-resources')) setIfChecked(payload, 'resourceMonitor', 'm-monitor');
   }
   payload.backend = val('m-backend');
   payload.device = val('m-device');
@@ -2180,6 +2236,8 @@ function buildProjectPayload() {
   setIfChecked(payload, 'overwrite', 'r-overwrite');
   if (action === 'pack') return payload;
   payload.outputMode = val('r-mode');
+  setIfChecked(payload, 'benchmark', 'r-benchmark');
+  if (hasFeature('task-resources')) setIfChecked(payload, 'resourceMonitor', 'r-monitor');
   const size = setIfSize(payload, 'outputTile', 'r-tile', '输出图块');
   if (size) { payload.nativeTileW = size.w; payload.nativeTileH = size.h; }
   setIfNumber(payload, 'overlayStrength', 'r-blend', '目标叠加', {min:0,max:1});
@@ -2261,7 +2319,15 @@ function buildBuildPayload() {
     if (!['auto', 'cpu'].includes(cropDevice) || !serverAvailable || hasFeature('smart-crop-device-auto')) {
       payload.cropDevice = cropDevice;
     }
-    // Older servers use CPU on omission and may not recognize cropDevice at all.
+    // Keep omission distinct from explicit auto: the former also honors the service configuration.
+    if (['auto', 'cuda'].includes(cropDevice)) {
+      const sessions = val('b-cuda-sessions');
+      if (sessions) payload.cudaSessions = sessions === 'auto' ? sessions : Number(sessions);
+      if (!Number(sessions)) setIfChecked(payload, 'cudaRetune', 'b-cuda-retune');
+      if (serverAvailable && !hasFeature('smart-crop-cuda-sessions') && (sessions || payload.cudaRetune)) {
+        throw uiFieldError('b-cuda-sessions', '当前服务不支持 CUDA 会话调优，请恢复默认设置并取消重新调优。');
+      }
+    }
   }
   if (!payload.normalizeOnly) {
     payload.backend = val('b-backend');
@@ -2271,7 +2337,7 @@ function buildBuildPayload() {
     setIfNumber(payload, 'pngLevel', 'b-png-level', 'PNG 压缩', {integer:true,min:0,max:9});
   }
 
-  if (hasFeature('task-resources')) setIfChecked(payload, 'resourceMonitor', 'b-monitor');
+  if (!payload.normalizeOnly && (!serverAvailable || hasFeature('task-resources'))) setIfChecked(payload, 'resourceMonitor', 'b-monitor');
 
   if (normSize) {
     payload.normalizeWidth = normSize.w;
@@ -2798,11 +2864,17 @@ const FORM_FIELDS = {"mosaic": {"inputPath": "m-input", "dbPath": "m-db", "outpu
 
 Object.assign(FORM_FIELDS.mosaic, {outputMode:'m-mode',backend:'m-backend',device:'m-device',scoreMode:'m-score-mode',threads:'m-threads',seed:'m-seed',overwrite:'m-overwrite'});
 Object.assign(FORM_FIELDS.build, {backend:'b-backend',device:'b-device',jpgQuality:'b-jpg-quality',
+  cudaSessions:'b-cuda-sessions',cudaRetune:'b-cuda-retune',
   webpQuality:'b-webp-quality',pngLevel:'b-png-level'});
 delete FORM_FIELDS.build.appendMode;
 delete FORM_FIELDS.build.normalizeOnly;
 FORM_FIELDS.mosaic.jxlEffort = 'm-jxl-effort';
 FORM_FIELDS.project = {projectPath:'r-project',outputPath:'r-output',outputMode:'r-mode',format:'r-format',overlayStrength:'r-blend',seed:'r-seed',threads:'r-threads',quality:'r-quality',jxlEffort:'r-jxl-effort',pngLevel:'r-png',writeMode:'r-write',generatePreview:'r-thumbnail',overwrite:'r-overwrite',deep:'r-deep'};
+Object.assign(FORM_FIELDS.project, {benchmark:'r-benchmark', resourceMonitor:'r-monitor'});
+for (const [tab, prefix] of [['mosaic', 'm'], ['project', 'r']]) {
+  FORM_FIELDS[tab].avifGridPolicy = prefix + '-avif-grid-policy';
+  FORM_FIELDS[tab].avifDedup = prefix + '-avif-dedup';
+}
 function restoreDevice(id, value) {
   const selector = document.getElementById(id);
   if (typeof value !== 'string' || !/^(auto|cpu|(cuda|vulkan|metal):[0-9]+)$/.test(value)) value = 'auto';
@@ -3050,6 +3122,16 @@ function syncPreviewOption() {
   const cropMode = val('b-crop');
   const cropDevice = document.getElementById('b-crop-device');
   document.getElementById('b-crop-device-row').hidden = cropMode === 'center';
+  const sessions = document.getElementById('b-cuda-sessions');
+  const retune = document.getElementById('b-cuda-retune');
+  const unavailable = serverAvailable && !hasFeature('smart-crop-cuda-sessions');
+  document.getElementById('b-cuda-tuning').hidden = cropMode === 'center' || !['auto', 'cuda'].includes(cropDevice.value);
+  sessions.disabled = unavailable && !sessions.value;
+  const fixed = Number(sessions.value) > 0;
+  if (fixed) retune.checked = false;
+  retune.disabled = fixed || (unavailable && !retune.checked);
+  document.getElementById('b-cuda-hint').textContent = unavailable ? '当前服务不支持 CUDA 会话调优。'
+    : fixed ? '固定会话数时不执行自动调优。' : '';
   const cudaOption = cropDevice.querySelector('[value="cuda"]');
   cudaOption.hidden = cropCudaUnsupported && cropDevice.value !== 'cuda';
   for (const option of cropDevice.options) {
@@ -3082,6 +3164,12 @@ function syncPreviewOption() {
   document.querySelector('.output-encoding').hidden = html;
   document.getElementById('m-quality').disabled = html;
   const projectMode = val('r-mode'), action = val('r-action');
+  document.getElementById('r-benchmark').disabled = action !== 'render';
+  document.getElementById('r-monitor').disabled = action !== 'render' || !hasFeature('task-resources');
+  document.getElementById('r-deep').disabled = action !== 'check';
+  document.getElementById('r-overwrite').disabled = !['render', 'pack'].includes(action);
+  document.getElementById('b-monitor').disabled = normalizeOnly || (serverAvailable && !hasFeature('task-resources'));
+  document.getElementById('m-monitor').disabled = serverAvailable && !hasFeature('task-resources');
   for (const id of ['r-format','r-png','r-write','r-thumbnail']) document.getElementById(id).disabled = projectMode !== 'image' || action !== 'render';
   document.getElementById('r-quality').disabled = projectMode === 'html' || action !== 'render';
   document.getElementById('m-avif-settings').hidden = incompatible || effectiveImageFormat('m') !== 'avif';
@@ -3103,6 +3191,7 @@ function syncPreviewOption() {
     ? '此服务未提供预览能力，可升级服务或复制命令执行。' : '生成结果预览默认关闭，勾选后额外保存一张用于快速查看的 JPEG 预览图。';
 }
 function readFormPayload(tab) {
+  if (tab === 'dbstitch') return libraryStitch.exportOptions();
   if (tab === 'mosaic') return buildMosaicPayload();
   if (tab === 'build') return buildBuildPayload();
   if (tab === 'project') return buildProjectPayload();
@@ -3112,7 +3201,10 @@ function readFormPayload(tab) {
   if (tab === 'dbstats' && !document.getElementById('s-neutral-chroma').disabled) {
     setIfNumber(payload, 'neutralChroma', 's-neutral-chroma', '中性色阈值', {integer:true, min:1, max:20});
   }
-  if (tab === 'inspect') payload.imagePath = requireValue('i-input', '图片路径');
+  if (tab === 'inspect') {
+    payload.imagePath = requireValue('i-input', '图片路径');
+    addGridFields(payload, 'i');
+  }
   if (tab === 'dbpurge') { payload.dryRun = !val('p-force'); payload.confirm = !!val('p-force'); }
   if (tab === 'dbusage') {
     const output = val('u-export');
@@ -3138,8 +3230,18 @@ function commandFromPayload(tab, payload, shell = document.getElementById('comma
   } else if (tab === 'project') {
     command = val('r-action'); group = command === 'render' ? '' : 'project'; input = cli.projectPath;
   } else if (tab === 'inspect') { command = 'inspect'; input = cli.imagePath; }
+  else if (tab === 'dbstitch') { group = 'library'; command = 'stitch'; input = cli.dbPath; }
   else { group = 'library'; command = tab === 'dbusage' ? cli.outputDir ? 'export' : 'usage' : tab === 'dbpurge' ? 'purge' : 'report'; input = cli.dbPath || 'library'; cli.outputPath = cli.outputDir; }
-  const parts = [...(group ? [group] : []), command, input];
+  const purpose = val('command-purpose');
+  const help = purpose === 'help' || purpose === 'help-all';
+  const parts = [...(group ? [group] : []), command];
+  const flags = [];
+  if (val('command-json')) flags.push('--json');
+  if (val('command-quiet')) flags.push('--quiet');
+  if (help) return commandShell.render(executable, [...parts, '--' + purpose], shell);
+  if (purpose === 'devices') return commandShell.render(executable, ['devices', ...flags], shell);
+  parts.push(input);
+  if (command === 'stitch') parts.push(...(cli.columns ? ['--columns', String(cli.columns)] : ['--aspect', cli.aspect]));
   for (const option of CLI_OPTION_DEFINITIONS) {
     if (!option.field || !option.commands.split(' ').includes(command)) continue;
     const value = cli[option.field];
@@ -3152,11 +3254,11 @@ function commandFromPayload(tab, payload, shell = document.getElementById('comma
   if (command === 'create' || command === 'render') size('--output-tile', cli.nativeTileW, cli.nativeTileH);
   if (command === 'build' || command === 'normalize') size('--size', cli.normalizeWidth, cli.normalizeHeight);
   if (command === 'report' && (tab === 'dbhealth' || val('s-check') || val('s-deep'))) parts.push('--check');
-  if ((command === 'report' && val('s-deep')) || (group === 'project' && cli.deep)) parts.push('--deep');
+  if ((command === 'report' && val('s-deep')) || (command === 'check' && cli.deep)) parts.push('--deep');
   if (command === 'purge' && cli.confirm) parts.push('--apply');
   if (command === 'usage') { if (cli.limit !== undefined) parts.push('--limit', String(cli.limit)); if (cli.showUnused) parts.push('--unused'); if (cli.sort) parts.push('--sort', cli.sort); }
   if (command === 'export') parts.push('--selection', cli.selection || 'used');
-  return commandShell.render(executable, parts, shell);
+  return commandShell.render(executable, [...parts, ...flags], shell);
 }
 function persistDraft() {
   if (restoringDraft) return;
