@@ -107,11 +107,6 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
 .chk-row label:hover { color: var(--fg); }
 .output-area { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 18px; margin-top: 20px; }
 .output-area .cmd { font-family: 'Cascadia Code', 'Consolas', 'JetBrains Mono', monospace; font-size: 0.82rem; color: var(--accent); white-space: pre-wrap; word-break: break-all; line-height: 1.7; background: var(--input-bg); padding: 14px; border-radius: 6px; min-height: 3em; }
-.mosaic-setup { padding: clamp(16px, 3vw, 26px); }
-.mosaic-setup h2 { margin-bottom: 16px; font-size: 1.18rem; }
-.mosaic-paths { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 16px; }
-.mosaic-paths .field { min-width: 0; }
-.mosaic-paths > .field-full { grid-column: 1 / -1; }
 .mosaic-summary { margin-top: 12px; font-size: .86rem; overflow-wrap: anywhere; }
 .mosaic-summary strong { color: var(--accent2); font-variant-numeric: tabular-nums; }
 .mosaic-summary .hint { margin-top: 3px; }
@@ -120,7 +115,6 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
 .mosaic-fold > summary, #command-area > summary { cursor: pointer; color: var(--accent2); font-weight: 600; }
 .mosaic-fold[open] > summary, #command-area[open] > summary { margin-bottom: 14px; }
 .changed-settings { margin-inline-start: 8px; color: var(--fg2); font-size: .78rem; font-weight: 400; }
-@media (max-width: 600px) { .mosaic-paths { grid-template-columns: minmax(0, 1fr); } }
 .cmd-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .command-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 12px; margin-bottom: 10px; }
 .cmd-bar span { color: var(--fg2); font-size: 0.8rem; }
@@ -421,33 +415,63 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
 
 <!-- ============ MOSAIC ============ -->
 <div class="panel active" id="panel-mosaic">
-  <section class="card mosaic-setup" aria-labelledby="mosaic-heading">
-    <h2 id="mosaic-heading">生成马赛克</h2>
-    <div class="mosaic-paths">
-      <div class="field field-full"><label>目标图片（必填）</label><div class="path-field"><input type="text" id="m-input" placeholder="填写要拼成的图片路径"><button type="button" class="btn btn-secondary" data-browse-path="m-input" aria-label="浏览目标图片" hidden>浏览</button></div></div>
-      <div class="field field-full"><label>图库 --library（默认 ./library/mosaicraft.db）</label><input type="text" id="m-db" aria-describedby="m-library-tile-status" placeholder="留空使用默认值，或粘贴目录路径如 D:\my_library"><span class="hint" id="m-library-tile-status" role="status">填写图库后，按图库比例设置匹配 Tile 默认值。</span></div>
-      <div class="field field-full">
-        <label for="m-output">输出路径 -o（单图为文件，HTML / Deep Zoom / 分块为完整目录）</label>
-        <input type="text" id="m-output" value="output/output.png" placeholder="留空使用默认路径" aria-describedby="m-output-path-hint">
-        <p class="hint" id="m-output-path-hint">单图模式填写输出路径时，请包含完整的文件名，例如 <code>D:\results\mosaic.png</code>。显式选择输出格式时，实际文件后缀以所选格式为准。</p>
+  <section class="mosaic-source" aria-label="图片与素材">
+    <div class="field">
+      <label for="m-input">目标图片 <span class="required">*</span></label>
+      <button type="button" class="target-picker" aria-label="选择目标图片" hidden>
+        <canvas id="m-landscape" width="76" height="22" aria-hidden="true"></canvas>
+        <span><svg class="icon"><use href="#i-image-plus"/></svg>选择目标图片</span>
+      </button>
+      <div class="path-field">
+        <input type="text" id="m-input" aria-required="true" placeholder="粘贴图片路径" autocomplete="off">
+        <button type="button" class="btn btn-secondary" data-browse-path="m-input" aria-label="浏览目标图片" hidden><svg class="icon"><use href="#i-folder-open"/></svg>浏览</button>
       </div>
-      <div class="field"><label>输出模式</label><select id="m-mode"><option value="image">单图</option><option value="html">HTML 便携工程</option><option value="deepzoom">Deep Zoom</option><option value="tiles">分块</option></select></div>
+    </div>
+    <div class="field">
+      <div class="label-line">
+        <label for="m-db">素材图库</label>
+        <button type="button" class="tool" data-open-tab="build"><svg class="icon"><use href="#i-plus"/></svg>新建图库</button>
+      </div>
+      <input type="text" id="m-db" aria-describedby="m-library-tile-status" placeholder="默认：./library/mosaicraft.db">
+      <span class="hint" id="m-library-tile-status" role="status">匹配尺寸默认沿用图库比例。</span>
+    </div>
+  </section>
+  <section class="mosaic-output" aria-labelledby="mosaic-heading">
+    <h2 id="mosaic-heading"><svg class="icon"><use href="#i-file-output"/></svg>输出设置</h2>
+    <div class="field">
+      <label id="mode-label" for="m-mode">输出模式</label>
+      <select id="m-mode" hidden><option value="image">单图</option><option value="html">HTML</option><option value="deepzoom">Deep Zoom</option><option value="tiles">分块</option></select>
+      <div class="output-modes" role="group" aria-labelledby="mode-label">
+        <button type="button" data-mode="image" title="单张图片"><svg class="icon"><use href="#i-image"/></svg>单图</button>
+        <button type="button" data-mode="html" title="HTML 便携工程"><svg class="icon"><use href="#i-panels-top-left"/></svg>HTML</button>
+        <button type="button" data-mode="deepzoom" title="Deep Zoom"><svg class="icon"><use href="#i-zoom-in"/></svg>Deep Zoom</button>
+        <button type="button" data-mode="tiles" title="分块导出"><svg class="icon"><use href="#i-blocks"/></svg>分块</button>
+      </div>
+    </div>
+    <div class="output-encoding">
+      <div class="field"><label for="m-format">输出格式</label><select id="m-format" title="自动：优先使用输出后缀，其次使用输入后缀"><option value="">自动</option><option value="jpg">JPG</option><option value="png">PNG</option><option value="webp">WebP</option><option value="tiff">TIFF</option><option value="jxl">JPEG XL</option><option value="avif">AVIF</option></select></div>
+      <div class="field"><label for="m-quality">编码质量</label><input type="number" id="m-quality" value="100" min="1" max="100" title="JPEG XL 和 AVIF 的 100 为无损"></div>
+    </div>
+    <div class="field">
+      <label for="m-output" id="output-path-label">输出文件</label>
+      <input type="text" id="m-output" value="output/output.png" placeholder="留空使用默认路径" aria-describedby="m-output-path-hint">
+      <p class="hint" id="m-output-path-hint"></p>
     </div>
     <div class="mosaic-summary" id="m-plan-summary" role="status" hidden></div>
     <div class="btns" id="mosaic-actions">
-      <button type="button" class="btn btn-secondary" data-open-tab="preview" data-start-preview id="m-preview-start" hidden disabled>预览并选图</button>
+      <button type="button" class="btn btn-secondary" data-open-tab="preview" data-start-preview id="m-preview-start" hidden disabled><svg class="icon"><use href="#i-eye"/></svg>预览并选图</button>
       <button type="button" class="btn btn-primary" id="m-copy-command" onclick="copyCommand(this)" disabled>复制命令</button>
     </div>
     <p class="hint" id="live-preview-generation-note" role="status"></p>
     <p class="mosaic-form-error" id="m-form-validation" role="status" hidden></p>
     <div id="mosaic-run-status"></div>
   </section>
-  <details class="card mosaic-fold" data-mosaic-settings>
-    <summary>输出与画面<span class="changed-settings" hidden></span></summary>
+  <div class="mosaic-settings">
+  <details class="mosaic-fold" data-mosaic-settings>
+    <summary><svg class="icon"><use href="#i-sliders-horizontal"/></svg>画面与编码<span class="changed-settings" hidden></span></summary>
     <div class="row">
-      <div class="field"><label>输出格式 --format</label><select id="m-format" title="自动：输出后缀优先，否则使用输入后缀"><option value="">自动：输出后缀优先，否则使用输入后缀</option><option value="jpg">JPG</option><option value="png">PNG</option><option value="webp">WebP</option><option value="tiff">TIFF</option><option value="jxl">JPEG XL</option><option value="avif">AVIF</option></select></div>
-      <div class="field"><label for="m-quality">编码质量 --quality</label><input type="number" id="m-quality" value="100" min="1" max="100" title="JPEG XL 和 AVIF 的 100 为无损"></div>
       <details id="m-avif-settings" hidden><summary>AVIF 编码设置</summary>
+        <div class="avif-fields">
         <div class="field"><label for="m-avif-quality">质量</label><input type="number" id="m-avif-quality" min="0" max="100" placeholder="继承通用质量"></div>
         <div class="field"><label for="m-avif-speed">编码速度</label><input type="number" id="m-avif-speed" min="0" max="10" placeholder="6"></div>
         <div class="field"><label for="m-avif-depth">位深</label><select id="m-avif-depth"><option value="">自动</option><option value="8">8</option><option value="10">10</option><option value="12">12</option></select></div>
@@ -466,6 +490,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
         <div class="field"><label for="m-avif-tile-rows-log2">AV1 内部行 log₂</label><input type="number" id="m-avif-tile-rows-log2" min="0" max="6" placeholder="自动"></div>
         <div class="field"><label for="m-avif-tile-cols-log2">AV1 内部列 log₂</label><input type="number" id="m-avif-tile-cols-log2" min="0" max="6" placeholder="自动"></div>
         <div class="field"><label for="m-avif-memory-mib">写出预算 MiB</label><input type="number" id="m-avif-memory-mib" min="0" max="2147483647" placeholder="自动"></div>
+        </div>
       </details>
       <div class="field" id="m-jxl-effort-row" hidden><label for="m-jxl-effort">JPEG XL 编码力度</label><input type="number" id="m-jxl-effort" min="1" max="10" placeholder="3"></div>
       <div class="field"><label>PNG 压缩级别 --png-compression</label><select id="m-pnglevel"><option value="">默认(6)</option><option value="1">1 最快</option><option value="3">3 平衡</option><option value="6">6 较小</option><option value="9">9 最小</option></select></div>
@@ -485,8 +510,8 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
     </div>
     <p class="hint" id="preview-hint">生成结果预览默认关闭，勾选后额外保存一张用于快速查看的 JPEG 预览图。</p>
   </details>
-  <details class="card mosaic-fold" data-mosaic-settings>
-    <summary>匹配与选图<span class="changed-settings" hidden></span></summary>
+  <details class="mosaic-fold" data-mosaic-settings>
+    <summary><svg class="icon"><use href="#i-scan"/></svg>匹配与选图<span class="changed-settings" hidden></span></summary>
     <div class="row">
       <div class="field"><label>Tile 宽度 --match-tile (宽)</label><input type="number" id="m-tilew" value="9" min="4"></div>
       <div class="field"><label>Tile 高度 --match-tile (高)</label><input type="number" id="m-tileh" value="16" min="4"></div>
@@ -514,8 +539,8 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
       <label><input type="checkbox" id="m-adaptive"> 自适应权重 --adaptive-weights</label>
     </div>
   </details>
-  <details class="card mosaic-fold" data-mosaic-settings>
-    <summary>性能<span class="changed-settings" hidden></span></summary>
+  <details class="mosaic-fold" data-mosaic-settings>
+    <summary><svg class="icon"><use href="#i-cpu"/></svg>性能与设备<span class="changed-settings" hidden></span></summary>
     <div class="row">
       <div class="field"><label>CPU 线程上限 --threads</label><input id="m-threads" type="number" min="0" max="256" value="0"></div>
       <div class="field"><label>后端 --backend</label><select id="m-backend"><option value="auto">自动回退</option><option value="cpu">CPU</option><option value="cuda">必须使用 CUDA</option><option value="vulkan">必须使用 Vulkan</option><option value="metal">Metal（未实机验收）</option></select></div>
@@ -528,8 +553,9 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
     </div>
   </details>
   <div hidden><input type="checkbox" id="m-tiled"><input type="checkbox" id="m-deepzoom"><input type="checkbox" id="m-cpu"></div>
-  <details class="card mosaic-fold" id="m-output-plan" hidden>
-    <summary>输出规划详情</summary>
+  </div>
+  <details class="mosaic-fold" id="m-output-plan" hidden>
+    <summary><svg class="icon"><use href="#i-chart-column"/></svg>输出规划详情</summary>
     <p class="hint" id="m-plan-status" role="status"></p>
     <div id="m-plan-result"></div>
     <div class="btns">
@@ -644,31 +670,20 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
 
 <!-- ============ BUILD ============ -->
 <div class="panel" id="panel-build">
-  <div class="card">
-    <h3>素材与图库</h3>
-    <div class="row">
-      <div class="field field-full"><label>图片目录（必填位置参数）</label><div class="path-field"><input type="text" id="b-input" placeholder="粘贴文件夹路径，如 D:\photos"><button type="button" class="btn btn-secondary" data-browse-path="b-input" aria-label="浏览素材目录" hidden>浏览</button></div></div>
-      <div class="field field-full"><label>图库 / 输出目录（默认 ./library）</label><input type="text" id="b-output" placeholder="粘贴目录路径，如 D:\mylib"><p class="hint">新建与归一化使用 --output；追加使用 --library，并继承该目录的图库规格。</p></div>
-    </div>
-  </div>
-  <div class="card">
-    <h3>建库设置</h3>
-    <div class="row">
-      <div class="field"><label>归一化尺寸 --size</label><input type="text" id="b-normsize" value="180x320" placeholder="180x320"><span class="hint">按宽x高填写，单轴 1～8192。</span><a class="help-link" href="#help-cuda-templates" data-open-help="help-cuda-templates">查看 CUDA 模板尺寸</a></div>
+  <div class="build-setup">
+    <div class="build-paths">
       <div class="field"><label>操作</label><select id="b-mode"><option value="build">新建图库</option><option value="add">追加素材</option><option value="normalize">仅归一化</option></select></div>
-      <div class="field"><label>线程上限 --threads</label><input type="number" id="b-threads" min="0" max="256" placeholder="0 = 自动"></div>
-      <div class="field"><label>后端 --backend</label><select id="b-backend"><option value="auto">自动回退</option><option value="cpu">CPU</option><option value="cuda">必须使用 CUDA</option><option value="vulkan">必须使用 Vulkan</option><option value="metal">Metal（未实机验收）</option></select></div><div class="field"><label>GPU 设备 --device</label><select id="b-device"><option value="auto">自动选择</option></select></div>
+      <div class="field"><label>素材目录 <span class="required">*</span></label><input type="text" id="b-input" aria-required="true" placeholder="粘贴文件夹路径，如 D:\photos"></div>
+      <div class="field"><label id="b-output-label">图库输出目录</label><input type="text" id="b-output" placeholder="默认：./library"></div>
+      <div class="chk-row"><label><input type="checkbox" id="b-recursive">递归扫描子目录</label></div>
     </div>
-    <p class="hint">CUDA 分辨率模板：<strong id="b-size-mode" role="status"></strong></p>
-    <div class="size-presets" id="b-size-presets" role="group" aria-label="CUDA 分辨率模板"></div>
-    <div class="chk-row">
-      <label><input type="checkbox" id="b-recursive"> 递归扫描子目录 -r</label>
-      <label><input type="checkbox" id="b-monitor"> 资源监控</label>
-      <label><input type="checkbox" id="b-benchmark" disabled> 追加性能分析 --benchmark</label>
-    </div>
+    <div class="build-options">
+      <div class="field"><label>归一化尺寸</label><input type="text" id="b-normsize" value="180x320" placeholder="宽x高，单轴 1～8192"></div>
+      <div class="label-line"><a class="help-link" href="#help-cuda-templates" data-open-help="help-cuda-templates">CUDA 尺寸模板</a><span class="hint" id="b-size-mode" role="status"></span></div>
+      <div class="size-presets" id="b-size-presets" role="group" aria-label="CUDA 分辨率模板"></div>
     <div class="row" id="b-crop-row">
       <div class="field field-full">
-        <label for="b-crop">裁剪方式 --crop</label>
+        <label for="b-crop">裁剪方式</label>
         <select id="b-crop" aria-describedby="b-crop-hint">
           <option value="center">中心裁剪（默认）</option>
           <option value="smart-real">智能裁剪·真人</option>
@@ -679,7 +694,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
     </div>
     <div class="row" id="b-crop-device-row" hidden>
       <div class="field field-full">
-        <label for="b-crop-device">推理设备 --crop-device</label>
+        <label for="b-crop-device">推理设备</label>
         <select id="b-crop-device" aria-describedby="b-crop-device-hint">
           <option value="auto">自动（CUDA 优先）</option>
           <option value="cpu">仅 CPU</option>
@@ -690,14 +705,29 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
         <span id="b-crop-device-hint" class="hint"></span>
       </div>
     </div>
+    </div>
+  </div>
+  <p class="hint" id="build-order-note">图库按整体色调从 000000 重新编号。追加后旧编号可能改变；输入与输出目录相同时，原文件也会重命名。</p>
+  <details class="mosaic-fold">
+    <summary><svg class="icon"><use href="#i-cpu"/></svg>性能与设备</summary>
+    <div class="row">
+      <div class="field"><label>线程上限</label><input type="number" id="b-threads" min="0" max="256" placeholder="0 = 自动"></div>
+      <div class="field"><label>计算后端</label><select id="b-backend"><option value="auto">自动回退</option><option value="cpu">CPU</option><option value="cuda">必须使用 CUDA</option><option value="vulkan">必须使用 Vulkan</option><option value="metal">Metal（未实机验收）</option></select></div><div class="field"><label>GPU 设备</label><select id="b-device"><option value="auto">自动选择</option></select></div>
+    </div>
+    <div class="chk-row">
+      <label><input type="checkbox" id="b-monitor">资源监控</label>
+      <label><input type="checkbox" id="b-benchmark" disabled>追加性能分析</label>
+    </div>
+  </details>
+  <details class="mosaic-fold" id="build-encoding">
+    <summary><svg class="icon"><use href="#i-sliders-horizontal"/></svg>素材编码</summary>
     <div class="row" id="b-encoding">
-      <div class="field"><label for="b-jpg-quality">JPG 质量 --jpg-quality</label><input type="number" id="b-jpg-quality" min="1" max="100" placeholder="默认 100"></div>
-      <div class="field"><label for="b-webp-quality">WebP 质量 --webp-quality</label><input type="number" id="b-webp-quality" min="1" max="100" placeholder="留空无损，1～100 有损"></div>
-      <div class="field"><label for="b-png-level">PNG 压缩 --png-compression</label><input type="number" id="b-png-level" min="0" max="9" placeholder="默认 9，0 不压缩"></div>
+      <div class="field"><label for="b-jpg-quality">JPG 质量</label><input type="number" id="b-jpg-quality" min="1" max="100" placeholder="默认 100"></div>
+      <div class="field"><label for="b-webp-quality">WebP 质量</label><input type="number" id="b-webp-quality" min="1" max="100" placeholder="留空无损，1～100 有损"></div>
+      <div class="field"><label for="b-png-level">PNG 压缩</label><input type="number" id="b-png-level" min="0" max="9" placeholder="默认 9，0 不压缩"></div>
     </div>
     <p id="b-encoding-hint" class="hint">编码设置仅用于需要缩放或转换格式的素材。同尺寸 JPG、PNG、WebP 保留原字节，BMP 和 TIFF 转为 PNG。</p>
-    <p class="hint">建库默认按图片整体色调排列全库，从 000000 连续编号。追加后旧编号可能改变；输入与输出同目录时，也会更改原文件名。可在 Windows 资源管理器中按名称升序查看颜色渐变。仅归一化模式不重排图库。</p>
-  </div>
+  </details>
 </div>
 
 <!-- ============ INSPECT ============ -->
@@ -705,7 +735,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
   <div class="card">
     <h3>查询参数</h3>
     <div class="row">
-      <div class="field field-full"><label>图片路径（必填位置参数）</label><input type="text" id="i-input" placeholder="粘贴图片路径"></div>
+      <div class="field field-full"><label>图片路径 <span class="required">*</span></label><input type="text" id="i-input" aria-required="true" placeholder="粘贴图片路径"></div>
       <div class="field field-full"><label>图库 --library（默认 ./library/mosaicraft.db）</label><input type="text" id="i-db" placeholder="粘贴目录或.db文件路径"></div>
     </div>
   </div>
@@ -724,10 +754,10 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
 <!-- ============ DB-PURGE ============ -->
 <div class="panel" id="panel-dbstitch">
   <section class="card" aria-labelledby="stitch-title">
-    <h2 id="stitch-title">图库拼接</h2>
+    <h3 id="stitch-title">素材与布局</h3>
     <div class="row">
       <div class="field field-full"><label for="stitch-db">图库</label>
-        <div class="path-field"><input id="stitch-db" type="text" placeholder="输入图库目录或数据库路径"><button type="button" class="btn btn-secondary" data-browse-path="stitch-db" hidden>浏览</button></div>
+        <input id="stitch-db" type="text" placeholder="输入图库目录或数据库路径">
       </div>
       <div class="field"><label for="stitch-aspect">布局</label>
         <select id="stitch-aspect"><option value="1:1">1:1</option><option value="16:9">16:9</option><option value="9:16">9:16</option><option value="ratio">自定义比例</option><option value="columns">自定义列数</option></select>
@@ -790,6 +820,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
     <div class="field"><label>线程上限</label><input id="r-threads" type="number" min="0" max="256" value="0"></div>
     <div class="field"><label for="r-quality">编码质量</label><input id="r-quality" type="number" min="1" max="100" placeholder="100" title="JPEG XL 和 AVIF 的 100 为无损"></div>
       <details id="r-avif-settings" hidden><summary>AVIF 编码设置</summary>
+        <div class="avif-fields">
         <div class="field"><label for="r-avif-quality">质量</label><input type="number" id="r-avif-quality" min="0" max="100" placeholder="继承通用质量"></div>
         <div class="field"><label for="r-avif-speed">编码速度</label><input type="number" id="r-avif-speed" min="0" max="10" placeholder="6"></div>
         <div class="field"><label for="r-avif-depth">位深</label><select id="r-avif-depth"><option value="">自动</option><option value="8">8</option><option value="10">10</option><option value="12">12</option></select></div>
@@ -808,6 +839,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
         <div class="field"><label for="r-avif-tile-rows-log2">AV1 内部行 log₂</label><input type="number" id="r-avif-tile-rows-log2" min="0" max="6" placeholder="自动"></div>
         <div class="field"><label for="r-avif-tile-cols-log2">AV1 内部列 log₂</label><input type="number" id="r-avif-tile-cols-log2" min="0" max="6" placeholder="自动"></div>
         <div class="field"><label for="r-avif-memory-mib">写出预算 MiB</label><input type="number" id="r-avif-memory-mib" min="0" max="2147483647" placeholder="自动"></div>
+        </div>
       </details>
     <div class="field" id="r-jxl-effort-row" hidden><label for="r-jxl-effort">JPEG XL 编码力度</label><input type="number" id="r-jxl-effort" min="1" max="10" placeholder="3"></div>
     <div class="field"><label>PNG 压缩</label><input id="r-png" type="number" min="1" max="9" placeholder="6"></div>
@@ -820,7 +852,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
 <!-- ============ HELP ============ -->
 <article class="panel help-page" id="panel-help" aria-labelledby="help-title">
   <div class="card">
-    <h2 id="help-title">使用帮助</h2>
+    <h2 id="help-title">快速入门</h2>
     <p class="help-intro">从第一次建库到找到生成结果，在这里了解每一步怎么做、每个选项会影响什么。帮助内容随页面提供，离线也能阅读。</p>
     <nav class="help-contents" aria-label="帮助目录">
       <a href="#help-start" data-open-help="help-start">快速开始</a>
@@ -1022,11 +1054,11 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
 
 <!-- ============ OUTPUT ============ -->
 <div id="other-run" hidden>
-  <div class="btns" id="other-actions"><button class="btn btn-primary" id="btn-run" onclick="runCommand()" style="display:none" disabled>运行</button></div>
+  <div class="btns" id="other-actions"><button class="btn btn-primary" id="btn-run" onclick="runCommand()" style="display:none" disabled><svg class="icon"><use href="#i-play"/></svg><span>运行</span></button></div>
   <div id="other-run-status"><div id="run-status" role="status" style="margin-top:10px;font-size:0.82rem;color:var(--fg2);display:none"></div></div>
 </div>
 <details class="output-area" id="command-area">
-  <summary>查看与复制命令</summary>
+  <summary><svg class="icon"><use href="#i-terminal"/></svg>查看与复制命令</summary>
   <div class="cmd-bar">
     <span id="command-title">生成的命令</span>
     <span id="copy-feedback" style="color:var(--accent2);display:none">✅ 已复制!</span>
@@ -1218,7 +1250,7 @@ function generateCommand() {
     formModel = {valid:false, tab, payload:null};
     document.getElementById('cmd-output').textContent = '';
     document.getElementById('btn-copy-command').disabled = true;
-    const showError = error.field !== 'm-input' || mosaicTargetTouched;
+    const showError = !error.missing || editedPaths.has(error.field);
     document.getElementById('command-validation').textContent = !mosaic && showError ? error.message : '';
     if (mosaic && showError) {
       validation.textContent = error.message;
@@ -1516,7 +1548,6 @@ async function runResultJob(endpoint, request, type, status) {
 async function runCommand() {
   const tab = document.querySelector('.tab.active').dataset.cmd;
   if (tab === 'help' || tab === 'preview' || tab === 'dbstitch') return;
-  if (tab === 'mosaic') mosaicTargetTouched = true;
   const status = document.getElementById('run-status');
   if (submitting) return;
   status.style.display = '';
@@ -1993,7 +2024,7 @@ function setIfValue(payload, key, id, mapper) {
 
 function requireValue(id, label) {
   const raw = val(id);
-  if (raw === '') throw uiFieldError(id, label + ' 不能为空');
+  if (raw === '') throw Object.assign(uiFieldError(id, label + ' 不能为空'), {missing:true});
   return raw;
 }
 
@@ -2298,7 +2329,7 @@ function updateRunButton() {
   preview.hidden = !serverAvailable || !hasFeature('interactive-preview');
   preview.disabled = !mosaic || preview.hidden || !interactivePreview.canStart();
   button.disabled = submitting || !serverAvailable || !formModel.valid || interactivePreview.blocksRun(formModel.tab);
-  button.textContent = submitting ? '处理中…' : mosaic ? (interactivePreview.hasManualEdits() ? '使用当前选图生成' : '生成马赛克') : '运行';
+  button.querySelector('span').textContent = submitting ? '处理中…' : mosaic ? (interactivePreview.hasManualEdits() ? '使用当前选图生成' : '生成马赛克') : '运行';
 }
 function setCurrentJob(id) {
   id = id || '';
@@ -2849,7 +2880,7 @@ for (const [key, name] of avifFormFields) {
 }
 let formModel = { valid: false, payload: null };
 let restoringDraft = false;
-let mosaicTargetTouched = false;
+const editedPaths = new Set();
 const mosaicSettings = [...document.querySelectorAll('[data-mosaic-settings]')].map(group => ({
   count: group.querySelector('.changed-settings'),
   fields: [...group.querySelectorAll('input, select')].map(element => [element, mosaicSettingValue(element)])
@@ -2951,8 +2982,8 @@ function highlightDiagnostic(diagnostic) {
   const field = diagnostic.field || '';
   const element = document.getElementById(maps[field] || field);
   if (!element || !element.closest('.panel.active')) return;
-  const group = element.closest('[data-mosaic-settings]');
-  if (group) group.open = true;
+  // A validation error can be inside both the picture settings and the AVIF disclosure.
+  for (let group = element.closest('details'); group; group = group.parentElement.closest('details')) group.open = true;
   element.setAttribute('aria-invalid', 'true');
   const parent = element.closest('.field') || element.parentElement;
   let message = parent.querySelector('.field-error');
@@ -3026,11 +3057,22 @@ function syncPreviewOption() {
     : '';
   document.getElementById('b-crop-device-hint').textContent =
     [cropDeviceIssue(cropDevice.value) || standardHint, vulkanHint].filter(Boolean).join(' ');
-  document.getElementById('b-encoding').style.display = normalizeOnly ? 'none' : '';
-  document.getElementById('b-encoding-hint').hidden = normalizeOnly;
+  document.getElementById('build-encoding').hidden = normalizeOnly;
+  document.getElementById('build-order-note').hidden = normalizeOnly;
+  document.getElementById('b-output-label').textContent = adding ? '已有图库目录' : normalizeOnly ? '归一化输出目录' : '图库输出目录';
   const preview = document.getElementById('m-preview');
-  const incompatible = val('m-mode') !== 'image';
-  const html = val('m-mode') === 'html';
+  const outputMode = val('m-mode');
+  const incompatible = outputMode !== 'image';
+  const html = outputMode === 'html';
+  for (const button of document.querySelectorAll('[data-mode]')) {
+    button.setAttribute('aria-pressed', button.dataset.mode === outputMode);
+  }
+  document.getElementById('output-path-label').textContent = incompatible ? '输出目录' : '输出文件';
+  document.getElementById('m-output-path-hint').textContent = incompatible
+    ? (html ? '保存便携工程及素材。' : '保存所有 JPEG 分块及相关文件。')
+    : val('m-format') ? '文件后缀以所选格式为准。' : '格式优先使用输出后缀，其次使用目标图片后缀。';
+  document.getElementById('m-format').closest('.field').hidden = incompatible;
+  document.querySelector('.output-encoding').hidden = html;
   document.getElementById('m-quality').disabled = html;
   const projectMode = val('r-mode'), action = val('r-action');
   for (const id of ['r-format','r-png','r-write','r-thumbnail']) document.getElementById(id).disabled = projectMode !== 'image' || action !== 'render';
@@ -3138,6 +3180,14 @@ function rememberPath(id) {
 }
 function clearRecentPaths() { saveJson('mosaicraft-recent-paths-v1', {}); updateRecentLists(); }
 function initializeFormUi() {
+  // Keep the existing select as the sole source for draft, history and command generation.
+  const mode = document.getElementById('m-mode');
+  for (const button of document.querySelectorAll('[data-mode]')) {
+    button.addEventListener('click', () => {
+      mode.value = button.dataset.mode;
+      mode.dispatchEvent(new Event('change', {bubbles:true}));
+    });
+  }
   for (const category of new Set(Object.values(PATH_FIELDS))) {
     const list = document.createElement('datalist'); list.id = 'recent-' + category; document.body.appendChild(list);
   }
@@ -3182,8 +3232,8 @@ function initializeFormUi() {
   restoringDraft = false;
   if (validDraft) libraryTileDefaults.sync('m-tilew' in draft.fields || 'm-tileh' in draft.fields);
   updateRecentLists(); syncPreviewOption();
-  document.getElementById('m-input').addEventListener('input', () => { mosaicTargetTouched = true; });
   document.querySelectorAll('.panel:not(#panel-preview) input, .panel select').forEach(element => {
+    if (PATH_FIELDS[element.id]) element.addEventListener('input', () => editedPaths.add(element.id));
     element.addEventListener('input', generateCommand);
     element.addEventListener('change', () => {
       if (PATH_FIELDS[element.id]) { element.value = normalizePath(element.value); rememberPath(element.id); }
