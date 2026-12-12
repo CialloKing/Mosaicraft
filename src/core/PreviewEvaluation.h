@@ -24,7 +24,7 @@ struct PreviewTileScore
     size_t position;
     int imageId;
     std::optional<double> score;
-    std::vector<unsigned char> targetJpeg;
+    std::vector<unsigned char> targetPng;
     std::vector<PreviewCandidateScore> candidates;
 };
 

@@ -539,8 +539,15 @@ void scenarios(Api &api, const fs::path &root, const Json &contracts, bool vulka
     const auto first = grid.at("imageIds").at(0);
     require(grid.at("imageIds").size() == 4 && grid.at("featureBackend") == "cpu" && grid.at("scoreBackend") == "cpu" &&
             !fs::exists(root / "interactive.png"), "Interactive preview did not produce the expected grid");
-    require(api.request("GET", previewPath + "/image/" + first.dump() + "-64").get_header_value("Content-Type") == "image/jpeg",
-            "Preview image was not served as a JPEG");
+    const auto original = api.request("GET", previewPath + "/image/" + first.dump());
+    require(original.status == 200 && !original.body.empty() &&
+            api.request("GET", previewPath + "/image/" + first.dump() + "-64").body == original.body,
+            "Preview zoom must not produce a new image rendition");
+    const auto reference = api.request("GET", previewPath + "/image/reference");
+    std::ifstream sourceTarget(target, std::ios::binary);
+    require(reference.get_header_value("Content-Type") == "image/bmp" &&
+            reference.body == std::string(std::istreambuf_iterator<char>(sourceTarget), {}),
+            "Preview must serve the original target bytes");
     api.error("GET", previewPath + "/image/2147483647-64", 404);
     const auto recommendations = api.json(previewPath + "/recommendations?position=0").at("recommendations");
     require(recommendations.at("position") == 0 && !recommendations.at("images").empty(), "Missing tile recommendations");

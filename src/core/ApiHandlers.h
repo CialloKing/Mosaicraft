@@ -38,7 +38,8 @@ struct ApiResponse
     int status = 200;
     nlohmann::json body;
     std::optional<Artifact> file;
-    std::string jpeg;
+    std::string image;
+    const char *imageMime = "image/jpeg";
 };
 
 ApiRequest apiOperationRequest(ApiOperation operation, ApiRequestContext context = {});

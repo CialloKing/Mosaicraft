@@ -66,14 +66,14 @@ static bool validUtf8(const std::string& value)
     }
 }
 
-static void sendApiResponse(httplib::Response& res, const mosaicraft::ApiResponse& response)
+static void sendApiResponse(httplib::Response& res, mosaicraft::ApiResponse response)
 {
     res.status = response.status;
-    if (!response.jpeg.empty())
+    if (!response.image.empty())
     {
         res.set_header("Cache-Control", "no-store");
         res.set_header("X-Content-Type-Options", "nosniff");
-        res.set_content(response.jpeg, "image/jpeg");
+        res.set_content(std::move(response.image), response.imageMime);
         return;
     }
     if (response.file)

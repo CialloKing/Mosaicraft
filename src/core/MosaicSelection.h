@@ -112,7 +112,7 @@ struct MosaicSelection
     std::vector<std::array<int, recommendationLimit>> recommendations;
     bool useReferencePixels = false;
     std::shared_ptr<const cv::Mat> referencePixels;
-    std::vector<unsigned char> referenceJpeg;
+    cv::Size referenceSize;
     SelectionAnalysis analysis;
 
     PreviewEditResult replaceAsset(size_t position, int imageId, std::string_view version);

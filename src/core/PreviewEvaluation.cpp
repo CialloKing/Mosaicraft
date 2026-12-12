@@ -206,11 +206,7 @@ try
                 const cv::Rect rect(static_cast<int>(probe.position % selection.columns) * config.tileW,
                                     static_cast<int>(probe.position / selection.columns) * config.tileH,
                                     config.tileW, config.tileH);
-                cv::Mat thumbnail;
-                const double scale = std::min(1.0, 128.0 / std::max(rect.width, rect.height));
-                cv::resize(evaluation->target(rect), thumbnail, cv::Size(std::max(1, cvRound(rect.width * scale)),
-                           std::max(1, cvRound(rect.height * scale))), 0, 0, cv::INTER_AREA);
-                cv::imencode(".jpg", thumbnail, result.targetJpeg);
+                cv::imencode(".png", evaluation->target(rect), result.targetPng, {cv::IMWRITE_PNG_COMPRESSION, 1});
             }
         }
         scores.push_back(std::move(result));
@@ -336,7 +332,7 @@ try
     const double scale = std::min(768.0 / (bucketWidth * result.mapColumns), 768.0 / (bucketHeight * result.mapRows));
     const int width = std::max(1, int(bucketWidth * scale)), height = std::max(1, int(bucketHeight * scale));
     ImageCache cache(32 * 1024 * 1024);
-    const auto overview = [&](const MosaicSelection &selection, std::vector<unsigned char> &jpeg)
+    const auto overview = [&](const MosaicSelection &selection, std::vector<unsigned char> &png)
     {
         if (runtime)
         {
@@ -373,7 +369,7 @@ try
         {
             runtime->stage("encoding_comparison");
         }
-        return cv::imencode(".jpg", image, jpeg, {cv::IMWRITE_JPEG_QUALITY, 84});
+        return cv::imencode(".png", image, png, {cv::IMWRITE_PNG_COMPRESSION, 1});
     };
     if (!overview(a, result.imageA) || !overview(b, result.imageB))
     {

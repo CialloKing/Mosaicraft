@@ -27,6 +27,7 @@
 #include <list>
 #include <mutex>
 #include <sstream>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -307,9 +308,9 @@ ApiResponse previewImageNotFound()
     return resultResponse(404, ServiceResult::failure(1, "preview image is unavailable", "preview_image_unavailable"));
 }
 
-std::string jpegDataUrl(const std::vector<unsigned char> &bytes)
+std::string pngDataUrl(const std::vector<unsigned char> &bytes)
 {
-    return encodeBase64(bytes, "data:image/jpeg;base64,");
+    return encodeBase64(bytes, "data:image/png;base64,");
 }
 
 ApiResponse previewQuality(const std::string &body, JobManager &jobs)
@@ -371,7 +372,7 @@ ApiResponse previewQuality(const std::string &body, JobManager &jobs)
                            {"score", score.score ? nlohmann::json(*score.score) : nlohmann::json(nullptr)}};
         if (explain)
         {
-            row["target"] = jpegDataUrl(score.targetJpeg);
+            row["target"] = pngDataUrl(score.targetPng);
             row["manual"] = probes.front().replacement != 0;
             auto &candidates = row["candidates"] = nlohmann::json::array();
             for (const auto &candidate : score.candidates)
@@ -449,9 +450,9 @@ ApiResponse getPreview(const std::string &id, JobManager &jobs)
         const auto score = [&](double number) { return value.compared ? nlohmann::json(number) : nlohmann::json(nullptr); };
         body["comparison"] = {{"compared", value.compared}, {"changed", value.changed},
             {"a", {{"matched", value.matchedA}, {"unique", value.uniqueA}, {"mean", score(value.meanA)},
-                    {"p90", score(value.p90A)}, {"image", jpegDataUrl(value.imageA)}}},
+                    {"p90", score(value.p90A)}, {"image", pngDataUrl(value.imageA)}}},
             {"b", {{"matched", value.matchedB}, {"unique", value.uniqueB}, {"mean", score(value.meanB)},
-                    {"p90", score(value.p90B)}, {"image", jpegDataUrl(value.imageB)}}},
+                    {"p90", score(value.p90B)}, {"image", pngDataUrl(value.imageB)}}},
             {"mapColumns", value.mapColumns}, {"mapRows", value.mapRows}, {"changedMap", value.changedMap}};
     }
     if (snapshot.selection)
@@ -461,6 +462,8 @@ ApiResponse getPreview(const std::string &id, JobManager &jobs)
         body["rows"] = selection.rows;
         body["featureWidth"] = selection.featureWidth;
         body["featureHeight"] = selection.featureHeight;
+        body["matchTile"] = {snapshot.request.config.tileW, snapshot.request.config.tileH};
+        body["referenceSize"] = {selection.referenceSize.width, selection.referenceSize.height};
         body["featureBackend"] = selection.featureBackend;
         body["scoreBackend"] = selection.scoreBackend;
         body["fallbackReason"] = snapshot.result.runtime.fallbackReason;
@@ -581,14 +584,14 @@ ApiResponse browsePreviewLibrary(const ApiRequest &request, JobManager &jobs)
     return {200, apiOkJson("library", {{"images", std::move(images)}, {"offset", offset}, {"more", more}, {"total", total}})};
 }
 
-class PreviewThumbnailCache
+class PreviewImageCache
 {
     using Entry = std::pair<std::string, std::string>;
     std::mutex m_mutex;
     std::list<Entry> m_recent;
     std::unordered_map<std::string, std::list<Entry>::iterator> m_entries;
     size_t m_bytes = 0;
-    static constexpr size_t budget = 32ULL * 1024 * 1024;
+    static constexpr size_t budget = 256ULL * 1024 * 1024;
 
   public:
     std::string get(const std::string &key)
@@ -603,15 +606,15 @@ class PreviewThumbnailCache
         return entry->second->second;
     }
 
-    void put(const std::string &key, const std::string &jpeg)
+    void put(const std::string &key, const std::string &image)
     {
         std::lock_guard<std::mutex> lock(m_mutex);
-        const size_t bytes = key.size() * 2 + jpeg.size();
-        if (jpeg.empty() || bytes > budget || m_entries.find(key) != m_entries.end())
+        const size_t bytes = key.size() * 2 + image.size();
+        if (image.empty() || bytes > budget || m_entries.find(key) != m_entries.end())
         {
             return;
         }
-        m_recent.emplace_front(key, jpeg);
+        m_recent.emplace_front(key, image);
         try
         {
             m_entries.emplace(key, m_recent.begin());
@@ -622,7 +625,7 @@ class PreviewThumbnailCache
             throw;
         }
         m_bytes += bytes;
-        while (m_bytes > budget || m_entries.size() > 4096)
+        while (m_bytes > budget || m_entries.size() > 16384)
         {
             const auto &old = m_recent.back();
             m_bytes -= old.first.size() * 2 + old.second.size();
@@ -632,7 +635,55 @@ class PreviewThumbnailCache
     }
 };
 
-ApiResponse thumbnailResponse(const PreviewAsset &asset, int edge)
+const char *browserImageMime(std::string_view bytes)
+{
+    // Detect the payload, not the library filename: imported files can have a different suffix.
+    if (bytes.substr(0, 3) == "\xff\xd8\xff")
+    {
+        return "image/jpeg";
+    }
+    if (bytes.substr(0, 8) == "\x89PNG\r\n\x1a\n")
+    {
+        return "image/png";
+    }
+    if (bytes.size() >= 12 && bytes.substr(0, 4) == "RIFF" && bytes.substr(8, 4) == "WEBP")
+    {
+        return "image/webp";
+    }
+    if (bytes.substr(0, 2) == "BM")
+    {
+        return "image/bmp";
+    }
+    return nullptr;
+}
+
+ApiResponse originalImage(std::vector<unsigned char> bytes, PreviewImageCache *cache = nullptr,
+                          const std::string &key = {})
+{
+    if (bytes.empty())
+    {
+        return previewImageNotFound();
+    }
+    const auto *mime = browserImageMime({reinterpret_cast<const char *>(bytes.data()), bytes.size()});
+    if (!mime)
+    {
+        // TIFF and other non-browser formats retain their full dimensions without JPEG loss.
+        const auto decoded = cv::imdecode(bytes, cv::IMREAD_COLOR);
+        if (decoded.empty() || !cv::imencode(".png", decoded, bytes, {cv::IMWRITE_PNG_COMPRESSION, 1}))
+        {
+            return previewImageNotFound();
+        }
+        mime = "image/png";
+    }
+    std::string data(bytes.begin(), bytes.end());
+    if (cache)
+    {
+        cache->put(key, data);
+    }
+    return {200, apiOkJson(), {}, std::move(data), mime};
+}
+
+ApiResponse libraryImageResponse(const PreviewAsset &asset, int edge = 0)
 {
     if (!asset.available)
     {
@@ -645,12 +696,22 @@ ApiResponse thumbnailResponse(const PreviewAsset &asset, int edge)
     try
     {
         // 缓存跨预览共享，仍需先通过当前预览的素材访问和版本检查。
-        static PreviewThumbnailCache thumbnails;
+        static PreviewImageCache images;
         const std::string cacheKey = asset.path + '\0' + asset.version() + ':' + std::to_string(edge);
-        std::string cached = thumbnails.get(cacheKey);
+        std::string cached = images.get(cacheKey);
         if (!cached.empty())
         {
-            return {200, apiOkJson(), {}, std::move(cached)};
+            const auto *mime = browserImageMime(cached);
+            return {200, apiOkJson(), {}, std::move(cached), mime};
+        }
+        if (!edge)
+        {
+            auto bytes = readBytesUnicode(asset.path);
+            if (!asset.current())
+            {
+                return previewConflict("selected image changed; refresh the preview");
+            }
+            return originalImage(std::move(bytes), &images, cacheKey);
         }
         const auto image = imreadUnicode(asset.path, cv::IMREAD_COLOR);
         if (image.empty())
@@ -672,7 +733,7 @@ ApiResponse thumbnailResponse(const PreviewAsset &asset, int edge)
             return previewImageNotFound();
         }
         std::string bytes(jpeg.begin(), jpeg.end());
-        thumbnails.put(cacheKey, bytes);
+        images.put(cacheKey, bytes);
         return {200, apiOkJson(), {}, std::move(bytes)};
     }
     catch (const std::exception &error)
@@ -688,32 +749,32 @@ ApiResponse previewImage(const ApiRequest &request, JobManager &jobs)
     {
         return previewNotFound();
     }
-    const auto jpegResponse = [](const std::vector<unsigned char> &jpeg) -> ApiResponse
-    {
-        if (jpeg.empty())
-        {
-            return previewImageNotFound();
-        }
-        return {200, apiOkJson(), {}, std::string(jpeg.begin(), jpeg.end())};
-    };
     if (request.artifactId == "reference")
     {
-        return jpegResponse(snapshot.selection->referenceJpeg);
+        auto bytes = readBytesUnicode(snapshot.request.inputPath);
+        if (bytes.empty() || previewFileVersion(bytes) != snapshot.selection->targetVersion)
+        {
+            return previewConflict("target changed; refresh the preview");
+        }
+        return originalImage(std::move(bytes));
     }
-    int imageId = 0, edge = 0;
-    const auto &key = request.artifactId;
+    // Older clients included the thumbnail size. It no longer selects another rendition.
+    const std::string_view key = request.artifactId;
     const auto dash = key.find('-');
-    if (dash == std::string::npos)
+    const auto id = key.substr(0, dash);
+    int imageId = 0;
+    const auto parsed = std::from_chars(id.data(), id.data() + id.size(), imageId);
+    if (parsed.ec != std::errc{} || parsed.ptr != id.data() + id.size() || imageId <= 0)
     {
-        return badRequest("thumbnail must identify an image and a size");
+        return badRequest("invalid preview image ID");
     }
-    const auto idResult = std::from_chars(key.data(), key.data() + dash, imageId);
-    const auto sizeResult = std::from_chars(key.data() + dash + 1, key.data() + key.size(), edge);
-    if (idResult.ec != std::errc{} || idResult.ptr != key.data() + dash ||
-        sizeResult.ec != std::errc{} || sizeResult.ptr != key.data() + key.size() ||
-        (edge != 16 && edge != 32 && edge != 64 && edge != 128))
+    if (dash != std::string_view::npos)
     {
-        return badRequest("invalid thumbnail image ID or size");
+        const auto size = key.substr(dash + 1);
+        if (size != "16" && size != "32" && size != "64" && size != "128")
+        {
+            return badRequest("invalid legacy thumbnail size");
+        }
     }
     const auto selected = snapshot.selection->assets.find(imageId);
     PreviewAsset asset;
@@ -728,7 +789,7 @@ ApiResponse previewImage(const ApiRequest &request, JobManager &jobs)
             asset = previewAsset(*entry);
         }
     }
-    return thumbnailResponse(asset, edge);
+    return libraryImageResponse(asset);
 }
 
 struct BrowserStore
@@ -945,7 +1006,7 @@ ApiResponse readCatalog(const ApiRequest &request)
     {
         return previewConflict("catalog image changed; refresh the catalog");
     }
-    return thumbnailResponse(asset, 128);
+    return libraryImageResponse(asset, 128);
 }
 
 std::optional<ApiResponse> applyPreviewEdits(const nlohmann::json &edits,

@@ -452,6 +452,11 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
     }
     const int tilesX = (target.cols + cfg.tileW - 1) / cfg.tileW;
     const int tilesY = (target.rows + cfg.tileH - 1) / cfg.tileH;
+    if (m_preview)
+    {
+        // The Web viewer maps the original target onto the working grid before mirroring its edges.
+        m_preview->referenceSize = target.size();
+    }
     const auto totalTiles64 = static_cast<int64_t>(tilesX) * tilesY;
     if (totalTiles64 > INT_MAX)
     {
@@ -623,7 +628,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
     const auto previewCache = m_previewWorkspace
         ? PreviewCachePolicy::forTask(limits.hostBytes + limits.featureBytes, true) : PreviewCachePolicy{};
     PreviewCacheMiss scoreMiss{}, featureMiss{}, candidateMiss{}, distanceMiss{};
-    double featureVersionMs = 0, featureVerifyMs = 0, referenceEncodeMs = 0;
+    double featureVersionMs = 0, featureVerifyMs = 0;
     int workspaceDrops = 0;
     constexpr const char *cacheLayout = "preview1:";
     std::optional<std::string> sourceVersion;
@@ -2968,16 +2973,6 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
             // The desktop canvas can inspect individual padded pixels as it zooms in.
             m_preview->referencePixels = std::make_shared<const cv::Mat>(std::move(target));
         }
-        else
-        {
-            BenchmarkTimer timer(cfg.benchmark, referenceEncodeMs);
-            const double scale = std::min(1.0, 1400.0 / std::max(target.cols, target.rows));
-            cv::Mat reference;
-            cv::resize(target, reference, {std::max(1, static_cast<int>(target.cols * scale)),
-                                          std::max(1, static_cast<int>(target.rows * scale))},
-                       0, 0, cv::INTER_AREA);
-            cv::imencode(".jpg", reference, m_preview->referenceJpeg, {cv::IMWRITE_JPEG_QUALITY, 85});
-        }
         if (canceled())
         {
             return runtime.fail("preview_canceled", "preview canceled");
@@ -3041,7 +3036,6 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
             {
                 runtime.metric("previewFeatureSourceVerifyMs", featureVerifyMs);
             }
-            runtime.metric("previewReferenceEncodeMs", referenceEncodeMs);
         }
         runtime.output(tilesX, tilesY, "selection", totalTiles - noCandidateCount, noCandidateCount);
         runtime.metric("totalMs", Ms(Clock::now() - tStart).count());

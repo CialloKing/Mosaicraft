@@ -608,7 +608,7 @@ std::vector<ApiEndpointMetadata> apiEndpointMetadata()
                      ApiOperation::GetPreview, ApiRequestShape::JobId, {"id"}, {"id"}),
             endpoint("DELETE", "/api/mosaic/preview/{id}", "cancel or release interactive selection", "preview",
                      ApiOperation::ClosePreview, ApiRequestShape::JobId, {"id"}, {"id"}, true),
-            endpoint("GET", "/api/mosaic/preview/{id}/image/{asset}", "read a library thumbnail or target reference",
+            endpoint("GET", "/api/mosaic/preview/{id}/image/{asset}", "read an original-size library image or target reference",
                      "preview", ApiOperation::GetPreviewImage, ApiRequestShape::JobArtifact, {"id", "asset"},
                      {"id", "asset"}),
             endpoint("GET", "/api/mosaic/preview/{id}/recommendations", "read the highest-ranked images for one tile",
