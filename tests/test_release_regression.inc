@@ -123,17 +123,25 @@ TEST_CASE("smart crop isolates only a repeated input failure with a healthy sess
         ++attempts;
         throw SmartCropError("smart_crop_cuda_inference", "input too large", SmartCropCudaFault::OutOfMemory);
     };
-    const auto probe = [&]() { ++probes; };
+    const auto probe = [&]()
+    {
+        ++probes;
+    };
+    CHECK_FALSE(SmartCropError("smart_crop_model", "bad graph").canRetryImage());
+    CHECK_FALSE(SmartCropError("smart_crop_cuda_inference", "lost context", SmartCropCudaFault::RestartRequired).canRetryImage());
     CHECK_THROWS_WITH(recovery.run(fail, probe), "smart_crop_cuda_inference: input too large");
     CHECK(attempts == 2);
     CHECK(probes == 2);
     CHECK_THROWS_WITH(recovery.run(fail, probe, true), "smart_crop_cuda_inference: input too large");
     CHECK_THROWS_AS(recovery.run(fail, probe), SmartCropError);
-    recovery.run([](bool) { return SmartCropAnalysis{}; }, probe);
-    CHECK_THROWS_AS(recovery.run(fail, []()
+    recovery.run([](bool)
+    {
+        return SmartCropAnalysis{};
+    }, probe);
+    CHECK_THROWS_WITH(recovery.run(fail, []()
     {
         throw SmartCropError("smart_crop_model", "probe failed");
-    }, true), SmartCropError);
+    }, true), "probe failed");
 
     if (smartCropAvailable())
     {

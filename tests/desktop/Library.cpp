@@ -432,8 +432,15 @@ int DesktopSmokeWindow::library()
         return 1;
     }
     damaged.close();
-    if (!require(waitForWork([&] { syncLibrary(); }) && activeLibrary() != firstLibrary && QFileInfo(activeLibrary()).isFile() &&
-                 QFileInfo(firstLibrary).isFile() && libraryUi->libraryFeedback->text().contains("1") &&
+    const bool synced = waitForWork([&]
+    {
+        syncLibrary();
+    });
+    const auto feedback = libraryUi->libraryFeedback->text();
+    if (!require(synced && activeLibrary() != firstLibrary && QFileInfo(activeLibrary()).isFile() &&
+                 QFileInfo(firstLibrary).isFile() &&
+                 feedback.contains(QCoreApplication::translate("MainWindow", "已跳过 %L1 张图片，详情见日志。").arg(1)) &&
+                 feedback.contains(QCoreApplication::translate("MainWindow", "来源有变动或未全部处理，请再次同步。")) &&
                  QFile::remove(badImage), "partial sync publishes valid images, reports skips and retains the last complete library"))
     {
         return 1;
