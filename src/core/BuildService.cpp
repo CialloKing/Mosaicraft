@@ -513,7 +513,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
     struct NormItem
     {
         cv::Mat img;
-        std::string outPath;
+        size_t index;
     };
     std::queue<NormItem> normQueue;
     std::mutex queueMtx;
@@ -548,6 +548,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
     FeatureExtractor extractor;
     compute::Device portableDevice;
     bool portableRequested = false;
+    const bool autoFeatures = request.backend == BackendPolicy::Auto && request.device == "auto";
     const bool autoVulkan = compute::automaticVulkan(request.backend, request.device);
     if (autoVulkan || request.backend == BackendPolicy::Vulkan ||
         request.backend == BackendPolicy::Metal || request.device != "auto")
@@ -720,6 +721,8 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
                     std::set<std::string> pendingHashes;
                     std::vector<cv::Mat> imgs;
                     imgs.reserve(gpuBatch);
+                    std::vector<size_t> sourceIndices;
+                    sourceIndices.reserve(gpuBatch);
                     std::vector<ImageRecord> recs;
                     recs.reserve(gpuBatch);
                     auto flush = [&]()
@@ -742,44 +745,45 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
 #endif
                         if (done != static_cast<int>(imgs.size()))
                         {
-                            if (request.backend == BackendPolicy::Cuda)
+                            if (!autoFeatures)
                             {
                                 throw std::runtime_error("required CUDA feature extraction did not complete");
                             }
                             runtime.emit("warning", "cuda_features_fallback",
                                          "CUDA extraction incomplete; completing features on CPU");
                             runtime.backends("cpu", "none", "CUDA extraction incomplete");
+                            runtime.computeIdentity("cpu", "compatible", "cpu-v6");
                         }
-                        if (done <= 0)
+                        for (size_t bi = static_cast<size_t>(std::max(0, done)); bi < imgs.size(); ++bi)
                         {
-                            for (size_t bi = 0; bi < imgs.size(); ++bi)
+                            try
                             {
                                 extractor.compute(imgs[bi], recs[bi], &textures[bi]);
                             }
-                        }
-                        else if (done != static_cast<int>(imgs.size()))
-                        {
-                            for (size_t bi = static_cast<size_t>(std::max(0, done)); bi < imgs.size(); ++bi)
+                            catch (const std::exception &error)
                             {
-                                extractor.compute(imgs[bi], recs[bi], &textures[bi]);
+                                // Both the journal and the SQL writer ignore records with no destination.
+                                recs[bi].filePath.clear();
+                                runtime.emit("warning", "source_skipped", error.what(), "inputDir", files[sourceIndices[bi]]);
                             }
                         }
                         // 特征进度按输入计，重复或无效素材也会在本阶段处理完。
                         runtime.advance("features", gpuDone.load() + imgs.size() + skipped, files.size(), "images");
+                        std::vector<ImageRecord *> batch;
+                        for (auto &record : recs)
+                        {
+                            if (!record.filePath.empty())
+                            {
+                                batch.push_back(&record);
+                            }
+                        }
+                        if (!batch.empty())
                         {
                             BenchmarkTimer timer(profile ? &profile->transaction : nullptr);
                             if (!db.beginImmediateTransaction())
                             {
                                 runtime.fail("library_write_failed", "cannot begin build transaction", "dbPath", dbPath);
                                 throw std::runtime_error("cannot begin build transaction");
-                            }
-                            std::vector<ImageRecord *> batch;
-                            for (auto &record : recs)
-                            {
-                                if (!record.filePath.empty())
-                                {
-                                    batch.push_back(&record);
-                                }
                             }
                             if (!publishBatch(batch))
                             {
@@ -819,6 +823,8 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
                         }
                         imgs.clear();
                         recs.clear();
+                        sourceIndices.clear();
+                        pendingHashes.clear();
                     };
                     while (true)
                     {
@@ -862,6 +868,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
                         {
                             budget.lock();
                         }
+                        const auto &outPath = outPaths[item.index];
                         std::string hash = pixelHash(item.img);
                         if (isDuplicate(hash, pendingHashes))
                         {
@@ -869,38 +876,35 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
                             if (!inputIsOutput)
                             {
                                 std::error_code removeEc;
-                                fs::remove(u8path(item.outPath), removeEc);
+                                fs::remove(u8path(outPath), removeEc);
                             }
                             skipped++;
                             continue;
                         }
                         ImageRecord rec;
-                        rec.filePath = item.outPath;
+                        rec.filePath = outPath;
                         rec.fileHash = hash;
                         rec.srcWidth = item.img.cols;
                         rec.srcHeight = item.img.rows;
                         rec.aspectRatio = (rec.srcHeight > 0) ? (double)rec.srcWidth / rec.srcHeight : 0.0;
                         std::error_code sizeEc;
-                        rec.fileSize = static_cast<int64_t>(fs::file_size(u8path(item.outPath), sizeEc));
+                        rec.fileSize = static_cast<int64_t>(fs::file_size(u8path(outPath), sizeEc));
                         if (sizeEc)
                         {
-                            {
-                                std::ostringstream detail;
-                                detail << "cannot stat output file: " << item.outPath << " (" << sizeEc.message()
-                                       << ")";
-                                runtime.emit("warning", "source_skipped", detail.str());
-                            }
+                            runtime.emit("warning", "source_skipped", "cannot stat output file: " + sizeEc.message(),
+                                         "inputDir", files[item.index]);
                             skipped++;
                             continue;
                         }
-                        std::string ext = pathToUtf8(u8path(item.outPath).extension());
+                        std::string ext = pathToUtf8(u8path(outPath).extension());
                         if (!ext.empty() && ext[0] == '.')
                         {
                             ext = ext.substr(1);
                         }
                         rec.format = ext;
                         imgs.push_back(item.img);
-                        recs.push_back(rec);
+                        recs.push_back(std::move(rec));
+                        sourceIndices.push_back(item.index);
                         // 特征文件不跟随数字编号，追加重排也不会覆盖其他图片的特征。
                         if (imgs.size() >= gpuBatch)
                         {
@@ -948,7 +952,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
                     {
                         break;
                     }
-                    normQueue.push({std::move(result), outPaths[index]});
+                    normQueue.push({std::move(result), index});
                     lock.unlock();
                     queueCV.notify_one();
                 }
@@ -972,7 +976,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
                     waitForQueueSpace(lock, nullptr);
                     if (!normPhaseDone.load())
                     {
-                        normQueue.push({std::move(pixels), outPaths[index]});
+                        normQueue.push({std::move(pixels), index});
                         queueCV.notify_one();
                     }
                 }, [&]()
@@ -1038,11 +1042,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
                 }
                 if (image.empty())
                 {
-                    {
-                        std::ostringstream detail;
-                        detail << "cannot decode library image: " << files[i];
-                        runtime.emit("warning", "source_skipped", detail.str());
-                    }
+                    runtime.emit("warning", "source_skipped", "cannot decode library image", "inputDir", files[i]);
                     continue;
                 }
                 if (image.size() != requestedSize)
@@ -1057,7 +1057,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
                 {
                     break;
                 }
-                normQueue.push({std::move(image), files[i]});
+                normQueue.push({std::move(image), i});
                 lock.unlock();
                 queueCV.notify_one();
             }
@@ -1147,7 +1147,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
         // 正式对照只证明新建 CPU 图库获益；追加及其他后端保持原先的哈希位置。
         const bool producerHash = MOSAICRAFT_TRIAL_BUILD_HASH && !request.appendMode &&
                                   !inputIsOutput && !compatibleRequested && !portableRequested;
-        const bool compatibleReady = portableReady || (compatibleRequested &&
+        bool compatibleReady = portableReady || (compatibleRequested &&
             compatible.prepare(request.normalizeWidth, request.normalizeHeight, static_cast<int>(batchLimit),
                                pixelBudget, true));
         if (compatibleReady)
@@ -1159,12 +1159,13 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
                   << " MiB buffer budget)" << std::endl;
         if (compatibleRequested && !compatibleReady)
         {
-            if (request.backend == BackendPolicy::Cuda)
+            if (!autoFeatures)
             {
                 return runtimeFailure(runtime, 4, "required CUDA feature resources unavailable", "cuda_required");
             }
             runtime.emit("warning", "cuda_resource_fallback",
                          "Generic CUDA resources unavailable; using CPU before extraction.");
+            runtime.computeIdentity("cpu", "compatible", "cpu-v6");
             std::cout << "  Generic CUDA resources unavailable; using CPU before extraction." << std::endl;
         }
         runtime.backends(portableReady ? backendName(portableDevice.backend) : compatibleReady ? "compatible_cuda" : "cpu", "none");
@@ -1412,7 +1413,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
                             {
                                 std::ostringstream detail;
                                 detail << "cannot remove duplicate output file: " << outPath;
-                                runtime.emit("warning", "source_skipped", detail.str());
+                                runtime.emit("warning", "duplicate_cleanup_failed", detail.str(), "inputDir", files[first + i]);
                             }
                         }
                     }
@@ -1428,6 +1429,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
                 record.fileSize = static_cast<int64_t>(fs::file_size(u8path(outPath), sizeError));
                 if (sizeError)
                 {
+                    errors[i] = "cannot stat output file: " + sizeError.message();
                     images[i].release();
                     record.filePath.clear();
                     ++skipped;
@@ -1474,8 +1476,17 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
                 }
                 catch (const std::exception &error)
                 {
-                    // CUDA 运行期失败中止本批；此时尚未开始数据库事务。
-                    return runtimeFailure(runtime, 4, error.what(), portableReady ? "gpu_execution_failed" : "cuda_execution_failed", "");
+                    if (!autoFeatures)
+                    {
+                        return runtimeFailure(runtime, 4, error.what(), portableReady ? "gpu_execution_failed" : "cuda_execution_failed", "");
+                    }
+                    // GPU work has drained and no transaction has begun. Recompute the whole batch,
+                    // including any partially filled statistics, and stay on CPU for later batches.
+                    useCompatible = compatibleReady = false;
+                    runtime.emit("warning", portableReady ? "vulkan_features_fallback" : "cuda_features_fallback",
+                                 std::string(error.what()) + "; recomputing features on CPU", "backend");
+                    runtime.backends("cpu", "none", error.what());
+                    runtime.computeIdentity("cpu", "compatible", "cpu-v6");
                 }
             }
             workers.run(count,
@@ -1517,11 +1528,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
             {
                 if (!errors[i].empty())
                 {
-                    {
-                        std::ostringstream detail;
-                        detail << "feature extraction skipped " << outPaths[first + i] << ": " << errors[i];
-                        runtime.emit("warning", "source_skipped", detail.str());
-                    }
+                    runtime.emit("warning", "source_skipped", errors[i], "inputDir", files[first + i]);
                 }
                 if (!records[i].filePath.empty() && !ready[i])
                 {
@@ -1576,7 +1583,6 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
             }
         }
         std::cout << std::endl;
-        runtime.backends(portableReady ? backendName(portableDevice.backend) : compatibleReady ? "compatible_cuda" : "cpu", "none");
         if (portableReady)
         {
             const auto timings = portableFeatures.timings();
