@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Mosaicraft 命令生成器</title>
+<title>生成马赛克 · Mosaicraft</title>
 <style>
 :root {
   color-scheme: dark;
@@ -31,17 +31,8 @@
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 input, progress { accent-color: var(--accent); }
 body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--fg); min-height: 100vh; line-height: 1.5; }
-header { background: var(--panel); padding: 20px 36px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 14px; }
-header h1 { font-size: 1.3rem; color: var(--accent); font-weight: 700; }
-header span { color: var(--warning); font-size: 0.8rem; background: rgba(147,117,98,0.14); border: 1px solid var(--warm); padding: 3px 10px; border-radius: 20px; }
-.tabs { display: flex; background: var(--panel); border-bottom: 1px solid var(--border); padding: 0 28px; gap: 2px; overflow-x: auto; overflow-y: hidden; }
-.tab { padding: 11px 18px; cursor: pointer; color: var(--fg2); border: none; background: none; font-size: 0.88rem; transition: .15s; border-radius: 6px 6px 0 0; position: relative; top: 1px; flex-shrink: 0; }
-.tab:hover { color: var(--fg); }
-.tab.active { color: var(--accent); background: var(--bg); border: 1px solid var(--border); border-bottom-color: var(--bg); }
-main { max-width: 920px; margin: 28px auto; padding: 0 20px; }
 .panel { display: none; }
 .panel.active { display: block; }
-main:has(#panel-preview.active) { max-width: 1660px; }
 .preview-workspace { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
 #interactive-preview, .preview-picker { min-width: 0; }
 .preview-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -203,7 +194,6 @@ main:has(#panel-preview.active) { max-width: 1660px; }
   max-height: 200px;
   overflow: auto;
 }
-footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72rem; }
 
 .task-section { margin-top: 20px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 18px; }
 .task-section h2 { font-size: 1rem; margin-bottom: 10px; }
@@ -379,9 +369,6 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
 .help-page [id] { scroll-margin-top: 18px; }
 .help-page :target { outline: 1px solid var(--accent); outline-offset: 6px; border-radius: 4px; }
 @media (max-width: 600px) {
-  header { padding: 16px; flex-wrap: wrap; }
-  .tabs { padding: 0 12px; }
-  .tab { padding: 10px 12px; }
   .help-page .card { padding: 16px; }
   .help-table { min-width: 0; }
   .help-table thead { display: none; }
@@ -389,27 +376,48 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
   .help-table td { display: block; padding: 4px 0; border: 0; }
   .help-table td:first-child { width: auto; color: var(--accent2); font-weight: 600; }
 }
+@workspaceCss@
 </style>
 </head>
 <body>
-<header>
-  <h1>🧩 Mosaicraft</h1>
-  <span id="version-badge">命令生成器 v@softwareVersion@</span>
-</header>
-<nav class="tabs" id="tabs" aria-label="功能导航">
-  <button class="tab active" data-cmd="mosaic" aria-current="page">🎨 生成马赛克</button>
-  <button class="tab" data-cmd="preview">预览</button>
-  <button class="tab" data-cmd="project">📁 便携工程</button>
-  <button class="tab" data-cmd="build">📦 建库</button>
-  <button class="tab" data-cmd="inspect">🔍 查询</button>
-  <button class="tab" data-cmd="dbstats">📊 图库报告</button>
-  <button class="tab" data-cmd="dbstitch">图库拼接</button>
-  <button class="tab" data-cmd="dbpurge">🧹 清理</button>
-  <button class="tab" data-cmd="dbusage">📋 使用记录</button>
-  <button class="tab" data-cmd="help">📖 使用帮助</button>
-</nav>
+@workspaceSvg@
+<aside class="sidebar">
+  <div class="brand">
+    <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+      <path fill="var(--accent)" d="M0 0h9v9H0zM0 11h9v9H0zM0 22h9v8H0zM22 11h8v9h-8z"/>
+      <path fill="var(--accent2)" d="M11 0h9v9h-9zM22 0h8v9h-8z"/>
+      <path fill="var(--hover)" d="M11 11h9v9h-9zM11 22h9v8h-9z"/>
+    </svg>
+    Mosaicraft
+    <button id="menu-toggle" aria-controls="tabs" aria-expanded="false" aria-label="功能导航" title="功能导航"><svg class="icon"><use href="#i-menu"/></svg></button>
+  </div>
+  <nav class="tabs" id="tabs" aria-label="功能导航">
+    <div class="nav-label">创作</div>
+    <button class="tab active" data-cmd="mosaic" aria-current="page"><svg class="icon"><use href="#i-grid-2x2"/></svg>生成马赛克</button>
+    <button class="tab" data-cmd="preview"><svg class="icon"><use href="#i-scan-eye"/></svg>预览与选图</button>
+    <button class="tab" data-cmd="project"><svg class="icon"><use href="#i-folder-open"/></svg>便携工程</button>
+    <div class="nav-label">图库管理</div>
+    <button class="tab" data-cmd="build"><svg class="icon"><use href="#i-folder-plus"/></svg>建库</button>
+    <button class="tab" data-cmd="inspect"><svg class="icon"><use href="#i-search"/></svg>查询</button>
+    <button class="tab" data-cmd="dbstats"><svg class="icon"><use href="#i-chart-column"/></svg>图库报告</button>
+    <button class="tab" data-cmd="dbstitch"><svg class="icon"><use href="#i-layout-grid"/></svg>图库拼接</button>
+    <button class="tab" data-cmd="dbusage"><svg class="icon"><use href="#i-history"/></svg>使用记录</button>
+    <button class="tab" data-cmd="dbpurge"><svg class="icon"><use href="#i-trash-2"/></svg>清理</button>
+    <div class="nav-end">
+      <button class="tab" data-cmd="help"><svg class="icon"><use href="#i-circle-help"/></svg>使用帮助</button>
+      <div class="service"><span id="service-state" role="status">连接中</span><span id="version-badge">v@softwareVersion@</span></div>
+    </div>
+  </nav>
+</aside>
 <main>
-<p class="hint" id="working-directory">相对路径以服务启动目录为准。</p>
+<header class="workspace-heading">
+  <h1 id="page-title" tabindex="-1">生成马赛克</h1>
+  <div class="workspace-tools">
+    <button type="button" id="command-link" class="tool" aria-controls="command-area"><svg class="icon"><use href="#i-terminal"/></svg>查看命令</button>
+    <a id="tasks-link" class="tool" href="#task-section" hidden><svg class="icon"><use href="#i-list-checks"/></svg>任务与结果<span id="task-count" hidden></span></a>
+  </div>
+  <div class="directory"><svg class="icon"><use href="#i-folder"/></svg><span id="working-directory">相对路径以服务启动目录为准。</span></div>
+</header>
 
 <!-- ============ MOSAIC ============ -->
 <div class="panel active" id="panel-mosaic">
@@ -637,14 +645,14 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
 <!-- ============ BUILD ============ -->
 <div class="panel" id="panel-build">
   <div class="card">
-    <h3>📂 必需路径</h3>
+    <h3>素材与图库</h3>
     <div class="row">
       <div class="field field-full"><label>图片目录（必填位置参数）</label><div class="path-field"><input type="text" id="b-input" placeholder="粘贴文件夹路径，如 D:\photos"><button type="button" class="btn btn-secondary" data-browse-path="b-input" aria-label="浏览素材目录" hidden>浏览</button></div></div>
       <div class="field field-full"><label>图库 / 输出目录（默认 ./library）</label><input type="text" id="b-output" placeholder="粘贴目录路径，如 D:\mylib"><p class="hint">新建与归一化使用 --output；追加使用 --library，并继承该目录的图库规格。</p></div>
     </div>
   </div>
   <div class="card">
-    <h3>⚙️ 选项</h3>
+    <h3>建库设置</h3>
     <div class="row">
       <div class="field"><label>归一化尺寸 --size</label><input type="text" id="b-normsize" value="180x320" placeholder="180x320"><span class="hint">按宽x高填写，单轴 1～8192。</span><a class="help-link" href="#help-cuda-templates" data-open-help="help-cuda-templates">查看 CUDA 模板尺寸</a></div>
       <div class="field"><label>操作</label><select id="b-mode"><option value="build">新建图库</option><option value="add">追加素材</option><option value="normalize">仅归一化</option></select></div>
@@ -695,7 +703,7 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
 <!-- ============ INSPECT ============ -->
 <div class="panel" id="panel-inspect">
   <div class="card">
-    <h3>📂 查询参数</h3>
+    <h3>查询参数</h3>
     <div class="row">
       <div class="field field-full"><label>图片路径（必填位置参数）</label><input type="text" id="i-input" placeholder="粘贴图片路径"></div>
       <div class="field field-full"><label>图库 --library（默认 ./library/mosaicraft.db）</label><input type="text" id="i-db" placeholder="粘贴目录或.db文件路径"></div>
@@ -1051,7 +1059,7 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
 
 
 <section class="task-section" id="task-section" aria-label="任务与结果" hidden>
-  <h2>任务与结果</h2>
+  <h2>任务与结果<a class="tool" href="#page-title"><svg class="icon"><use href="#i-arrow-up"/></svg>返回顶部</a></h2>
   <div id="task-connection" role="status" aria-live="polite">正在连接…</div>
   <div id="task-note" role="status" aria-live="polite"></div>
   <div class="btns">
@@ -1083,7 +1091,6 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
 </section>
 
 </main>
-<footer>💡 在文件管理器使用“复制文件地址 / 复制为路径”，再粘贴到输入框；外层双引号会自动去除。</footer>
 
 <dialog class="ui-dialog path-dialog" id="local-path-dialog" aria-labelledby="local-path-heading">
   <h2 id="local-path-heading">浏览本地路径</h2>
@@ -1108,7 +1115,16 @@ footer { text-align: center; color: var(--fg2); padding: 20px; font-size: 0.72re
 
 <script>
 @commandShellUiScript@
-// Tab switching
+const menuToggle = document.getElementById('menu-toggle');
+menuToggle.addEventListener('click', () => {
+  menuToggle.setAttribute('aria-expanded', menuToggle.getAttribute('aria-expanded') !== 'true');
+});
+document.getElementById('command-link').addEventListener('click', () => {
+  const panel = document.getElementById('command-area');
+  panel.open = true;
+  panel.querySelector('summary').focus({preventScroll:true});
+  panel.scrollIntoView({block:'start'});
+});
 document.querySelectorAll('.tab').forEach(t => {
   t.addEventListener('click', () => {
     document.querySelectorAll('.tab').forEach(x => {
@@ -1119,21 +1135,28 @@ document.querySelectorAll('.tab').forEach(t => {
     t.classList.add('active');
     t.setAttribute('aria-current', 'page');
     document.getElementById('panel-' + t.dataset.cmd).classList.add('active');
+    menuToggle.setAttribute('aria-expanded', 'false');
+    const title = document.getElementById('page-title');
+    title.textContent = t.textContent;
+    document.title = title.textContent + ' · Mosaicraft';
     generateCommand();
+    if (!restoringDraft) {
+      if (menuToggle.offsetWidth) title.focus({preventScroll:true});
+      window.scrollTo(0, 0);
+    }
   });
 });
 
-function openTab(command, scroll = true) {
+function openTab(command) {
   const tab = Array.from(document.querySelectorAll('.tab')).find(item => item.dataset.cmd === command);
   if (!tab) return;
   tab.click();
-  if (scroll) document.getElementById('panel-' + command).scrollIntoView({block:'start'});
 }
 
 document.addEventListener('click', event => {
   const shortcut = event.target.closest && event.target.closest('[data-open-tab], [data-open-help]');
   if (!shortcut) return;
-  openTab(shortcut.dataset.openTab || 'help', !!shortcut.dataset.openTab);
+  openTab(shortcut.dataset.openTab || 'help');
   if (shortcut.hasAttribute('data-start-preview')) interactivePreview.start();
   if (shortcut.dataset.openHelp) {
     const section = document.getElementById(shortcut.dataset.openHelp);
@@ -1168,6 +1191,7 @@ function generateCommand() {
   const hasForm = tab !== 'help' && tab !== 'preview' && tab !== 'dbstitch';
   const area = document.getElementById('command-area');
   area.hidden = !hasForm;
+  document.getElementById('command-link').hidden = !hasForm;
   const mosaic = tab === 'mosaic';
   const actions = document.getElementById(mosaic ? 'mosaic-actions' : 'other-actions');
   const run = document.getElementById('btn-run');
@@ -1376,7 +1400,7 @@ async function checkServer() {
       if (!api || !api.structured) throw new Error('structured API unavailable');
       apiInfo = api;
       const badge = document.getElementById('version-badge');
-      if (badge && serviceInfo.version) badge.textContent = 'Mosaicraft v' + serviceInfo.version;
+      if (badge && serviceInfo.version) badge.textContent = 'v' + serviceInfo.version;
       const major = Number(api.contractMajorVersion || 0);
       if (major !== SUPPORTED_API_MAJOR || api.stable !== true) {
         serverAvailable = false;
@@ -1412,7 +1436,7 @@ async function checkServer() {
       document.getElementById('btn-cancel-job').style.display = '';
       document.getElementById('btn-clear-jobs').style.display = '';
       document.getElementById('run-status').style.display = '';
-      document.getElementById('run-status').textContent = '本地服务已连接，可以提交任务。';
+      document.getElementById('run-status').textContent = '';
       startTaskMonitor();
       generateCommand();
       return;
@@ -2257,6 +2281,11 @@ function hasFeature(name) {
 }
 function updateRunButton() {
   localPathBrowser.update();
+  const state = document.getElementById('service-state');
+  const label = serverAvailable ? '服务已连接' : location.protocol === 'file:' ? '独立模式' : '服务未连接';
+  if (state.textContent !== label) state.textContent = label;
+  state.classList.toggle('connected', serverAvailable);
+  document.getElementById('tasks-link').hidden = document.getElementById('task-section').hidden;
   libraryStitch.update();
   document.getElementById('s-neutral-chroma').disabled = !serverAvailable || !apiEndpoints.some(endpoint =>
     endpoint.operation === 'databaseStats' && endpoint.queryKeys?.includes('neutralChroma'));
@@ -2309,7 +2338,7 @@ function startTaskMonitor() {
   applySession(serviceInfo && serviceInfo.runtime && serviceInfo.runtime.sessionId);
   const cwd = serviceInfo && serviceInfo.runtime && serviceInfo.runtime.workingDirectory;
   document.getElementById('working-directory').textContent = cwd
-    ? '相对路径以服务工作目录为准：' + cwd : '此服务未提供工作目录；相对路径以服务启动目录为准。';
+    ? cwd : '相对路径以服务启动目录为准。';
   scheduleTaskRefresh(0);
 }
 function scheduleTaskRefresh(delay) {
@@ -2331,7 +2360,7 @@ async function refreshTasks() {
       serviceInfo = discovery.info;
       applySession(list.sessionId);
       const cwd = serviceInfo.runtime && serviceInfo.runtime.workingDirectory;
-      document.getElementById('working-directory').textContent = '相对路径以服务工作目录为准：' + (cwd || '未知');
+      document.getElementById('working-directory').textContent = cwd || '相对路径以服务启动目录为准。';
     }
     serverAvailable = true;
     if (restarted || reconnected) interactivePreview.sync(formModel.tab);
@@ -2371,7 +2400,7 @@ async function refreshTasks() {
       }
     }
     renderTaskArea();
-    document.getElementById('task-connection').textContent = '已连接 · 任务和诊断限当前服务会话，保留最近 50 个完成任务。';
+    document.getElementById('task-connection').textContent = list.jobs.length ? '当前会话保留最近 50 个完成任务。' : '当前会话暂无任务。';
     updateRunButton();
   } catch (error) {
     const disconnected = serverAvailable;
@@ -2665,6 +2694,11 @@ function renderTaskDiagnostic(job) {
 function renderTaskArea() {
   const list = document.getElementById('task-list');
   if (!list) return;
+  const count = document.getElementById('task-count');
+  const active = taskStore.jobs.filter(job => ['running', 'queued'].includes(job.state)).length;
+  count.textContent = active ? `${active} 进行中` : taskStore.jobs.length;
+  count.hidden = !taskStore.jobs.length;
+  document.getElementById('task-section').classList.toggle('has-jobs', !!taskStore.jobs.length || !!taskStore.detail);
   list.innerHTML = taskStore.jobs.length ? taskStore.jobs.map(job => '<button class="task-item' + (job.id === taskStore.selectedId ? ' selected' : '') + '" data-job-id="' + escapeAttr(job.id) + '"><strong>' +
     escapeHtml(jobTypeLabel(job.type)) + ' · ' + escapeHtml(job.id) + '</strong><br>' + escapeHtml(({queued:'等待中',running:'运行中',succeeded:'已完成',failed:'失败',canceled:'已取消'})[job.state] || job.state) +
     ' · ' + escapeHtml(renderJobTiming(job)) + (job.progress && job.progress.stage ? ' · ' + escapeHtml(STAGE_LABELS[job.progress.stage] || job.progress.stage) : '') + (job.warningCount ? ' · 警告 ' + Number(job.warningCount) : '') + '</button>').join('') : '<p class="hint">暂无任务。提交后可在这里持续跟踪。</p>';

@@ -1,4 +1,6 @@
 set(_webui_frontend "${CMAKE_CURRENT_SOURCE_DIR}/frontend")
+set(workspaceStyle "${_webui_frontend}/workspace.css")
+set(workspaceIcons "${_webui_frontend}/icons.svg")
 set(commandShellScript "${_webui_frontend}/command-shell.js")
 set(previewScript "${_webui_frontend}/preview.js")
 set(previewPickerScript "${_webui_frontend}/preview-picker.js")
@@ -11,9 +13,12 @@ set(taskMetricsScript "${_webui_frontend}/task-metrics.js")
 set(comparisonScript "${_webui_frontend}/comparison.js")
 set(localPathScript "${_webui_frontend}/local-path-browser.js")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${workspaceStyle}" "${workspaceIcons}"
     "${commandShellScript}" "${previewScript}" "${previewPickerScript}" "${resultAnalysisScript}"
     "${outputPlanningScript}" "${libraryVisualsScript}" "${libraryStitchScript}" "${previewInsightsScript}" "${taskMetricsScript}"
     "${comparisonScript}" "${localPathScript}")
+file(READ "${workspaceStyle}" workspaceCss)
+file(READ "${workspaceIcons}" workspaceSvg)
 file(READ "${commandShellScript}" commandShellUiScript)
 file(READ "${previewScript}" interactivePreviewScript)
 file(READ "${previewPickerScript}" interactivePreviewPickerScript)

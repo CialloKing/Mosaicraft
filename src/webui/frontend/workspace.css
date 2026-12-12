@@ -1,0 +1,79 @@
+/* The application chrome is shared by the connected UI and the offline command builder. */
+body { --rail: 210px; --gutter: clamp(20px, 3vw, 48px); padding-left: var(--rail); }
+button, input, select { font-family: inherit; }
+.icon { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; pointer-events: none; }
+.sidebar { position: fixed; inset: 0 auto 0 0; display: flex; flex-direction: column; width: var(--rail);
+  padding: 0 14px; background: var(--panel); border-right: 1px solid var(--border); z-index: 5; }
+.brand { display: flex; align-items: center; gap: 11px; padding: 26px 10px 8px; font-weight: 700; font-size: 1.26rem; }
+#menu-toggle { display: none; }
+.tabs { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; flex: 1; }
+.nav-label { margin: 23px 14px 6px; color: var(--fg2); font-size: .75rem; }
+.tab, .tool, #menu-toggle { border: none; background: transparent; color: var(--fg2); border-radius: 6px; cursor: pointer; }
+.tab { display: flex; align-items: center; gap: 13px; width: 100%; padding: 11px 14px; font-size: .9rem; line-height: 1.45; }
+.tab:hover, .tool:hover, #menu-toggle:hover { color: var(--fg); background: var(--drop-highlight); }
+.tab.active { background: var(--indigo); color: var(--fg); font-weight: 600; }
+.tab.active .icon { color: var(--accent2); }
+.nav-end { margin-top: auto; padding-top: 18px; }
+.service { display: flex; gap: 6px; align-items: center; justify-content: space-between; color: var(--fg2);
+  font-size: .75rem; border-top: 1px solid var(--border); margin-top: 12px; padding: 18px 9px; }
+#service-state::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 7px; background: var(--warning); }
+#service-state.connected::before { background: var(--accent); }
+main { max-width: 1280px; margin: auto; padding: 28px var(--gutter) 48px; overflow-wrap: anywhere; }
+main:has(#panel-preview.active, #panel-dbstitch.active) { max-width: 1660px; }
+.workspace-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 24px; }
+#page-title { font-size: 1.55rem; font-weight: 650; scroll-margin-top: 32px; }
+.workspace-tools { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.tool { display: inline-flex; align-items: center; gap: 7px; font-size: .82rem; text-decoration: none; padding: 7px 10px; line-height: 1.5; }
+.tool .icon { width: 16px; height: 16px; }
+#tasks-link { background: var(--panel); border: 1px solid var(--border); color: var(--fg); }
+#tasks-link:hover { border-color: var(--accent); }
+#task-count { color: var(--accent2); font-variant-numeric: tabular-nums; }
+.directory { display: flex; align-items: center; gap: 7px; width: 100%; color: var(--fg2); font-size: .8rem; }
+.directory .icon { width: 15px; height: 15px; }
+#working-directory { user-select: all; }
+.hint, .field .hint, .field small { font-size: .78rem; line-height: 1.65; color: var(--fg2); }
+.field .hint:not(:empty) { margin-top: 6px; }
+.field input, .field select { min-width: 0; max-width: 100%; border-color: var(--border); line-height: 1.5; }
+.field input:hover, .field select:hover { border-color: var(--input-border); }
+.field label { color: var(--fg); font-size: .83rem; margin-bottom: 6px; }
+.field :disabled { color: var(--fg2); opacity: .6; }
+.row { gap: 16px; margin-bottom: 16px; }
+.card, .output-area, #task-section { border-radius: 8px; }
+.panel > .card, .help-page > .card, #command-area, #task-section { padding: 20px 0; margin: 0; border: 0;
+  border-radius: 0; border-top: 1px solid var(--border); background: transparent; }
+.card h3 { color: var(--fg); font-size: 1rem; padding: 0; border: none; }
+#task-section, #command-area { scroll-margin-top: 20px; }
+#task-section > h2 { display: flex; align-items: center; justify-content: space-between; }
+#task-section:not(.has-jobs) > :is(.btns, .task-layout) { display: none; }
+#task-section:not(.has-jobs) #task-connection { color: var(--fg2); }
+#task-section > .btns .btn { font-size: .8rem; padding: 8px 12px; }
+#other-run { margin-bottom: 20px; }
+#other-run:has(#btn-run[style*="display: none"]) .btns { margin: 0; }
+#run-status:empty { display: none !important; }
+@media (max-width: 900px) {
+  body { padding-left: 0; }
+  .sidebar { position: relative; width: auto; padding: 0 var(--gutter); border: 0; border-bottom: 1px solid var(--border); }
+  .brand { padding: 10px 0; font-size: 1.08rem; }
+  .brand > svg { width: 24px; height: 24px; }
+  #menu-toggle { display: inline-flex; margin-left: auto; padding: 10px; }
+  .tabs { display: none; }
+  .sidebar:has([aria-expanded="true"]) .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding-bottom: 10px; }
+  .nav-label, .nav-end { grid-column: 1 / -1; margin: 6px 0; padding: 0; }
+  .nav-end { display: flex; align-items: center; flex-wrap: wrap; }
+  .nav-end .tab { width: auto; }
+  .service { margin: 0 0 0 auto; padding: 10px 0; border: 0; gap: 12px; }
+  .tab { padding: 10px; gap: 9px; }
+  main { padding-top: 18px; }
+  #page-title { scroll-margin-top: 90px; }
+}
+@media (max-width: 600px) {
+  body { --gutter: 16px; }
+  #page-title { font-size: 1.2rem; }
+  .workspace-heading { margin-bottom: 16px; }
+  .workspace-tools { gap: 4px; }
+  .workspace-tools .tool { padding: 7px; font-size: .75rem; gap: 5px; }
+  .field { min-width: min(100%, 145px); }
+  .btn { padding-inline: 14px; }
+  .task-layout { grid-template-columns: minmax(0, 1fr); }
+}
