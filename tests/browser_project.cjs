@@ -22,6 +22,11 @@ async function checkMosaicForm(page, server, target) {
   await page.waitForFunction(() => serverAvailable);
   await page.locator('#m-device option[value="cuda:0"]:not([disabled])').waitFor({state:'attached'});
   await page.locator('#m-input').fill(target);
+  await page.locator('[data-mode="html"]').click();
+  assert(await page.locator('#m-format').isHidden());
+  assert.equal(await page.evaluate(() => readFormPayload('mosaic').outputMode), 'html');
+  await page.locator('[data-mode="image"]').click();
+  assert(await page.locator('#m-format').isVisible());
   const state = await page.evaluate(() => {
     const set = (id, value) => {
       const element = document.getElementById(id);

@@ -957,7 +957,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
 
   <section class="card" id="help-live-preview" aria-labelledby="help-live-preview-title">
     <h3 id="help-live-preview-title">实时预览与手动选图</h3>
-    <p>在生成页填写目标图片和数据库，再点“预览并选图”查看和调整选图。需要随正式结果保存小尺寸 JPEG 时，在生成页的“输出与画面”勾选“生成结果预览”。</p>
+    <p>在生成页填写目标图片和图库，再点“预览并选图”查看和调整选图。需要随正式结果保存小尺寸 JPEG 时，在“画面与编码”勾选“生成结果预览”。</p>
     <div class="help-table-wrap"><table class="help-table">
       <thead><tr><th scope="col">操作</th><th scope="col">作用与使用方式</th></tr></thead><tbody>
         <tr><td>开启 / 关闭预览</td><td>开启后计算当前参数的选图；调整相关参数后等待预览更新。关闭会释放当前预览和手动选图；不需要沿用预览时可关闭后直接生成。</td></tr>
@@ -1227,9 +1227,12 @@ function generateCommand() {
   const mosaic = tab === 'mosaic';
   const actions = document.getElementById(mosaic ? 'mosaic-actions' : 'other-actions');
   const run = document.getElementById('btn-run');
+  const status = document.getElementById('run-status');
+  // A database report can finish after the user has switched back to the generation form.
+  status.hidden = !!status.dataset.command && status.dataset.command !== tab;
   if (run.parentElement !== actions) {
     actions.prepend(run);
-    document.getElementById(mosaic ? 'mosaic-run-status' : 'other-run-status').append(document.getElementById('run-status'));
+    document.getElementById(mosaic ? 'mosaic-run-status' : 'other-run-status').append(status);
   }
   document.getElementById('other-run').hidden = mosaic || !hasForm;
   const validation = document.getElementById('m-form-validation');
@@ -1545,11 +1548,22 @@ async function runResultJob(endpoint, request, type, status) {
   }
 }
 
+function showSubmittedJob(status, job) {
+  const link = document.createElement('a');
+  link.href = '#task-section';
+  link.textContent = '查看任务进度';
+  status.replaceChildren(`已提交 ${job.id} · `, link);
+  taskStore.note = '';
+  setCurrentJob(job.id);
+}
+
 async function runCommand() {
   const tab = document.querySelector('.tab.active').dataset.cmd;
   if (tab === 'help' || tab === 'preview' || tab === 'dbstitch') return;
   const status = document.getElementById('run-status');
   if (submitting) return;
+  status.dataset.command = tab;
+  status.hidden = false;
   status.style.display = '';
   status.textContent = '正在提交任务...';
   submitting = true;
@@ -1569,10 +1583,7 @@ async function runCommand() {
         renderFailure(status, data);
         return;
       }
-      taskStore.note = '';
-      status.textContent = '已提交 ' + data.job.id + '，请在任务与结果中查看进度。';
-      setCurrentJob(data.job.id);
-      await pollJob(data.job.id, status);
+      showSubmittedJob(status, data.job);
       return;
     }
     if (tab === 'project') {
@@ -1584,8 +1595,8 @@ async function runCommand() {
       const data = await postJson(endpoint, payload);
       if (!data.ok) { renderFailure(status, data); return; }
       if (action === 'info') { showProjectInfo(data.project); status.textContent = '工程信息已读取。'; return; }
-      status.textContent = '已提交 ' + data.job.id + '，请在任务与结果中查看。';
-      setCurrentJob(data.job.id); return;
+      showSubmittedJob(status, data.job);
+      return;
     }
     if (tab === 'build') {
       const data = await postJson('/api/jobs/build', payload);
@@ -1594,10 +1605,7 @@ async function runCommand() {
         renderFailure(status, data);
         return;
       }
-      taskStore.note = '';
-      status.textContent = '已提交 ' + data.job.id + '，请在任务与结果中查看进度。';
-      setCurrentJob(data.job.id);
-      await pollJob(data.job.id, status);
+      showSubmittedJob(status, data.job);
       return;
     }
     if (tab === 'dbstats') {
@@ -2447,7 +2455,6 @@ async function refreshTasks() {
     scheduleTaskRefresh(delay);
   }
 }
-async function pollJob(id) { setCurrentJob(id); }
 async function cancelCurrentJob() {
   const job = taskStore.detail;
   if (!job?.canCancel) return;
