@@ -391,6 +391,8 @@ void MainWindow::updateEditorControls()
                                           ? tr("正在生成预览图…") : tr("生成预览图"));
     ui->parameterContent->setEnabled(open && available);
     ui->matchingCard->setEnabled(!portable);
+    ui->seedEdit->setPlaceholderText(portable ? tr("沿用工程种子") : tr("自动生成"));
+    ui->seedEdit->setToolTip(portable ? tr("仅更新导出工程记录的种子，不重新匹配素材。") : QString{});
     ui->advancedMatchingCard->setEnabled(!portable);
     for (QWidget *widget : QList<QWidget *>{ui->targetSizeLabel, ui->targetWidth, ui->targetHeight, ui->targetLock,
                                           ui->targetScale, ui->matchSizeLabel, ui->matchWidth, ui->matchHeight, ui->matchLock})
@@ -912,7 +914,7 @@ void MainWindow::generatePreview()
         return;
     }
     const auto seed = ui->seedEdit->text();
-    if (document.manifest.isEmpty() && !seed.isEmpty() && seed.toULongLong() > 4294967295ULL)
+    if (!ui->seedEdit->hasAcceptableInput() || seed.toULongLong() > 4294967295ULL)
     {
         QMessageBox::warning(this, windowTitle(), tr("随机种子需在 0 到 4294967295 之间。"));
         return;

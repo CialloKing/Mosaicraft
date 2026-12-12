@@ -454,6 +454,15 @@ int DesktopSmokeWindow::exportProject()
         qWarning().noquote() << logOutput->toPlainText();
         return 1;
     }
+    ui->seedEdit->setText("4294967295");
+    const auto projectSeed = buildProjectRequest(documents[activeDocument], portableExport, false).config.seed;
+    ui->seedEdit->clear();
+    if (!require(ui->seedEdit->isEnabled() && projectSeed == UINT32_MAX &&
+                 !buildProjectRequest(documents[activeDocument], portableExport, true).config.seed,
+                 "portable seed can be overridden or inherited without rematching"))
+    {
+        return 1;
+    }
     ui->tileWidth->setValue(260);
     if (!require(waitForWork([&] { generatePreview(); }) && documents[activeDocument].preview &&
                  documents[activeDocument].preview->size() == QSize(2080, 160), "original-size portable preview"))

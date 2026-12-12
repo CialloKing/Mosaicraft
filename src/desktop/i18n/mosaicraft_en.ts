@@ -794,6 +794,14 @@
         <translation>Matching</translation>
     </message>
     <message>
+        <source>沿用工程种子</source>
+        <translation>Use project seed</translation>
+    </message>
+    <message>
+        <source>仅更新导出工程记录的种子，不重新匹配素材。</source>
+        <translation>Only updates the seed recorded in the exported project. Tiles are not rematched.</translation>
+    </message>
+    <message>
         <source>随机种子</source>
         <translation>Random Seed</translation>
     </message>

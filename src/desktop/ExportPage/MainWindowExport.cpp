@@ -268,11 +268,6 @@ mosaicraft::MosaicRequest MainWindow::buildMosaicRequest(const Document &documen
     config.scoreMode = parseScoreMode(ui->scoreMode->currentData().toString().toStdString());
     config.adaptiveWeights = ui->adaptiveWeights->isChecked();
     config.analyze = ui->analyzeExport->isChecked();
-    const auto seed = ui->seedEdit->text();
-    if (!seed.isEmpty())
-    {
-        config.seed = static_cast<uint32_t>(seed.toULongLong());
-    }
     applyExecutionOptions(config, true);
     config.nativeTileW = ui->tileWidth->value();
     config.nativeTileH = ui->tileHeight->value();
@@ -459,7 +454,7 @@ void MainWindow::exportDocument()
         return;
     }
     const auto seed = ui->seedEdit->text();
-    if (document.manifest.isEmpty() && !seed.isEmpty() && seed.toULongLong() > 4294967295ULL)
+    if (!ui->seedEdit->hasAcceptableInput() || seed.toULongLong() > 4294967295ULL)
     {
         QMessageBox::warning(this, windowTitle(), tr("随机种子需在 0 到 4294967295 之间。"));
         return;
@@ -515,6 +510,11 @@ void MainWindow::runExport(const QString &destination)
 
 void MainWindow::applyExecutionOptions(mosaicraft::MosaicEngine::Config &config, bool useDevice) const
 {
+    // An unset seed lets ProjectService inherit the manifest value, including zero.
+    if (!ui->seedEdit->text().isEmpty())
+    {
+        config.seed = ui->seedEdit->text().toUInt();
+    }
     config.threads = qBound(0, settings.value("preferences/threads", 0).toInt(), 256);
     if (useDevice)
     {
