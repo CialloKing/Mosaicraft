@@ -1010,12 +1010,17 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
             const auto processed = completed.load();
             runtime.advance("images", processed, files.size(), "images", true);
             const auto saved = processed - failed.load();
-            if (saved)
+            std::string message = problem.what();
+            if (request.stagedNormalization)
+            {
+                message += "; no outputs published";
+            }
+            else if (saved)
             {
                 runtime.artifact("normalized-partial", "directory", pathToUtf8(output));
+                message += "; " + std::to_string(saved) + " completed outputs kept in " + pathToUtf8(output);
             }
-            return runtimeFailure(runtime, 1, std::string(problem.what()) + "; " + std::to_string(saved) +
-                                  " completed outputs kept in " + pathToUtf8(output), problem.code(), diagnosticField);
+            return runtimeFailure(runtime, 1, message, problem.code(), diagnosticField);
         }
         emitStats();
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)

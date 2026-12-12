@@ -432,8 +432,9 @@ int DesktopSmokeWindow::library()
         return 1;
     }
     damaged.close();
-    if (!require(waitForWork([&] { syncLibrary(); }) && activeLibrary() == firstLibrary && QFileInfo(firstLibrary).isFile() &&
-                 QFile::remove(badImage), "failed managed sync keeps the active generation"))
+    if (!require(waitForWork([&] { syncLibrary(); }) && activeLibrary() != firstLibrary && QFileInfo(activeLibrary()).isFile() &&
+                 QFileInfo(firstLibrary).isFile() && libraryUi->libraryFeedback->text().contains("1") &&
+                 QFile::remove(badImage), "partial sync publishes valid images, reports skips and retains the last complete library"))
     {
         return 1;
     }

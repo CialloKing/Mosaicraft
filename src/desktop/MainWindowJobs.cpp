@@ -262,8 +262,13 @@ quint64 MainWindow::submitTask(DesktopTasks::Work work, DesktopTasks::Completion
         {
             if (id == jobTask || id == editorTask || id == startupTask)
             {
-                appendLog(QStringLiteral("[%1] %2").arg(QString::fromStdString(event.code),
-                                                       QString::fromStdString(event.message)));
+                auto message = QString::fromStdString(event.message);
+                const auto path = QString::fromStdString(event.path);
+                if (!path.isEmpty() && !message.contains(path))
+                {
+                    message += QStringLiteral(" — ") + path;
+                }
+                appendLog(QStringLiteral("[%1] %2").arg(QString::fromStdString(event.code), message));
             }
         }, background, std::move(record));
 }

@@ -1428,8 +1428,24 @@ A local Qt Widgets workspace.</translation>
         <translation>The library passed its integrity check.</translation>
     </message>
     <message>
-        <source>图库已同步。</source>
-        <translation>Library synced.</translation>
+        <source>图库已更新。</source>
+        <translation>Library updated.</translation>
+    </message>
+    <message>
+        <source>已跳过 %L1 张图片，详情见日志。</source>
+        <translation> Skipped %L1 image(s). See the log for details.</translation>
+    </message>
+    <message>
+        <source>来源有变动或未全部处理，请再次同步。</source>
+        <translation> The source changed or some items could not be processed. Sync again.</translation>
+    </message>
+    <message>
+        <source>部分来源无法访问，详情见日志。</source>
+        <translation> Some sources were inaccessible. See the log for details.</translation>
+    </message>
+    <message>
+        <source>图片归一化完成。输出目录为“%1”。</source>
+        <translation>Image normalization complete. Output directory: “%1”.</translation>
     </message>
     <message>
         <source>图库已建成。</source>

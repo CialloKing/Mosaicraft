@@ -31,6 +31,8 @@ struct BuildRequest
     bool resourceMonitor = false;
     bool benchmark = false;
     LibraryEncodingOptions encoding;
+    // Internal publication policy, not a user option: the desktop discards uncommitted output.
+    bool stagedNormalization = false;
 };
 
 class BuildService
