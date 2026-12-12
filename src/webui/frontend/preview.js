@@ -71,7 +71,6 @@ const interactivePreview = (() => {
   const visibleTileWarning = 16000;
   const initialTileHeight = MosaicraftViewport.initialTileHeight;
   const maxTileHeight = MosaicraftViewport.maxTileHeight;
-  const cacheBudget = MosaicraftViewport.cacheBudget;
   const parallelLoads = MosaicraftViewport.parallelLoads;
   const byId = name => document.getElementById('live-preview-' + name);
   setupPreviewSizing(byId('surface'), byId('resize'), byId('reset-size'));
@@ -101,7 +100,7 @@ const interactivePreview = (() => {
   const zoomIn = byId('in');
   const fitButton = byId('fit');
   const selectionBox = byId('selection');
-  const cache = new Map();
+  const cache = new MosaicraftViewport.BitmapCache(MosaicraftViewport.cacheBudget);
   const loading = new Map();
   const failed = new Map();
   let wanted = new Map();
@@ -115,7 +114,6 @@ const interactivePreview = (() => {
   let guideKey = '';
   let showReference = false;
   let paintedOpacity = 0;
-  let cacheBytes = 0;
   let enabled = false;
   let seed = 0;
   let tab = '';
@@ -236,10 +234,8 @@ const interactivePreview = (() => {
     cancelImages();
     clearGuides();
     densityWarning.hidden = true;
-    for (const bitmap of cache.values()) bitmap.close();
-    cache.clear();
+    cache.retain(wanted);
     failed.clear();
-    cacheBytes = 0;
     painted.clear();
     slots = [];
     slotsByAsset.clear();
@@ -553,32 +549,6 @@ const interactivePreview = (() => {
     if (!frame && enabled) frame = requestAnimationFrame(paint);
   }
 
-  function touch(key) {
-    const bitmap = cache.get(key);
-    if (!bitmap) return;
-    cache.delete(key);
-    cache.set(key, bitmap);
-  }
-
-  function addBitmap(key, bitmap) {
-    cache.set(key, bitmap);
-    cacheBytes += bitmap.width * bitmap.height * 4;
-  }
-
-  function trimCache(referenceKey) {
-    // 画布已保留绘制结果。先回收离屏位图；同屏超出预算时也不必钉住整座图库。
-    for (const offscreenOnly of [true, false]) {
-      if (cacheBytes <= cacheBudget) return;
-      for (const [oldKey, old] of cache) {
-        if (cacheBytes <= cacheBudget) return;
-        if (oldKey === referenceKey || (offscreenOnly && wanted.has(oldKey))) continue;
-        cache.delete(oldKey);
-        cacheBytes -= old.width * old.height * 4;
-        old.close();
-      }
-    }
-  }
-
   function queueImages(visible, referenceKey, reference, opacity) {
     for (const [key, item] of loading) {
       if (wanted.get(key) !== item.url) {
@@ -591,7 +561,7 @@ const interactivePreview = (() => {
     loadedAssets = unavailableAssets = 0;
     const candidates = [];
     for (const [key, url] of wanted) {
-      touch(key);
+      cache.touch(key);
       const signature = key + (reference ? ':' + referenceKey + ':' + opacity : '');
       if (cache.has(key) || slotsByAsset.get(key)?.every(slot => painted.get(slot.position) === signature)) loadedAssets++;
       else if (failed.get(key) === url) unavailableAssets++;
@@ -603,7 +573,7 @@ const interactivePreview = (() => {
 
   function loadImages() {
     // 几何变化到下一帧之间，上一份可见清单不能再派发请求。
-    if (layoutPending || !clip() || (cacheBytes > cacheBudget && dirtyAssets.size)) return;
+    if (layoutPending || !clip() || (cache.bytes > cache.budget && dirtyAssets.size)) return;
     while (loading.size < parallelLoads && nextLoad < pendingLoads.length) {
       const [key, url] = pendingLoads[nextLoad++];
       if (cache.has(key) || loading.has(key) || failed.get(key) === url) continue;
@@ -632,7 +602,7 @@ const interactivePreview = (() => {
           }
           const bitmap = await createImageBitmap(await response.blob());
           if (!controller.signal.aborted && wanted.get(key) === url && clip()) {
-            addBitmap(key, bitmap);
+            cache.add(key, bitmap);
             loadedAssets++;
             dirtyAssets.add(key);
           } else bitmap.close();
@@ -905,7 +875,7 @@ const interactivePreview = (() => {
       for (const key of dirtyAssets) slotsByAsset.get(key)?.forEach(draw);
     }
     dirtyAssets.clear();
-    trimCache(referenceKey);
+    cache.trim(wanted, referenceKey);
     void insights.loadScores(slots, geometryKey, count > visibleTileWarning);
     paintGuides(g, view, count, referenceKey, referenceBitmap);
     paintedOpacity = opacity;

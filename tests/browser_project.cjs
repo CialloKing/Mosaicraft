@@ -269,7 +269,7 @@ async function checkDeepZoomFallback(browser, entry) {
           await page.locator('#fit').click();
           await page.waitForFunction(count => window.loadedImages.filter(url => url.includes('/assets/')).length === count,
             snapshot.assets.length, {timeout:180000});
-          await page.waitForFunction(count => document.querySelector('#status').textContent.includes(`已加载 ${count}`),
+          await page.waitForFunction(count => document.querySelector('#asset-progress progress').value === count,
             snapshot.assets.length + (snapshot.appearance.targetBlend > 0 ? 1 : 0));
           console.log(`${name}: ${await page.locator('#status').textContent()}`);
           const incremental = await page.locator('#view').screenshot();
@@ -313,9 +313,12 @@ async function checkDeepZoomFallback(browser, entry) {
         const budget = await page.evaluate(() => {
           const cache = new MosaicraftViewport.BitmapCache();
           for (let i = 0; i < 24; ++i) cache.add(String(i), {naturalWidth:1024,naturalHeight:1024,src:'loaded'});
-          return {bytes:cache.bytes, old:cache.get('0')?.src};
+          const bytes = cache.bytes;
+          cache.budget = 4 * 1024 * 1024;
+          cache.trim(new Set(cache.entries.keys()), '0');
+          return {bytes, trimmed:cache.bytes, old:cache.get('0')?.src};
         });
-        assert(budget.bytes === 96 * 1024 * 1024 && budget.old === 'loaded');
+        assert(budget.bytes === 96 * 1024 * 1024 && budget.trimmed === 4 * 1024 * 1024 && budget.old === 'loaded');
         assert.deepEqual(errors, []);
         if (server) {
           await page.context().setOffline(false);

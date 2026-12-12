@@ -14,15 +14,20 @@
   let wanted = new Set(), groups = new Map(), queue = [], next = 0, frame = 0, repaint = true;
   let fitted = false, scale = MosaicraftViewport.initialTileHeight;
   let centerX = columns / 2, centerY = rows / 2, drag = null, current = null, visibleCells = 0;
-  let reference = false;
+  let reference = false, loaded = 0;
+  const saveMemory = document.getElementById('save-memory');
+  saveMemory.onchange = () => schedule();
   function schedule(full = true) {
     repaint ||= full;
     if (!frame) frame = requestAnimationFrame(paint);
   }
   function pump() {
     // 可视窗口尚未更新时，不从上一帧的可见队列继续加载。
-    if (repaint || !MosaicraftViewport.clip(canvas)) return;
+    if (repaint || !MosaicraftViewport.clip(canvas) || (cache.bytes > cache.budget && dirty.size)) return;
+    // 节省内存时先等叠加图，避免绘制后已释放的素材还要为叠加重新解码。
+    const waitTarget = saveMemory.checked && wanted.has(targetPath) && !cache.has(targetPath) && !failed.has(targetPath);
     while (loading.size < MosaicraftViewport.parallelLoads && next < queue.length) {
+      if (waitTarget && queue[next] !== targetPath) return;
       const key = queue[next++];
       if (!wanted.has(key) || cache.get(key) || loading.has(key) || failed.has(key)) continue;
       const image = new Image();
@@ -37,13 +42,13 @@
             MosaicraftViewport.releaseBitmap(bitmap);
             return;
           }
-          cache.add(key, bitmap); dirty.add(key);
+          cache.add(key, bitmap); dirty.add(key); loaded++;
         } catch {
           if (loading.get(key) === image && wanted.has(key)) failed.add(key);
         } finally {
           if (bitmap !== image) image.removeAttribute('src');
           if (loading.get(key) === image) loading.delete(key);
-          schedule(key === targetPath); pump();
+          schedule(false); pump();
         }
       };
       image.onerror = () => {
@@ -111,6 +116,7 @@
       canvas.width = Math.ceil(width * dpr); canvas.height = Math.ceil(height * dpr); repaint = true;
     }
     if (repaint) {
+      cache.budget = saveMemory.checked ? MosaicraftViewport.cacheBudget : Infinity;
       if (fitted) { scale = minimum(); centerX = columns / 2; centerY = rows / 2; }
       scale = MosaicraftViewport.clamp(scale, minimum(), maximum());
       const g = MosaicraftViewport.geometry(width, height, columns, rows, aspect, scale, centerX, centerY);
@@ -132,12 +138,20 @@
       wanted = new Set(groups.keys());
       if (reference || data.appearance.targetBlend > 0) wanted.add(targetPath);
       cancelOutside();
+      loaded = cache.entries.size;
       // 与实时预览共用按格子中心到窗口中心的距离排序，同一素材只排一次。
-      queue = MosaicraftViewport.centerFirst(wanted, groups, clip, reference ? targetPath : '');
+      const missing = [];
+      for (const key of wanted) {
+        if (!cache.has(key) && !loading.has(key) && !failed.has(key)) missing.push(key);
+      }
+      queue = MosaicraftViewport.centerFirst(missing, groups, clip, targetPath);
       next = 0;
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
       context.globalAlpha = 1; context.fillStyle = '#222'; context.fillRect(0, 0, width, height);
-      const target = reference && cache.get(targetPath);
+    }
+    // 叠加图到达时沿用当前分组，无需再次遍历网格和排序加载队列。
+    if (repaint || dirty.has(targetPath)) {
+      const g = current, target = reference && cache.get(targetPath);
       if (target) drawTarget(target, 0, 0, columns * data.grid.matchTile[0], rows * data.grid.matchTile[1],
         g.x, g.y, g.tw * columns, g.th * rows);
       else for (const key of groups.keys()) drawGroup(key);
@@ -147,9 +161,10 @@
       for (const key of dirty) drawGroup(key);
     }
     dirty.clear();
+    cache.trim(wanted, targetPath);
     let unavailable = 0;
     for (const key of failed) if (wanted.has(key)) unavailable++;
-    MosaicraftViewport.showAssetProgress(assetProgress, cache.entries.size, unavailable, wanted.size);
+    MosaicraftViewport.showAssetProgress(assetProgress, loaded, unavailable, wanted.size);
     status.textContent = `${columns} × ${rows} · ${data.assets.length} 素材 · 窗口浏览${scale === maximum() ? ' · 最大缩放' : ''} · 可见 ${visibleCells} 格 · 缓存 ${(cache.bytes / 1048576).toFixed(1)} MiB`;
     pump();
   }

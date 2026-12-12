@@ -1,4 +1,4 @@
-// 共用窗口几何和中心优先队列；离线工程按窗口保留位图，不设置大小上限。
+// 共用窗口几何和中心优先队列；离线工程默认只按窗口保留位图。
 const MosaicraftViewport = (() => {
   const cacheBudget = 512 * 1024 * 1024;
   const parallelLoads = 8;
@@ -102,11 +102,13 @@ const MosaicraftViewport = (() => {
   }
   class BitmapCache {
     constructor(budget = Infinity) { this.budget = budget; this.bytes = 0; this.entries = new Map(); }
-    get(key) {
+    get(key) { return this.entries.get(key)?.image; }
+    has(key) { return this.entries.has(key); }
+    touch(key) {
       const item = this.entries.get(key);
-      if (!item) return null;
-      if (Number.isFinite(this.budget)) { this.entries.delete(key); this.entries.set(key, item); }
-      return item.image;
+      if (!item) return;
+      this.entries.delete(key);
+      this.entries.set(key, item);
     }
     delete(key) {
       const item = this.entries.get(key);
@@ -119,16 +121,22 @@ const MosaicraftViewport = (() => {
     }
     add(key, image) {
       const bytes = (image.naturalWidth ?? image.width) * (image.naturalHeight ?? image.height) * 4;
-      if (bytes > this.budget) { releaseBitmap(image); return; }
       const previous = this.entries.get(key);
       if (previous) {
         this.entries.delete(key); this.bytes -= previous.bytes;
         if (previous.image !== image) releaseBitmap(previous.image);
       }
-      while (this.bytes + bytes > this.budget && this.entries.size) {
-        this.delete(this.entries.keys().next().value);
-      }
       this.entries.set(key, {image, bytes}); this.bytes += bytes;
+    }
+    trim(wanted, referenceKey) {
+      // 先画后回收：即使单幅位图大于预算，也不会在绘制前被释放。
+      for (const offscreenOnly of [true, false]) {
+        if (this.bytes <= this.budget) return;
+        for (const key of this.entries.keys()) {
+          if (this.bytes <= this.budget) return;
+          if (key !== referenceKey && (!offscreenOnly || !wanted.has(key))) this.delete(key);
+        }
+      }
     }
   }
   function showAssetProgress(container, loaded, unavailable, total) {

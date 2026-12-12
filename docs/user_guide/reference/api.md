@@ -37,7 +37,7 @@ API **1.6** keeps major version **1** but removes `upscale` from mosaic requests
 
 保留已有 `cuda_*` 诊断；新增 `gpu_required`、`gpu_execution_failed`，CLI 退出码 4 表示 GPU 错误。GPU 批次执行失败会结束任务，不静默改用 CPU 重算。缓存身份含实际后端、设备、评分模式和内核版本。
 
-HTML 工程仅使用当前内部结构，不设置工程格式版本，清单、浏览快照及工程信息均不输出 version 字段，`GET /api/info` 也不输出 projectFormatVersion。工程仅保存清单、离线 HTML、无损目标图及一份按字节去重的已用素材。素材保留图库文件名，按素材索引分目录防止同名冲突；不生成 overview 或派生缩略图，离线查看器不设置应用图片缓存上限。旧总览/缩略图工程不再支持，需要重新生成。
+HTML 工程仅使用当前内部结构，不设置工程格式版本，清单、浏览快照及工程信息均不输出 version 字段，`GET /api/info` 也不输出 projectFormatVersion。工程仅保存清单、离线 HTML、无损目标图及一份按字节去重的已用素材。素材保留图库文件名，按素材索引分目录防止同名冲突；不生成 overview 或派生缩略图，离线查看器默认不设置位图缓存上限，可选节省内存模式。旧总览/缩略图工程不再支持，需要重新生成。
 
 ---
 
