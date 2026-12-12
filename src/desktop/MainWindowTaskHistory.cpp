@@ -387,6 +387,19 @@ void MainWindow::restoreTaskParameters(const QJsonObject &record)
     }
     auto &document = documents[activeDocument];
     document.options = request["desktopOptions"].toObject();
+    // Older recordings kept AVIF fields only on the submitted request.
+    if (!document.options.contains("avif") && request["format"] == "avif")
+    {
+        QJsonObject avif;
+        for (auto it = request.begin(); it != request.end(); ++it)
+        {
+            if (it.key().startsWith("avif"))
+            {
+                avif.insert(it.key(), it.value());
+            }
+        }
+        document.options.insert("avif", avif);
+    }
     document.dirty = true;
     showDocument(activeDocument);
     if (type.endsWith("export") || type == "project-render")

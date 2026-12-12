@@ -6,6 +6,7 @@
 #include "InspectService.h"
 #include "MosaicService.h"
 #include "ProjectService.h"
+#include "json.hpp"
 
 #include <string>
 #include <unordered_map>
@@ -17,6 +18,8 @@ bool parseProjectRequestJson(const std::string &body, ApiOperation operation, Pr
                              RequestError &error);
 
 using ApiQueryParams = std::unordered_map<std::string, std::string>;
+
+bool readAvifOptions(const nlohmann::json &values, AvifEncodingOptions &options, RequestError &error);
 
 bool parseMosaicRequestJson(const std::string &body, MosaicRequest &request, std::string &error);
 

@@ -108,6 +108,9 @@ int DesktopSmokeWindow::workspace()
     {
         return 1;
     }
+    avifOptions.gridPolicy = mosaicraft::AvifGridPolicy::Material;
+    avifOptions.deduplicate = false;
+    avifOptions.quality = 0;
     ui->seedEdit->setText("1024");
     documents[activeDocument].file = project;
     if (!require(saveDocument(activeDocument, false), "save project"))
@@ -140,7 +143,10 @@ int DesktopSmokeWindow::workspace()
     closeDocument(activeDocument);
     if (!require(body["type"] == "mosaicraft-desktop-project", "project format") ||
         !require(ui->projectTabs->count() == 0 && !ui->parameterContent->isEnabled(), "closing the last tab") ||
+        !require(avifOptions.quality == -1 && avifOptions.deduplicate, "AVIF settings reset between documents") ||
         !require(openPath(project) && ui->matchWidth->value() == 12 && ui->seedEdit->text() == "1024" &&
+                 avifOptions.quality == 0 && !avifOptions.deduplicate &&
+                 avifOptions.gridPolicy == mosaicraft::AvifGridPolicy::Material &&
                  showsGrid(QStringLiteral("80 × 45")), "reopen project options and restore the grid summary") ||
         !require(ui->projectTabs->count() == 1 && ui->summaryLibrary->text() == QDir::toNativeSeparators(library),
                  "legacy project restores its original library path"))

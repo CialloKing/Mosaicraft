@@ -455,6 +455,130 @@ bool parseProjectRequestJson(const std::string &body, ApiOperation operation, Pr
     }
 }
 
+bool readAvifOptions(const nlohmann::json &values, AvifEncodingOptions &options, RequestError &error)
+{
+    int intValue = 0;
+    if (getIntField(values, {"avifQuality"}, intValue, error))
+    {
+        if (!requireIntBetween("avifQuality", intValue, 0, 100, error))
+        {
+            return false;
+        }
+        options.quality = intValue;
+    }
+    if (getIntField(values, {"avifSpeed"}, intValue, error))
+    {
+        if (!requireIntBetween("avifSpeed", intValue, 0, 10, error))
+        {
+            return false;
+        }
+        options.speed = intValue;
+    }
+    if (getIntField(values, {"avifDepth"}, intValue, error))
+    {
+        if (!requireIntBetween("avifDepth", intValue, 8, 12, error))
+        {
+            return false;
+        }
+        options.depth = intValue;
+    }
+    getBoolField(values, {"avifLossless"}, options.lossless, error);
+    getStringField(values, {"avifChroma"}, options.chroma, error);
+    getStringField(values, {"avifGrid"}, options.grid, error);
+    std::string avifValue;
+    if (getStringField(values, {"avifGridPolicy"}, avifValue, error))
+    {
+        if (avifValue == "auto")
+        {
+            options.gridPolicy = AvifGridPolicy::Auto;
+        }
+        else if (avifValue == "material")
+        {
+            options.gridPolicy = AvifGridPolicy::Material;
+        }
+        else if (avifValue == "large")
+        {
+            options.gridPolicy = AvifGridPolicy::Large;
+        }
+        else
+        {
+            error.field = "avifGridPolicy";
+            error = "AVIF Grid policy must be auto, material or large";
+            return false;
+        }
+    }
+    if (getStringField(values, {"avifDedup"}, avifValue, error))
+    {
+        if (avifValue != "on" && avifValue != "off")
+        {
+            error.field = "avifDedup";
+            error = "AVIF dedup must be on or off";
+            return false;
+        }
+        options.deduplicate = avifValue == "on";
+    }
+    getStringField(values, {"avifCodec"}, options.codec, error);
+    getStringField(values, {"avifRange"}, options.range, error);
+    getStringField(values, {"avifMatrix"}, options.matrix, error);
+    if (getIntField(values, {"avifTileWidth"}, intValue, error))
+    {
+        if (!requireIntBetween("avifTileWidth", intValue, 0, 8192, error))
+        {
+            return false;
+        }
+        options.tileWidth = intValue;
+    }
+    if (getIntField(values, {"avifTileHeight"}, intValue, error))
+    {
+        if (!requireIntBetween("avifTileHeight", intValue, 0, 8192, error))
+        {
+            return false;
+        }
+        options.tileHeight = intValue;
+    }
+    if (getIntField(values, {"avifWorkers"}, intValue, error))
+    {
+        if (!requireIntBetween("avifWorkers", intValue, 0, 256, error))
+        {
+            return false;
+        }
+        options.workers = intValue;
+    }
+    if (getIntField(values, {"avifThreadsPerWorker"}, intValue, error))
+    {
+        if (!requireIntBetween("avifThreadsPerWorker", intValue, 0, 256, error))
+        {
+            return false;
+        }
+        options.threadsPerWorker = intValue;
+    }
+    if (getIntField(values, {"avifTileRowsLog2"}, intValue, error))
+    {
+        if (!requireIntBetween("avifTileRowsLog2", intValue, 0, 6, error))
+        {
+            return false;
+        }
+        options.tileRowsLog2 = intValue;
+    }
+    if (getIntField(values, {"avifTileColsLog2"}, intValue, error))
+    {
+        if (!requireIntBetween("avifTileColsLog2", intValue, 0, 6, error))
+        {
+            return false;
+        }
+        options.tileColsLog2 = intValue;
+    }
+    if (getIntField(values, {"avifMemoryMiB"}, intValue, error))
+    {
+        if (!requireIntBetween("avifMemoryMiB", intValue, 0, 2147483647, error))
+        {
+            return false;
+        }
+        options.memoryMiB = intValue;
+    }
+    return error.empty();
+}
+
 bool parseMosaicRequestJson(const std::string &body, MosaicRequest &request, RequestError &error)
 {
     json values;
@@ -592,123 +716,9 @@ bool parseMosaicRequestJson(const std::string &body, MosaicRequest &request, Req
         }
         cfg.jxlEffort = intValue;
     }
-    if (getIntField(values, {"avifQuality"}, intValue, error))
+    if (!readAvifOptions(values, cfg.avif, error))
     {
-        if (!requireIntBetween("avifQuality", intValue, 0, 100, error))
-        {
-            return false;
-        }
-        cfg.avif.quality = intValue;
-    }
-    if (getIntField(values, {"avifSpeed"}, intValue, error))
-    {
-        if (!requireIntBetween("avifSpeed", intValue, 0, 10, error))
-        {
-            return false;
-        }
-        cfg.avif.speed = intValue;
-    }
-    if (getIntField(values, {"avifDepth"}, intValue, error))
-    {
-        if (!requireIntBetween("avifDepth", intValue, 8, 12, error))
-        {
-            return false;
-        }
-        cfg.avif.depth = intValue;
-    }
-    getBoolField(values, {"avifLossless"}, cfg.avif.lossless, error);
-    getStringField(values, {"avifChroma"}, cfg.avif.chroma, error);
-    getStringField(values, {"avifGrid"}, cfg.avif.grid, error);
-    std::string avifValue;
-    if (getStringField(values, {"avifGridPolicy"}, avifValue, error))
-    {
-        if (avifValue == "auto")
-        {
-            cfg.avif.gridPolicy = AvifGridPolicy::Auto;
-        }
-        else if (avifValue == "material")
-        {
-            cfg.avif.gridPolicy = AvifGridPolicy::Material;
-        }
-        else if (avifValue == "large")
-        {
-            cfg.avif.gridPolicy = AvifGridPolicy::Large;
-        }
-        else
-        {
-            error.field = "avifGridPolicy";
-            error = "AVIF Grid policy must be auto, material or large";
-            return false;
-        }
-    }
-    if (getStringField(values, {"avifDedup"}, avifValue, error))
-    {
-        if (avifValue != "on" && avifValue != "off")
-        {
-            error.field = "avifDedup";
-            error = "AVIF dedup must be on or off";
-            return false;
-        }
-        cfg.avif.deduplicate = avifValue == "on";
-    }
-    getStringField(values, {"avifCodec"}, cfg.avif.codec, error);
-    getStringField(values, {"avifRange"}, cfg.avif.range, error);
-    getStringField(values, {"avifMatrix"}, cfg.avif.matrix, error);
-    if (getIntField(values, {"avifTileWidth"}, intValue, error))
-    {
-        if (!requireIntBetween("avifTileWidth", intValue, 0, 8192, error))
-        {
-            return false;
-        }
-        cfg.avif.tileWidth = intValue;
-    }
-    if (getIntField(values, {"avifTileHeight"}, intValue, error))
-    {
-        if (!requireIntBetween("avifTileHeight", intValue, 0, 8192, error))
-        {
-            return false;
-        }
-        cfg.avif.tileHeight = intValue;
-    }
-    if (getIntField(values, {"avifWorkers"}, intValue, error))
-    {
-        if (!requireIntBetween("avifWorkers", intValue, 0, 256, error))
-        {
-            return false;
-        }
-        cfg.avif.workers = intValue;
-    }
-    if (getIntField(values, {"avifThreadsPerWorker"}, intValue, error))
-    {
-        if (!requireIntBetween("avifThreadsPerWorker", intValue, 0, 256, error))
-        {
-            return false;
-        }
-        cfg.avif.threadsPerWorker = intValue;
-    }
-    if (getIntField(values, {"avifTileRowsLog2"}, intValue, error))
-    {
-        if (!requireIntBetween("avifTileRowsLog2", intValue, 0, 6, error))
-        {
-            return false;
-        }
-        cfg.avif.tileRowsLog2 = intValue;
-    }
-    if (getIntField(values, {"avifTileColsLog2"}, intValue, error))
-    {
-        if (!requireIntBetween("avifTileColsLog2", intValue, 0, 6, error))
-        {
-            return false;
-        }
-        cfg.avif.tileColsLog2 = intValue;
-    }
-    if (getIntField(values, {"avifMemoryMiB"}, intValue, error))
-    {
-        if (!requireIntBetween("avifMemoryMiB", intValue, 0, 2147483647, error))
-        {
-            return false;
-        }
-        cfg.avif.memoryMiB = intValue;
+        return false;
     }
     if (getIntField(values, keysFor("pngLevel"), intValue, error))
     {

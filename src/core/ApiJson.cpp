@@ -268,7 +268,6 @@ nlohmann::json jobSnapshotToJson(const JobSnapshot &job, bool detail)
     return body;
 }
 
-static void writeAvifOptions(nlohmann::json &value, const AvifEncodingOptions &options);
 
 nlohmann::json mosaicRequestToJson(const MosaicRequest &request)
 {
@@ -353,7 +352,7 @@ nlohmann::json mosaicRequestToJson(const MosaicRequest &request)
     return value;
 }
 
-static void writeAvifOptions(nlohmann::json &value, const AvifEncodingOptions &options)
+void writeAvifOptions(nlohmann::json &value, const AvifEncodingOptions &options)
 {
     const AvifEncodingOptions defaults;
     if (options.quality != defaults.quality)

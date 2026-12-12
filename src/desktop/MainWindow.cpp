@@ -1,4 +1,6 @@
 #include "MainWindow.h"
+#include "core/ApiJson.h"
+#include "core/ApiRequestParser.h"
 #include "LibraryLocation.h"
 #include "Dialogs.h"
 #include "EditPage/DimensionEdit.h"
@@ -682,6 +684,12 @@ void MainWindow::setupDocumentOptions()
 QJsonObject MainWindow::captureOptions() const
 {
     QJsonObject options;
+    auto avif = nlohmann::json::object();
+    mosaicraft::writeAvifOptions(avif, avifOptions);
+    if (!avif.empty())
+    {
+        options["avif"] = QJsonDocument::fromJson(QByteArray::fromStdString(avif.dump())).object();
+    }
     for (auto field : fields)
     {
         const auto key = field->objectName();
@@ -697,6 +705,19 @@ QJsonObject MainWindow::captureOptions() const
 
 void MainWindow::applyOptions(const QJsonObject &options)
 {
+    // The AVIF dialog is transient, so its fields are not part of the widget list.
+    avifOptions = {};
+    const auto avif = options.value("avif").toObject();
+    if (!avif.isEmpty())
+    {
+        mosaicraft::AvifEncodingOptions restored;
+        mosaicraft::RequestError error;
+        const auto values = nlohmann::json::parse(QJsonDocument(avif).toJson(QJsonDocument::Compact).constData());
+        if (mosaicraft::readAvifOptions(values, restored, error))
+        {
+            avifOptions = restored;
+        }
+    }
     for (auto field : fields)
     {
         const QSignalBlocker blocked(field);

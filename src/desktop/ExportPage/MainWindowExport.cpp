@@ -397,6 +397,7 @@ void MainWindow::showAvifOptions()
     if (dialog.exec() == QDialog::Accepted)
     {
         avifOptions = read();
+        formChanged();
     }
 }
 

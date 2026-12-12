@@ -19,6 +19,7 @@ nlohmann::json artifactToJson(const Artifact &artifact);
 nlohmann::json progressToJson(const ProgressSnapshot &progress);
 nlohmann::json runtimeSnapshotToJson(const RuntimeSnapshot &runtime);
 nlohmann::json avifPlanToJson(const AvifGridPlan &plan);
+void writeAvifOptions(nlohmann::json &value, const AvifEncodingOptions &options);
 nlohmann::json eventPageToJson(const EventPage &page);
 nlohmann::json mosaicRequestToJson(const MosaicRequest &request);
 nlohmann::json projectRequestToJson(const ProjectRequest &request);
