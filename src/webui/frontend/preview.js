@@ -571,6 +571,28 @@ const interactivePreview = (() => {
       referenceKey).map(key => [key, wanted.get(key)]);
   }
 
+  function retryFailed() {
+    if (!plan || planKey !== requestKey) return;
+    for (const [key, url] of wanted) {
+      if (failed.get(key) === url) failed.delete(key);
+    }
+    layoutKey = '';
+    requestPaint();
+  }
+
+  async function fetchImage(url, signal) {
+    // 只自动重试一次瞬时故障。过期预览、缺图和解码错误交给用户处理。
+    try {
+      const response = await fetch(url, {signal});
+      if (response.status < 500) return response;
+      await response.body?.cancel();
+    } catch (error) {
+      if (signal.aborted) throw error;
+    }
+    await new Promise(resolve => setTimeout(resolve, 250));
+    return fetch(url, {signal});
+  }
+
   function loadImages() {
     // 几何变化到下一帧之间，上一份可见清单不能再派发请求。
     if (layoutPending || !clip() || (cache.bytes > cache.budget && dirtyAssets.size)) return;
@@ -584,7 +606,7 @@ const interactivePreview = (() => {
       // 同一版本的原图在所有缩放级别共享一次请求和解码。
       void (async () => {
         try {
-          const response = await fetch(SERVER_URL + url, {signal: controller.signal});
+          const response = await fetchImage(SERVER_URL + url, controller.signal);
           if (!response.ok) {
             const error = await readJsonResponse(response);
             if (!controller.signal.aborted && plan?.id === previewId && error.diagnostic?.code === 'preview_image_unavailable') {
@@ -603,6 +625,7 @@ const interactivePreview = (() => {
           const bitmap = await createImageBitmap(await response.blob());
           if (!controller.signal.aborted && wanted.get(key) === url && clip()) {
             cache.add(key, bitmap);
+            insights.available(parseInt(key, 10));
             loadedAssets++;
             dirtyAssets.add(key);
           } else bitmap.close();
@@ -880,7 +903,8 @@ const interactivePreview = (() => {
     paintGuides(g, view, count, referenceKey, referenceBitmap);
     paintedOpacity = opacity;
     previousPaint = view;
-    MosaicraftViewport.showAssetProgress(assetProgress, loadedAssets, unavailableAssets, wanted.size);
+    MosaicraftViewport.showAssetProgress(assetProgress, loadedAssets, unavailableAssets, wanted.size,
+      planKey === requestKey ? retryFailed : null);
     loadImages();
   }
 

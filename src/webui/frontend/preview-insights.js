@@ -177,5 +177,6 @@ function createPreviewInsights(byId, actions) {
   missing.addEventListener('change', () => { ++version; actions.repaint(); });
   return {setPlan, changed, inspect, loadScores, paintMark, checking: () => active,
     activeMarkers: () => missing.checked || quality.checked || highlighted !== 0, revision: () => version,
+    available(id) { if (unavailable.delete(id)) ++version; },
     unavailable(id) { if (!unavailable.has(id)) { unavailable.add(id); ++version; } }};
 }

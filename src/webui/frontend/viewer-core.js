@@ -139,15 +139,25 @@ const MosaicraftViewport = (() => {
       }
     }
   }
-  function showAssetProgress(container, loaded, unavailable, total) {
+  function showAssetProgress(container, loaded, unavailable, total, retry) {
     container.hidden = !total;
     if (!total) return;
     const percent = loaded === total ? 100 : Math.floor(loaded / total * 1000) / 10;
     const caption = '当前画布素材 · ' + percent + '% · ' + loaded + ' / ' + total +
       (unavailable ? ' · ' + unavailable + ' 个加载失败' : '');
+    const meter = container.lastElementChild;
+    let button = container.querySelector('button');
+    if (unavailable && retry && !button) {
+      button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn btn-secondary';
+      button.textContent = '重试失败图片';
+      button.onclick = retry;
+      meter.before(button);
+    }
+    if (button) button.hidden = !unavailable || !retry;
     if (container.firstElementChild.textContent === caption) return;
     container.firstElementChild.textContent = caption;
-    const meter = container.lastElementChild;
     meter.max = total;
     meter.value = loaded;
   }

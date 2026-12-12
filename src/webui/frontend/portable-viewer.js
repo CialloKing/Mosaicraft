@@ -58,6 +58,12 @@
       image.src = resourceUrl(key);
     }
   }
+  function retryFailed() {
+    // 补齐离线文件后只重载失败项，不重新请求已绘制并回收的素材。
+    const retryTarget = wanted.has(targetPath) && failed.has(targetPath);
+    for (const key of wanted) if (failed.delete(key)) queue.push(key);
+    schedule(retryTarget);
+  }
   function cancelOutside() {
     for (const [key, image] of loading) {
       if (wanted.has(key)) continue;
@@ -164,7 +170,7 @@
     cache.trim(wanted, targetPath);
     let unavailable = 0;
     for (const key of failed) if (wanted.has(key)) unavailable++;
-    MosaicraftViewport.showAssetProgress(assetProgress, loaded, unavailable, wanted.size);
+    MosaicraftViewport.showAssetProgress(assetProgress, loaded, unavailable, wanted.size, retryFailed);
     status.textContent = `${columns} × ${rows} · ${data.assets.length} 素材 · 窗口浏览${scale === maximum() ? ' · 最大缩放' : ''} · 可见 ${visibleCells} 格 · 缓存 ${(cache.bytes / 1048576).toFixed(1)} MiB`;
     pump();
   }
