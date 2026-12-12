@@ -440,10 +440,6 @@ nlohmann::json projectRequestToJson(const ProjectRequest &request)
                          {"overwrite", request.overwrite},
                          {"resourceMonitor", request.resourceMonitor},
                          {"benchmark", cfg.benchmark}};
-    if (cfg.seed)
-    {
-        value["seed"] = *cfg.seed;
-    }
     if (request.outputTileExplicit)
     {
         value["nativeTileW"] = cfg.nativeTileW;

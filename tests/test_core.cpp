@@ -2592,15 +2592,19 @@ TEST_CASE("portable render request preserves appearance overrides and rejects ma
     ProjectRequest request;
     RequestError error;
     REQUIRE(parseProjectRequestJson(R"({"projectPath":"artwork/index.html","outputPath":"result.PNG",
-        "overlayStrength":0.2,"seed":42,"threads":1,"benchmark":true})",
+        "overlayStrength":0.2,"threads":1,"benchmark":true})",
                                     ApiOperation::SubmitRenderJob, request, error));
     CHECK(request.config.outputMode == OutputMode::Image);
     CHECK(request.blendExplicit);
     CHECK_FALSE(request.outputTileExplicit);
+    request.config.seed = 42;
     const auto serialized = projectRequestToJson(request);
     CHECK(serialized.at("benchmark") == true);
     CHECK(serialized.at("overlayStrength") == 0.2);
-    CHECK(serialized.at("seed") == 42);
+    CHECK_FALSE(serialized.contains("seed"));
+    RequestError seedError;
+    CHECK_FALSE(parseProjectRequestJson(R"({"projectPath":"artwork","outputPath":"out.png","seed":0})",
+                                        ApiOperation::SubmitRenderJob, request, seedError));
     CHECK(serialized.at("pngLevel") == 6);
     for (auto mode : {OutputMode::Image, OutputMode::Html, OutputMode::DeepZoom, OutputMode::Tiles})
     {

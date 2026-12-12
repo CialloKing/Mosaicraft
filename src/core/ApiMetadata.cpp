@@ -557,7 +557,7 @@ std::vector<ApiEndpointMetadata> apiEndpointMetadata()
                      ApiOperation::SubmitRenderJob, ApiRequestShape::Body,
                      {"projectPath", "outputPath", "outputMode", "format", "nativeTileW", "nativeTileH", "quality", "jxlEffort",
                       "avifQuality", "avifSpeed", "avifDepth", "avifLossless", "avifChroma", "avifGrid", "avifGridPolicy", "avifDedup", "avifCodec", "avifRange", "avifMatrix", "avifTileWidth", "avifTileHeight", "avifWorkers", "avifThreadsPerWorker", "avifTileRowsLog2", "avifTileColsLog2", "avifMemoryMiB",
-                      "pngLevel", "writeMode", "generatePreview", "overlayStrength", "seed",
+                      "pngLevel", "writeMode", "generatePreview", "overlayStrength",
                       "threads", "benchmark", "overwrite", "resourceMonitor"},
                      {"projectPath", "outputPath"}, true, true),
             endpoint("POST", "/api/jobs/project-check", "verify portable project integrity", "jobs",

@@ -951,7 +951,8 @@ EditorPreviewResult ProjectService::preview(const ProjectRequest &request, Runti
         {
             config.overlayStrength = manifest["appearance"]["targetBlend"];
         }
-        config.seed = config.seed.value_or(manifest["seed"].get<uint32_t>());
+        // The seed belongs to the saved selection, not to the output settings.
+        config.seed = manifest.at("seed").get<uint32_t>();
         MosaicRequest validation;
         validation.inputPath = "target.png";
         validation.outputPath = request.outputPath;
@@ -1091,7 +1092,7 @@ ServiceResult ProjectService::render(const ProjectRequest &request, RuntimeConte
         {
             config.overlayStrength = manifest["appearance"]["targetBlend"];
         }
-        config.seed = config.seed.value_or(manifest["seed"].get<uint32_t>());
+        config.seed = manifest.at("seed").get<uint32_t>();
         MosaicRequest validation;
         validation.inputPath = "target.png";
         validation.outputPath = request.outputPath;
