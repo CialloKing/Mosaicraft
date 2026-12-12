@@ -20,9 +20,10 @@ static std::string portablePath(const fs::path &path)
     return value;
 }
 
-void renameOutput(const fs::path &from, const fs::path &to, std::error_code &error)
+std::error_code retryFileOperation(const std::function<void(std::error_code &)> &operation)
 {
-    fs::rename(from, to, error);
+    std::error_code error;
+    operation(error);
 #ifdef _WIN32
     // A scanner can briefly open a freshly encoded file without delete sharing.
     // Keep publication atomic and return persistent permission errors to the caller.
@@ -31,9 +32,18 @@ void renameOutput(const fs::path &from, const fs::path &to, std::error_code &err
              error.value() == ERROR_LOCK_VIOLATION); delay *= 2)
     {
         std::this_thread::sleep_for(std::chrono::milliseconds(delay));
-        fs::rename(from, to, error);
+        operation(error);
     }
 #endif
+    return error;
+}
+
+void renameOutput(const fs::path &from, const fs::path &to, std::error_code &error)
+{
+    error = retryFileOperation([&](std::error_code &ec)
+    {
+        fs::rename(from, to, ec);
+    });
 }
 
 static void renameOutput(const fs::path &from, const fs::path &to)

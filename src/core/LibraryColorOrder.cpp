@@ -3,6 +3,7 @@
 #include "Database.h"
 #include "LibraryAccess.h"
 #include "LibraryPaths.h"
+#include "OutputPublication.h"
 #include "RuntimeContext.h"
 #include "UnicodeIO.h"
 #include "json.hpp"
@@ -101,13 +102,21 @@ FileInformation fileInformation(const fs::path &path, [[maybe_unused]] bool *ntf
 }
 
 #ifdef _WIN32
-void renameWriteThrough(const fs::path &from, const fs::path &to)
+void renameWriteThrough(const fs::path &from, const fs::path &to, DWORD flags = 0)
 {
-    if (!MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_WRITE_THROUGH))
+    // Image moves must remain no-replace, unlike a journal update.
+    const auto error = retryFileOperation([&](std::error_code &ec)
     {
-        const auto error = GetLastError();
-        throw std::runtime_error("cannot rename library image: " + pathToUtf8(from) +
-                                 " (Windows error " + std::to_string(error) + ")");
+        if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_WRITE_THROUGH | flags))
+        {
+            ec.clear();
+            return;
+        }
+        ec.assign(GetLastError(), std::system_category());
+    });
+    if (error)
+    {
+        throw fs::filesystem_error("cannot rename library file", from, to, error);
     }
 }
 #endif
@@ -331,10 +340,11 @@ void persistJournal(const fs::path &path, const Json &contents)
     {
         CloseHandle(handle);
     }
-    if (!flushed || !MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+    if (!flushed)
     {
         throw std::runtime_error("cannot persist library recovery journal");
     }
+    renameWriteThrough(temporary, path, MOVEFILE_REPLACE_EXISTING);
 #else
     const int descriptor = open(temporary.c_str(), O_WRONLY);
     const bool flushed = descriptor >= 0 && fsync(descriptor) == 0;
@@ -387,16 +397,28 @@ Json ingestManifest(Database &db, const std::string &batch)
     return {{"uuid", db.getMeta("library_uuid")}, {"batch", batch}, {"entries", Json::array()}};
 }
 
+void removeJournalEntry(const fs::path &path)
+{
+    const auto error = retryFileOperation([&](std::error_code &ec)
+    {
+        fs::remove(path, ec);
+    });
+    if (error)
+    {
+        throw fs::filesystem_error("cannot remove library staging entry", path, error);
+    }
+}
+
 void cleanupJournal(const fs::path& path, const Json& journal)
 {
     const auto staging = u8path(journal.at("staging").get<std::string>());
     // 只移除空目录；不能递归删除重命名清单未包含的文件。
     if (fs::exists(staging))
     {
-        fs::remove(staging);
+        removeJournalEntry(staging);
     }
-    fs::remove(u8path(pathToUtf8(path) + ".tmp"));
-    fs::remove(path);
+    removeJournalEntry(u8path(pathToUtf8(path) + ".tmp"));
+    removeJournalEntry(path);
 }
 
 void validateJournal(Database& database, const Json& journal, bool committed)
@@ -559,15 +581,15 @@ bool recoverLibraryIngest(Database &db, std::string &error)
         // 先核实整份清单，发生外部冲突时不留下部分清理的现场。
         for (const auto &final : uncommitted)
         {
-            fs::remove(final);
+            removeJournalEntry(final);
         }
         for (const auto &pending : pendingFiles)
         {
-            fs::remove(pending);
+            removeJournalEntry(pending);
         }
-        fs::remove(staging);
-        fs::remove(temporary);
-        fs::remove(path);
+        removeJournalEntry(staging);
+        removeJournalEntry(temporary);
+        removeJournalEntry(path);
         return true;
     }
     catch (const std::exception &exception)
@@ -686,7 +708,7 @@ bool recoverLibraryColorOrder(Database& database, std::string& error)
                     {
                         throw std::runtime_error("unexpected file in committed color reorder staging");
                     }
-                    fs::remove(temporary);
+                    removeJournalEntry(temporary);
                 }
             }
         }
@@ -732,7 +754,7 @@ bool recoverLibraryColorOrder(Database& database, std::string& error)
                         {
                             throw std::runtime_error("occupied destination during color reorder recovery");
                         }
-                        fs::remove(final);
+                        removeJournalEntry(final);
                     }
                     requireSize(temporary, entry);
                 }
