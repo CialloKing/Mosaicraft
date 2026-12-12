@@ -94,8 +94,8 @@
     "short": "",
     "type": "seed",
     "field": "seed",
-    "commands": "create render",
-    "help": "Unsigned 32-bit seed for matching or recording in an HTML project",
+    "commands": "create",
+    "help": "Unsigned 32-bit seed for matching; portable projects keep this seed when rendered",
     "advanced": true
   },
   {

@@ -69,6 +69,8 @@ def main():
         assert all(Path(a['path']).name in names for a in manifest['assets'])
         assert len(list((root / 'artwork').rglob('*.*'))) == len(manifest['assets']) + 3
         run('project', 'check', 'artwork/index.html', '--deep')
+        run('render', 'artwork', '-o', 'override', '--mode', 'html', '--seed', 43, ok=False)
+        assert not (root / 'override').exists()
         # JPEG/PNG keep source bytes; other codecs keep source dimensions even when matching resizes/pads.
         for suffix in ('jpg', 'JPEG', 'PNG', 'webp'):
             original = f'原目标图 # % 𠮷.{suffix}'
@@ -79,11 +81,11 @@ def main():
             run('create', original, '-l', 'library', '-o', first, '--mode', 'html',
                 '--backend', 'cpu', '--seed', 42, '--l-range', 255,
                 '--target-size', '200%', '--target-blend', 1)
-            run('render', first, '-o', again, '--mode', 'html', '--seed', 43)
+            run('render', first, '-o', again, '--mode', 'html')
             for directory in (first, again):
                 named = json.loads((root / directory / 'project.json').read_text(encoding='utf-8'))
                 assert named['target'] == target_name
-                assert named['seed'] == (42 if directory == first else 43)
+                assert named['seed'] == 42
                 assert (root / directory / target_name).read_bytes().startswith(signature)
                 resource = next(r for r in named['resources'] if r['path'] == target_name)
                 assert (resource['width'], resource['height']) == (52, 38)

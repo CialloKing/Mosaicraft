@@ -82,7 +82,7 @@
 | `--mode image\|html\|deepzoom\|tiles` | 决定单图或完整目录结构。已知图片后缀可推导 image，其他路径必须指定模式。 |
 | `--format jpg\|png\|webp\|tiff\|jxl\|avif` | 单图编码。JXL 与 AVIF 可用于 `create` 和 `render`，分块和 Deep Zoom 使用 JPEG。 |
 | `--target-blend 0..1` | 目标叠加，默认 0。 |
-| `--seed N` | 无符号 32 位种子；未指定时生成并记录。 |
+| `--seed N` | 仅 `create`：无符号 32 位种子；未指定时生成并记录。`render` 始终沿用工程种子。 |
 | `--backend auto\|cpu\|cuda\|vulkan\|metal` | 建库和匹配后端；显式 GPU 请求不可用时失败；自动优先级由[发布包](gpu-backends.md#select-backend-and-device)决定。 |
 | `--device auto\|<设备标识>` | 建库、追加和生成使用同一 GPU；运行 `mosaicraft devices --json` 查看实际设备与不可用原因。 |
 | `--score-mode fast\|compatible` | 默认 fast：CPU、CUDA、Vulkan、Metal 以 FP32 计算热路径，历史与邻域在主机合成。`compatible` 显式恢复各后端原有计算路径。 |
