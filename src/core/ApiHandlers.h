@@ -5,8 +5,9 @@
 #include "JobManager.h"
 #include "json.hpp"
 
-#include <string>
+#include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace mosaicraft
@@ -38,7 +39,9 @@ struct ApiResponse
     int status = 200;
     nlohmann::json body;
     std::optional<Artifact> file;
-    std::string image;
+    // 响应和缓存共同持有只读原图，直到最后一个发送者结束。
+    using Image = std::shared_ptr<const std::vector<unsigned char>>;
+    Image image;
     const char *imageMime = "image/jpeg";
 };
 

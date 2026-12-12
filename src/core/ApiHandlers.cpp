@@ -586,7 +586,7 @@ ApiResponse browsePreviewLibrary(const ApiRequest &request, JobManager &jobs)
 
 class PreviewImageCache
 {
-    using Entry = std::pair<std::string, std::string>;
+    using Entry = std::pair<std::string, ApiResponse::Image>;
     std::mutex m_mutex;
     std::list<Entry> m_recent;
     std::unordered_map<std::string, std::list<Entry>::iterator> m_entries;
@@ -594,7 +594,7 @@ class PreviewImageCache
     static constexpr size_t budget = 256ULL * 1024 * 1024;
 
   public:
-    std::string get(const std::string &key)
+    ApiResponse::Image get(const std::string &key)
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         const auto entry = m_entries.find(key);
@@ -606,11 +606,11 @@ class PreviewImageCache
         return entry->second->second;
     }
 
-    void put(const std::string &key, const std::string &image)
+    void put(const std::string &key, const ApiResponse::Image &image)
     {
         std::lock_guard<std::mutex> lock(m_mutex);
-        const size_t bytes = key.size() * 2 + image.size();
-        if (image.empty() || bytes > budget || m_entries.find(key) != m_entries.end())
+        const size_t bytes = key.size() * 2 + image->capacity();
+        if (image->empty() || bytes > budget || m_entries.find(key) != m_entries.end())
         {
             return;
         }
@@ -628,15 +628,22 @@ class PreviewImageCache
         while (m_bytes > budget || m_entries.size() > 16384)
         {
             const auto &old = m_recent.back();
-            m_bytes -= old.first.size() * 2 + old.second.size();
+            m_bytes -= old.first.size() * 2 + old.second->capacity();
             m_entries.erase(old.first);
             m_recent.pop_back();
         }
     }
 };
 
-const char *browserImageMime(std::string_view bytes)
+PreviewImageCache &previewImages()
 {
+    static PreviewImageCache images;
+    return images;
+}
+
+const char *browserImageMime(const std::vector<unsigned char> &data)
+{
+    const std::string_view bytes(reinterpret_cast<const char *>(data.data()), data.size());
     // Detect the payload, not the library filename: imported files can have a different suffix.
     if (bytes.substr(0, 3) == "\xff\xd8\xff")
     {
@@ -657,30 +664,30 @@ const char *browserImageMime(std::string_view bytes)
     return nullptr;
 }
 
-ApiResponse originalImage(std::vector<unsigned char> bytes, PreviewImageCache *cache = nullptr,
-                          const std::string &key = {})
+ApiResponse imageResponse(std::vector<unsigned char> bytes, const std::string &key = {})
 {
     if (bytes.empty())
     {
         return previewImageNotFound();
     }
-    const auto *mime = browserImageMime({reinterpret_cast<const char *>(bytes.data()), bytes.size()});
+    const auto *mime = browserImageMime(bytes);
     if (!mime)
     {
-        // TIFF and other non-browser formats retain their full dimensions without JPEG loss.
+        // TIFF 等按原尺寸转 PNG。释放源文件缓冲，避免用大容量的输入向量缓存小图。
         const auto decoded = cv::imdecode(bytes, cv::IMREAD_COLOR);
+        std::vector<unsigned char>().swap(bytes);
         if (decoded.empty() || !cv::imencode(".png", decoded, bytes, {cv::IMWRITE_PNG_COMPRESSION, 1}))
         {
             return previewImageNotFound();
         }
         mime = "image/png";
     }
-    std::string data(bytes.begin(), bytes.end());
-    if (cache)
+    auto image = std::make_shared<const std::vector<unsigned char>>(std::move(bytes));
+    if (!key.empty())
     {
-        cache->put(key, data);
+        previewImages().put(key, image);
     }
-    return {200, apiOkJson(), {}, std::move(data), mime};
+    return {200, apiOkJson(), {}, std::move(image), mime};
 }
 
 ApiResponse libraryImageResponse(const PreviewAsset &asset, int edge = 0)
@@ -696,13 +703,10 @@ ApiResponse libraryImageResponse(const PreviewAsset &asset, int edge = 0)
     try
     {
         // 缓存跨预览共享，仍需先通过当前预览的素材访问和版本检查。
-        static PreviewImageCache images;
         const std::string cacheKey = asset.path + '\0' + asset.version() + ':' + std::to_string(edge);
-        std::string cached = images.get(cacheKey);
-        if (!cached.empty())
+        if (auto cached = previewImages().get(cacheKey))
         {
-            const auto *mime = browserImageMime(cached);
-            return {200, apiOkJson(), {}, std::move(cached), mime};
+            return {200, apiOkJson(), {}, cached, browserImageMime(*cached)};
         }
         if (!edge)
         {
@@ -711,7 +715,7 @@ ApiResponse libraryImageResponse(const PreviewAsset &asset, int edge = 0)
             {
                 return previewConflict("selected image changed; refresh the preview");
             }
-            return originalImage(std::move(bytes), &images, cacheKey);
+            return imageResponse(std::move(bytes), cacheKey);
         }
         const auto image = imreadUnicode(asset.path, cv::IMREAD_COLOR);
         if (image.empty())
@@ -728,13 +732,7 @@ ApiResponse libraryImageResponse(const PreviewAsset &asset, int edge = 0)
                                       std::max(1, cvRound(image.rows * scale))}, 0, 0, cv::INTER_AREA);
         std::vector<unsigned char> jpeg;
         cv::imencode(".jpg", thumbnail, jpeg, {cv::IMWRITE_JPEG_QUALITY, 80});
-        if (jpeg.empty())
-        {
-            return previewImageNotFound();
-        }
-        std::string bytes(jpeg.begin(), jpeg.end());
-        images.put(cacheKey, bytes);
-        return {200, apiOkJson(), {}, std::move(bytes)};
+        return imageResponse(std::move(jpeg), cacheKey);
     }
     catch (const std::exception &error)
     {
@@ -756,7 +754,17 @@ ApiResponse previewImage(const ApiRequest &request, JobManager &jobs)
         {
             return previewConflict("target changed; refresh the preview");
         }
-        return originalImage(std::move(bytes));
+        // 文件版本必须逐次校验。浏览器可直接显示的原图已经在手，无需再占缓存。
+        if (browserImageMime(bytes))
+        {
+            return imageResponse(std::move(bytes));
+        }
+        const auto key = snapshot.request.inputPath + '\0' + "reference:" + std::to_string(snapshot.selection->targetVersion);
+        if (auto cached = previewImages().get(key))
+        {
+            return {200, apiOkJson(), {}, cached, "image/png"};
+        }
+        return imageResponse(std::move(bytes), key);
     }
     // Older clients included the thumbnail size. It no longer selects another rendition.
     const std::string_view key = request.artifactId;
@@ -950,7 +958,7 @@ ApiResponse stitchCatalogImage(const LibraryStitchLayout &layout, const std::str
         {
             return previewImageNotFound();
         }
-        return {200, apiOkJson(), {}, std::string(jpeg.begin(), jpeg.end())};
+        return imageResponse(std::move(jpeg));
     }
     catch (const std::invalid_argument &error)
     {

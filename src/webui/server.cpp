@@ -69,11 +69,17 @@ static bool validUtf8(const std::string& value)
 static void sendApiResponse(httplib::Response& res, mosaicraft::ApiResponse response)
 {
     res.status = response.status;
-    if (!response.image.empty())
+    if (response.image)
     {
         res.set_header("Cache-Control", "no-store");
         res.set_header("X-Content-Type-Options", "nosniff");
-        res.set_content(std::move(response.image), response.imageMime);
+        // 缓存淘汰与发送可以并发。持有同一份数据，避免锁内复制整张原图。
+        const auto &image = response.image;
+        res.set_content_provider(image->size(), response.imageMime,
+                                 [image](size_t offset, size_t length, httplib::DataSink &sink)
+                                 {
+                                     return sink.write(reinterpret_cast<const char *>(image->data() + offset), length);
+                                 });
         return;
     }
     if (response.file)
