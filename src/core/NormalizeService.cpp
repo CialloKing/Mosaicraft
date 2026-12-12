@@ -29,6 +29,75 @@
 
 namespace mosaicraft
 {
+bool detail::scanSourceImages(const std::filesystem::path &root, bool recursive, RuntimeContext &runtime,
+                              const std::function<void(const std::filesystem::directory_entry &)> &collect)
+{
+    namespace fs = std::filesystem;
+    bool complete = true;
+    const auto isDirectoryLink = [](const fs::directory_entry &entry, std::error_code &error)
+    {
+#ifdef _WIN32
+        // MSVC may not report a junction as a symlink. Never descend into a parent via a junction.
+        const auto attributes = GetFileAttributesW(entry.path().c_str());
+        if (attributes == INVALID_FILE_ATTRIBUTES)
+        {
+            const auto code = GetLastError();
+            error.assign(code, std::system_category());
+        }
+        return (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+#else
+        return entry.is_symlink(error);
+#endif
+    };
+    const auto skip = [&](const fs::path &path, const std::error_code &error)
+    {
+        complete = false;
+        runtime.emit("warning", "source_scan_skipped", "cannot inspect source: " + error.message(),
+                     "inputDir", pathToUtf8(path));
+    };
+    // Keep siblings reachable even when opening or advancing one directory fails.
+    std::vector<fs::path> pending{root};
+    while (!pending.empty())
+    {
+        runtime.checkCanceled();
+        const auto directory = std::move(pending.back());
+        pending.pop_back();
+        std::error_code error;
+        fs::directory_iterator it(directory, error);
+        while (!error && it != fs::directory_iterator{})
+        {
+            runtime.checkCanceled();
+            const auto &entry = *it;
+            const auto status = entry.status(error);
+            if (recursive && fs::is_directory(status))
+            {
+                if (!isDirectoryLink(entry, error) && !error)
+                {
+                    pending.push_back(entry.path());
+                }
+            }
+            else if (fs::is_regular_file(status) && !ImageNormalizer::libraryOutputExtension(pathToUtf8(entry.path())).empty())
+            {
+                collect(entry);
+            }
+            if (error)
+            {
+                skip(entry.path(), error);
+            }
+            it.increment(error);
+        }
+        if (error)
+        {
+            if (directory == root)
+            {
+                throw fs::filesystem_error("cannot enumerate input directory", root, error);
+            }
+            skip(directory, error);
+        }
+    }
+    return complete;
+}
+
 int normalizationWorkerCount(int requestedThreads)
 {
     return static_cast<int>(cpuLimit(requestedThreads));
@@ -744,33 +813,16 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
                               "invalid_argument");
     }
     std::vector<fs::path> files;
-    const std::set<std::string> extensions{".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"};
-    const auto collect = [&](const auto &entry)
+    try
     {
-        auto ext = pathToUtf8(entry.path().extension());
-        std::transform(ext.begin(), ext.end(), ext.begin(),
-                       [](unsigned char c)
-                       {
-                           return std::tolower(c);
-                       });
-        if (entry.is_regular_file() && extensions.count(ext))
+        detail::scanSourceImages(input, request.recursive, runtime, [&](const fs::directory_entry &entry)
         {
             files.push_back(entry.path().lexically_relative(input));
-        }
-    };
-    if (request.recursive)
-    {
-        for (const auto &entry : fs::recursive_directory_iterator(input))
-        {
-            collect(entry);
-        }
+        });
     }
-    else
+    catch (const fs::filesystem_error &error)
     {
-        for (const auto &entry : fs::directory_iterator(input))
-        {
-            collect(entry);
-        }
+        return runtimeFailure(runtime, 1, error.what(), "input_unreadable", "inputDir", request.inputDir);
     }
     std::sort(files.begin(), files.end());
     if (files.empty())

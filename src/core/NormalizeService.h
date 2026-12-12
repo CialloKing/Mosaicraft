@@ -2,6 +2,7 @@
 #include "BuildService.h"
 #include "ImageNormalizer.h"
 #include <cstdint>
+#include <filesystem>
 #include <utility>
 namespace mosaicraft
 {
@@ -12,6 +13,9 @@ std::optional<ServiceResult> runCliSmartCropExperiment(const BuildRequest &reque
 
 namespace detail
 {
+// Returns false for an incomplete traversal. An unreadable root is never an empty source.
+bool scanSourceImages(const std::filesystem::path &root, bool recursive, RuntimeContext &runtime,
+                      const std::function<void(const std::filesystem::directory_entry &)> &collect);
 using NormalizePaths = std::pair<std::string, std::string>;
 inline constexpr std::size_t kDualVulkanMaxPixels = 4ull * 1024 * 1024;
 struct DualCropLibraryOutput

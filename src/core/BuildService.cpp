@@ -233,34 +233,14 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
     try
     {
         input = fs::canonical(u8path(request.inputDir));
-        const auto collect = [&](const auto &entries)
+        detail::scanSourceImages(input, request.recursive, runtime, [&](const fs::directory_entry &entry)
         {
-            for (const auto &entry : entries)
+            files.push_back(pathToUtf8(entry.path()));
+            if (files.size() % 64 == 0)
             {
-                runtime.checkCanceled();
-                if (!entry.is_regular_file())
-                {
-                    continue;
-                }
-                auto path = pathToUtf8(entry.path());
-                if (!ImageNormalizer::libraryOutputExtension(path).empty())
-                {
-                    files.push_back(std::move(path));
-                    if (files.size() % 64 == 0)
-                    {
-                        runtime.advance("source_files", files.size(), -1, "images");
-                    }
-                }
+                runtime.advance("source_files", files.size(), -1, "images");
             }
-        };
-        if (request.recursive)
-        {
-            collect(fs::recursive_directory_iterator(input));
-        }
-        else
-        {
-            collect(fs::directory_iterator(input));
-        }
+        });
     }
     catch (const fs::filesystem_error &error)
     {
