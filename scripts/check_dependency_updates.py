@@ -2,9 +2,14 @@
 import json
 import os
 import re
+import sys
+import time
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from functools import cache
+from http.client import IncompleteRead
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 
@@ -19,8 +24,14 @@ def read_url(url):
     headers = {"User-Agent": "Mosaicraft-dependency-updates"}
     if url.startswith("https://api.github.com/") and (token := os.environ.get("GH_TOKEN")):
         headers["Authorization"] = f"Bearer {token}"
-    with urlopen(Request(url, headers=headers), timeout=35) as response:
-        return response.read()
+    for attempt in range(3):
+        try:
+            with urlopen(Request(url, headers=headers), timeout=20) as response:
+                return response.read()
+        except (OSError, IncompleteRead) as error:
+            if attempt == 2 or (isinstance(error, HTTPError) and error.code not in (408, 429) and error.code < 500):
+                raise
+            time.sleep(2 ** attempt)
 
 
 def github(path):
@@ -101,10 +112,8 @@ def latest_aom():
     return ".".join(map(str, max(versions)))
 
 
-def main():
-    manifest = read_json("vcpkg.json")
+def registry_updates(manifest, latest):
     locked = manifest["builtin-baseline"]
-    latest = github(f"repos/{REGISTRY}/commits/master")["sha"]
     old = registry_file(locked, "versions/baseline.json")["default"]
     new = registry_file(latest, "versions/baseline.json")["default"]
     overlays = {
@@ -114,17 +123,27 @@ def main():
     current_ports = native_dependencies(manifest, overlays, locked)
     latest_ports = native_dependencies(manifest, overlays, latest)
     checked = []
-    overrides = {"aom": latest_aom(), "opencv5": latest_release("opencv/opencv").lstrip("v")}
     for port in sorted(current_ports.keys() | latest_ports.keys()):
         current = installed_version(port, overlays.get(port), old) if port in current_ports else "—"
-        if port in overrides:
-            candidate = overrides[port]
-        elif port in new and port in latest_ports:
+        if port in new and port in latest_ports:
             candidate = installed_version(port, None, new)
         else:
             candidate = "—"
         checked.append((port, current, candidate))
+    return checked
 
+
+def lookup(label, fetch, *args):
+    # Keep independent checks and the Actions summary available during an upstream outage.
+    try:
+        return fetch(*args)
+    except (OSError, IncompleteRead, ValueError, KeyError, ElementTree.ParseError) as error:
+        print(f"{label}: {error}", file=sys.stderr)
+        return None
+
+
+def main():
+    manifest = read_json("vcpkg.json")
     versions = dict(
         line.split()[:2] for line in (ROOT / "third_party_versions.txt").read_text(encoding="utf-8").splitlines()
         if line.strip() and not line.lstrip().startswith("#") and not line[0].isspace()
@@ -140,26 +159,48 @@ def main():
     }
     vulkan = read_json("cmake/vulkan-tools.json")
     ncnn = read_json("cmake/smart-crop-vulkan.json")["version"]
-    upstream = [
-        ("vcpkg registry", locked, latest),
-        ("vcpkg tool", read_json("cmake/vcpkg-tool.json")["version"], latest_release("microsoft/vcpkg-tool")),
-        ("opencv_contrib", versions["opencv_contrib"], latest_semver_tag("opencv/opencv_contrib")),
-        ("Vulkan-Headers", vulkan["headers"]["version"], latest_semver_tag("KhronosGroup/Vulkan-Headers")),
-        ("glslang", vulkan["glslang"]["version"], latest_release("KhronosGroup/glslang")),
-        ("ncnn", ncnn, latest_release("Tencent/ncnn")),
-        ("pnnx", ncnn, latest_release("pnnx/pnnx")),
+    sources = [
+        ("vcpkg tool", read_json("cmake/vcpkg-tool.json")["version"], latest_release, "microsoft/vcpkg-tool"),
+        ("opencv_contrib", versions["opencv_contrib"], latest_semver_tag, "opencv/opencv_contrib"),
+        ("Vulkan-Headers", vulkan["headers"]["version"], latest_semver_tag, "KhronosGroup/Vulkan-Headers"),
+        ("glslang", vulkan["glslang"]["version"], latest_release, "KhronosGroup/glslang"),
+        ("ncnn", ncnn, latest_release, "Tencent/ncnn"),
+        ("pnnx", ncnn, latest_release, "pnnx/pnnx"),
     ]
-    upstream.extend((package, versions[package], latest_release(repository)) for package, repository in vendored.items())
+    sources.extend((key, versions[key], latest_release, repo) for key, repo in vendored.items())
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        pending = [(key, current, pool.submit(lookup, key, fetch, repo)) for key, current, fetch, repo in sources]
+        overrides = {
+            "aom": pool.submit(lookup, "aom", latest_aom),
+            "opencv5": pool.submit(lookup, "opencv5", latest_release, "opencv/opencv"),
+        }
+        latest = lookup(REGISTRY, lambda: github(f"repos/{REGISTRY}/commits/master")["sha"])
+        ports = lookup(REGISTRY, registry_updates, manifest, latest) if latest else None
+    rows = [("vcpkg registry", manifest["builtin-baseline"], latest)]
+    rows.extend((key, current, future.result()) for key, current, future in pending)
+    if ports is None:
+        rows.append(("vcpkg 依赖树", "—", None))
+        rows.extend((key, None, future.result()) for key, future in overrides.items())
+    else:
+        for key, current, candidate in ports:
+            if key in overrides:
+                candidate = overrides[key].result()
+            rows.append((key, current, candidate))
 
     summary = ["## 依赖更新检查", "", "| 依赖 | 当前锁定 | 最新可用 | 状态 |", "| --- | --- | --- | --- |"]
-    for package, current, candidate in upstream + checked:
-        status = "相同" if current.lstrip("v") == candidate.lstrip("v") else "有变化"
-        summary.append(f"| {package} | `{current}` | `{candidate}` | {status} |")
+    for package, current, candidate in rows:
+        if candidate is None or current is None:
+            status = "检查失败"
+        else:
+            status = "相同" if current.lstrip("v") == candidate.lstrip("v") else "有变化"
+        summary.append(f"| {package} | `{current or '—'}` | `{candidate or '—'}` | {status} |")
     report = "\n".join(summary) + "\n"
     print(report, end="")
     if output := os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(output, "a", encoding="utf-8") as file:
             file.write(report)
+    if any(candidate is None for _, _, candidate in rows):
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
