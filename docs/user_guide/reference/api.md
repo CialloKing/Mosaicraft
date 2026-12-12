@@ -15,7 +15,9 @@ Both entries call the same core services for mosaic generation, library building
 `/api/info` 在 `entryPoints` 中暴露相同的入口边界，调用方可据此区分当前入口和支持的可执行入口集合。
 `/api/info` exposes the same entry point boundary in `entryPoints`, so callers can distinguish the current entry from the supported executable entry set.
 
-当前源码 API 为 **1.19**，主版本为 **1**。1.19 新增 AVIF 分块策略和去重配置，并报告实际策略及去重统计。1.18 新增 AVIF Grid 输出和编码参数，支持分块规划、编码进度和运行中取消。
+当前源码 API 为 **1.20**，主版本为 **1**。1.20 的 `render` 请求不再接受 `seed`。实时预览返回原尺寸图片，客户端应按响应的 `Content-Type` 解码，并使用 `referenceSize` 和 `matchTile` 对齐参考图。
+
+1.19 新增 AVIF 分块策略和去重配置，并报告实际策略及去重统计。1.18 新增 AVIF Grid 输出和编码参数，支持分块规划、编码进度和运行中取消。
 
 1.16 新增按图库文件编号的布局预览和异步拼接导出。1.15 允许图库追加请求携带 `cropMode`、`cropDevice`、`cudaSessions` 和 `cudaRetune`。1.14 新增可查询进度的异步图库操作和覆盖分析。1.13 移除了亮度扰动。从生成请求中删除 `colorAdjust` 和 `colorStrength`，从回导请求中删除 `brightnessJitter`，即使原值为 `false` 或 `0`。1.12 为图库统计新增中性色阈值和颜色联合分桶。1.11 引入 `cudaSessions` 和 `cudaRetune`，当前支持真人与动漫的归一化、新建图库和追加素材。1.10 向新建图库请求开放 `cropMode` 和 `cropDevice`。1.9 为归一化新增 `cropDevice`，1.8 新增 `cropMode`。1.7 从清理预览移除了 `tinyPath`、`lbpPath`，并从版本信息移除了 `featurePack`。依赖这些字段的客户端需要更新。图库版本仍为 1，缺少 `image_features` 的旧图库必须在新目录重建。
 
