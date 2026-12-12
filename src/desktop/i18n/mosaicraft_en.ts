@@ -794,6 +794,10 @@
         <translation>Matching</translation>
     </message>
     <message>
+        <source>平滑、边缘和纹理图块自动调整权重，普通图块沿用下方权重。</source>
+        <translation>Smooth, edge and textured tiles use adaptive weights. Other tiles use the weights below.</translation>
+    </message>
+    <message>
         <source>沿用工程种子</source>
         <translation>Use project seed</translation>
     </message>

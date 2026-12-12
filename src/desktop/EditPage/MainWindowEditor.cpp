@@ -230,6 +230,7 @@ void MainWindow::setupEditor()
         view->viewport()->setCursor(Qt::OpenHandCursor);
     }
     ui->seedEdit->setValidator(new QRegularExpressionValidator(QRegularExpression("[0-9]{0,10}"), ui->seedEdit));
+    ui->adaptiveWeights->setToolTip(tr("平滑、边缘和纹理图块自动调整权重，普通图块沿用下方权重。"));
     ui->scoreMode->setItemData(0, QStringLiteral("fast"));
     ui->scoreMode->setItemData(1, QStringLiteral("compatible"));
 
@@ -398,14 +399,6 @@ void MainWindow::updateEditorControls()
                                           ui->targetScale, ui->matchSizeLabel, ui->matchWidth, ui->matchHeight, ui->matchLock})
     {
         widget->setEnabled(!portable);
-    }
-    const bool manual = !ui->adaptiveWeights->isChecked();
-    for (QWidget *widget : QList<QWidget *>{ui->labWeight, ui->gridWeight, ui->tinyWeight, ui->edgeWeight, ui->lbpWeight,
-                                          ui->neighborWindow, ui->neighborPenalty, ui->reusePenalty,
-                                          ui->labLabel, ui->gridLabel, ui->tinyLabel, ui->edgeLabel, ui->lbpLabel,
-                                          ui->neighborWindowLabel, ui->neighborPenaltyLabel, ui->reusePenaltyLabel})
-    {
-        widget->setEnabled(manual);
     }
     ui->candidateList->setEnabled(canReplace && available);
     if (portable)

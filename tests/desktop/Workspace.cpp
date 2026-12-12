@@ -90,7 +90,8 @@ int DesktopSmokeWindow::workspace()
         return 1;
     }
     ui->adaptiveWeights->setChecked(true);
-    if (!require(!ui->neighborWindow->isEnabled() && !ui->labWeight->isEnabled(), "automatic weights disable manual controls"))
+    if (!require(ui->neighborWindow->isEnabled() && ui->labWeight->isEnabled() && ui->reusePenalty->isEnabled(),
+                 "adaptive matching keeps base weights and repetition penalties editable"))
     {
         return 1;
     }
