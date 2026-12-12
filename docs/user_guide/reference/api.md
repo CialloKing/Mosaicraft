@@ -247,12 +247,11 @@ render 示例：
   "nativeTileW": 360,
   "nativeTileH": 640,
   "overlayStrength": 0.2,
-  "seed": 42,
   "threads": 4
 }
 ```
 
-render 接受 outputMode、format、nativeTileW/H、quality、pngLevel、writeMode、generatePreview、overlayStrength、seed、threads、benchmark、overwrite、resourceMonitor；拒绝匹配尺寸、候选、权重、惩罚和 backend。nativeTileW/H 成对提供。已知图片后缀可推导 image，其他路径必须指定模式。默认沿用工程图块尺寸、目标叠加强度和种子。回导到 HTML 时，指定 `seed` 可更新清单中的种子记录。放大时重采样包内素材。
+render 接受 outputMode、format、nativeTileW/H、quality、pngLevel、writeMode、generatePreview、overlayStrength、threads、benchmark、overwrite、resourceMonitor；拒绝 `seed`、匹配尺寸、候选、权重、惩罚和 backend。nativeTileW/H 成对提供。已知图片后缀可推导 image，其他路径必须指定模式。图块尺寸和目标叠加强度默认继承工程。重渲始终使用清单中的原始种子，再次导出 HTML 也不会改变它。放大时重采样包内素材。
 
 回导不访问原图库、不匹配、不 CUDA 预检、不修改源工程、不增加使用统计。派生缩略图缺失不阻止原生图片渲染，但完整性检查和打包仍报告缺失。查看器不依赖服务、CDN、模块请求或运行时 JSON 读取。
 
