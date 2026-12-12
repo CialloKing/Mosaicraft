@@ -43,7 +43,8 @@ void launch(Op &operation, const typename Op::Arguments &args, cudaStream_t stre
     const auto status = operation(args, nullptr, stream);
     if (status != cutlass::Status::kSuccess)
     {
-        // CUTLASS consumes the launch status; a sticky CUDA fault must still reach recovery.
+        // The pinned launchers peek without consuming the original error. Also check sticky faults.
+        CUDA4DNN_CHECK_CUDA(cudaGetLastError());
         const auto error = cudaStreamQuery(stream);
         if (error != cudaErrorNotReady)
         {
@@ -348,13 +349,18 @@ bool tiledCropConv(const CropConv2d &s, const CropConvScratch &scratch, const fl
     return true;
 }
 
+// Identity swizzle maps N tiles to grid.y. DFL packs four distances per anchor.
+template <class Gemm>
+constexpr int maxPointwiseColumns = 65535 * Gemm::ThreadblockShape::kN;
+
 template <class Gemm>
 bool tiledPointwiseConv(const CropConv2d &s, const float *input, const void *filter,
                         float *output, void *workspace, std::size_t workspaceBytes, cudaStream_t stream)
 {
     using Element = typename Gemm::ElementA;
     const int hw = s.outH * s.outW;
-    const auto columns = std::min<std::size_t>(hw, workspaceBytes / (sizeof(Element) * s.inC));
+    const auto columns = std::min<std::size_t>(std::min(hw, maxPointwiseColumns<Gemm>),
+                                               workspaceBytes / (sizeof(Element) * s.inC));
     const auto batch = static_cast<int>(columns / 8 * 8);
     // Keep the packed input and FP32 output row strides aligned for every strip.
     if (!batch || hw % 8)
@@ -485,15 +491,22 @@ bool pointwise_crop_conv(const CropConv2d &s, const float *input, const float *f
     const int hw = s.outH * s.outW;
     for (int n = 0; n < s.batches; ++n)
     {
-        float *dest = output + n * s.outC * hw;
-        const Gemm::Arguments args({s.outC, hw, s.inC}, {filter, s.inC},
-                                   {input + n * s.inC * hw, hw}, {dest, hw}, {dest, hw}, {1.f, 0.f});
-        Gemm operation;
-        if (operation.can_implement(args) != cutlass::Status::kSuccess)
+        for (int x = 0; x < hw;)
         {
-            return false;
+            // Narrow the problem, not the NCHW channel stride. No extra scratch or precision change.
+            const int width = std::min(hw - x, maxPointwiseColumns<Gemm>);
+            const auto *source = input + std::size_t(n) * s.inC * hw + x;
+            auto *dest = output + std::size_t(n) * s.outC * hw + x;
+            const Gemm::Arguments args({s.outC, width, s.inC}, {filter, s.inC},
+                                       {source, hw}, {dest, hw}, {dest, hw}, {1.f, 0.f});
+            Gemm operation;
+            if (operation.can_implement(args) != cutlass::Status::kSuccess)
+            {
+                return false;
+            }
+            launch(operation, args, stream);
+            x += width;
         }
-        launch(operation, args, stream);
     }
     traceKernel(ConvPrecision::Fp32, "1x1");
     return true;

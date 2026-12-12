@@ -89,6 +89,11 @@ if("dnn-cuda" IN_LIST FEATURES OR cutlass)
             URLS "https://codeload.github.com/NVIDIA/cutlass/zip/${MOSAICRAFT_CUTLASS_COMMIT}"
             FILENAME "${cutlass_name}.zip" SHA512 "${MOSAICRAFT_CUTLASS_SHA512}")
         vcpkg_extract_source_archive(cutlass_source ARCHIVE "${cutlass_archive}")
+        # Let our launch wrapper consume the original status instead of just kErrorInternal.
+        foreach(header IN ITEMS gemm/device/gemm.h conv/device/implicit_gemm_convolution.h)
+            vcpkg_replace_string("${cutlass_source}/include/cutlass/${header}"
+                "result = cudaGetLastError();" "result = cudaPeekAtLastError();")
+        endforeach()
         file(COPY "${CMAKE_CURRENT_LIST_DIR}/cutlass_convolution.cu" DESTINATION "${source}/modules/dnn/src/cuda")
         file(COPY "${CMAKE_CURRENT_LIST_DIR}/cutlass_convolution.hpp" "${CMAKE_CURRENT_LIST_DIR}/cutlass_crop_precision.hpp"
             DESTINATION "${source}/modules/dnn/src/cuda4dnn/kernels")
