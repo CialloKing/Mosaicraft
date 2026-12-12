@@ -168,7 +168,9 @@
   canvas.addEventListener('lostpointercapture', () => { drag = null; });
   canvas.addEventListener('dblclick', e => {
     if (!current) return;
-    const r = canvas.getBoundingClientRect(), x = Math.floor((e.clientX - r.left - current.x) / current.tw), y = Math.floor((e.clientY - r.top - current.y) / current.th);
+    const r = canvas.getBoundingClientRect();
+    const x = MosaicraftViewport.cellAt(e.clientX - r.left, current.x, current.tw, current.dpr, columns);
+    const y = MosaicraftViewport.cellAt(e.clientY - r.top, current.y, current.th, current.dpr, rows);
     if (x < 0 || x >= columns || y < 0 || y >= rows) return;
     const id = data.layout[y * columns + x];
     if (id < 0) { status.textContent = '此格在匹配时无候选素材。'; return; }

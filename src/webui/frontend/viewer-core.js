@@ -42,6 +42,17 @@ const MosaicraftViewport = (() => {
     }
     return bands;
   }
+  function cellAt(point, origin, step, ratio, count) {
+    // 反查 pixelBands 取整后的区间。多个边界可能落在同一像素，跳过零宽格。
+    const pixel = Math.floor(point * ratio);
+    let first = 0, last = count + 1;
+    while (first < last) {
+      const mid = Math.floor((first + last) / 2);
+      if (Math.round((origin + mid * step) * ratio) <= pixel) first = mid + 1;
+      else last = mid;
+    }
+    return first - 1;
+  }
   function centerFirst(keys, slotsByAsset, visible, priorityKey = '') {
     const cx = (visible.x0 + visible.x1) / 2, cy = (visible.y0 + visible.y1) / 2;
     return Array.from(keys, key => {
@@ -133,6 +144,6 @@ const MosaicraftViewport = (() => {
     meter.value = loaded;
   }
 
-  return {cacheBudget, parallelLoads, initialTileHeight, maxTileHeight, clamp, clip, geometry, visible, pixelBands, drawTarget, showAssetProgress,
+  return {cacheBudget, parallelLoads, initialTileHeight, maxTileHeight, clamp, clip, geometry, visible, pixelBands, cellAt, drawTarget, showAssetProgress,
     centerFirst, releaseBitmap, BitmapCache};
 })();

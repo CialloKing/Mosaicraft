@@ -189,6 +189,12 @@ async function checkDeepZoomFallback(browser, entry) {
         await page.waitForFunction(() => window.loadedImages.some(url => url.includes('/assets/')));
         assert.equal(await page.evaluate(() => MosaicraftViewport.initialTileHeight), 256);
         assert.equal(await page.evaluate(() => MosaicraftViewport.maxTileHeight), 65536);
+        assert(await page.evaluate(() => {
+          const {pixelBands, cellAt} = MosaicraftViewport;
+          return [1000 / 3, 2.5, .3].every(step => [1, 1.25, 2].every(ratio =>
+            pixelBands(0, 12, 0, step, ratio).every(({index, start, end}) =>
+              [start, end - 1].every(p => cellAt(p / ratio, 0, step, ratio, 12) === index))));
+        }), 'hit testing must agree with both edges of every painted cell');
         const visibleLimit = await page.evaluate(() => {
           const canvas = document.querySelector('#view');
           const data = JSON.parse(document.getElementById('mosaicraft-snapshot').textContent);

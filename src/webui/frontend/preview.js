@@ -653,11 +653,8 @@ const interactivePreview = (() => {
   function selectTile(x, y) {
     if (!plan || (!picker.active && !insights.checking()) || !clip()) return;
     const g = geometry();
-    // 与 Canvas 的整数像素边界一致，避免在密集网格的边缘选中相邻格。
-    const sx = canvas.width / g.width;
-    const sy = canvas.height / g.height;
-    const col = Math.floor(((Math.floor(x * sx) + 0.5) / sx - g.x) / g.tw);
-    const row = Math.floor(((Math.floor(y * sy) + 0.5) / sy - g.y) / g.th);
+    const col = MosaicraftViewport.cellAt(x, g.x, g.tw, canvas.width / g.width, plan.columns);
+    const row = MosaicraftViewport.cellAt(y, g.y, g.th, canvas.height / g.height, plan.rows);
     if (col >= 0 && col < plan.columns && row >= 0 && row < plan.rows) {
       const position = row * plan.columns + col;
       if (picker.active) picker.select(position);
