@@ -5,7 +5,7 @@
 #include "BuildService.h"
 #include "Database.h"
 #include "DatabaseService.h"
-#include "ImageNormalizer.h"
+#include "NormalizeService.h"
 #include "LibraryAccess.h"
 #include "ManagedLibrary.h"
 #include "MosaicPlanning.h"
@@ -49,24 +49,25 @@ json readJson(const fs::path &path)
     return value.is_object() ? std::move(value) : json::object();
 }
 
-std::pair<std::string, size_t> sourceSnapshot(const fs::path &source, const fs::path &managed,
-                                             const BuildRequest &request, RuntimeContext &runtime)
+struct SourceSnapshot
+{
+    std::string hash;
+    size_t count;
+    bool complete;
+};
+
+SourceSnapshot sourceSnapshot(const fs::path &source, const fs::path &managed,
+                              const BuildRequest &request, RuntimeContext &runtime)
 {
     std::vector<fs::path> images;
-    const auto collect = [&](const auto &entries) {
-        for (const auto &entry : entries)
+    bool complete = detail::scanSourceImages(source, request.recursive, runtime, [&](const fs::directory_entry &entry)
+    {
+        if (entry.is_symlink() && pathWithin(entry.path(), managed))
         {
-            runtime.checkCanceled();
-            if (entry.is_regular_file() && !ImageNormalizer::libraryOutputExtension(pathToUtf8(entry.path())).empty())
-            {
-                if (entry.is_symlink() && pathWithin(entry.path(), managed))
-                    throw std::invalid_argument("a source image points into the generated library: " + pathToUtf8(entry.path()));
-                images.push_back(entry.path());
-            }
+            throw std::invalid_argument("a source image points into the generated library: " + pathToUtf8(entry.path()));
         }
-    };
-    if (request.recursive) collect(fs::recursive_directory_iterator(source));
-    else collect(fs::directory_iterator(source));
+        images.push_back(entry.path());
+    });
     std::sort(images.begin(), images.end());
 
     auto buildOptions = json::array({pathToUtf8(source), request.recursive, request.normalizeWidth,
@@ -87,13 +88,21 @@ std::pair<std::string, size_t> sourceSnapshot(const fs::path &source, const fs::
     for (const auto &image : images)
     {
         runtime.checkCanceled();
-        const auto record = json::array({image.lexically_relative(source).generic_u8string(), sha256File(image)}).dump();
-        hash.process(record.begin(), record.end());
+        try
+        {
+            const auto record = json::array({image.lexically_relative(source).generic_u8string(), sha256File(image)}).dump();
+            hash.process(record.begin(), record.end());
+        }
+        catch (const std::runtime_error &error)
+        {
+            complete = false;
+            runtime.emit("warning", "source_hash_failed", error.what(), "inputDir", pathToUtf8(image));
+        }
         ++checked;
         runtime.advance("source_files", checked, total, "images", checked == total);
     }
     hash.finish();
-    return {picosha2::get_hash_hex_string(hash), images.size()};
+    return {picosha2::get_hash_hex_string(hash), images.size(), complete};
 }
 
 void writeFile(const fs::path &path, const std::string &contents)
@@ -136,7 +145,8 @@ bool containsOnlyGeneratedFiles(const fs::path &directory)
     return true;
 }
 
-void removeObsolete(const fs::path &directory, const std::string &active, const RuntimeContext &runtime)
+void removeObsolete(const fs::path &directory, const std::string &active, const RuntimeContext &runtime,
+                    bool preserveComplete = false)
 {
     try
     {
@@ -149,6 +159,11 @@ void removeObsolete(const fs::path &directory, const std::string &active, const 
             if (name == active || !isLibraryGeneration(name) || !generation.is_directory(error) || error ||
                 fs::canonical(path, error) != path || error) continue;
             const auto receipt = readJson(path / receiptFile);
+            // Keep the last complete generation until a full sync supersedes it.
+            if (preserveComplete && receipt.contains("sourceHash"))
+            {
+                continue;
+            }
             if (!receipt.contains("generation") || receipt["generation"] != name || !containsOnlyGeneratedFiles(path)) continue;
 
             const auto database = path / databaseFile;
@@ -217,8 +232,8 @@ DesktopLibraryResult maintain(BuildRequest request, RuntimeContext &runtime)
     runtime.stage("checking_source");
     const auto snapshot = sourceSnapshot(source, directory, request, runtime);
     auto receipt = readJson(activePath / receiptFile);
-    if (health.status.ok && !active.empty() && receipt["generation"] == active &&
-        receipt["sourceHash"] == snapshot.first && receipt["records"] == health.health.total)
+    if (snapshot.complete && health.status.ok && !active.empty() && receipt["generation"] == active &&
+        receipt["sourceHash"] == snapshot.hash && receipt["records"] == health.health.total)
     {
         removeObsolete(directory, active, runtime);
         return verifiedLibrary(database, health, false);
@@ -231,8 +246,14 @@ DesktopLibraryResult maintain(BuildRequest request, RuntimeContext &runtime)
     OutputPublication publication(pathToUtf8(directory / generation), true, false, {pathToUtf8(source)});
     const auto stage = u8path(publication.workPath());
     const auto stagedDb = stage / databaseFile;
-    if (snapshot.second == 0)
+    bool complete = snapshot.complete;
+    if (snapshot.count == 0)
     {
+        if (!complete)
+        {
+            return {runtimeFailure(runtime, 1, "cannot verify an empty material source", "input_unreadable",
+                                   "inputDir", request.inputDir)};
+        }
         Database empty(pathToUtf8(stagedDb), Database::OpenMode::Build);
         if (!empty.createTables(request.normalizeWidth, request.normalizeHeight))
         {
@@ -249,26 +270,43 @@ DesktopLibraryResult maintain(BuildRequest request, RuntimeContext &runtime)
         // 由核心校验模型与设备，成功后才发布使用所选裁剪策略的图库。
         const auto built = BuildService().run(request, runtime);
         if (!built.ok) return {built};
-        const auto visuals = runtime.snapshot().buildVisuals;
-        if (!visuals || visuals->normalized != snapshot.second)
-            throw std::runtime_error("one or more source images could not be normalized");
+        const auto report = runtime.snapshot();
+        complete = complete && report.buildVisuals && report.buildVisuals->normalized == snapshot.count &&
+                   !report.warnings.count("source_skipped") && !report.warnings.count("source_scan_skipped");
     }
     runtime.stage("checking_library");
     const auto rebuilt = verify(stagedDb);
-    if (!rebuilt.status.ok) return {rebuilt.status};
+    if (!rebuilt.status.ok)
+    {
+        return {rebuilt.status};
+    }
     runtime.stage("checking_source");
-    if (snapshot != sourceSnapshot(source, directory, request, runtime))
-        throw std::runtime_error("the material source changed during the rebuild");
-
-    writeFile(stage / receiptFile, json{{"generation", generation}, {"sourceHash", snapshot.first},
-                                      {"records", rebuilt.health.total}}.dump());
+    const auto current = sourceSnapshot(source, directory, request, runtime);
+    complete = complete && current.complete && snapshot.hash == current.hash;
+    json nextReceipt{{"generation", generation}, {"records", rebuilt.health.total}};
+    if (complete)
+    {
+        nextReceipt["sourceHash"] = snapshot.hash;
+    }
+    else
+    {
+        if (rebuilt.health.empty)
+        {
+            return {runtimeFailure(runtime, 1, "cannot publish an empty library from an incomplete source",
+                                   "input_unreadable", "inputDir", request.inputDir)};
+        }
+        // No hash means the next sync must retry, even if no file changed since this attempt.
+        runtime.emit("warning", "library_sync_incomplete", "Source changed or could not be fully processed; sync again",
+                     "inputDir", request.inputDir);
+    }
+    writeFile(stage / receiptFile, nextReceipt.dump());
     writeFile(stage / activeLibraryFile, generation);
     // The active pointer changes only after the complete library has been verified and moved into place.
     runtime.stage("publishing_library");
     publication.commit(runtime, [&] {
         fs::rename(directory / generation / activeLibraryFile, directory / activeLibraryFile);
     });
-    removeObsolete(directory, generation, runtime);
+    removeObsolete(directory, generation, runtime, !complete);
     return verifiedLibrary(directory / generation / databaseFile, rebuilt, true);
 }
 } // namespace
