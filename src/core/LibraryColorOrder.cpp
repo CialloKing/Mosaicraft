@@ -112,7 +112,8 @@ void renameWriteThrough(const fs::path &from, const fs::path &to, DWORD flags = 
             ec.clear();
             return;
         }
-        ec.assign(GetLastError(), std::system_category());
+        const auto code = GetLastError();
+        ec.assign(code, std::system_category());
     });
     if (error)
     {
