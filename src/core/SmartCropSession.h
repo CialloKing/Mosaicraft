@@ -14,6 +14,51 @@ struct BuildRequest;
 class RuntimeContext;
 class SmartCropCudaRecovery;
 
+namespace detail
+{
+// Only inference on a real input is recoverable. Loading and health probes run outside the catch.
+class CropImageRecovery
+{
+public:
+    template<class Infer, class Reset>
+    SmartCropAnalysis run(Infer infer, Reset resetAndProbe, bool retried = false, bool defer = false)
+    {
+        for (;;)
+        {
+            try
+            {
+                auto result = infer(retried);
+                succeeded();
+                return result;
+            }
+            catch (const SmartCropError &error)
+            {
+                if (defer || !error.canRetryImage() || (retried && ++m_failures >= 3))
+                {
+                    throw;
+                }
+                if (retried)
+                {
+                    resetAndProbe();
+                    // The normalizer reports ordinary input errors with their source path.
+                    throw std::runtime_error(std::string(error.code()) + ": " + error.what());
+                }
+            }
+            resetAndProbe();
+            retried = true;
+        }
+    }
+
+    void succeeded() noexcept
+    {
+        m_failures = 0;
+    }
+
+private:
+    unsigned m_failures = 0;
+};
+}
+
 // 同一批次串行推理，复用模型和检测器缓冲区。
 class SmartCropSession
 {
@@ -29,9 +74,10 @@ public:
     }
     void releaseCuda(std::size_t lane) noexcept;
     std::uint64_t reusableCudaInputBytes(std::size_t lane) const noexcept;
-    void deferPrimaryFault(bool defer) noexcept
+    void primaryAttempt(bool defer, bool retry) noexcept
     {
         m_deferPrimaryFault = defer;
+        m_retry = retry;
     }
     void retryPrimaryCuda();
     void serializePrimaryModels() noexcept
@@ -68,7 +114,9 @@ private:
     };
     std::vector<CudaLane> m_cudaLanes;
     std::atomic<bool> m_primaryCuda{false};
+    detail::CropImageRecovery m_recovery;
     bool m_deferPrimaryFault = false;
+    bool m_retry = false;
     bool m_serializePrimaryModels = false;
     size_t m_cpuImages = 0, m_cudaImages = 0, m_vulkanImages = 0;
 };

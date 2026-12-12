@@ -587,7 +587,7 @@ struct SmartCropInference::Impl
         if (out.type() != CV_32F || out.dims != 4 || out.size[0] != 1 || out.size[1] != 1 ||
             out.size[2] != kForegroundSize || out.size[3] != kForegroundSize || !cv::checkRange(out, true, nullptr, 0, 1.001))
         {
-            throw SmartCropError("smart_crop_inference", "unexpected U2-NetP foreground tensor");
+            throw SmartCropError("smart_crop_model", "unexpected U2-NetP foreground tensor");
         }
 #if MOSAICRAFT_SMART_CROP_CUDA
         if (device == CropDevice::Cuda)
@@ -625,7 +625,7 @@ struct SmartCropInference::Impl
         });
         if (!detections.empty() && (detections.type() != CV_32F || detections.cols != 15 || !cv::checkRange(detections)))
         {
-            throw SmartCropError("smart_crop_inference", "unexpected YuNet detection tensor");
+            throw SmartCropError("smart_crop_model", "unexpected YuNet detection tensor");
         }
 #if MOSAICRAFT_SMART_CROP_CUDA
         if (device == CropDevice::Cuda)
@@ -698,7 +698,7 @@ struct SmartCropInference::Impl
         if (out.type() != CV_32F || out.dims != 3 || out.size[0] != 1 || out.size[1] != 5 ||
             out.size[2] != anchors || !cv::checkRange(out))
         {
-            throw SmartCropError("smart_crop_inference", "unexpected Anime Face Detection tensor for " +
+            throw SmartCropError("smart_crop_model", "unexpected Anime Face Detection tensor for " +
                                  std::to_string(input.width) + "x" + std::to_string(input.height));
         }
 #if MOSAICRAFT_SMART_CROP_CUDA
@@ -907,6 +907,10 @@ catch (const cv::Exception &error)
 #endif
     throw SmartCropError("smart_crop_model", std::string("OpenCV could not load the smart crop models: ") + error.what());
 }
+catch (const std::bad_alloc &)
+{
+    throw SmartCropError("smart_crop_model", "not enough memory to load the smart crop models");
+}
 
 SmartCropAnalysis SmartCropInference::analyze(const cv::Mat &image, [[maybe_unused]] bool overlapModels) try
 {
@@ -1011,6 +1015,10 @@ void SmartCropInference::probe()
         {
             throw;
         }
+        throw SmartCropError("smart_crop_model", error.what());
+    }
+    catch (const std::exception &error)
+    {
         throw SmartCropError("smart_crop_model", error.what());
     }
 }

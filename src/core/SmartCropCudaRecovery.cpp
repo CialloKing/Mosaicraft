@@ -173,7 +173,15 @@ std::optional<SmartCropAnalysis> SmartCropCudaRecovery::tryAnalyze(const cv::Mat
             m_gpuReady = false;
             throw;
         }
-        fallback(error);
+        if (error.cudaFault() == SmartCropCudaFault::None && error.canRetryImage())
+        {
+            // A shape or host allocation failure may still succeed on the CPU network.
+            fallback(SmartCropError(error.code(), error.what(), SmartCropCudaFault::Retryable));
+        }
+        else
+        {
+            fallback(error);
+        }
         return std::nullopt;
     }
     if (m_fallingBack)

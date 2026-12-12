@@ -50,6 +50,7 @@
 #include "core/LibraryMaintenance.h"
 #include "core/OutputPublication.h"
 #include "core/SmartCrop.h"
+#include "core/SmartCropSession.h"
 #include "core/DeepZoomWriter.h"
 #include "json.hpp"
 #include <sqlite3.h>
@@ -2687,7 +2688,7 @@ TEST_CASE("library crop retries a secondary OOM and delivers stored pixels in or
         [](size_t)
         {
         },
-        [](bool)
+        [](bool, bool)
         {
         },
         []()

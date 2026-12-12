@@ -515,7 +515,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
                 }
                 if (isPrimary)
                 {
-                    policy.deferPrimaryFault(defer);
+                    policy.primaryAttempt(defer, item.retry);
                 }
                 const CpuActivity cpu;
                 item.ok = normalizers[index].cropStandaloneImage(item.paths.first, item.paths.second, item.image, lane.timings);
@@ -523,7 +523,8 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             }
             catch (const SmartCropError &error)
             {
-                if ((!isPrimary || defer) && !item.retry && error.cudaFault() != SmartCropCudaFault::None)
+                if ((!isPrimary || defer) && !item.retry &&
+                    (error.cudaFault() != SmartCropCudaFault::None || error.canRetryImage()))
                 {
                     retry = error;
                 }
@@ -540,7 +541,7 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
             }
             if (isPrimary)
             {
-                policy.deferPrimaryFault(false);
+                policy.primaryAttempt(false, false);
             }
 
             if (online && item.cuda)

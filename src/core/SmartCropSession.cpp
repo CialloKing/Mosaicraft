@@ -188,6 +188,7 @@ SmartCropAnalysis SmartCropSession::analyze(const cv::Mat &image, bool overlapMo
     {
         if (auto result = m_autoCuda->tryAnalyze(image, m_deferPrimaryFault, overlapModels && !m_serializePrimaryModels))
         {
+            m_recovery.succeeded();
             m_primaryCuda = true;
             m_runtime.metric("smartCropCudaImages", static_cast<double>(++m_cudaImages));
             m_session.reset(); // 释放回退时 CPU 会话留下的输入缓冲区。
@@ -202,7 +203,18 @@ SmartCropAnalysis SmartCropSession::analyze(const cv::Mat &image, bool overlapMo
     {
         useSession(CropDevice::Cpu);
     }
-    auto result = m_session->analyze(image, overlapModels && !m_serializePrimaryModels);
+    const auto infer = [&](bool retry)
+    {
+        return m_session->analyze(image, !retry && overlapModels && !m_serializePrimaryModels);
+    };
+    const auto resetAndProbe = [&]()
+    {
+        m_session.reset();
+        useSession(m_policy == CropDevice::Cuda ? CropDevice::Cuda : CropDevice::Cpu);
+    };
+    // The CUDA scheduler must drain other lanes before an isolated retry. Its retry
+    // already counts as the second attempt, not the start of another recovery loop.
+    auto result = m_recovery.run(infer, resetAndProbe, m_retry, m_deferPrimaryFault && m_policy == CropDevice::Cuda);
     if (m_vulkan)
     {
         m_runtime.metric("smartCropVulkanImages", static_cast<double>(++m_vulkanImages));

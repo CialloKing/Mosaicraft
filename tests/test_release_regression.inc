@@ -114,6 +114,44 @@ TEST_CASE("same-size PNG normalization preserves indexed pixels and ancillary ch
     CHECK(readBytesUnicode(pipelineOutput) == packed);
 }
 
+TEST_CASE("smart crop isolates only a repeated input failure with a healthy session")
+{
+    detail::CropImageRecovery recovery;
+    int attempts = 0, probes = 0;
+    const auto fail = [&](bool) -> SmartCropAnalysis
+    {
+        ++attempts;
+        throw SmartCropError("smart_crop_cuda_inference", "input too large", SmartCropCudaFault::OutOfMemory);
+    };
+    const auto probe = [&]() { ++probes; };
+    CHECK_THROWS_WITH(recovery.run(fail, probe), "smart_crop_cuda_inference: input too large");
+    CHECK(attempts == 2);
+    CHECK(probes == 2);
+    CHECK_THROWS_WITH(recovery.run(fail, probe, true), "smart_crop_cuda_inference: input too large");
+    CHECK_THROWS_AS(recovery.run(fail, probe), SmartCropError);
+    recovery.run([](bool) { return SmartCropAnalysis{}; }, probe);
+    CHECK_THROWS_AS(recovery.run(fail, []()
+    {
+        throw SmartCropError("smart_crop_model", "probe failed");
+    }, true), SmartCropError);
+
+    if (smartCropAvailable())
+    {
+        TempWorkspace workspace;
+        const auto source = workspace.inputDir() / "bad.png";
+        requireWriteImage(source, cv::Mat(24, 36, CV_8UC3, cv::Scalar(1, 12, 23)));
+        RuntimeContext runtime;
+        ImageNormalizer normalizer(16, 16, [&](const cv::Mat &)
+        {
+            return recovery.run(fail, probe);
+        }, nullptr, &runtime);
+        CHECK_FALSE(normalizer.processStandaloneImage(utf8(source), utf8(workspace.outputDir() / "bad.png")));
+        const auto skipped = runtime.snapshot().warnings.at("source_skipped");
+        CHECK(skipped.paths == std::vector<std::string>{utf8(source)});
+        CHECK(skipped.message.find("input too large") != std::string::npos);
+    }
+}
+
 TEST_CASE("smart crop pipeline preserves order, skips bad input and drains only earlier outputs on inference failure")
 {
     TempWorkspace workspace;
@@ -340,7 +378,7 @@ TEST_CASE("same-device crop drains before a large image and retries CUDA faults 
             secondaryActive = false;
             released = true;
         },
-        [](bool)
+        [](bool, bool)
         {
         },
         []()
@@ -445,7 +483,7 @@ TEST_CASE("online CUDA crop bounds lookahead and gives the blocked head an exclu
         [](std::size_t)
         {
         },
-        [](bool)
+        [](bool, bool)
         {
         },
         []()
@@ -746,7 +784,7 @@ TEST_CASE("CUDA crop workers preserve the published prefix after a contract fail
                 releasedOnOwner = false;
             }
         },
-        [](bool)
+        [](bool, bool)
         {
         },
         []()

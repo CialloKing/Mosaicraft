@@ -118,6 +118,13 @@ public:
         return m_code;
     }
 
+    bool canRetryImage() const noexcept
+    {
+        const std::string_view code(m_code);
+        return m_fault != SmartCropCudaFault::RestartRequired && (code == "smart_crop_inference" ||
+               code == "smart_crop_cuda_inference" || code == "smart_crop_vulkan_inference");
+    }
+
     SmartCropCudaFault cudaFault() const noexcept
     {
         return m_fault;

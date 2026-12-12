@@ -23,7 +23,7 @@ struct CudaCropPipelinePolicy
     std::function<CudaCropMemory()> memory;
     std::function<bool()> primaryUsesCuda;
     std::function<void(std::size_t)> release;
-    std::function<void(bool)> deferPrimaryFault;
+    std::function<void(bool, bool)> primaryAttempt;
     std::function<void()> retryPrimary;
     std::function<void(const SmartCropError &)> stopCuda;
     std::function<void()> checkCanceled;

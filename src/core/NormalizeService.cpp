@@ -604,9 +604,9 @@ void detail::CudaCropSchedule::run(const BuildRequest &request, SmartCropSession
         {
             session.releaseCuda(lane);
         },
-        [&](bool defer)
+        [&](bool defer, bool retry)
         {
-            session.deferPrimaryFault(defer);
+            session.primaryAttempt(defer, retry);
         },
         [&]()
         {

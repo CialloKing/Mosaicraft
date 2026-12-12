@@ -106,9 +106,11 @@ ncnn::Mat inputTensor(const cv::Mat &blob)
 
 void checkOutput(const ncnn::Mat &output, const char *name, int width, int height)
 {
-    require(!output.empty() && output.elemsize == sizeof(float) && output.elempack == 1 &&
-            output.w == width && output.h == height && output.c == 1 && output.d == 1,
-            "unexpected Vulkan output: " + std::string(name));
+    if (output.empty() || output.elemsize != sizeof(float) || output.elempack != 1 ||
+        output.w != width || output.h != height || output.c != 1 || output.d != 1)
+    {
+        throw SmartCropError("smart_crop_model", "unexpected Vulkan output: " + std::string(name));
+    }
     const cv::Mat view(height, width, CV_32FC1, output.data);
     require(cv::checkRange(view), "non-finite Vulkan output: " + std::string(name));
 }
