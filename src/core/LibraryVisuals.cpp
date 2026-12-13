@@ -2,6 +2,7 @@
 #include "ColorOrder.h"
 #include "Database.h"
 #include "FeatureIndex.h"
+#include "HostMemory.h"
 #include "MatchInspection.h"
 #include "TargetImage.h"
 #include <numeric>
@@ -63,7 +64,11 @@ ServiceResult measureMosaicCoverage(const MosaicRequest &request, MosaicCoverage
     coverage.mapRows = std::min(256, coverage.rows);
     coverage.threshold = std::min(10, cfg.candidates);
     coverage.minimumCandidates.assign(size_t(coverage.mapColumns) * coverage.mapRows, std::numeric_limits<int>::max());
-    // 按匹配行转换 LAB，避免为整张工作图再分配一份 LAB 图像。
+    // 宽幅画布的一整行匹配块也可能很大，同时为输入窗口和 LAB 留出空间。
+    auto batch = task;
+    batch.progress = {};
+    const uint64_t tileBytes = uint64_t(cfg.tileW) * cfg.tileH * 6;
+    const int columns = int(std::clamp<uint64_t>(std::min(32 * hostMiB, task.budget()) / tileBytes, 1, coverage.columns));
     cv::Mat lab;
     if (runtime)
     {
@@ -72,10 +77,16 @@ ServiceResult measureMosaicCoverage(const MosaicRequest &request, MosaicCoverage
     }
     for (int row = 0; row < coverage.rows; ++row)
     {
-        cv::cvtColor(target({0, row * cfg.tileH, target.cols, cfg.tileH}), lab, cv::COLOR_BGR2Lab);
         for (int col = 0; col < coverage.columns; ++col)
         {
-            const auto mean = cv::mean(lab.colRange(col * cfg.tileW, (col + 1) * cfg.tileW));
+            const int local = col % columns;
+            if (local == 0)
+            {
+                const int width = std::min(columns, coverage.columns - col) * cfg.tileW;
+                const auto block = target.readRegion({col * cfg.tileW, row * cfg.tileH, width, cfg.tileH}, batch);
+                cv::cvtColor(block, lab, cv::COLOR_BGR2Lab);
+            }
+            const auto mean = cv::mean(lab.colRange(local * cfg.tileW, (local + 1) * cfg.tileW));
             coverage.target.add(mean[0], mean[1], mean[2]);
             const auto low = std::lower_bound(lightness.begin(), lightness.end(), mean[0] - cfg.lRange);
             const auto high = std::upper_bound(low, lightness.end(), mean[0] + cfg.lRange);

@@ -8,9 +8,10 @@ namespace mosaicraft
 {
 cv::Size ImageMetadata::size() const
 {
-    if (!width || !height || width > 1'000'000 || height > 1'000'000)
+    // 匹配块补边后的内部画布可能略宽于文件上限。这里只检查坐标能否安全转为 int。
+    if (!width || !height || width > INT_MAX || height > INT_MAX)
     {
-        throw std::runtime_error("invalid image dimensions or axis exceeds 1 million pixels");
+        throw std::runtime_error("invalid image dimensions");
     }
     return {int(width), int(height)};
 }
@@ -65,7 +66,11 @@ std::shared_ptr<ImageSource> openImageSource(const std::string &path, const Imag
     }
     auto source = format == ".jxl" ? openJxl(file, task) : format == ".avif" ? openAvif(file, task)
                                                                        : openStandardImage(file, format);
-    source->metadata().size();
+    const auto size = source->metadata().size();
+    if (std::max(size.width, size.height) > 1'000'000)
+    {
+        throw std::runtime_error("image axis exceeds 1 million pixels");
+    }
     return source;
 }
 

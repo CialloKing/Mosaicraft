@@ -34,7 +34,10 @@ public:
     int cols = 0, rows = 0;
 
 private:
-    cv::Mat read(cv::Rect r, const ImageRead &task) override { return region(r, task); }
+    cv::Mat read(cv::Rect r, const ImageRead &task) override
+    {
+        return region(r, task);
+    }
     cv::Mat region(cv::Rect r, const ImageRead &task) const;
     cv::Mat image;
     std::shared_ptr<ImageSource> input;
