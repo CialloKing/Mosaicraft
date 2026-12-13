@@ -19,6 +19,8 @@ public:
         return {this, allocate, release};
     }
 
+    size_t peak() const { return m_peak.load(std::memory_order_relaxed); }
+
     bool exhausted() const
     {
         return m_exhausted.load(std::memory_order_relaxed);
@@ -46,6 +48,11 @@ private:
                 break;
             }
         }
+        const auto allocated = used + bytes + sizeof(Allocation);
+        auto peak = self.m_peak.load(std::memory_order_relaxed);
+        while (peak < allocated && !self.m_peak.compare_exchange_weak(peak, allocated, std::memory_order_relaxed))
+        {
+        }
         auto *buffer = std::malloc(sizeof(Allocation) + bytes);
         if (!buffer)
         {
@@ -69,7 +76,7 @@ private:
     }
 
     size_t m_limit;
-    std::atomic_size_t m_used{0};
+    std::atomic_size_t m_used{0}, m_peak{0};
     std::atomic_bool m_exhausted{false};
 };
 

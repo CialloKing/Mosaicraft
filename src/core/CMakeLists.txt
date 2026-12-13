@@ -23,6 +23,7 @@ add_library(mosaicraft_core SHARED
     ApiRequestParser.cpp
     ImageSource.cpp
     OpenCvImageSource.cpp
+    JxlImageSource.cpp
     ImageNormalizer.cpp
     SmartCropInference.cpp
     SmartCropSession.cpp

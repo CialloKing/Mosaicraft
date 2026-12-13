@@ -50,7 +50,7 @@ std::shared_ptr<ImageSource> openImageSource(const std::string &path, const Imag
     {
         throw std::runtime_error("unrecognized image signature");
     }
-    auto source = openStandardImage(file, format);
+    auto source = format == ".jxl" ? openJxl(file, task) : openStandardImage(file, format);
     source->metadata().size();
     return source;
 }
