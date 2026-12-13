@@ -371,6 +371,39 @@ TEST_CASE("new libraries reject incompatible structures and remain portable")
     REQUIRE(BuildService().run(build).ok);
 }
 
+TEST_CASE("empty managed source cannot create or replace a library")
+{
+    using Op = DesktopLibraryOperation;
+    TempWorkspace workspace;
+    auto request = makeBuildRequest(workspace);
+    request.backend = BackendPolicy::Cpu;
+    const auto run = [&](Op operation)
+    {
+        RuntimeContext runtime(false);
+        return runDesktopLibrary({operation, request}, runtime);
+    };
+
+    const auto empty = run(Op::CreateManaged);
+    CHECK_FALSE(empty.status.ok);
+    CHECK(empty.status.runtime.diagnostic.code == "input_unreadable");
+    REQUIRE_FALSE(fs::exists(workspace.libraryDir()));
+
+    const auto image = workspace.inputDir() / "tile.png";
+    requireWriteImage(image, cv::Mat(64, 36, CV_8UC3, cv::Scalar(12, 34, 56)));
+    const auto built = run(Op::CreateManaged);
+    REQUIRE(built.status.ok);
+    fs::rename(image, workspace.emptyInputDir() / image.filename());
+    const auto sync = run(Op::Maintain);
+    CHECK_FALSE(sync.status.ok);
+    CHECK(sync.status.runtime.diagnostic.path == request.inputDir);
+
+    request.inputDir.clear();
+    const auto active = run(Op::Maintain);
+    REQUIRE(active.status.ok);
+    CHECK_FALSE(active.empty);
+    CHECK(fs::equivalent(u8path(active.database), u8path(built.database)));
+}
+
 TEST_CASE("desktop smart crop build reports missing models without publishing a library")
 {
     std::string expectedCode;

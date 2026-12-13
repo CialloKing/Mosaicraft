@@ -229,10 +229,20 @@ DesktopLibraryResult maintain(BuildRequest request, RuntimeContext &runtime)
     if (request.inputDir.empty()) return verifiedLibrary(database, health, false);
 
     const auto source = fs::canonical(u8path(request.inputDir));
+    const auto sourceFailure = [&](const char *message)
+    {
+        auto failure = runtimeFailure(runtime, 1, message, "input_unreadable", "inputDir", request.inputDir);
+        return runtimeResult(std::move(failure), runtime);
+    };
     runtime.stage("checking_source");
     const auto snapshot = sourceSnapshot(source, directory, request, runtime);
+    // 旧版可能已为零张图片写入同步记录。先拒绝空来源，避免命中旧记录后清理可用图库。
+    if (snapshot.count == 0)
+    {
+        return {sourceFailure(snapshot.complete ? "no supported images found" : "cannot verify an empty material source")};
+    }
     auto receipt = readJson(activePath / receiptFile);
-    if (snapshot.complete && health.status.ok && !active.empty() && receipt["generation"] == active &&
+    if (snapshot.complete && health.status.ok && !health.health.empty && !active.empty() && receipt["generation"] == active &&
         receipt["sourceHash"] == snapshot.hash && receipt["records"] == health.health.total)
     {
         removeObsolete(directory, active, runtime);
@@ -246,33 +256,14 @@ DesktopLibraryResult maintain(BuildRequest request, RuntimeContext &runtime)
     OutputPublication publication(pathToUtf8(directory / generation), true, false, {pathToUtf8(source)});
     const auto stage = u8path(publication.workPath());
     const auto stagedDb = stage / databaseFile;
-    bool complete = snapshot.complete;
-    if (snapshot.count == 0)
+    request.inputDir = pathToUtf8(source);
+    request.outputDir = publication.workPath();
+    request.dbPath.clear();
+    request.appendMode = request.normalizeOnly = request.forceMode = false;
+    const auto built = BuildService().run(request, runtime);
+    if (!built.ok)
     {
-        if (!complete)
-        {
-            return {runtimeFailure(runtime, 1, "cannot verify an empty material source", "input_unreadable",
-                                   "inputDir", request.inputDir)};
-        }
-        Database empty(pathToUtf8(stagedDb), Database::OpenMode::Build);
-        if (!empty.createTables(request.normalizeWidth, request.normalizeHeight))
-        {
-            return {ServiceResult::failure(2, empty.error().empty() ?
-                "cannot create an empty material library" : empty.error(), empty.errorCode(), "dbPath")};
-        }
-    }
-    else
-    {
-        request.inputDir = pathToUtf8(source);
-        request.outputDir = publication.workPath();
-        request.dbPath.clear();
-        request.appendMode = request.normalizeOnly = request.forceMode = false;
-        // 由核心校验模型与设备，成功后才发布使用所选裁剪策略的图库。
-        const auto built = BuildService().run(request, runtime);
-        if (!built.ok) return {built};
-        const auto report = runtime.snapshot();
-        complete = complete && report.buildVisuals && report.buildVisuals->normalized == snapshot.count &&
-                   !report.warnings.count("source_skipped") && !report.warnings.count("source_scan_skipped");
+        return {built};
     }
     runtime.stage("checking_library");
     const auto rebuilt = verify(stagedDb);
@@ -280,9 +271,16 @@ DesktopLibraryResult maintain(BuildRequest request, RuntimeContext &runtime)
     {
         return {rebuilt.status};
     }
+    if (rebuilt.health.empty)
+    {
+        return {sourceFailure("no readable images could be indexed")};
+    }
     runtime.stage("checking_source");
     const auto current = sourceSnapshot(source, directory, request, runtime);
-    complete = complete && current.complete && snapshot.hash == current.hash;
+    const auto &report = built.runtime;
+    const bool complete = snapshot.complete && current.complete && snapshot.hash == current.hash &&
+                          report.buildVisuals && report.buildVisuals->normalized == snapshot.count &&
+                          !report.warnings.count("source_skipped") && !report.warnings.count("source_scan_skipped");
     json nextReceipt{{"generation", generation}, {"records", rebuilt.health.total}};
     if (complete)
     {
@@ -290,11 +288,6 @@ DesktopLibraryResult maintain(BuildRequest request, RuntimeContext &runtime)
     }
     else
     {
-        if (rebuilt.health.empty)
-        {
-            return {runtimeFailure(runtime, 1, "cannot publish an empty library from an incomplete source",
-                                   "input_unreadable", "inputDir", request.inputDir)};
-        }
         // No hash means the next sync must retry, even if no file changed since this attempt.
         runtime.emit("warning", "library_sync_incomplete", "Source changed or could not be fully processed; sync again",
                      "inputDir", request.inputDir);
