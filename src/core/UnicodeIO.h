@@ -146,11 +146,7 @@ inline cv::Mat decodeImageBytes(const std::vector<uint8_t> &data, int flags = cv
     }
 }
 
-inline cv::Mat imreadUnicode(const std::string& utf8Path,
-                              int flags = cv::IMREAD_COLOR)
-{
-    return decodeImageBytes(readBytesUnicode(utf8Path), flags);
-}
+cv::Mat imreadUnicode(const std::string &utf8Path, int flags = cv::IMREAD_COLOR);
 
 inline bool writeBytesUnicode(const std::string& utf8Path, const std::vector<uint8_t>& data)
 {

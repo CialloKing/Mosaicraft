@@ -45,7 +45,7 @@ struct EvaluationCache
     std::string key;
     SourceStamp targetStamp;
     std::string libraryKey;
-    cv::Mat target;
+    TargetImage target;
     std::vector<ImageRecord> records;
     std::unordered_map<int, int> index;
     LibraryFeatureStore::Reader::Session session;
@@ -107,21 +107,21 @@ ServiceResult prepareEvaluation(Database &database, const MosaicRequest &request
     }
     evaluation.reset();
     auto cache = std::make_unique<EvaluationCache>();
-    const auto bytes = readBytesUnicode(request.inputPath);
-    if (bytes.empty() || previewFileVersion(bytes) != selection.targetVersion)
+    if (previewPathVersion(request.inputPath) != selection.targetVersion)
     {
         return ServiceResult::failure(1, "target changed", "preview_stale");
     }
-    cache->target = cv::imdecode(bytes, cv::IMREAD_COLOR);
+    auto source = openImageSource(request.inputPath);
+    const auto size = source->metadata().size();
     TargetGeometry geometry;
     std::string error;
-    if (!resolveTargetGeometry(cache->target.cols, cache->target.rows, request.config, geometry, error) ||
+    if (!resolveTargetGeometry(size.width, size.height, request.config, geometry, error) ||
         geometry.columns != selection.columns || geometry.rows != selection.rows)
     {
         return ServiceResult::failure(1, "target grid changed", "preview_stale");
     }
-    resizeTarget(cache->target, geometry);
-    padTarget(cache->target, request.config, selection.columns, selection.rows);
+    cache->target = TargetImage(source, {geometry.width, geometry.height});
+    cache->target.pad({request.config.tileW * selection.columns, request.config.tileH * selection.rows});
     const bool includeUseCounts = request.config.usePenalty > 0;
     cache->records = database.allRecords(includeUseCounts);
     if (cache->records.empty() ||

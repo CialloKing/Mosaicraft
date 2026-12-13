@@ -73,22 +73,26 @@ MatchingLimits hostMatchingLimits()
 
 namespace
 {
-std::string targetUsageHash(const cv::Mat &image)
+std::string targetUsageHash(ImageSource &source, const ImageRead &task)
 {
     picosha2::hash256_one_by_one hash;
-    const auto dimensions = std::to_string(image.cols) + 'x' + std::to_string(image.rows) + '\n';
+    const auto &meta = source.metadata();
+    const auto dimensions = std::to_string(meta.width) + 'x' + std::to_string(meta.height) + '\n';
     hash.process(dimensions.begin(), dimensions.end());
-    const auto rowBytes = static_cast<size_t>(image.cols) * image.elemSize();
-    for (int y = 0; y < image.rows; ++y)
+    source.readRows(0, uint32_t(meta.height), [&](const cv::Mat &image)
     {
-        const auto *row = image.ptr<uint8_t>(y);
-        hash.process(row, row + rowBytes);
-    }
+        const auto rowBytes = size_t(image.cols) * image.elemSize();
+        for (int y = 0; y < image.rows; ++y)
+        {
+            const auto *row = image.ptr<uint8_t>(y);
+            hash.process(row, row + rowBytes);
+        }
+    }, task);
     hash.finish();
     return "pixels-v2:" + picosha2::get_hash_hex_string(hash);
 }
 
-SelectionAnalysis analyzeEditedTiles(const cv::Mat &target, const MosaicEngine::Config &cfg,
+SelectionAnalysis analyzeEditedTiles(const TargetImage &target, const MosaicEngine::Config &cfg,
                                      cv::Size featureSize, int columns, Database &db,
                                      const std::vector<ImageRecord> &records, const std::vector<int> &indices,
                                      RuntimeContext &runtime)
@@ -212,8 +216,7 @@ bool MosaicEngine::selectionCurrent(const std::string &targetPath, const std::st
     {
         return false;
     }
-    const auto bytes = readBytesUnicode(targetPath);
-    if (bytes.empty() || previewFileVersion(bytes) != selection.targetVersion)
+    if (!selection.targetVersion || previewPathVersion(targetPath) != selection.targetVersion)
     {
         return false;
     }
@@ -386,69 +389,55 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
         return runtime.fail("preview_canceled", "preview canceled");
     }
 
-    cv::Mat target;
+    runtime.stage("preparing_target");
+    const auto task = imageRead(runtime);
+    TargetImage target;
     uint64_t targetVersion = 0;
-    std::string preparedKey;
+    std::string preparedKey, targetHash;
     bool reusedTarget = false;
     if (m_preview || m_renderSelection)
     {
-        if (m_preview)
-        {
-            std::cout << "[Preview] Reading target image and preparing the matching grid..." << std::endl;
-        }
-        const auto bytes = readBytesUnicode(targetPath);
-        targetVersion = previewFileVersion(bytes);
+        targetVersion = previewPathVersion(targetPath, task);
         preparedKey = std::to_string(targetVersion) + ":" + std::to_string(cfg.outW) + ":" +
                       std::to_string(cfg.outH) + ":" + std::to_string(cfg.targetPercentMilli);
         reusedTarget = m_previewWorkspace && m_previewWorkspace->targetKey == preparedKey &&
                        !m_previewWorkspace->target.empty();
-        if (m_renderSelection && (bytes.empty() || targetVersion != m_renderSelection->targetVersion ||
+        if (m_renderSelection && (!targetVersion || targetVersion != m_renderSelection->targetVersion ||
                                  matchingKey(cfg) != m_renderSelection->matchingKey))
         {
             return runtime.fail("preview_stale", "target or matching parameters changed; refresh the preview", "previewId");
         }
+    }
+    try
+    {
         if (reusedTarget)
         {
             target = m_previewWorkspace->target;
         }
-        else if (!bytes.empty())
+        else
         {
-            try
+            auto source = openImageSource(targetPath, task);
+            const auto size = source->metadata().size();
+            TargetGeometry geometry;
+            std::string error;
+            if (!resolveTargetGeometry(size.width, size.height, cfg, geometry, error))
             {
-                target = cv::imdecode(bytes, cv::IMREAD_COLOR);
+                return runtime.fail("invalid_argument", error, "config");
             }
-            catch (const cv::Exception &)
+            // 仍以原始 BGR 像素逐行计算身份，与匹配分辨率及文件封装无关。
+            if (!m_preview && !m_matchOnly)
             {
-                return runtime.fail("input_unreadable", "cannot decode target image", "inputPath", targetPath);
+                targetHash = targetUsageHash(*source, task);
             }
+            target = TargetImage(source, {geometry.width, geometry.height}, task);
+            runtime.metric("inputDiskBytes", double(source->diskBytes()));
+            runtime.metric("inputDecoderPeakBytes", double(source->decoderPeakBytes()));
         }
     }
-    else
+    catch (const std::exception &error)
     {
-        target = imreadUnicode(targetPath, cv::IMREAD_COLOR);
-    }
-    if (target.empty())
-    {
-        {
-            std::ostringstream detail;
-            detail << "Cannot read target image: " << targetPath;
-            runtime.fail("input_unreadable", detail.str(), "inputPath", targetPath);
-        }
-        return false;
-    }
-    TargetGeometry geometry;
-    std::string targetError;
-    if (!reusedTarget && !resolveTargetGeometry(target.cols, target.rows, cfg, geometry, targetError))
-    {
-        return runtime.fail("invalid_argument", targetError, "config");
-    }
-
-    // 统计按原图像素去重；缩放、补边及输出方式不应改变目标身份。
-    const auto targetHash = m_preview || m_matchOnly ? std::string{} : targetUsageHash(target);
-
-    if (!reusedTarget)
-    {
-        resizeTarget(target, geometry);
+        runtime.checkCanceled();
+        return runtime.fail("input_unreadable", error.what(), "inputPath", targetPath);
     }
     const int tilesX = (target.cols + cfg.tileW - 1) / cfg.tileW;
     const int tilesY = (target.rows + cfg.tileH - 1) / cfg.tileH;
@@ -466,12 +455,8 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
     if (m_previewWorkspace && !reusedTarget)
     {
         // 缓存补边前的目标，改变匹配块大小时可以沿用缩放结果。
-        m_previewWorkspace->target.release();
         m_previewWorkspace->targetKey = preparedKey;
-        if (target.total() * target.elemSize() <= 32ULL * 1024 * 1024)
-        {
-            m_previewWorkspace->target = target;
-        }
+        m_previewWorkspace->target = target;
     }
     if (canceled())
     {
@@ -815,7 +800,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
 
     const int padRight = tilesX * cfg.tileW - target.cols;
     const int padBottom = tilesY * cfg.tileH - target.rows;
-    padTarget(target, cfg, tilesX, tilesY);
+    target.pad({tilesX * cfg.tileW, tilesY * cfg.tileH});
 
     if (tilesX == 0 || tilesY == 0)
     {
@@ -1478,15 +1463,15 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                 options.orderedGrid = MOSAICRAFT_TRIAL_CUDA_ORDERED_GRID && fastScore && !m_previewWorkspace;
                 options.sharedWorkers = shareWorkers ? &featureWorkers : nullptr;
                 const auto targetTrial = detail::cudaTargetTrial();
-                const bool largeTarget = detail::useDeviceTargetCanny(cfg, featW, featH, totalTiles, targetTrial);
+                const bool largeTarget = !target.resident().empty() && detail::useDeviceTargetCanny(cfg, featW, featH, totalTiles, targetTrial);
                 if (((MOSAICRAFT_TRIAL_CUDA_TARGET && targetTrial != "legacy") || largeTarget) &&
-                    fastScore && !m_previewWorkspace && !m_preview &&
+                    fastScore && !target.resident().empty() && !m_previewWorkspace && !m_preview &&
                     !m_selectionOptions.expand &&
                     cfg.tileW <= featW && cfg.tileH <= featH)
                 {
                     options.deviceCanny = largeTarget || MOSAICRAFT_TRIAL_CUDA_CANNY;
-                    options.target = target.data;
-                    options.targetStep = target.step;
+                    options.target = target.resident().data;
+                    options.targetStep = target.resident().step;
                     options.cols = target.cols;
                     options.rows = target.rows;
                     options.tileW = cfg.tileW;
@@ -1582,7 +1567,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                 batchRows = static_cast<size_t>(compatibleScore.capacity());
                 pinnedBytes += compatibleScore.hostBytes();
                 if ((MOSAICRAFT_TRIAL_GENERIC_TARGET || detail::cudaTargetTrial() == "generic") &&
-                    fastScore && compatibleFeatures && !m_previewWorkspace &&
+                    fastScore && compatibleFeatures && !target.resident().empty() && !m_previewWorkspace &&
                     !m_preview && cfg.tileW <= featW && cfg.tileH <= featH)
                 {
                     const size_t usedHost = cpuMatchingBufferBytes(batchRows, N) + batchRows * N *
@@ -1590,7 +1575,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                     const size_t usedDevice = compatible.deviceBytes() + compatibleScore.deviceBytes();
                     if (usedHost < hostBudget && usedDevice < deviceBudget)
                     {
-                        compatible.prepareTarget(target, cfg.tileW, cfg.tileH, hostBudget - usedHost,
+                        compatible.prepareTarget(target.resident(), cfg.tileW, cfg.tileH, hostBudget - usedHost,
                                                  deviceBudget - usedDevice, &compatibleTimings);
                     }
                 }
@@ -1817,9 +1802,9 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
             auto &tileGrid4x4 = buffers.grid4;
             const auto featureStart = Clock::now();
             std::vector<int> owners;
-            if (trialOptions.reuseTiles)
+            if (trialOptions.reuseTiles && !target.resident().empty())
             {
-                identicalHits += detail::identicalTileOwners(target, {cfg.tileW, cfg.tileH}, tilesX, first, count, owners);
+                identicalHits += detail::identicalTileOwners(target.resident(), {cfg.tileW, cfg.tileH}, tilesX, first, count, owners);
                 if (cfg.benchmark)
                 {
                     identicalProbeMs += Ms(Clock::now() - featureStart).count();
@@ -2971,7 +2956,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
         if (m_preview->useReferencePixels)
         {
             // The desktop canvas can inspect individual padded pixels as it zooms in.
-            m_preview->referencePixels = std::make_shared<const cv::Mat>(std::move(target));
+            m_preview->referencePixels = std::make_shared<TargetImage>(std::move(target));
         }
         if (canceled())
         {
@@ -3116,7 +3101,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
     }
     if (!cfg.analyze && cfg.overlayStrength == 0 && cfg.outputMode != OutputMode::Html)
     {
-        target.release();
+        target = TargetImage{};
     }
 
     releaseGpuLib();

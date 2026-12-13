@@ -22,6 +22,7 @@ add_library(mosaicraft_core SHARED
     ApiMetadata.cpp
     ApiRequestParser.cpp
     ImageSource.cpp
+    TargetImage.cpp
     OpenCvImageSource.cpp
     JxlImageSource.cpp
     AvifGridReader.cpp

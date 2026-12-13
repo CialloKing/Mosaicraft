@@ -1,4 +1,5 @@
 #pragma once
+#include "TargetImage.h"
 
 #include "AvifWriter.h"
 #include "Database.h"
@@ -75,20 +76,20 @@ struct OutputStats
 bool writeMosaicOutput(const MosaicEngine::Config &config, const std::string &path, int tilesX, int tilesY, int tileW,
                        int tileH, const std::vector<ImageRecord> &records, const std::vector<int> &selected,
                        OutputStats &stats,
-                       const cv::Mat &target = cv::Mat(), RuntimeContext *runtime = nullptr);
+                       const TargetImage &target = cv::Mat(), RuntimeContext *runtime = nullptr);
 
 // 选择结果保存图库下标；输出引用图库记录，不再为每个 tile 复制路径和 Grid。
 bool writeIndexedMosaicOutput(const MosaicEngine::Config &config, const std::string &path, int tilesX, int tilesY,
                               int tileW, int tileH, const std::vector<ImageRecord> &library,
                               const std::vector<int> &selected,
                               OutputStats &stats,
-                              const cv::Mat &target = cv::Mat(), RuntimeContext *runtime = nullptr,
+                              const TargetImage &target = cv::Mat(), RuntimeContext *runtime = nullptr,
                               std::vector<VerifiedOutputTile> verifiedTiles = {});
 
 bool writeIndexedMosaicOutput(const MosaicEngine::Config &config, const detail::OutputPlan &plan,
                               const std::vector<ImageRecord> &library, const std::vector<int> &selected,
                               OutputStats &stats,
-                              const cv::Mat &target = cv::Mat(), RuntimeContext *runtime = nullptr);
+                              const TargetImage &target = cv::Mat(), RuntimeContext *runtime = nullptr);
 
 bool writeLibraryGridOutput(const MosaicEngine::Config &config, const detail::OutputPlan &plan,
                             const std::vector<ImageRecord> &ordered, OutputStats &stats, RuntimeContext &runtime);

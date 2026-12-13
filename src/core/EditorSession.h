@@ -1,6 +1,7 @@
 #pragma once
 
 #include "MosaicService.h"
+#include "TargetImage.h"
 
 #include <atomic>
 #include <chrono>
@@ -50,7 +51,7 @@ struct EditorPreviewLayout
     int columns = 0, rows = 0;
     int matchTileWidth = 0, matchTileHeight = 0;
     cv::Size viewportPixels;
-    std::shared_ptr<const cv::Mat> referencePixels;
+    std::shared_ptr<TargetImage> referencePixels;
     std::vector<int> imageIds;
     std::vector<EditorPreviewMaterial> materials;
 };
@@ -74,7 +75,7 @@ class ImageCache;
 struct EditorTileRaster
 {
     std::filesystem::path file;
-    EditorPixels reference;
+    std::shared_ptr<TargetImage> reference;
     double overlay = 0;
     int columns = 0, rows = 0, width = 0, height = 0;
     std::shared_ptr<EditorMaterialFile> materials;

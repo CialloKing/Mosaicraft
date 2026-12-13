@@ -226,6 +226,25 @@ std::array<int, MosaicSelection::recommendationLimit> MosaicSelection::recommend
     return position < recommendations.size() ? recommendations[position] : std::array<int, recommendationLimit>{};
 }
 
+uint64_t previewPathVersion(const std::string &path, const ImageRead &task)
+{
+    std::ifstream input(u8path(path), std::ios::binary);
+    Fingerprint version;
+    std::array<char, 64 * 1024> buffer;
+    bool any = false;
+    while (input)
+    {
+        if (task.check)
+        {
+            task.check();
+        }
+        input.read(buffer.data(), buffer.size());
+        version.add(buffer.data(), size_t(input.gcount()));
+        any |= input.gcount() > 0;
+    }
+    return any && input.eof() ? version.value() : 0;
+}
+
 uint64_t previewFileVersion(const std::vector<unsigned char> &bytes)
 {
     Fingerprint version;

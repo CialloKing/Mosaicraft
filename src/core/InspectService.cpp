@@ -4,7 +4,7 @@
 #include "Database.h"
 #include "FeatureUtils.h"
 #include "MosaicService.h"
-#include "UnicodeIO.h"
+#include "ImageSource.h"
 
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
@@ -24,18 +24,28 @@ InspectResult InspectService::inspect(const InspectRequest& request) const
         return out;
     }
 
-    cv::Mat img = imreadUnicode(request.imagePath, cv::IMREAD_COLOR);
-    if (img.empty())
+    cv::Mat native;
+    try
     {
-        out.status = ServiceResult::failure(1, "cannot read image: " + request.imagePath);
+        auto source = openImageSource(request.imagePath);
+        const auto &meta = source->metadata();
+        const auto size = meta.size();
+        out.width = size.width;
+        out.height = size.height;
+        if (meta.supportsEfficientRegionRead || meta.bytes() > ImageRead{}.budget())
+        {
+            native = source->scaledWindow({180, 320}, {0, 0, 180, 320});
+        }
+        else
+        {
+            cv::resize(source->readRegion({{}, size}), native, {180, 320}, 0, 0, cv::INTER_LINEAR);
+        }
+    }
+    catch (const std::exception &error)
+    {
+        out.status = ServiceResult::failure(1, "cannot read image: " + request.imagePath + " (" + error.what() + ")");
         return out;
     }
-
-    out.width = img.cols;
-    out.height = img.rows;
-
-    cv::Mat native;
-    cv::resize(img, native, cv::Size(180, 320), 0, 0, cv::INTER_LINEAR);
 
     cv::Mat lab;
     cv::cvtColor(native, lab, cv::COLOR_BGR2Lab);

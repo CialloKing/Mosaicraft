@@ -1,4 +1,5 @@
 #pragma once
+#include "TargetImage.h"
 
 #include <algorithm>
 #include <array>
@@ -15,10 +16,10 @@ namespace mosaicraft
 class TileCompositor
 {
   public:
-    TileCompositor(const cv::Mat &target, int tilesX, int tilesY, cv::Size tileSize)
+    TileCompositor(const TargetImage &target, int tilesX, int tilesY, cv::Size tileSize)
         : m_target(target), m_tilesX(tilesX), m_tilesY(tilesY), m_tileSize(tileSize)
     {
-        if (target.empty() || target.type() != CV_8UC3 || tilesX <= 0 || tilesY <= 0 ||
+        if (target.empty() || (!target.resident().empty() && target.resident().type() != CV_8UC3) || tilesX <= 0 || tilesY <= 0 ||
             tileSize.width <= 0 || tileSize.height <= 0 || target.cols % tilesX != 0 || target.rows % tilesY != 0)
         {
             throw std::invalid_argument("overlay requires a padded BGR target matching the tile grid");
@@ -58,16 +59,26 @@ class TileCompositor
         {
             horizontal[x] = axis((left + x + 0.5) * m_scaleX - 0.5, m_target.cols);
         }
+        // 使用全局插值坐标确定窗口，两侧邻居一并读取，不在网格边界截断。
+        const int x0 = horizontal.front().first;
+        const int y0 = axis((top + 0.5) * m_scaleY - 0.5, m_target.rows).first;
+        const int y1 = axis((top + m_tileSize.height - 0.5) * m_scaleY - 0.5, m_target.rows).second;
+        const auto pixels = m_target({x0, y0, horizontal.back().second - x0 + 1, y1 - y0 + 1});
+        for (auto &h : horizontal)
+        {
+            h.first -= x0;
+            h.second -= x0;
+        }
         if (m_scaleY <= 0.5 && m_tileSize.height > 1)
         {
-            sampleEnlargedRows(top, horizontal, reference);
+            sampleEnlargedRows(top, horizontal, reference, pixels, y0);
             return;
         }
         for (int y = 0; y < m_tileSize.height; ++y)
         {
             const auto vertical = axis((top + y + 0.5) * m_scaleY - 0.5, m_target.rows);
-            const auto *upper = m_target.ptr<cv::Vec3b>(vertical.first);
-            const auto *lower = m_target.ptr<cv::Vec3b>(vertical.second);
+            const auto *upper = pixels.ptr<cv::Vec3b>(vertical.first - y0);
+            const auto *lower = pixels.ptr<cv::Vec3b>(vertical.second - y0);
             auto *output = reference.ptr<cv::Vec3b>(y);
             for (int x = 0; x < m_tileSize.width; ++x)
             {
@@ -89,7 +100,8 @@ class TileCompositor
         double weight;
     };
 
-    void sampleEnlargedRows(double top, const std::vector<Sample> &horizontal, cv::Mat &reference) const
+    void sampleEnlargedRows(double top, const std::vector<Sample> &horizontal, cv::Mat &reference,
+                            const cv::Mat &window, int y0) const
     {
         std::array<std::vector<cv::Vec3d>, 2> rows;
         std::array<int, 2> sourceRows{-1, -1};
@@ -103,7 +115,7 @@ class TileCompositor
             {
                 return;
             }
-            const auto *pixels = m_target.ptr<cv::Vec3b>(sourceRow);
+            const auto *pixels = window.ptr<cv::Vec3b>(sourceRow - y0);
             auto &values = rows[slot];
             for (int x = 0; x < m_tileSize.width; ++x)
             {
@@ -145,7 +157,7 @@ class TileCompositor
         return {first, std::min(first + 1, size - 1), clipped - first};
     }
 
-    const cv::Mat &m_target;
+    TargetImage m_target;
     int m_tilesX, m_tilesY;
     cv::Size m_tileSize;
     double m_scaleX, m_scaleY;

@@ -3,22 +3,20 @@
 #include "Database.h"
 #include "FeatureIndex.h"
 #include "MatchInspection.h"
-#include "UnicodeIO.h"
+#include "TargetImage.h"
 #include <numeric>
 
 namespace mosaicraft
 {
 ServiceResult measureMosaicCoverage(const MosaicRequest &request, MosaicCoverage &coverage, RuntimeContext *runtime)
 {
-    cv::Mat target = imreadUnicode(request.inputPath, cv::IMREAD_COLOR);
-    if (target.empty())
-    {
-        return ServiceResult::failure(1, "cannot read target image", "input_unreadable", "inputPath");
-    }
+    const auto task = runtime ? imageRead(*runtime) : ImageRead{};
+    auto input = openImageSource(request.inputPath, task);
+    const auto size = input->metadata().size();
     TargetGeometry geometry;
     std::string error;
     const auto &cfg = request.config;
-    if (!resolveTargetGeometry(target.cols, target.rows, cfg, geometry, error))
+    if (!resolveTargetGeometry(size.width, size.height, cfg, geometry, error))
     {
         return ServiceResult::failure(1, error, "invalid_argument", "inputPath");
     }
@@ -57,8 +55,8 @@ ServiceResult measureMosaicCoverage(const MosaicRequest &request, MosaicCoverage
         }
     }
     std::sort(lightness.begin(), lightness.end());
-    resizeTarget(target, geometry);
-    padTarget(target, cfg, geometry.columns, geometry.rows);
+    TargetImage target(input, {geometry.width, geometry.height}, task);
+    target.pad({cfg.tileW * geometry.columns, cfg.tileH * geometry.rows});
     coverage.columns = geometry.columns;
     coverage.rows = geometry.rows;
     coverage.mapColumns = std::min(256, coverage.columns);
@@ -74,7 +72,7 @@ ServiceResult measureMosaicCoverage(const MosaicRequest &request, MosaicCoverage
     }
     for (int row = 0; row < coverage.rows; ++row)
     {
-        cv::cvtColor(target.rowRange(row * cfg.tileH, (row + 1) * cfg.tileH), lab, cv::COLOR_BGR2Lab);
+        cv::cvtColor(target({0, row * cfg.tileH, target.cols, cfg.tileH}), lab, cv::COLOR_BGR2Lab);
         for (int col = 0; col < coverage.columns; ++col)
         {
             const auto mean = cv::mean(lab.colRange(col * cfg.tileW, (col + 1) * cfg.tileW));

@@ -104,26 +104,26 @@ bool prepareFeatures(const MosaicRequest &request, const MosaicSelection &select
         return true;
     }
 
-    cv::Mat target = workspace.target;
+    TargetImage target = workspace.target;
     const auto &config = request.config;
     if (target.empty())
     {
-        const auto bytes = readBytesUnicode(request.inputPath);
-        if (bytes.empty() || previewFileVersion(bytes) != selection.targetVersion)
+        if (previewPathVersion(request.inputPath) != selection.targetVersion)
         {
             return false;
         }
-        target = cv::imdecode(bytes, cv::IMREAD_COLOR);
+        auto source = openImageSource(request.inputPath);
+        const auto size = source->metadata().size();
         TargetGeometry geometry;
         std::string error;
-        if (!resolveTargetGeometry(target.cols, target.rows, config, geometry, error) ||
+        if (!resolveTargetGeometry(size.width, size.height, config, geometry, error) ||
             geometry.columns != selection.columns || geometry.rows != selection.rows)
         {
             return false;
         }
-        resizeTarget(target, geometry);
+        target = TargetImage(source, {geometry.width, geometry.height});
     }
-    padTarget(target, config, selection.columns, selection.rows);
+    target.pad({config.tileW * selection.columns, config.tileH * selection.rows});
     const cv::Rect region(static_cast<int>(position % selection.columns) * config.tileW,
                           static_cast<int>(position / selection.columns) * config.tileH, config.tileW, config.tileH);
     loadFeatures(target(region), {selection.featureWidth, selection.featureHeight},

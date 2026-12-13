@@ -487,7 +487,7 @@ struct EditorFrame
         image = cv::Mat::zeros(size, CV_8UC3);
         if (raster->reference)
         {
-            cv::resize(*raster->reference, reference, size, 0, 0, cv::INTER_AREA);
+            reference = raster->reference->scaledWindow(size, {{}, size});
         }
     }
 
@@ -1141,7 +1141,10 @@ EditorPreviewResult buildEditorPreview(EditorPreviewLayout layout, RuntimeContex
     EditorPreviewResult result;
     result.status = runtimeResult(ServiceResult::success(), runtime);
     result.overview = std::make_shared<const cv::Mat>(frame.image);
-    result.reference = layout.referencePixels;
+    if (layout.referencePixels && !layout.referencePixels->resident().empty())
+    {
+        result.reference = std::make_shared<const cv::Mat>(layout.referencePixels->resident());
+    }
     result.snapshot = frame.raster->file.parent_path();
     result.raster = std::move(frame.raster);
     result.detailTiles = std::move(frame.detailTiles);
@@ -1325,7 +1328,10 @@ struct EditorSession::State
                  const std::string &layout, uint32_t seed, RuntimeContext &runtime)
     {
         result.overview = std::make_shared<const cv::Mat>(frame.image);
-        result.reference = selection.referencePixels;
+        if (selection.referencePixels && !selection.referencePixels->resident().empty())
+        {
+            result.reference = std::make_shared<const cv::Mat>(selection.referencePixels->resident());
+        }
         result.raster = frame.raster;
         result.detailTiles = std::move(frame.detailTiles);
         result.snapshot = frame.raster->file.parent_path();

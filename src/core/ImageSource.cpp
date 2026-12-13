@@ -37,7 +37,7 @@ ImageRead imageRead(RuntimeContext &runtime)
     return {[&runtime] { runtime.checkCanceled(); },
         [&runtime](const char *phase, uint64_t done, uint64_t total)
         {
-            runtime.advance(phase, done, total ? int64_t(total) : -1, "items", done == total);
+            runtime.advance(phase, done, total ? int64_t(total) : -1, "items");
         }};
 }
 
@@ -54,6 +54,28 @@ std::shared_ptr<ImageSource> openImageSource(const std::string &path, const Imag
                                                                        : openStandardImage(file, format);
     source->metadata().size();
     return source;
+}
+
+cv::Mat imreadUnicode(const std::string &path, int flags)
+{
+    try
+    {
+        if (flags != cv::IMREAD_COLOR)
+        {
+            return decodeImageBytes(readBytesUnicode(path), flags);
+        }
+        auto source = openImageSource(path);
+        const auto &meta = source->metadata();
+        if (meta.width * meta.height > 100'000'000)
+        {
+            return {};
+        }
+        return source->readRegion({{}, meta.size()});
+    }
+    catch (const std::exception &)
+    {
+        return {};
+    }
 }
 
 namespace

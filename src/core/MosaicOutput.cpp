@@ -191,7 +191,7 @@ std::string outputMemoryError(const detail::OutputPlan &plan, const OutputBudget
 
 static bool writeOutput(const MosaicEngine::Config &config, const std::string &requestedPath, int tilesX, int tilesY,
                         int requestedTileW, int requestedTileH, const std::function<const ImageRecord &(size_t)> &recordAt,
-                        const std::vector<int> &selected, OutputStats &stats, const cv::Mat &target,
+                        const std::vector<int> &selected, OutputStats &stats, const TargetImage &target,
                         RuntimeContext *runtime,
                         const detail::OutputPlan *prepared = nullptr, std::vector<VerifiedOutputTile> verifiedTiles = {},
                         bool exactTiles = false)
@@ -247,7 +247,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         if (config.overlayStrength > 0)
         {
             compositor = std::make_unique<TileCompositor>(target, tilesX, tilesY, cv::Size(tileW, tileH));
-            stats.overlayReferenceBytes = target.total() * target.elemSize();
+            stats.overlayReferenceBytes = target.residentBytes();
             stats.overlayWorkingBytes = workers * TileCompositor::workingBytes(cv::Size(tileW, tileH));
         }
         const auto *tracePath = config.benchmark && config.outputMode == OutputMode::Image
@@ -1001,7 +1001,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
 bool writeMosaicOutput(const MosaicEngine::Config &config, const std::string &path, int tilesX, int tilesY, int tileW,
                        int tileH, const std::vector<ImageRecord> &records, const std::vector<int> &selected,
                        OutputStats &stats,
-                       const cv::Mat &target, RuntimeContext *runtime)
+                       const TargetImage &target, RuntimeContext *runtime)
 {
     return writeOutput(
         config, path, tilesX, tilesY, tileW, tileH,
@@ -1016,7 +1016,7 @@ bool writeIndexedMosaicOutput(const MosaicEngine::Config &config, const std::str
                               int tileW, int tileH, const std::vector<ImageRecord> &library,
                               const std::vector<int> &selected,
                               OutputStats &stats,
-                              const cv::Mat &target, RuntimeContext *runtime, std::vector<VerifiedOutputTile> verifiedTiles)
+                              const TargetImage &target, RuntimeContext *runtime, std::vector<VerifiedOutputTile> verifiedTiles)
 {
     const ImageRecord missing;
     return writeOutput(
@@ -1031,7 +1031,7 @@ bool writeIndexedMosaicOutput(const MosaicEngine::Config &config, const std::str
 bool writeIndexedMosaicOutput(const MosaicEngine::Config &config, const detail::OutputPlan &plan,
                               const std::vector<ImageRecord> &library, const std::vector<int> &selected,
                               OutputStats &stats,
-                              const cv::Mat &target, RuntimeContext *runtime)
+                              const TargetImage &target, RuntimeContext *runtime)
 {
     const ImageRecord missing;
     return writeOutput(

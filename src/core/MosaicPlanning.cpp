@@ -1,6 +1,7 @@
 #include "MosaicPlanning.h"
 
 #include "Database.h"
+#include "ImageSource.h"
 #include "DeepZoomLayout.h"
 #include "MatchingBatch.h"
 #include "MosaicOutput.h"
@@ -57,15 +58,19 @@ cv::Size sourceSize(const std::string &input)
     {
         return cachedSize;
     }
-    const cv::Mat image = imreadUnicode(pathToUtf8(path), cv::IMREAD_COLOR);
-    if (!image.empty())
+    try
     {
+        const auto size = openImageSource(pathToUtf8(path))->metadata().size();
         cachedPath = path;
         cachedModified = modified;
         cachedBytes = bytes;
-        cachedSize = image.size();
+        cachedSize = size;
+        return size;
     }
-    return image.size();
+    catch (const std::exception &)
+    {
+        return {};
+    }
 }
 
 void estimateFileRange(MosaicPlan &plan, const MosaicEngine::Config &config, bool ownershipMarker)
@@ -138,9 +143,9 @@ void estimateFileRange(MosaicPlan &plan, const MosaicEngine::Config &config, boo
 bool resolveTargetGeometry(int width, int height, const MosaicEngine::Config &config,
                            TargetGeometry &geometry, std::string &error)
 {
-    if (!validImageSize(width, height))
+    if (!validImageSize(width, height, kMaxImageDimension * kMaxImageDimension))
     {
-        error = "Target exceeds 100 million pixels.";
+        error = "Invalid target size or axis exceeds 1 million pixels.";
         return false;
     }
     int64_t workingWidth = width, workingHeight = height;

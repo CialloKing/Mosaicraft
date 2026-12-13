@@ -1052,7 +1052,7 @@ EditorPreviewResult ProjectService::preview(const ProjectRequest &request, Runti
         layout.matchTileWidth = preparation.tileW;
         layout.matchTileHeight = preparation.tileH;
         layout.viewportPixels = viewportPixels;
-        layout.referencePixels = std::make_shared<const cv::Mat>(std::move(target));
+        layout.referencePixels = std::make_shared<TargetImage>(std::move(target));
         layout.imageIds = std::move(imageIds);
         layout.materials = std::move(materials);
         auto result = buildEditorPreview(std::move(layout), runtime, memoryPercent);

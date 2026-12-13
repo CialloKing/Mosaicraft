@@ -55,17 +55,13 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
     const int strataX = full ? 1 : std::min(strata, (selection.columns + regionW - 1) / regionW);
     const int strataY = full ? 1 : std::min(strata, (selection.rows + regionH - 1) / regionH);
 
-    cv::Mat target;
+    TargetImage target;
     std::unique_ptr<TileCompositor> compositor;
     if (cfg.overlayStrength > 0)
     {
-        target = imreadUnicode(request.inputPath, cv::IMREAD_COLOR);
-        if (target.empty())
-        {
-            return ServiceResult::failure(1, "cannot read target image", "input_unreadable");
-        }
-        resizeTarget(target, plan.target);
-        padTarget(target, cfg, selection.columns, selection.rows);
+        const auto task = runtime ? imageRead(*runtime) : ImageRead{};
+        target = TargetImage(openImageSource(request.inputPath, task), {plan.target.width, plan.target.height}, task);
+        target.pad({cfg.tileW * selection.columns, cfg.tileH * selection.rows});
         compositor = std::make_unique<TileCompositor>(target, selection.columns, selection.rows,
                                                      cv::Size(out.tileWidth, out.tileHeight));
     }

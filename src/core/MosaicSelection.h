@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AnalysisTiles.h"
+#include "TargetImage.h"
 #include "PreviewCache.h"
 #include <opencv2/core/mat.hpp>
 
@@ -111,7 +112,7 @@ struct MosaicSelection
     std::shared_ptr<const PreviewCatalog> catalog;
     std::vector<std::array<int, recommendationLimit>> recommendations;
     bool useReferencePixels = false;
-    std::shared_ptr<const cv::Mat> referencePixels;
+    std::shared_ptr<TargetImage> referencePixels;
     cv::Size referenceSize;
     SelectionAnalysis analysis;
 
@@ -126,7 +127,7 @@ struct MosaicSelection
 struct PreviewWorkspace
 {
     std::string targetKey, libraryPath, candidateKey;
-    cv::Mat target;
+    TargetImage target;
     std::shared_ptr<FeatureIndex> index;
     std::shared_ptr<const PreviewCatalog> catalog;
     uint64_t libraryVersion = 0;
@@ -139,6 +140,7 @@ struct PreviewWorkspace
     std::unique_ptr<PreviewCacheRows<std::array<float, 5>>> distances;
 };
 
+uint64_t previewPathVersion(const std::string &path, const ImageRead &task = {});
 uint64_t previewFileVersion(const std::vector<unsigned char> &bytes);
 uint64_t previewLibraryVersion(const std::string &assetKey, const std::vector<ImageRecord> &records, int width, int height,
                                bool includeUseCounts = true);

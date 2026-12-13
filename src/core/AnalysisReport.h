@@ -1,4 +1,5 @@
 #pragma once
+#include "TargetImage.h"
 #include "AnalysisTiles.h"
 #include "Database.h"
 #include "MosaicEngine.h"
@@ -12,7 +13,7 @@ struct AnalysisReportContext
 {
     const MosaicEngine::Config &cfg;
     const std::string &outputPath;
-    const cv::Mat &target;
+    const TargetImage &target;
     int totalTiles = 0;
     int tilesX = 0;
     int tilesY = 0;
