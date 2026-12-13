@@ -307,9 +307,45 @@ class JxlSource final : public ImageSource
         PixelStore &store;
         const ImageRead &task;
         const ImageMetadata &info;
+        void *runner;
         std::mutex lock;
         uint64_t completed = 0;
         std::exception_ptr error;
+
+        // 一次 ProcessInput 可能处理整帧。分批调用同一线程池，批间检查取消，
+        // 并且只在首批初始化 libjxl 的线程私有状态。
+        static JxlParallelRetCode run(void *context, void *opaque, JxlParallelRunInit init,
+                                      JxlParallelRunFunction func, uint32_t begin, uint32_t end) noexcept
+        {
+            auto &out = *static_cast<Output *>(context);
+            while (begin < end)
+            {
+                try
+                {
+                    if (out.task.check)
+                    {
+                        out.task.check();
+                    }
+                }
+                catch (...)
+                {
+                    out.error = std::current_exception();
+                    return JXL_PARALLEL_RET_RUNNER_ERROR;
+                }
+                const auto next = begin + std::min<uint32_t>(end - begin, 64);
+                const auto status = JxlThreadParallelRunner(out.runner, opaque, init, func, begin, next);
+                if (status != JXL_PARALLEL_RET_SUCCESS || out.error)
+                {
+                    return out.error ? JXL_PARALLEL_RET_RUNNER_ERROR : status;
+                }
+                init = [](void *, size_t)
+                {
+                    return JXL_PARALLEL_RET_SUCCESS;
+                };
+                begin = next;
+            }
+            return JXL_PARALLEL_RET_SUCCESS;
+        }
 
         static void receive(void *opaque, size_t x, size_t y, size_t n, const void *data) noexcept
         {
@@ -347,9 +383,16 @@ class JxlSource final : public ImageSource
                              store && store->onDisk() ? info.bytes() : 0);
         auto manager = memory.manager();
         const auto workers = std::min(4u, cpuLimit(task.threads));
-        const bool parallel = store && workers > 1 && info.bytes() >= 3 * hostMiB;
+        const bool large = store && info.bytes() >= 3 * hostMiB;
         std::unique_ptr<void, decltype(&JxlThreadParallelRunnerDestroy)> runner(
-            parallel ? JxlThreadParallelRunnerCreate(&manager, workers) : nullptr, JxlThreadParallelRunnerDestroy);
+            large ? JxlThreadParallelRunnerCreate(&manager, workers > 1 ? workers : 0) : nullptr,
+            JxlThreadParallelRunnerDestroy);
+        std::unique_ptr<Output> out;
+        if (store)
+        {
+            out.reset(new Output{*store, task, info, runner.get()});
+            task.update("jxl_pixels", 0, info.width * info.height);
+        }
         std::unique_ptr<JxlDecoder, decltype(&JxlDecoderDestroy)> decoder(JxlDecoderCreate(&manager), JxlDecoderDestroy);
         auto *d = decoder.get();
         const auto fail = [&]
@@ -357,17 +400,11 @@ class JxlSource final : public ImageSource
             throw std::runtime_error(memory.exhausted() ? "JPEG XL decoder exceeded available working memory or temporary disk space" :
                 "libjxl cannot decode this stream (damaged data or unsupported JPEG XL dimensions/features)");
         };
-        if (!d || (runner && JxlDecoderSetParallelRunner(d, JxlThreadParallelRunner, runner.get()) != JXL_DEC_SUCCESS) ||
+        if (!d || (large && (!runner || JxlDecoderSetParallelRunner(d, Output::run, out.get()) != JXL_DEC_SUCCESS)) ||
             JxlDecoderSetUnpremultiplyAlpha(d, JXL_TRUE) != JXL_DEC_SUCCESS ||
             JxlDecoderSubscribeEvents(d, JXL_DEC_BASIC_INFO | JXL_DEC_COLOR_ENCODING | JXL_DEC_FULL_IMAGE) != JXL_DEC_SUCCESS)
         {
             fail();
-        }
-        std::unique_ptr<Output> out;
-        if (store)
-        {
-            out.reset(new Output{*store, task, info});
-            task.update("jxl_pixels", 0, info.width * info.height);
         }
         std::vector<uint8_t> buffer(size_t(std::min<uint64_t>(file->length, hostMiB)));
         uint64_t offset = 0;
