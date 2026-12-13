@@ -100,7 +100,7 @@ public:
     PixelStore(const ImageMetadata &info, const ImageRead &task) : size(info.size())
     {
         HostAllocation pending;
-        if (info.bytes() <= task.budget() && pending.grow(info.bytes()))
+        if (info.bytes() <= task.budget() && (info.bytes() <= hostMiB || pending.grow(info.bytes())))
         {
             pixels.create(size, CV_8UC3);
         }
@@ -198,7 +198,7 @@ class JxlSource final : public ImageSource
 
     void process(PixelStore *store, const ImageRead &task)
     {
-        JxlMemory memory(std::max<size_t>(hostBufferBudget(2), 16 * hostMiB));
+        JxlMemory memory(std::max<size_t>(ImageRead{}.budget() * 4, 16 * hostMiB));
         auto manager = memory.manager();
         const auto workers = std::min(4u, std::thread::hardware_concurrency());
         const bool parallel = store && workers > 1 && info.bytes() >= 3 * hostMiB;

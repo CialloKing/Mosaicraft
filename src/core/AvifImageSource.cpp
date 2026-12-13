@@ -127,7 +127,8 @@ struct Decoder
         bmff::require(image->width == unsigned(expected.width) && image->height == unsigned(expected.height));
         const uint64_t bytes = uint64_t(expected.width) * expected.height;
         HostAllocation allocation;
-        if (bytes > hostMiB && !allocation.grow(bytes * (image->depth > 8 ? 15 : 10)))
+        const auto working = bytes * (image->depth > 8 ? 15 : 10);
+        if (bytes > hostMiB && !allocation.grow(working) && working > ImageRead{}.budget() * 4)
         {
             throw std::runtime_error("insufficient available memory for an individual AVIF item");
         }

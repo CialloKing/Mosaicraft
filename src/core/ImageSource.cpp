@@ -1,5 +1,5 @@
 #include "ImageFile.h"
-#include "HostMemory.h"
+#include "DesktopPreviewMemory.h"
 #include "RuntimeContext.h"
 #include <opencv2/imgproc.hpp>
 #include <cmath>
@@ -29,7 +29,10 @@ void ImageRead::update(const char *phase, uint64_t done, uint64_t total) const
 
 uint64_t ImageRead::budget() const
 {
-    return std::min<uint64_t>(cacheLimit, hostBufferBudget(8));
+    // 备用工作集只占可用量的一小部分，避免低于系统保留线时连同一素材也反复解码。
+    const auto memory = desktopMemorySample();
+    const auto minimum = memory.available > 512 * hostMiB ? (memory.available - 512 * hostMiB) / 64 : 0;
+    return std::min(cacheLimit, std::max(minimum, hostMemoryHeadroom(memory.total, memory.available) / 8));
 }
 
 ImageRead imageRead(RuntimeContext &runtime)
