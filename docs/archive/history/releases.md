@@ -4,6 +4,14 @@
 
 本页区分当前源码与公开安装包，详细历史记录见[历史档案](../README.md)。软件与数据版本的唯一来源是根目录 contracts.json；安装后的实际能力以该包 BUILD_INFO.txt、contracts.json 和 --help-all 为准。
 
+## v1.15.42
+
+- CLI、Qt 和 Web UI 支持导入 JPEG XL（含 Level 10）、普通 AVIF 和 AVIF Grid。可将这些格式用作目标图或图库素材，建库时自动归一化为 PNG。
+- 超大 JXL 顺序解码，内存不足时使用自动回收的临时文件。AVIF Grid 按需解码相交的图块，并复用指向相同数据且解码属性一致的图像项。
+- Qt 和 Web UI 按视口和缩放级别加载目标图块。改进大图解码期间的取消响应及批量归一化进度显示。
+- 托管图库扫描不到可用图片时停止新建或覆盖，保留已有记录。Qt 客户端提示检查读取权限及递归扫描设置。
+- HTTP API 升至 1.21，新增 `plan.sourceFormat` 和分级预览图块。图库格式仍为 1。
+
 ## v1.15.41
 
 - 修复 CUDA 智能裁剪处理超大图片时因卷积网格超限而中断建库的问题（[Issue #6](https://github.com/CialloKing/Mosaicraft/issues/6)）。按网格上限分块计算，不缩小输入图，也不降低计算精度。

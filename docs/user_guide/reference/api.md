@@ -15,7 +15,7 @@ Both entries call the same core services for mosaic generation, library building
 `/api/info` 在 `entryPoints` 中暴露相同的入口边界，调用方可据此区分当前入口和支持的可执行入口集合。
 `/api/info` exposes the same entry point boundary in `entryPoints`, so callers can distinguish the current entry from the supported executable entry set.
 
-当前源码 API 为 **1.20**，主版本为 **1**。1.20 的 `render` 请求不再接受 `seed`。实时预览可按层级请求目标图块，客户端应按响应的 `Content-Type` 解码。
+当前源码 API 为 **1.21**，主版本为 **1**。1.21 新增 `plan.sourceFormat` 和分级预览图块。客户端可根据 `referenceTileSize` 选择按层级请求目标图块，并按响应的 `Content-Type` 解码。1.20 的 `render` 请求不再接受 `seed`。
 
 1.19 新增 AVIF 分块策略和去重配置，并报告实际策略及去重统计。1.18 新增 AVIF Grid 输出和编码参数，支持分块规划、编码进度和运行中取消。
 
