@@ -1,0 +1,280 @@
+#include "AvifInput.h"
+#include "HostMemory.h"
+#include <algorithm>
+#include <atomic>
+#include <list>
+#include <unordered_map>
+
+namespace mosaicraft
+{
+void AvifView::aperture(const avifCleanApertureBox &box)
+{
+    avifCropRect r{};
+    avifDiagnostics diag{};
+    bmff::require(avifCropRectFromCleanApertureBox(&r, &box, crop.width, crop.height, &diag));
+    crop = {int(r.x), int(r.y), int(r.width), int(r.height)};
+}
+
+cv::Size AvifView::size() const
+{
+    return rotation % 2 ? cv::Size(crop.height, crop.width) : crop.size();
+}
+
+cv::Rect AvifView::original(cv::Rect area) const
+{
+    if (mirror == 0)
+    {
+        area.y = size().height - area.br().y;
+    }
+    if (mirror == 1)
+    {
+        area.x = size().width - area.br().x;
+    }
+    auto dimensions = size();
+    for (unsigned i = 0; i < rotation; ++i)
+    {
+        area = {dimensions.height - area.br().y, area.x, area.height, area.width};
+        std::swap(dimensions.width, dimensions.height);
+    }
+    return area + crop.tl();
+}
+
+cv::Mat AvifView::orient(cv::Mat pixels) const
+{
+    if (rotation)
+    {
+        cv::Mat rotated;
+        cv::rotate(pixels, rotated, rotation == 1 ? cv::ROTATE_90_COUNTERCLOCKWISE :
+                                    rotation == 2 ? cv::ROTATE_180 : cv::ROTATE_90_CLOCKWISE);
+        pixels = rotated;
+    }
+    if (mirror >= 0)
+    {
+        cv::Mat flipped;
+        cv::flip(pixels, flipped, mirror);
+        pixels = flipped;
+    }
+    return pixels;
+}
+
+namespace
+{
+void check(avifResult result, avifDecoder *decoder)
+{
+    if (result != AVIF_RESULT_OK)
+    {
+        throw std::runtime_error(std::string("AVIF: ") + avifResultToString(result) + " " + decoder->diag.error);
+    }
+}
+
+struct Decoder
+{
+    avifIO io{};
+    ImageInput file;
+    std::vector<uint8_t> buffer;
+    std::unique_ptr<avifDecoder, decltype(&avifDecoderDestroy)> decoder{avifDecoderCreate(), avifDecoderDestroy};
+
+    Decoder()
+    {
+        if (!decoder)
+        {
+            throw std::bad_alloc();
+        }
+        decoder->maxThreads = 1;
+        decoder->ignoreExif = decoder->ignoreXMP = AVIF_TRUE;
+    }
+
+    void parse(ImageInput input)
+    {
+        file = std::move(input);
+        io.data = this;
+        io.sizeHint = file->length;
+        io.read = [](avifIO *io, uint32_t flags, uint64_t offset, size_t size, avifROData *out)
+        {
+            if (flags || offset > io->sizeHint)
+            {
+                return AVIF_RESULT_IO_ERROR;
+            }
+            auto &self = *static_cast<Decoder *>(io->data);
+            try
+            {
+                const auto n = size_t(std::min<uint64_t>(size, io->sizeHint - offset));
+                if (n > std::max<uint64_t>(hostBufferBudget(4), hostMiB))
+                {
+                    return AVIF_RESULT_OUT_OF_MEMORY;
+                }
+                self.buffer.resize(n);
+                if (n)
+                {
+                    self.file->read(offset, self.buffer.data(), n);
+                }
+                *out = {self.buffer.data(), n};
+                return AVIF_RESULT_OK;
+            }
+            catch (...)
+            {
+                return AVIF_RESULT_IO_ERROR;
+            }
+        };
+        avifDecoderSetIO(decoder.get(), &io);
+        check(avifDecoderParse(decoder.get()), decoder.get());
+    }
+
+    cv::Mat pixels(cv::Size expected)
+    {
+        auto *d = decoder.get();
+        auto *image = d->image;
+        bmff::require(image->width == unsigned(expected.width) && image->height == unsigned(expected.height));
+        const uint64_t bytes = uint64_t(expected.width) * expected.height;
+        HostAllocation allocation;
+        if (bytes > hostMiB && !allocation.grow(bytes * (image->depth > 8 ? 15 : 10)))
+        {
+            throw std::runtime_error("insufficient available memory for an individual AVIF item");
+        }
+        check(avifDecoderNextImage(d), d);
+        image = d->image;
+        bmff::require(image->width == unsigned(expected.width) && image->height == unsigned(expected.height));
+        cv::Mat bgr(expected, CV_8UC3);
+        avifRGBImage rgb;
+        avifRGBImageSetDefaults(&rgb, image);
+        rgb.depth = 8;
+        rgb.format = AVIF_RGB_FORMAT_BGR;
+        rgb.rowBytes = uint32_t(bgr.step);
+        rgb.pixels = bgr.data;
+        rgb.avoidLibYUV = image->matrixCoefficients == AVIF_MATRIX_COEFFICIENTS_IDENTITY;
+        check(avifImageYUVToRGB(image, &rgb), d);
+        return bgr;
+    }
+};
+
+class AvifSource final : public ImageSource
+{
+    AvifGrid grid;
+    std::mutex mutex;
+    std::unique_ptr<Decoder> single;
+    cv::Mat decoded;
+    std::atomic_uint64_t count{0};
+    std::list<std::pair<size_t, cv::Mat>> recent;
+    std::unordered_map<size_t, decltype(recent)::iterator> cache;
+    uint64_t cached = 0;
+
+    cv::Mat tile(const AvifItem &item, uint64_t budget)
+    {
+        if (const auto found = cache.find(item.key); found != cache.end())
+        {
+            recent.splice(recent.begin(), recent, found->second);
+            return found->second->second;
+        }
+        const auto bytes = uint64_t(grid.tile.width) * grid.tile.height * 3;
+        while (!recent.empty() && cached + bytes > budget)
+        {
+            cache.erase(recent.back().first);
+            recent.pop_back();
+            cached -= bytes;
+        }
+        const auto payload = grid.single(item);
+        Decoder input;
+        auto *d = input.decoder.get();
+        check(avifDecoderSetIOMemory(d, payload.data(), payload.size()), d);
+        check(avifDecoderParse(d), d);
+        auto pixels = input.pixels(grid.tile);
+        ++count;
+        if (bytes <= budget)
+        {
+            recent.emplace_front(item.key, pixels);
+            cache.emplace(item.key, recent.begin());
+            cached += bytes;
+        }
+        return pixels;
+    }
+
+    cv::Mat read(cv::Rect area, const ImageRead &task) override
+    {
+        std::lock_guard lock(mutex);
+        if (!info.supportsEfficientRegionRead)
+        {
+            if (decoded.empty())
+            {
+                task.update("avif_items", 0, 1);
+                auto *image = single->decoder->image;
+                const auto pixels = single->pixels({int(image->width), int(image->height)});
+                decoded = grid.view.orient(pixels(grid.view.crop));
+                single.reset();
+                ++count;
+                task.update("avif_items", 1, 1);
+            }
+            return decoded(area);
+        }
+        const auto region = grid.view.original(area);
+        const int w = grid.tile.width, h = grid.tile.height;
+        const int x0 = region.x / w, y0 = region.y / h;
+        const int x1 = (region.br().x - 1) / w, y1 = (region.br().y - 1) / h;
+        const auto &ids = grid.items.at(grid.primary).children;
+        cv::Mat output(region.size(), CV_8UC3);
+        const auto budget = task.budget();
+        size_t done = 0;
+        const auto total = (y1 - y0 + 1) * (x1 - x0 + 1);
+        for (int y = y0; y <= y1; ++y)
+        {
+            for (int x = x0; x <= x1; ++x)
+            {
+                const auto &item = grid.items.at(ids.at(y * grid.columns + x));
+                const cv::Rect cell(x * w, y * h, w, h);
+                const auto clip = region & cell;
+                tile(item, budget)(clip - cell.tl()).copyTo(output(clip - region.tl()));
+                task.update("avif_items", ++done, total);
+            }
+        }
+        return grid.view.orient(output);
+    }
+
+public:
+    AvifSource(ImageInput file, const ImageRead &task)
+    {
+        grid.file = file;
+        if (grid.parse(info, task))
+        {
+            return;
+        }
+        single = std::make_unique<Decoder>();
+        single->parse(file);
+        const auto &d = *single->decoder;
+        const auto &image = *d.image;
+        auto &view = grid.view;
+        view.crop = {0, 0, int(image.width), int(image.height)};
+        if (image.transformFlags & AVIF_TRANSFORM_CLAP)
+        {
+            view.aperture(image.clap);
+        }
+        if (image.transformFlags & AVIF_TRANSFORM_IROT)
+        {
+            view.rotation = image.irot.angle;
+        }
+        if (image.transformFlags & AVIF_TRANSFORM_IMIR)
+        {
+            view.mirror = image.imir.axis;
+        }
+        info.format = "avif";
+        info.width = view.size().width;
+        info.height = view.size().height;
+        info.bitDepth = image.depth;
+        info.hasAlpha = d.alphaPresent;
+        info.channels = (image.yuvFormat == AVIF_PIXEL_FORMAT_YUV400 ? 1 : 3) + info.hasAlpha;
+        info.isAnimated = d.imageCount > 1;
+        info.colorSpace = "nclx " + std::to_string(image.colorPrimaries) + "/" +
+                          std::to_string(image.transferCharacteristics) + "/" + std::to_string(image.matrixCoefficients);
+        if (image.icc.size)
+        {
+            info.icc.assign(image.icc.data, image.icc.data + image.icc.size);
+        }
+    }
+
+    uint64_t decodeCount() const override { return count.load(); }
+};
+} // namespace
+
+std::shared_ptr<ImageSource> openAvif(ImageInput file, const ImageRead &task)
+{
+    return std::make_shared<AvifSource>(std::move(file), task);
+}
+} // namespace mosaicraft
