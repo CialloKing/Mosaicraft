@@ -546,16 +546,31 @@ bool writeHtmlProject(const MosaicEngine::Config &config, const std::string &dir
         runtime.stage("exporting_project");
         const auto root = u8path(directory);
         const auto source = u8path(targetPath);
-        const auto extension = pathToUtf8(source.extension());
-        const auto sourceFormat = detail::normalizeOutputFormat(extension.empty() ? extension : extension.substr(1));
-        const std::string targetFormat = sourceFormat == "jpg" ? "jpg" : "png";
+        const auto sourceFormat = imageFileFormat(targetPath);
+        const std::string targetFormat = sourceFormat == ".jpg" ? "jpg" : "png";
         // JPEG/PNG 沿用原名，其他格式只替换后缀，不携带来源目录。
         const auto targetName = detail::outputPathForFormat(pathToUtf8(source.filename()), targetFormat);
         const auto targetFile = resourcePath(root, targetName);
         const auto sourceHash = sha256File(source);
         // 目标资源保留原始像素尺寸；匹配所需的缩放和补边由清单记录，回导时重建。
-        const bool copyTarget = sourceFormat == "jpg" || sourceFormat == "png";
-        const auto original = imreadUnicode(targetPath, copyTarget ? cv::IMREAD_COLOR : cv::IMREAD_UNCHANGED);
+        const bool copyTarget = sourceFormat == ".jpg" || sourceFormat == ".png";
+        cv::Mat original;
+        if (sourceFormat == ".jxl" || sourceFormat == ".avif")
+        {
+            // 离线查看器只读取单张目标资源。按原始尺寸写出工作色彩，不能用缩略图替代。
+            const auto task = imageRead(runtime);
+            auto input = openImageSource(targetPath, task);
+            const auto size = input->metadata().size();
+            if (!validImageSize(size.width, size.height))
+            {
+                throw std::runtime_error("HTML project target exceeds 100 million pixels");
+            }
+            original = input->readRegion({{}, size}, task);
+        }
+        else
+        {
+            original = imreadUnicode(targetPath, copyTarget ? cv::IMREAD_COLOR : cv::IMREAD_UNCHANGED);
+        }
         if (original.empty() || !validImageSize(original.cols, original.rows))
         {
             throw std::runtime_error("cannot decode project target: " + targetPath);

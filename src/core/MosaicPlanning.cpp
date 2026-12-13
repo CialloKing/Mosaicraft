@@ -148,6 +148,12 @@ bool resolveTargetGeometry(int width, int height, const MosaicEngine::Config &co
         error = "Invalid target size or axis exceeds 1 million pixels.";
         return false;
     }
+    // 便携工程会保留原尺寸的独立目标资源，在读取像素和匹配之前检查其格式上限。
+    if (config.outputMode == OutputMode::Html && !validImageSize(width, height))
+    {
+        error = "HTML project target exceeds 100 million pixels";
+        return false;
+    }
     int64_t workingWidth = width, workingHeight = height;
     if (config.targetPercentMilli > 0)
     {

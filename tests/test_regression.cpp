@@ -645,6 +645,9 @@ TEST_CASE("target size resolves pixel and percentage requests before matching")
     CHECK(geometry.width == 5000);
     CHECK(geometry.height == 5000);
     CHECK_FALSE(resolveTargetGeometry(1000001, 32, config, geometry, detail));
+    config.outputMode = OutputMode::Html;
+    CHECK_FALSE(resolveTargetGeometry(100000, 100000, config, geometry, detail));
+    config.outputMode = OutputMode::Image;
 
     config.targetPercentMilli = 1000000;
     REQUIRE(resolveTargetGeometry(10000, 10000, config, geometry, detail));
