@@ -1,12 +1,14 @@
 #include "ImageFile.h"
 #include "HostMemory.h"
 #include "JxlMemory.h"
+#include "ProcessResources.h"
 #include <jxl/decode.h>
 #include <jxl/thread_parallel_runner.h>
 #include <algorithm>
+#include <array>
 #include <cstdio>
+#include <cstring>
 #include <random>
-#include <thread>
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
@@ -327,7 +329,7 @@ class JxlSource final : public ImageSource
         DecoderMemory memory(std::max<size_t>(ImageRead{}.budget() * 4, 16 * hostMiB),
                              store && store->onDisk() ? info.bytes() : 0);
         auto manager = memory.manager();
-        const auto workers = std::min(4u, std::thread::hardware_concurrency());
+        const auto workers = std::min(4u, cpuLimit(task.threads));
         const bool parallel = store && workers > 1 && info.bytes() >= 3 * hostMiB;
         std::unique_ptr<void, decltype(&JxlThreadParallelRunnerDestroy)> runner(
             parallel ? JxlThreadParallelRunnerCreate(&manager, workers) : nullptr, JxlThreadParallelRunnerDestroy);

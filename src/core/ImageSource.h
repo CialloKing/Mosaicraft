@@ -31,6 +31,7 @@ struct ImageRead
     std::function<void(const char *, uint64_t, uint64_t)> progress;
     // 可选的任务上限。系统余量仍会动态收紧。
     uint64_t cacheLimit = UINT64_MAX;
+    int threads = 0;
 
     void update(const char *phase, uint64_t done, uint64_t total) const;
     uint64_t budget() const;

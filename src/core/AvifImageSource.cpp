@@ -1,5 +1,7 @@
 #include "AvifInput.h"
 #include "HostMemory.h"
+#include "ProcessResources.h"
+#include <array>
 #include <opencv2/imgproc.hpp>
 #include <algorithm>
 #include <atomic>
@@ -128,7 +130,7 @@ struct Decoder
         bmff::require(image->width == unsigned(expected.width) && image->height == unsigned(expected.height));
         const uint64_t bytes = uint64_t(expected.width) * expected.height;
         HostAllocation allocation;
-        const auto working = bytes * (image->depth > 8 ? 15 : 10);
+        const auto working = bytes * ((image->depth > 8 ? 15 : 10) + (d->alphaPresent ? 6 : 0));
         if (bytes > hostMiB && !allocation.grow(working) && working > ImageRead{}.budget() * 4)
         {
             throw std::runtime_error("insufficient available memory for an individual AVIF item");
@@ -161,6 +163,7 @@ class AvifSource final : public ImageSource
 {
     AvifGrid grid;
     std::mutex mutex;
+    std::array<std::mutex, 8> decoding;
     std::unique_ptr<Decoder> single;
     cv::Mat decoded;
     std::atomic_uint64_t count{0};
@@ -170,17 +173,29 @@ class AvifSource final : public ImageSource
 
     cv::Mat tile(const AvifCell &item, uint64_t budget)
     {
-        if (const auto found = cache.find(item.key); found != cache.end())
-        {
-            recent.splice(recent.begin(), recent, found->second);
-            return found->second->second;
-        }
+        // 相同键只允许一个解码者。LRU 锁只保护索引，复制像素期间由 Mat 引用保活。
         const auto bytes = uint64_t(grid.tile.width) * grid.tile.height * 3;
-        while (!recent.empty() && cached + bytes > budget)
+        const auto trim = [&](uint64_t extra)
         {
-            cache.erase(recent.back().first);
-            recent.pop_back();
-            cached -= bytes;
+            while (!recent.empty() && cached + extra > budget)
+            {
+                cache.erase(recent.back().first);
+                recent.pop_back();
+                cached -= bytes;
+            }
+        };
+        const CpuActivity activity;
+        const std::lock_guard decodingLock(decoding[item.key % decoding.size()]);
+        {
+            const std::lock_guard lock(mutex);
+            if (const auto found = cache.find(item.key); found != cache.end())
+            {
+                recent.splice(recent.begin(), recent, found->second);
+                auto pixels = found->second->second;
+                trim(0);
+                return pixels;
+            }
+            trim(bytes);
         }
         const auto payload = grid.single(item);
         Decoder input;
@@ -191,6 +206,8 @@ class AvifSource final : public ImageSource
         ++count;
         if (bytes <= budget)
         {
+            const std::lock_guard lock(mutex);
+            trim(bytes);
             recent.emplace_front(item.key, pixels);
             cache.emplace(item.key, recent.begin());
             cached += bytes;
@@ -200,9 +217,10 @@ class AvifSource final : public ImageSource
 
     cv::Mat read(cv::Rect area, const ImageRead &task) override
     {
-        std::lock_guard lock(mutex);
         if (!info.supportsEfficientRegionRead)
         {
+            const CpuActivity activity;
+            const std::lock_guard lock(mutex);
             if (decoded.empty())
             {
                 task.update("image_decode", 0, 1);
@@ -221,18 +239,34 @@ class AvifSource final : public ImageSource
         const int x1 = (region.br().x - 1) / w, y1 = (region.br().y - 1) / h;
         cv::Mat output(region.size(), CV_8UC3);
         const auto budget = task.budget();
-        size_t done = 0;
-        const auto total = (y1 - y0 + 1) * (x1 - x0 + 1);
-        for (int y = y0; y <= y1; ++y)
+        std::mutex progress;
+        int done = 0;
+        const int columns = x1 - x0 + 1, total = (y1 - y0 + 1) * columns;
+        const auto paint = [&](const cv::Range &range)
         {
-            for (int x = x0; x <= x1; ++x)
+            for (int i = range.start; i < range.end; ++i)
             {
+                const int x = x0 + i % columns, y = y0 + i / columns;
                 const auto &item = grid.cells.at(y * grid.columns + x);
                 const cv::Rect cell(x * w, y * h, w, h);
                 const auto clip = region & cell;
                 tile(item, budget)(clip - cell.tl()).copyTo(output(clip - region.tl()));
-                task.update("avif_items", ++done, total);
+                if (task.check || task.progress)
+                {
+                    const std::lock_guard lock(progress);
+                    task.update("avif_items", ++done, total);
+                }
             }
+        };
+        // Qt 和特征线程已有 CPU 配额，避免嵌套并行。独立任务走项目的 OpenCV 工作池。
+        const auto workers = std::min<uint64_t>({decoding.size(), cpuLimit(task.threads), budget / (uint64_t(w) * h * 24)});
+        if (total > 1 && workers > 1 && !CpuActivity::onWorker())
+        {
+            cv::parallel_for_({0, total}, paint, double(workers));
+        }
+        else
+        {
+            paint({0, total});
         }
         return grid.view.orient(output);
     }
