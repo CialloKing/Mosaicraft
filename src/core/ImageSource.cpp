@@ -121,6 +121,65 @@ int stripRows(int width, const ImageRead &task)
     return std::clamp(int(bytes / (3 * width)), 1, 512);
 }
 
+// INTER_AREA 任一轴放大时采用 11 位定点双线性插值。沿用全局相位和分步取整，
+// 否则同一张图在整图与窗口两条路径上可能相差一个灰阶，影响匹配顺序。
+struct LinearAxis
+{
+    int first, second, w0, w1;
+
+    LinearAxis(int index, int source, int dest)
+    {
+        const double ratio = double(dest) / source;
+        first = cvFloor(index * (1.0 / ratio));
+        second = std::min(first + 1, source - 1);
+        const float f = float(index + 1 - (first + 1) * ratio);
+        const float weight = f <= 0 || first == second ? 0.f : f - cvFloor(f);
+        w0 = cvRound((1.f - weight) * 2048);
+        w1 = cvRound(weight * 2048);
+    }
+};
+
+cv::Mat enlargeWindow(ImageSource &source, cv::Rect input, cv::Size full, cv::Rect window, const ImageRead &task)
+{
+    std::vector<LinearAxis> xs;
+    xs.reserve(window.width);
+    for (int x = window.x; x < window.br().x; ++x)
+    {
+        xs.emplace_back(x, input.width, full.width);
+    }
+    const int left = xs.front().first, width = xs.back().second - left + 1;
+    const int rows = std::max(2, stripRows(width, task));
+    const int bottom = LinearAxis(window.br().y - 1, input.height, full.height).second + 1;
+    const auto request = stripTask(task);
+    cv::Mat strip, output(window.size(), CV_8UC3);
+    int start = -1;
+    for (int y = 0; y < window.height; ++y)
+    {
+        const LinearAxis v(y + window.y, input.height, full.height);
+        if (start < 0 || v.second >= start + strip.rows)
+        {
+            start = v.first;
+            strip = source.readRegion({input.x + left, input.y + start, width, std::min(rows, bottom - start)}, request);
+        }
+        const auto *top = strip.ptr<cv::Vec3b>(v.first - start);
+        const auto *next = strip.ptr<cv::Vec3b>(v.second - start);
+        auto *dest = output.ptr<cv::Vec3b>(y);
+        for (int x = 0; x < window.width; ++x)
+        {
+            const auto &h = xs[x];
+            const int a = h.first - left, b = h.second - left;
+            for (int c = 0; c < 3; ++c)
+            {
+                const int u = (top[a][c] * h.w0 + top[b][c] * h.w1) >> 4;
+                const int l = (next[a][c] * h.w0 + next[b][c] * h.w1) >> 4;
+                dest[x][c] = uchar((((u * v.w0) >> 16) + ((l * v.w1) >> 16) + 2) >> 2);
+            }
+        }
+        task.update("image_scale", y + 1, window.height);
+    }
+    return output;
+}
+
 // 与 INTER_AREA 的全局像素覆盖区间一致，避免对各格独立取整。
 struct Axis
 {
@@ -200,33 +259,22 @@ cv::Mat ImageSource::scale(cv::Rect input, cv::Size full, cv::Rect window, const
         cv::resize(readRegion(input, task), result, full, 0, 0, cv::INTER_AREA);
         return result;
     }
-    cv::Mat output(window.size(), CV_8UC3);
-    const bool enlarge = input.width < full.width || input.height < full.height;
-    const bool integer = input.width % full.width == 0 && input.height % full.height == 0;
-    const auto axis = [enlarge](int index, int source, int dest)
+    if (input.width < full.width || input.height < full.height)
     {
-        Axis a(index, source, dest);
-        if (enlarge)
-        {
-            // OpenCV 混合缩放使用面积模式的双线性插值。
-            a.first = int(int64_t(index) * source / dest);
-            a.end = std::min(source, a.first + 2);
-            const double f = (index + 1) - (a.first + 1) * (double(dest) / source);
-            a.start = a.first + (a.end == a.first + 1 || f <= 0 ? 0 : f - std::floor(f));
-            a.stop = a.start + 1;
-            a.scale = 1;
-        }
-        return a;
-    };
+        return enlargeWindow(*this, input, full, window, task);
+    }
+    cv::Mat output(window.size(), CV_8UC3);
+    const bool integer = input.width % full.width == 0 && input.height % full.height == 0;
     std::vector<Axis> xs;
+    xs.reserve(window.width);
     for (int x = 0; x < window.width; ++x)
     {
-        xs.push_back(axis(x + window.x, input.width, full.width));
+        xs.emplace_back(x + window.x, input.width, full.width);
     }
     const int left = xs.front().first, width = xs.back().end - left;
     const int rows = stripRows(width, task);
     const auto request = stripTask(task);
-    const int bottom = axis(window.y + window.height - 1, input.height, full.height).end;
+    const int bottom = Axis(window.y + window.height - 1, input.height, full.height).end;
     cv::Mat strip;
     int start = -1;
     std::vector<cv::Vec3f> sums(window.width);
@@ -234,7 +282,7 @@ cv::Mat ImageSource::scale(cv::Rect input, cv::Size full, cv::Rect window, const
     const uint64_t area = uint64_t(input.width / full.width) * (input.height / full.height);
     for (int y = 0; y < window.height; ++y)
     {
-        const auto vertical = axis(y + window.y, input.height, full.height);
+        const auto vertical = Axis(y + window.y, input.height, full.height);
         for (int sy = vertical.first; sy < vertical.end; ++sy)
         {
             if (start < 0 || sy >= start + strip.rows)

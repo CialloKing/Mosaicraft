@@ -3096,11 +3096,13 @@ TEST_CASE("JXL and AVIF lossless output preserves mosaic pixels")
     REQUIRE(decoded.size() == expected.size());
     CHECK(cv::norm(expected, decoded, cv::NORM_INF) == 0);
     auto grid = openImageSource(avif);
-    const cv::Size work(541, 27);
-    cv::Mat resized;
-    cv::resize(expected, resized, work, 0, 0, cv::INTER_AREA);
-    const cv::Rect middle(17, 2, 312, 17);
-    CHECK(cv::norm(grid->scaledWindow(work, middle), resized(middle), cv::NORM_INF) == 0);
+    for (const auto work : {cv::Size(541, 27), cv::Size(541, 119), cv::Size(2309, 117)})
+    {
+        cv::Mat resized;
+        cv::resize(expected, resized, work, 0, 0, cv::INTER_AREA);
+        const cv::Rect middle(17, 2, work.width - 17, work.height - 2);
+        CHECK(cv::norm(grid->scaledWindow(work, middle), resized(middle), cv::NORM_INF) == 0);
+    }
     TargetImage lazy(grid, expected.size());
     const cv::Size padded(2170, 64);
     lazy.pad(padded);
