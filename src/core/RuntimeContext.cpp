@@ -53,6 +53,11 @@ std::optional<double> ProgressSnapshot::stagePercent() const
     {
         return {};
     }
+    if (stage == "preparing_target")
+    {
+        // 解码、指纹和缩放按顺序执行，像素数与行数不能相加。
+        return activities.back().percent();
+    }
     if (activities.front().id == "avif_tiles")
     {
         // 编码任务数与逻辑块数有关，按逻辑块进度计算总百分比。

@@ -196,13 +196,13 @@ class AvifSource final : public ImageSource
         {
             if (decoded.empty())
             {
-                task.update("avif_items", 0, 1);
+                task.update("image_decode", 0, 1);
                 auto *image = single->decoder->image;
                 const auto pixels = single->pixels({int(image->width), int(image->height)});
                 decoded = grid.view.orient(pixels(grid.view.crop));
                 single.reset();
                 ++count;
-                task.update("avif_items", 1, 1);
+                task.update("image_decode", 1, 1);
             }
             return decoded(area);
         }

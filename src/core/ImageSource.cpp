@@ -66,13 +66,15 @@ cv::Mat imreadUnicode(const std::string &path, int flags)
 {
     try
     {
-        if (flags != cv::IMREAD_COLOR)
+        bool native = false;
+        const auto bytes = readBytesUnicode(path, &native);
+        if (!native)
         {
-            return decodeImageBytes(readBytesUnicode(path), flags);
+            return decodeImageBytes(bytes, flags);
         }
         auto source = openImageSource(path);
         const auto &meta = source->metadata();
-        if (meta.width * meta.height > 100'000'000)
+        if (flags != cv::IMREAD_COLOR || meta.width * meta.height > 100'000'000)
         {
             return {};
         }
@@ -94,6 +96,23 @@ cv::Rect checked(ImageRect64 r, cv::Size size)
         throw std::out_of_range("image region exceeds bounds");
     }
     return cv::Rect(r);
+}
+
+ImageRead stripTask(const ImageRead &parent)
+{
+    auto task = parent;
+    if (parent.progress)
+    {
+        // 每次读取的 Grid 相交块数不同，分带任务按总行数报告，不反复把局部完成当作全图完成。
+        task.progress = [progress = parent.progress](const char *id, uint64_t done, uint64_t total)
+        {
+            if (std::string_view(id) != "avif_items")
+            {
+                progress(id, done, total);
+            }
+        };
+    }
+    return task;
 }
 
 int stripRows(int width, const ImageRead &task)
@@ -140,10 +159,11 @@ void ImageSource::readRows(uint64_t first, uint32_t count, const RowConsumer &co
         throw std::out_of_range("image rows exceed bounds");
     }
     const int rows = stripRows(int(info.width), task);
+    const auto strip = stripTask(task);
     for (int y = int(first), end = int(first + count); y < end; y += rows)
     {
         const int n = std::min(rows, end - y);
-        consume(readRegion({0, y, int(info.width), n}, task));
+        consume(readRegion({0, y, int(info.width), n}, strip));
         task.update("image_rows", y + n - first, count);
     }
 }
@@ -205,6 +225,7 @@ cv::Mat ImageSource::scale(cv::Rect input, cv::Size full, cv::Rect window, const
     }
     const int left = xs.front().first, width = xs.back().end - left;
     const int rows = stripRows(width, task);
+    const auto request = stripTask(task);
     const int bottom = axis(window.y + window.height - 1, input.height, full.height).end;
     cv::Mat strip;
     int start = -1;
@@ -219,7 +240,7 @@ cv::Mat ImageSource::scale(cv::Rect input, cv::Size full, cv::Rect window, const
             if (start < 0 || sy >= start + strip.rows)
             {
                 start = sy;
-                strip = readRegion({input.x + left, input.y + sy, width, std::min(rows, bottom - sy)}, task);
+                strip = readRegion({input.x + left, input.y + sy, width, std::min(rows, bottom - sy)}, request);
             }
             const auto *line = strip.ptr<cv::Vec3b>(sy - start);
             for (int x = 0; x < window.width; ++x)
