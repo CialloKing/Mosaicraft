@@ -269,18 +269,6 @@ size_t overviewCacheBudget(int memoryPercent, size_t cachedBytes)
     return budget - std::min(budget, compressed);
 }
 
-using FileStamp = std::pair<uintmax_t, std::filesystem::file_time_type>;
-
-FileStamp fileStamp(const std::string &path)
-{
-    std::error_code error;
-    const auto file = u8path(path);
-    const auto size = std::filesystem::file_size(file, error);
-    if (error) return {};
-    const auto modified = std::filesystem::last_write_time(file, error);
-    return error ? FileStamp{} : FileStamp{size, modified};
-}
-
 std::array<FileStamp, 3> inputStamps(const MosaicRequest &request, const MosaicSelection &selection)
 {
     return {fileStamp(request.inputPath), fileStamp(selection.dbPath), fileStamp(selection.dbPath + "-wal")};

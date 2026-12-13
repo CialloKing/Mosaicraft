@@ -226,23 +226,39 @@ std::array<int, MosaicSelection::recommendationLimit> MosaicSelection::recommend
     return position < recommendations.size() ? recommendations[position] : std::array<int, recommendationLimit>{};
 }
 
+FileStamp fileStamp(const std::string &path)
+{
+    std::error_code error;
+    const auto file = u8path(path);
+    const auto size = std::filesystem::file_size(file, error);
+    if (error)
+    {
+        return {};
+    }
+    const auto modified = std::filesystem::last_write_time(file, error);
+    return error ? FileStamp{} : FileStamp{size, modified};
+}
+
 uint64_t previewPathVersion(const std::string &path, const ImageRead &task)
 {
     std::ifstream input(u8path(path), std::ios::binary);
     Fingerprint version;
     std::array<char, 64 * 1024> buffer;
-    bool any = false;
+    const auto total = task.progress ? fileStamp(path).first : 0;
+    uint64_t done = 0;
     while (input)
     {
-        if (task.check)
-        {
-            task.check();
-        }
+        task.update("image_version", done, total);
         input.read(buffer.data(), buffer.size());
         version.add(buffer.data(), size_t(input.gcount()));
-        any |= input.gcount() > 0;
+        done += uint64_t(input.gcount());
     }
-    return any && input.eof() ? version.value() : 0;
+    if (done && input.eof())
+    {
+        task.update("image_version", done, total);
+        return version.value();
+    }
+    return 0;
 }
 
 uint64_t previewFileVersion(const std::vector<unsigned char> &bytes)

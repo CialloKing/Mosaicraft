@@ -155,6 +155,7 @@ void MainWindow::showTaskProgress(quint64 id, const mosaicraft::ProgressSnapshot
         {"normalization", tr("归一化")}, {"features", tr("特征处理")},
         {"matching", tr("匹配")}, {"database_write", tr("数据库写入")},
         {"index_vectors", tr("整理特征向量")}, {"index_entries", tr("插入索引向量")},
+        {"image_version", tr("校验目标图")},
         {"image_decode", tr("解码图片")}, {"image_rows", tr("读取像素行")}, {"image_scale", tr("缩放目标图")},
         {"jxl_pixels", tr("JPEG XL 已解码像素")}, {"avif_items", tr("AVIF 已读取块")},
         {"jxl_blocks", tr("JPEG XL 已读取")}, {"avif_tiles", tr("AVIF 已完成块")},

@@ -16,6 +16,9 @@
 
 namespace mosaicraft
 {
+using FileStamp = std::pair<uintmax_t, std::filesystem::file_time_type>;
+FileStamp fileStamp(const std::string &path);
+
 class FeatureIndex;
 struct ImageRecord;
 class PreviewRecommendationCache;
@@ -103,6 +106,7 @@ struct MosaicSelection
     static constexpr int recommendationLimit = 60;
     std::string matchingKey, dbPath, featureBackend, scoreBackend;
     uint64_t targetVersion = 0, libraryVersion = 0;
+    FileStamp targetStamp;
     std::string editKey;
     size_t manualEdits = 0;
     int columns = 0, rows = 0, featureWidth = 0, featureHeight = 0;

@@ -670,6 +670,10 @@
         <translation>Decoding image</translation>
     </message>
     <message>
+        <source>校验目标图</source>
+        <translation>Checking target image</translation>
+    </message>
+    <message>
         <source>读取像素行</source>
         <translation>Reading pixel rows</translation>
     </message>

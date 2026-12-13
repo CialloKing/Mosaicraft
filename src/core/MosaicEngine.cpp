@@ -398,6 +398,10 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
     bool reusedTarget = false;
     if (m_preview || m_renderSelection)
     {
+        if (m_preview)
+        {
+            m_preview->targetStamp = fileStamp(targetPath);
+        }
         targetVersion = previewPathVersion(targetPath, task);
         preparedKey = std::to_string(targetVersion) + ":" + std::to_string(cfg.outW) + ":" +
                       std::to_string(cfg.outH) + ":" + std::to_string(cfg.targetPercentMilli);

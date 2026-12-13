@@ -416,7 +416,7 @@ Preview polling also returns `preview.runtime` while queued or running, includin
 
 完成后状态为 `succeeded`，包含 `columns`、`rows`、行优先排列的 `imageIds`（`-1` 表示无候选）、按素材 ID 索引的 `assetVersions` 和标识网格及图库的 `editKey`。实际匹配后端见 `featureBackend`、`scoreBackend` 和 `fallbackReason`，阶段耗时见 `metrics`。使用 `DELETE /api/mosaic/preview/{id}` 取消或释放预览。
 
-`GET /api/mosaic/preview/{id}/image/{asset}` 只访问当前会话的目标和素材。目标文件已改变时请重新预览。按以下方式指定 `asset`。
+`GET /api/mosaic/preview/{id}/image/{asset}` 只访问当前会话的目标和素材。目标文件已改变时请重新预览。超过 16 MiB 的目标在分块预览时按文件大小和修改时间检查变动，创建预览和从选图生成时仍核对完整文件指纹。按以下方式指定 `asset`。
 
 - 返回 `referenceTileSize` 时可请求 `reference-<level>-<x>-<y>`。层级为 0～12，横纵编号从 0 开始。每块覆盖补边后工作图的 `512 × 2^level` 像素见方区域，返回宽高各不超过 512 的 PNG。右、下边缘按实际范围截断，越界请求返回 400。例如 `reference-1-0-0` 覆盖左上角最多 1024×1024 像素。
 - `referenceSize` 是补边前的工作尺寸。补边后的宽高为 `columns × matchTile[0]` 和 `rows × matchTile[1]`，分级图块已包含镜像补边。

@@ -797,7 +797,11 @@ ApiResponse referenceImage(const PreviewSnapshot &snapshot, const std::string &a
     // 限制每个服务进程同时构建的窗口数量。即使命中编码缓存也必须复核目标版本。
     static std::array<std::mutex, 2> slots;
     const std::lock_guard lock(slots[std::hash<std::string>{}(asset) % slots.size()]);
-    if (previewPathVersion(snapshot.request.inputPath) != selection.targetVersion)
+    // 新视口只从已授权的工作图取像素。对大文件复用编辑器的大小和修改时间检查，
+    // 避免每拖动一次都顺序扫描数 GiB。创建、导出及原文件响应仍核对完整字节指纹。
+    const bool quick = asset != "reference" && selection.targetStamp.first > 16 * hostMiB;
+    const auto &path = snapshot.request.inputPath;
+    if (quick ? fileStamp(path) != selection.targetStamp : previewPathVersion(path) != selection.targetVersion)
     {
         return previewConflict("target changed; refresh the preview");
     }
@@ -805,7 +809,6 @@ ApiResponse referenceImage(const PreviewSnapshot &snapshot, const std::string &a
     {
         // 旧客户端对小图依赖原始 MIME 和字节。限制长边与文件大小，避免巨图穿透预览预算。
         std::error_code error;
-        const auto &path = snapshot.request.inputPath;
         if (std::filesystem::file_size(u8path(path), error) <= 16 * hostMiB && !error)
         {
             const auto size = openImageSource(path)->metadata().size();
@@ -827,6 +830,10 @@ ApiResponse referenceImage(const PreviewSnapshot &snapshot, const std::string &a
     try
     {
         const auto pixels = image->readScaledRegion(region, output);
+        if (quick && fileStamp(path) != selection.targetStamp)
+        {
+            return previewConflict("target changed; refresh the preview");
+        }
         std::vector<unsigned char> bytes;
         if (cv::imencode(".png", pixels, bytes, {cv::IMWRITE_PNG_COMPRESSION, 1}))
         {
