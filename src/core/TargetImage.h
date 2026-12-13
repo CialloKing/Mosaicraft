@@ -11,7 +11,7 @@ public:
     TargetImage(cv::Mat pixels);
     TargetImage(std::shared_ptr<ImageSource> source, cv::Size work, const ImageRead &task = {});
     void pad(cv::Size padded);
-    cv::Mat operator()(cv::Rect r) const;
+    cv::Mat operator()(cv::Rect r) const { return region(r, {}); }
     const cv::Mat &resident() const { return image; }
     cv::Size size() const { return {cols, rows}; }
     bool empty() const { return !cols || !rows; }
@@ -19,7 +19,8 @@ public:
     int cols = 0, rows = 0;
 
 private:
-    cv::Mat read(cv::Rect r, const ImageRead &) override { return (*this)(r); }
+    cv::Mat read(cv::Rect r, const ImageRead &task) override { return region(r, task); }
+    cv::Mat region(cv::Rect r, const ImageRead &task) const;
     cv::Mat image;
     std::shared_ptr<ImageSource> input;
     cv::Size working;

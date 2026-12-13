@@ -1145,6 +1145,10 @@ EditorPreviewResult buildEditorPreview(EditorPreviewLayout layout, RuntimeContex
     {
         result.reference = std::make_shared<const cv::Mat>(layout.referencePixels->resident());
     }
+    else
+    {
+        result.referenceSource = layout.referencePixels;
+    }
     result.snapshot = frame.raster->file.parent_path();
     result.raster = std::move(frame.raster);
     result.detailTiles = std::move(frame.detailTiles);
@@ -1331,6 +1335,10 @@ struct EditorSession::State
         if (selection.referencePixels && !selection.referencePixels->resident().empty())
         {
             result.reference = std::make_shared<const cv::Mat>(selection.referencePixels->resident());
+        }
+        else
+        {
+            result.referenceSource = selection.referencePixels;
         }
         result.raster = frame.raster;
         result.detailTiles = std::move(frame.detailTiles);
@@ -1671,6 +1679,13 @@ EditorCandidatesResult EditorSession::candidates(size_t position, RuntimeContext
     if (!result.status.ok)
     {
         return result;
+    }
+    // 延迟工作图的裁块也由后台任务读取，避免在界面线程等待磁盘或 AV1 解码。
+    if (const auto &target = selection.referencePixels; target && target->resident().empty())
+    {
+        const int w = target->cols / selection.columns, h = target->rows / selection.rows;
+        const cv::Rect area(int(position % selection.columns) * w, int(position / selection.columns) * h, w, h);
+        result.targetTile = std::make_shared<const cv::Mat>(target->readRegion(area, imageRead(runtime)));
     }
     runtime.stage("loading_candidates");
     const auto count = row.candidates.size();

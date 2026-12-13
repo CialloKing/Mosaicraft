@@ -94,6 +94,7 @@ struct EditorPreviewResult
 {
     ServiceResult status;
     EditorPixels overview, reference;
+    std::shared_ptr<TargetImage> referenceSource;
     std::filesystem::path snapshot;
     std::shared_ptr<const EditorTileRaster> raster;
     std::shared_ptr<ImageCache> detailTiles;
@@ -121,6 +122,7 @@ struct EditorCandidatesResult
     ServiceResult status;
     int imageId = 0;
     std::vector<EditorCandidate> items;
+    EditorPixels targetTile;
     std::optional<double> error;
     int automaticRank = 0, automaticTopN = 0;
 };

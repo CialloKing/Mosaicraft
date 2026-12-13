@@ -102,7 +102,7 @@ private:
         QSize projectGrid;
         QSize projectTile;
         QSize previewGrid;
-        std::shared_ptr<PreviewImage> preview, targetPreview;
+        std::shared_ptr<PreviewImage> preview, targetPreview, referencePreview;
         QImage reference;
         std::optional<mosaicraft::MosaicRequest> previewRequest;
         QJsonArray edits;

@@ -478,7 +478,8 @@ void MainWindow::refreshCanvas(bool preserveView)
             {
                 left = std::make_unique<CanvasImageItem>(document->reference);
             }
-            else if (const auto preview = document->targetPreview)
+            else if (const auto preview = comparing && document->referencePreview
+                                              ? document->referencePreview : document->targetPreview)
             {
                 left = std::make_unique<CanvasImageItem>(preview);
                 auto *timer = new QTimer(left.get());
@@ -785,12 +786,16 @@ void MainWindow::updateTileInspection(const mosaicraft::EditorCandidatesResult *
     const auto &doc = documents[activeDocument];
     const auto position = doc.selectedTile;
     const auto column = position % doc.previewGrid.width(), row = position / doc.previewGrid.width();
+    auto tile = displayPixels(result->targetTile);
     if (!doc.reference.isNull())
     {
         const auto w = doc.reference.width() / doc.previewGrid.width();
         const auto h = doc.reference.height() / doc.previewGrid.height();
-        ui->tileTarget->setPixmap(QPixmap::fromImage(doc.reference.copy(column * w, row * h, w, h)
-            .scaled(68, 68, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+        tile = doc.reference.copy(column * w, row * h, w, h);
+    }
+    if (!tile.isNull())
+    {
+        ui->tileTarget->setPixmap(QPixmap::fromImage(tile.scaled(68, 68, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
         ui->tileTarget->setToolTip(tr("目标裁块"));
     }
     QStringList lines;
@@ -1254,6 +1259,9 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
             }
             editorOwner = document.id;
             document.reference = displayPixels(preview->reference);
+            // 对比视图与选图共用缩放和补边坐标，原图视图仍按文件的实际尺寸显示。
+            document.referencePreview = preview->referenceSource
+                ? PreviewImage::openImageSource(preview->referenceSource) : nullptr;
             refreshPreviewMemory();
             document.previewGrid = grid;
             document.layout = QString::fromStdString(preview->layout);

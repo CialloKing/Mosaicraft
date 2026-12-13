@@ -135,6 +135,14 @@ int DesktopSmokeWindow::exportImageFormats()
                          file.errorString().toUtf8().constData(), logOutput->toPlainText().toUtf8().constData());
             return 1;
         }
+        auto source = mosaicraft::openImageSource(path.toStdString());
+        auto input = PreviewImage::openImageSource(source);
+        const auto actual = nativePreviewTile(*input, result.resultSize);
+        const auto expected = displayPixels(std::make_shared<const cv::Mat>(source->readRegion({0, 0, 192, 160})));
+        if (!require(actual == expected.convertToFormat(QImage::Format_RGB32), "Qt reopens exported pixels via viewport"))
+        {
+            return 1;
+        }
         qInfo().noquote() << "Verified Qt export" << format << "192x160," << file.size() << "bytes";
     }
     return 0;

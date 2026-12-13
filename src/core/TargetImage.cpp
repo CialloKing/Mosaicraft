@@ -62,7 +62,7 @@ void TargetImage::pad(cv::Size padded)
     info.height = rows;
 }
 
-cv::Mat TargetImage::operator()(cv::Rect r) const
+cv::Mat TargetImage::region(cv::Rect r, const ImageRead &task) const
 {
     if (!image.empty())
     {
@@ -70,7 +70,7 @@ cv::Mat TargetImage::operator()(cv::Rect r) const
     }
     if (r.br().x <= working.width && r.br().y <= working.height)
     {
-        return input->scaledWindow(working, r);
+        return input->scaledWindow(working, r, task);
     }
     // 越过右下边缘的插值邻居也按全图反射。一个维度不足一个格子时可多次折返。
     const auto indices = [](int start, int length, int extent)
@@ -86,7 +86,7 @@ cv::Mat TargetImage::operator()(cv::Rect r) const
     const auto ys = indices(r.y, r.height, working.height);
     const auto [x0, x1] = std::minmax_element(xs.begin(), xs.end());
     const auto [y0, y1] = std::minmax_element(ys.begin(), ys.end());
-    const auto src = input->scaledWindow(working, {*x0, *y0, *x1 - *x0 + 1, *y1 - *y0 + 1});
+    const auto src = input->scaledWindow(working, {*x0, *y0, *x1 - *x0 + 1, *y1 - *y0 + 1}, task);
     cv::Mat result(r.size(), CV_8UC3);
     for (int y = 0; y < r.height; ++y)
     {
