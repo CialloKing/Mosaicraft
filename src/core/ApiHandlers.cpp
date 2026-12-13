@@ -801,6 +801,24 @@ ApiResponse referenceImage(const PreviewSnapshot &snapshot, const std::string &a
     {
         return previewConflict("target changed; refresh the preview");
     }
+    if (asset == "reference")
+    {
+        // 旧客户端对小图依赖原始 MIME 和字节。限制长边与文件大小，避免巨图穿透预览预算。
+        std::error_code error;
+        const auto &path = snapshot.request.inputPath;
+        if (std::filesystem::file_size(u8path(path), error) <= 16 * hostMiB && !error)
+        {
+            const auto size = openImageSource(path)->metadata().size();
+            if (std::max(size.width, size.height) <= 2048)
+            {
+                auto bytes = readBytesUnicode(path);
+                if (browserImageMime(bytes) && previewFileVersion(bytes) == selection.targetVersion)
+                {
+                    return imageResponse(std::move(bytes));
+                }
+            }
+        }
+    }
     const auto key = snapshot.id + "/target/" + std::to_string(selection.targetVersion) + "/" + asset;
     if (auto cached = previewImages().get(key))
     {

@@ -300,11 +300,12 @@ ServiceResult planMosaic(MosaicRequest request, MosaicPlan &plan)
 
     const uint64_t count = uint64_t(plan.target.columns) * plan.target.rows;
     const uint64_t targetBytes = uint64_t(plan.target.columns) * plan.target.rows * config.tileW * config.tileH * 3;
+    const auto workingBytes = std::min(targetBytes, ImageRead{}.budget());
     const int candidates = std::min(config.candidates, plan.libraryCount);
     const auto limits = hostMatchingLimits();
     const auto rows = std::min<uint64_t>(count, matchingBatchRows(limits, plan.libraryWidth, plan.libraryHeight,
                                                                   candidates, plan.libraryCount, false));
-    const uint64_t basicMatching = targetBytes + count * sizeof(int) + cpuMatchingBufferBytes(rows, candidates);
+    const uint64_t basicMatching = workingBytes + count * sizeof(int) + cpuMatchingBufferBytes(rows, candidates);
     plan.matchingRam = {basicMatching, basicMatching + limits.hostBytes +
                          std::min<uint64_t>(limits.featureBytes, uint64_t(plan.libraryCount) * LibraryFeatureStore::Reader::rowBytes) +
                          uint64_t(plan.libraryCount) * 1536};
@@ -356,7 +357,7 @@ ServiceResult planMosaic(MosaicRequest request, MosaicPlan &plan)
     OutputBudget budget{};
     try
     {
-        budget = outputBudget(config, plan.output, config.overlayStrength > 0 ? targetBytes : 0,
+        budget = outputBudget(config, plan.output, config.overlayStrength > 0 ? workingBytes : 0,
                               overlay * workers, std::min<uint64_t>(plan.libraryCount,
                                   detail::isSingleImageOnlyFormat(plan.output.format) ? count : count / 2));
     }

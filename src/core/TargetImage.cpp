@@ -43,6 +43,14 @@ void TargetImage::pad(cv::Size padded)
     {
         throw std::invalid_argument("invalid padded target size");
     }
+    if (!image.empty() && uint64_t(padded.width) * padded.height * 3 > ImageRead{}.budget())
+    {
+        // 狭长目标配大匹配块时，补边本身也可能超过可用内存。
+        working = image.size();
+        input = std::make_shared<TargetImage>(image);
+        image.release();
+        info.supportsEfficientRegionRead = true;
+    }
     if (!image.empty())
     {
         cv::copyMakeBorder(image, image, 0, padded.height - rows, 0, padded.width - cols,
@@ -70,7 +78,7 @@ cv::Mat TargetImage::operator()(cv::Rect r) const
         std::vector<int> result(length);
         for (int i = 0; i < length; ++i)
         {
-            result[i] = cv::borderInterpolate(start + i, extent, cv::BORDER_REFLECT);
+            result[i] = cv::borderInterpolate((start + i) % (2 * extent), extent, cv::BORDER_REFLECT);
         }
         return result;
     };
