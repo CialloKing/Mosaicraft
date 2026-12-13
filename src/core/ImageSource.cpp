@@ -320,7 +320,14 @@ cv::Mat ImageSource::scale(cv::Rect input, cv::Size full, cv::Rect window, const
                     cv::Vec3f sum{};
                     for (int sx = h.first; sx < h.end; ++sx)
                     {
-                        sum += cv::Vec3f(line[sx - left]) * h.weight(sx);
+                        // 与 OpenCV 的 INTER_AREA 横向累加保持同一表达式。
+                        // 先构造加权向量会提前舍入，ARM64 上可能与融合乘加相差一个灰阶。
+                        const auto &pixel = line[sx - left];
+                        const float weight = h.weight(sx);
+                        for (int c = 0; c < 3; ++c)
+                        {
+                            sum[c] += pixel[c] * weight;
+                        }
                     }
                     sums[x] += sum * vertical.weight(sy);
                 }

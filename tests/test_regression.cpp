@@ -3101,6 +3101,7 @@ TEST_CASE("JXL and AVIF lossless output preserves mosaic pixels")
     auto grid = openImageSource(avif);
     for (const auto work : {cv::Size(541, 27), cv::Size(541, 119), cv::Size(2309, 117)})
     {
+        INFO("Working size " << work.width << "x" << work.height);
         cv::Mat resized;
         cv::resize(expected, resized, work, 0, 0, cv::INTER_AREA);
         const cv::Rect middle(17, 2, work.width - 17, work.height - 2);
