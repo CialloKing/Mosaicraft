@@ -548,6 +548,9 @@ void scenarios(Api &api, const fs::path &root, const Json &contracts, bool vulka
     require(reference.get_header_value("Content-Type") == "image/bmp" &&
             reference.body == std::string(std::istreambuf_iterator<char>(sourceTarget), {}),
             "Preview must serve the original target bytes");
+    const auto tile = api.request("GET", previewPath + "/image/reference-0-0-0");
+    require(tile.get_header_value("Content-Type") == "image/png" && !tile.body.empty(), "target viewport PNG");
+    api.error("GET", previewPath + "/image/reference-0-2147483647-0", 400);
     api.error("GET", previewPath + "/image/2147483647-64", 404);
     const auto recommendations = api.json(previewPath + "/recommendations?position=0").at("recommendations");
     require(recommendations.at("position") == 0 && !recommendations.at("images").empty(), "Missing tile recommendations");

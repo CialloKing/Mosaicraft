@@ -30,6 +30,7 @@
 #include <condition_variable>
 #include <future>
 #include <jxl/decode.h>
+#include "core/ImageSource.h"
 #include <limits>
 #include <mutex>
 #define DOCTEST_CONFIG_IMPLEMENT
@@ -637,7 +638,13 @@ TEST_CASE("target size resolves pixel and percentage requests before matching")
     REQUIRE(resolveTargetGeometry(6000, 6000, config, geometry, detail));
     CHECK(geometry.width == 12000);
     CHECK(geometry.height == 12000);
-    CHECK_FALSE(resolveTargetGeometry(10000, 10001, config, geometry, detail));
+    REQUIRE(resolveTargetGeometry(10000, 10001, config, geometry, detail));
+    CHECK(geometry.height == 20002);
+    config.targetPercentMilli = 5000;
+    REQUIRE(resolveTargetGeometry(100000, 100000, config, geometry, detail));
+    CHECK(geometry.width == 5000);
+    CHECK(geometry.height == 5000);
+    CHECK_FALSE(resolveTargetGeometry(1000001, 32, config, geometry, detail));
 
     config.targetPercentMilli = 1000000;
     REQUIRE(resolveTargetGeometry(10000, 10000, config, geometry, detail));
@@ -3005,7 +3012,16 @@ TEST_CASE("AVIF shares material and exact payload extents without changing pixel
         CHECK(compact.payloadDedupHits == 2);
         CHECK(separate.actualEncodes == 6);
         CHECK(std::filesystem::file_size(separatePath) - std::filesystem::file_size(compactPath) == compact.dedupSavedBytes);
-        const auto decoded = imreadUnicode(utf8(compactPath));
+        auto source = openImageSource(utf8(compactPath));
+        REQUIRE(source->metadata().supportsEfficientRegionRead);
+        CHECK(source->decodeCount() == 0);
+        const auto edge = source->readRegion({320, 2, 32, 60});
+        CHECK(source->decodeCount() == 1);
+        CHECK_THROWS(source->readRegion({320, 2, INT64_MAX, 60}));
+        const auto decoded = source->readRegion({{}, rgb.size()});
+        CHECK(source->decodeCount() == 3);
+        CHECK(cv::norm(edge, decoded(cv::Rect(320, 2, 32, 60)), cv::NORM_INF) == 0);
+        CHECK(previewPathVersion(utf8(compactPath)) == previewFileVersion(readBytesUnicode(utf8(compactPath))));
         REQUIRE(decoded.size() == rgb.size());
         CHECK(cv::norm(decoded, imreadUnicode(utf8(separatePath)), cv::NORM_INF) == 0);
         if (lossless)
@@ -3079,6 +3095,21 @@ TEST_CASE("JXL and AVIF lossless output preserves mosaic pixels")
     const auto decoded = imreadUnicode(avif);
     REQUIRE(decoded.size() == expected.size());
     CHECK(cv::norm(expected, decoded, cv::NORM_INF) == 0);
+    auto grid = openImageSource(avif);
+    const cv::Size work(541, 27);
+    cv::Mat resized;
+    cv::resize(expected, resized, work, 0, 0, cv::INTER_AREA);
+    const cv::Rect middle(17, 2, 312, 17);
+    CHECK(cv::norm(grid->scaledWindow(work, middle), resized(middle), cv::NORM_INF) == 0);
+    TargetImage lazy(grid, expected.size());
+    const cv::Size padded(2170, 64);
+    lazy.pad(padded);
+    cv::Mat reflected;
+    cv::copyMakeBorder(expected, reflected, 0, 2, 0, 3, cv::BORDER_REFLECT);
+    cv::Mat window, baseline;
+    TileCompositor(lazy, 10, 2, {300, 75}).sample(19, window);
+    TileCompositor(reflected, 10, 2, {300, 75}).sample(19, baseline);
+    CHECK(cv::norm(window, baseline, cv::NORM_INF) == 0);
     config.writeMode = "auto";
     config.outputFormat = "jxl";
     const auto jxl = utf8(workspace.outputDir() / "result.jxl");
@@ -3106,6 +3137,23 @@ TEST_CASE("JXL and AVIF lossless output preserves mosaic pixels")
         });
         runtime.requestOutputPreview();
         REQUIRE(writeIndexedMosaicOutput(config, jxl, 11, 2, 197, 31, {tile}, selected, stats, target, &runtime));
+        auto source = openImageSource(jxl);
+        CHECK(source->metadata().size() == expected.size());
+        ImageRead task;
+        task.cacheLimit = 0;
+        task.progress = [](const char *, uint64_t done, uint64_t)
+        {
+            if (done)
+            {
+                throw std::runtime_error("cancel");
+            }
+        };
+        CHECK_THROWS(source->readRegion({0, 0, 1, 1}, task));
+        CHECK(source->diskBytes() == 0);
+        task.progress = {};
+        const cv::Rect region(504, 3, 1050, 55);
+        CHECK(cv::norm(source->readRegion(region, task), expected(region), cv::NORM_INF) == 0);
+        CHECK(source->diskBytes() == expected.total() * 3);
         CHECK(covered == 271 * 8);
         CHECK(stats.failed == 1);
         CHECK(runtime.snapshot().outputPreview);
