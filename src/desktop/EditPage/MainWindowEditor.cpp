@@ -478,14 +478,41 @@ void MainWindow::refreshCanvas(bool preserveView)
             {
                 left = std::make_unique<CanvasImageItem>(document->reference);
             }
-            else
+            else if (const auto preview = document->targetPreview)
             {
-                // Fit the image in the view while keeping the source pixels available for zooming.
-                const auto target = loadPreviewImage(document->target, {});
-                if (!target.isNull())
+                left = std::make_unique<CanvasImageItem>(preview);
+                auto *timer = new QTimer(left.get());
+                timer->setInterval(100);
+                connect(timer, &QTimer::timeout, left.get(), [this, image = preview.get(), timer]
                 {
-                    left = std::make_unique<CanvasImageItem>(target);
-                }
+                    if (!image->sourceError.isEmpty())
+                    {
+                        ui->canvasProgress->setText(image->sourceError);
+                        timer->stop();
+                        return;
+                    }
+                    if (!image->detailPending() || !image->request)
+                    {
+                        ui->canvasProgress->clear();
+                        timer->stop();
+                        return;
+                    }
+                    const auto &request = *image->request;
+                    const auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - request.start);
+                    const bool decoding = request.total && request.done < request.total;
+                    const auto total = decoding ? request.total.load() : image->visibleRegions.size();
+                    const auto done = decoding ? request.done.load() : image->visibleReady;
+                    ui->canvasProgress->setText(tr("加载目标图 · %1% · %2 s")
+                        .arg(total ? 100.0 * done / total : 0, 0, 'f', 1).arg(elapsed.count(), 0, 'f', 1));
+                });
+                connect(preview.get(), &PreviewImage::detailProgressChanged, timer, [timer]
+                {
+                    if (!timer->isActive())
+                    {
+                        timer->start();
+                    }
+                });
+                timer->start();
             }
         }
     }

@@ -18,7 +18,8 @@
 #include <QFileInfo>
 #include <QGraphicsScene>
 #include <QIcon>
-#include <QImageReader>
+#include "PreviewImage.h"
+#include "core/ImageSource.h"
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QKeySequence>
@@ -57,28 +58,9 @@ QSize sizeFromArray(const QJsonValue &value)
 
 bool isImage(const QFileInfo &file)
 {
-    static const QStringList suffixes{"png", "jpg", "jpeg", "webp", "tif", "tiff", "bmp"};
-    return file.isFile() && (suffixes.contains(file.suffix().toLower()) || QImageReader(file.absoluteFilePath()).canRead());
-}
-
-QSize imageDimensions(const QString &path)
-{
-    QImageReader reader(path);
-    auto size = reader.size();
-    if (size.isValid() && reader.transformation().testFlag(QImageIOHandler::TransformationRotate90))
-    {
-        size.transpose();
-    }
-    return size;
-}
-
-QString originalFormat(const QString &path)
-{
-    const auto imageFormat = QString::fromLatin1(QImageReader::imageFormat(path));
-    const auto format = imageFormat.isEmpty() ? QFileInfo(path).suffix().toLower() : imageFormat;
-    if (format == "jpeg") return QStringLiteral("jpg");
-    if (format == "tif") return QStringLiteral("tiff");
-    return QStringList{"jpg", "webp", "tiff"}.contains(format) ? format : QStringLiteral("png");
+    static const QStringList suffixes{"png", "jpg", "jpeg", "webp", "tif", "tiff", "bmp", "jxl", "avif"};
+    return file.isFile() && (suffixes.contains(file.suffix().toLower()) ||
+        !mosaicraft::imageFileFormat(file.absoluteFilePath().toStdString()).empty());
 }
 
 QString nativePath(const QString &path)
@@ -97,24 +79,22 @@ QPixmap loadPreviewImage(const QString &path, QSize limit, QSize *sourceSize)
         }
         return {};
     }
-    QImageReader reader(path);
-    reader.setAutoTransform(true);
-    auto size = reader.size();
-    if (limit.isValid() && !limit.isEmpty() && size.isValid() &&
-        (size.width() > limit.width() || size.height() > limit.height()))
+    try
     {
-        reader.setScaledSize(size.scaled(limit, Qt::KeepAspectRatio));
-    }
-    const auto image = reader.read();
-    if (sourceSize)
-    {
-        if (size.isValid() && reader.transformation().testFlag(QImageIOHandler::TransformationRotate90))
+        const auto source = mosaicraft::openImageSource(path.toStdString());
+        const auto size = source->metadata().size();
+        if (sourceSize)
         {
-            size.transpose();
+            *sourceSize = {size.width, size.height};
         }
-        *sourceSize = size.isValid() ? size : image.size();
+        const auto max = limit.isEmpty() ? QSize(4096, 4096) : limit;
+        const auto pixels = source->readThumbnail({max.width(), max.height()});
+        return QPixmap::fromImage(displayPixels(std::make_shared<const cv::Mat>(pixels)));
     }
-    return QPixmap::fromImage(image);
+    catch (const std::exception &)
+    {
+        return {};
+    }
 }
 
 MainWindow::MainWindow(QSettings &settings, QWidget *parent)
@@ -215,7 +195,7 @@ void MainWindow::newDocument()
 {
     if (busy()) return;
     const auto path = QFileDialog::getOpenFileName(this, tr("选择目标图"), {},
-        tr("图片 (*.png *.jpg *.jpeg *.webp *.tif *.tiff *.bmp);;所有文件 (*)"));
+        tr("图片 (*.png *.jpg *.jpeg *.webp *.tif *.tiff *.bmp *.jxl *.avif);;所有文件 (*)"));
     if (path.isEmpty()) return;
 
     LibraryEntry selected;
@@ -228,7 +208,19 @@ void MainWindow::newDocument()
 void MainWindow::addDocument(Document document)
 {
     document.id = nextDocumentId++;
-    document.sourceSize = imageDimensions(document.target);
+    QString format;
+    try
+    {
+        auto source = mosaicraft::openImageSource(document.target.toStdString());
+        const auto &meta = source->metadata();
+        format = QString::fromStdString(meta.format);
+        document.sourceSize = {int(meta.width), int(meta.height)};
+        document.targetPreview = PreviewImage::openImageSource(std::move(source));
+    }
+    catch (const std::exception &error)
+    {
+        appendLog(QString::fromUtf8(error.what()));
+    }
     auto &options = document.options;
     if (document.projectTile.isValid() && !options.contains("tileWidth"))
     {
@@ -248,7 +240,8 @@ void MainWindow::addDocument(Document document)
     }
     if (options["outputFormat"].toString().isEmpty())
     {
-        options["outputFormat"] = originalFormat(document.target);
+        options["outputFormat"] = QStringList{"jpg", "webp", "tiff", "jxl", "avif"}.contains(format)
+            ? format : QStringLiteral("png");
     }
     const auto caption = documentName(document);
     documents.append(std::move(document));
@@ -360,7 +353,7 @@ void MainWindow::chooseDocument()
 {
     if (busy()) return;
     const auto path = QFileDialog::getOpenFileName(this, tr("打开工程或目标图"), {},
-        tr("Mosaicraft 工程和图片 (*.mscproj project.json index.html *.png *.jpg *.jpeg *.webp *.tif *.tiff *.bmp);;所有文件 (*)"));
+        tr("Mosaicraft 工程和图片 (*.mscproj project.json index.html *.png *.jpg *.jpeg *.webp *.tif *.tiff *.bmp *.jxl *.avif);;所有文件 (*)"));
     if (!path.isEmpty())
     {
         openPath(path);

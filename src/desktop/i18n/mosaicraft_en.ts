@@ -662,6 +662,10 @@
         <translation>Tile cache across projects: %1 MiB / automatic budget %2 MiB</translation>
     </message>
     <message>
+        <source>加载目标图 · %1% · %2 s</source>
+        <translation>Loading target · %1% · %2 s</translation>
+    </message>
+    <message>
         <source>高清贴图 · %L1 / %L2 · %3%</source>
         <translation>Full-resolution tiles · %L1 / %L2 · %3%</translation>
     </message>
@@ -1082,8 +1086,8 @@
         <translation>Choose Target Image</translation>
     </message>
     <message>
-        <source>图片 (*.png *.jpg *.jpeg *.webp *.tif *.tiff *.bmp);;所有文件 (*)</source>
-        <translation>Images (*.png *.jpg *.jpeg *.webp *.tif *.tiff *.bmp);;All Files (*)</translation>
+        <source>图片 (*.png *.jpg *.jpeg *.webp *.tif *.tiff *.bmp *.jxl *.avif);;所有文件 (*)</source>
+        <translation>Images (*.png *.jpg *.jpeg *.webp *.tif *.tiff *.bmp *.jxl *.avif);;All Files (*)</translation>
     </message>
     <message>
         <source>选择工程素材库（取消则使用默认素材库）</source>
@@ -1126,8 +1130,8 @@
         <translation>Open Project or Target Image</translation>
     </message>
     <message>
-        <source>Mosaicraft 工程和图片 (*.mscproj project.json index.html *.png *.jpg *.jpeg *.webp *.tif *.tiff *.bmp);;所有文件 (*)</source>
-        <translation>Mosaicraft Projects and Images (*.mscproj project.json index.html *.png *.jpg *.jpeg *.webp *.tif *.tiff *.bmp);;All Files (*)</translation>
+        <source>Mosaicraft 工程和图片 (*.mscproj project.json index.html *.png *.jpg *.jpeg *.webp *.tif *.tiff *.bmp *.jxl *.avif);;所有文件 (*)</source>
+        <translation>Mosaicraft Projects and Images (*.mscproj project.json index.html *.png *.jpg *.jpeg *.webp *.tif *.tiff *.bmp *.jxl *.avif);;All Files (*)</translation>
     </message>
     <message>
         <source>无法打开此文件。请选择 .mscproj 工程、便携工程清单或图片。</source>

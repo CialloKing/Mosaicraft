@@ -178,7 +178,7 @@ int DesktopSmokeWindow::canvas()
         auto blend = std::make_shared<mosaicraft::EditorTileRaster>(*old->raster);
         blend->columns = blend->rows = 1;
         blend->overlay = 0.5;
-        blend->reference = std::make_shared<const cv::Mat>(32, 24, CV_8UC3, cv::Scalar());
+        blend->reference = std::make_shared<mosaicraft::TargetImage>(cv::Mat(32, 24, CV_8UC3, cv::Scalar()));
         const auto edited = PreviewImage::openMosaic(snapshot, {1, 1}, frame.size(), old->overview, blend,
                                                      {1}, old->spans);
         {

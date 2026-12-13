@@ -29,6 +29,7 @@ class PreviewImage : public QObject, public std::enable_shared_from_this<Preview
 
 public:
     PreviewImage();
+    static std::shared_ptr<PreviewImage> openImageSource(std::shared_ptr<mosaicraft::ImageSource> source);
     static std::shared_ptr<PreviewImage> openMosaic(std::shared_ptr<QTemporaryDir> directory, QSize grid,
                                                   QSize tileSize, QPixmap overview,
                                                   std::shared_ptr<const mosaicraft::EditorTileRaster> raster,
@@ -95,6 +96,15 @@ private:
     qsizetype keepVisibleRecent();
     bool missingTile(quint32 key) const;
 
+    struct SourceRequest
+    {
+        std::atomic_bool canceled{false};
+        std::atomic_uint64_t done{0}, total{0};
+        const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    };
+    std::shared_ptr<mosaicraft::ImageSource> source;
+    std::shared_ptr<SourceRequest> request;
+    QString sourceError;
     std::shared_ptr<QTemporaryDir> directory;
     QSize dimensions, tileSize, grid;
     QPixmap overview;
