@@ -5,6 +5,11 @@
   "dependencies": [
     "opencv5",
     { "name": "libavif", "default-features": false, "features": ["aom"] },
+    {
+      "$comment": "The pinned libavif port requires libjpeg.pc whenever libyuv is enabled, even on a cold build.",
+      "name": "libyuv",
+      "features": ["jpeg"]
+    },
     "sqlite3", "tiff", "libpng", "libjpeg-turbo", "libjxl", "zlib"
   ],
   "features": {
