@@ -58,6 +58,18 @@ std::optional<double> ProgressSnapshot::stagePercent() const
         // 解码、指纹和缩放按顺序执行，像素数与行数不能相加。
         return activities.back().percent();
     }
+    if (stage == "normalizing")
+    {
+        // 整批以已处理的文件数为准，单张的解码与缩放进度仅作明细。
+        for (const auto &item : activities)
+        {
+            if (item.id == "images")
+            {
+                return item.percent();
+            }
+        }
+        return activities.back().percent();
+    }
     if (activities.front().id == "avif_tiles")
     {
         // 编码任务数与逻辑块数有关，按逻辑块进度计算总百分比。

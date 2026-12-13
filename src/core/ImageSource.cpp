@@ -48,7 +48,8 @@ ImageRead imageRead(RuntimeContext &runtime)
             const std::string_view id(phase);
             const char *unit = id == "jxl_pixels" ? "pixels" : id == "avif_items" ? "tiles" :
                                id == "image_version" ? "bytes" : id == "image_decode" ? "images" : "rows";
-            runtime.advance(phase, done, total ? int64_t(total) : -1, unit, done == total && id != "avif_items");
+            // 分带操作已在 stripTask 屏蔽局部图块计数。独立区域的最后一次通知不能被限频丢弃。
+            runtime.advance(phase, done, total ? int64_t(total) : -1, unit, done == total);
         }
     };
 }
