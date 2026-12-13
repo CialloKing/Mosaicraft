@@ -662,6 +662,30 @@
         <translation>Tile cache across projects: %1 MiB / automatic budget %2 MiB</translation>
     </message>
     <message>
+        <source>正在准备目标图…</source>
+        <translation>Preparing target…</translation>
+    </message>
+    <message>
+        <source>解码图片</source>
+        <translation>Decoding image</translation>
+    </message>
+    <message>
+        <source>读取像素行</source>
+        <translation>Reading pixel rows</translation>
+    </message>
+    <message>
+        <source>缩放目标图</source>
+        <translation>Resizing target</translation>
+    </message>
+    <message>
+        <source>JPEG XL 已解码像素</source>
+        <translation>JPEG XL pixels decoded</translation>
+    </message>
+    <message>
+        <source>AVIF 已读取块</source>
+        <translation>AVIF tiles read</translation>
+    </message>
+    <message>
         <source>加载目标图 · %1% · %2 s</source>
         <translation>Loading target · %1% · %2 s</translation>
     </message>

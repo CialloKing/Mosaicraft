@@ -740,7 +740,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
       <div class="field"><label for="b-webp-quality">WebP 质量</label><input type="number" id="b-webp-quality" min="1" max="100" placeholder="留空无损，1～100 有损"></div>
       <div class="field"><label for="b-png-level">PNG 压缩</label><input type="number" id="b-png-level" min="0" max="9" placeholder="默认 9，0 不压缩"></div>
     </div>
-    <p id="b-encoding-hint" class="hint">编码设置仅用于需要缩放或转换格式的素材。同尺寸 JPG、PNG、WebP 保留原字节，BMP 和 TIFF 转为 PNG。</p>
+    <p id="b-encoding-hint" class="hint">编码设置仅用于需要缩放或转换格式的素材。同尺寸 JPG、PNG、WebP 保留原字节，BMP、TIFF、JXL 和 AVIF 转为 PNG。</p>
   </details>
 </div>
 
@@ -941,7 +941,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
         </tbody>
       </table></div>
       <p class="help-example">例如目标为 <code>90 × 160</code>、匹配 Tile 为 <code>9 × 16</code>，得到 <code>10 × 10</code> 个小块。输出 Tile 为 <code>180 × 320</code> 时主图为 <code>1800 × 3200</code>；改为 <code>18 × 32</code> 时主图为 <code>180 × 320</code>。边缘不足整块时会补边，因此网格数按各轴向上取整。</p>
-      <p class="help-example">例如输出 <code>result.webp</code> 且格式自动，超出 WebP 上限时改存 <code>result.png</code>。若显式选 JPG，则以 JPG 保存并在需要时缩小输出 Tile。匹配前缩放后的目标图最多 100 亿像素，原图和单个 Tile 各最多 1 亿像素，单轴均最多 100 万。</p>
+      <p class="help-example">例如输出 <code>result.webp</code> 且格式自动，超出 WebP 上限时改存 <code>result.png</code>。若显式选 JPG，则以 JPG 保存并在需要时缩小输出 Tile。匹配前缩放后的目标图最多 100 亿像素，单个 Tile 最多 1 亿像素，单轴均最多 100 万。</p>
     </details>
     <details id="help-matching">
       <summary>匹配与权重：候选范围、重复和视觉相似度</summary>
@@ -1075,7 +1075,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
     <details><summary>为什么文件名后缀或最终尺寸和预想的不一样？</summary><p>明确选择输出格式时，最终后缀会按格式调整。最终尺寸由目标图处理后的网格数量与输出 Tile 尺寸共同决定，参见“尺寸与格式”的例子；实际结果区提供最终路径和尺寸。</p></details>
     <details><summary>为什么使用记录没有数据？</summary><p>成功生成会自动记录最终排列，与质量分析开关无关。未使用表示未见于已记录历史；历史缺失不会补造。预览、检查、浏览、打包与工程回导不增加使用统计。</p></details>
     <details><summary>服务断线或提交超时后怎么办？</summary><p>页面会保留最后状态并自动重连。若提示“提交结果未知”，先检查任务列表确认是否已经创建任务，再决定是否重新提交，以免重复执行。</p></details>
-    <details><summary>为什么大尺寸目标还没缩放就被拒绝？</summary><p>原始目标图须满足单轴 100 万像素、总面积 1 亿像素的上限。原图超限时，请先在外部将目标图片缩小，再重新选择。</p></details>
+    <details><summary>怎样打开超大目标图？</summary><p>可直接选择 JPEG XL 和 AVIF Grid。请设置匹配前目标尺寸，控制格数。JPEG XL 首次需要顺序解码，请为临时缓存和解码器工作区留足磁盘空间。常规 OpenCV 格式原图限 1 亿像素。</p></details>
     <details><summary>删除图片并清理后，为什么重新建库又出现了？</summary><p>清理只同步图库中已缺失图片的记录，不修改原始素材。重新从仍包含这些图片的来源建库或追加时，它们可能再次被导入。要避免重新加入，请先整理来源素材，再建库。</p></details>
     <details><summary>为什么刷新后某些开关仍然勾选？</summary><p>页面会恢复你上次的表单草稿，包括勾选状态。“默认关闭”表示新表单的初始设置；开始新任务前可以调整已恢复的选项。</p></details>
   </section>
@@ -2555,7 +2555,7 @@ async function clearFinishedJobs() {
 }
 const STAGE_LABELS = {
   queued: '等待执行', validating: '校验参数', scanning: '扫描素材',
-  reading_library: '读取图库', preparing_library: '准备图库特征',
+  preparing_target: '准备目标图', reading_library: '读取图库', preparing_library: '准备图库特征',
   preparing_images: '归一化与特征提取', building_index: '读取或构建索引', saving_index: '保存索引',
   matching: '匹配选图', compositing: '拼贴素材', composing_preview: '拼贴预览',
   writing_output: '输出图片', writing_preview: '生成预览', analyzing: '分析数据',
@@ -2581,6 +2581,8 @@ function progressStageLabel(stage, fallback) {
 
 const ACTIVITY_LABELS = {
   normalization: '归一化（含跳过）', features: '特征处理（含跳过）', database_write: '写入数据库',
+  image_decode: '解码图片', image_rows: '读取像素行', image_scale: '缩放目标图',
+  jxl_pixels: 'JPEG XL 已解码像素', avif_items: 'AVIF 已读取块',
   avif_tiles: 'AVIF 已完成块', avif_encodes: 'AV1 已编码', avif_reused: '素材编码已复用',
   source_files: '已发现素材', matching: '匹配', output_rows: '输出行', tiles: '图块', jxl_blocks: 'JPEG XL 已读取',
   index_entries: '索引条目', compared_tiles: '已比较格子', sample_regions: '样本区域',

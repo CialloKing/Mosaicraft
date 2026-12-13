@@ -40,7 +40,10 @@ ImageRead imageRead(RuntimeContext &runtime)
     return {[&runtime] { runtime.checkCanceled(); },
         [&runtime](const char *phase, uint64_t done, uint64_t total)
         {
-            runtime.advance(phase, done, total ? int64_t(total) : -1, "items");
+            const std::string_view id(phase);
+            const char *unit = id == "jxl_pixels" ? "pixels" : id == "avif_items" ? "tiles" :
+                               id == "image_decode" ? "images" : "rows";
+            runtime.advance(phase, done, total ? int64_t(total) : -1, unit, done == total && id != "avif_items");
         }};
 }
 
