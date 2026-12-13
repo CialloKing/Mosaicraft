@@ -91,7 +91,7 @@ int BatchProcessor::processFiles(const std::vector<std::string>& files,
     {
         const auto &input = files[index];
         const auto output = u8path(outputDir) / u8path(input).filename();
-        if (m_normalizer.process(input, pathToUtf8(output)))
+        if (m_normalizer.process(input, ImageNormalizer::standaloneOutputPath(pathToUtf8(output))))
         {
             total.fetch_add(1, std::memory_order_relaxed);
         }
@@ -103,7 +103,7 @@ const std::vector<std::string>& BatchProcessor::supportedExtensions()
 {
     // 静态常量：程序生命周期内只初始化一次
     static const std::vector<std::string> exts = {
-        ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff", ".tif"
+        ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff", ".tif", ".jxl", ".avif"
     };
     return exts;
 }

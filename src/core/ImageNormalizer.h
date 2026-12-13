@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "BenchmarkTimer.h"
+#include "ImageSource.h"
 #include "LibraryEncodingOptions.h"
 #include <functional>
 #include <opencv2/core.hpp>
@@ -48,6 +49,7 @@ public:
             write.merge(other.write);
         }
     };
+    static std::string standaloneOutputPath(const std::string &path);
     static std::string libraryOutputExtension(const std::string& inputPath);
     // 原地入库预检可检测是否必须写出修复后的 PNG，常规读取仍要求文件本身可解码。
     static cv::Mat readLibrarySource(const std::string& inputPath, bool* requiresPngRewrite = nullptr);
@@ -77,6 +79,7 @@ public:
         bool sameFile = false;
         std::optional<CropTrace> cropTrace;
         cv::Mat covered;
+        std::shared_ptr<ImageSource> source;
 
         std::size_t bufferBytes() const;
     };
@@ -116,7 +119,7 @@ private:
     void saveImage(const std::string& outputPath, PreparedImage& image, const std::vector<int>& writeParams,
                    cv::Mat* storedPixels, bool compactPng, LibraryTimings* timings);
     cv::Mat normalize(const cv::Mat& src, std::optional<CropTrace> *deferredTrace = nullptr,
-                      const cv::Mat &precomputedCover = {});
+                      const cv::Mat &precomputedCover = {}, ImageSource *source = nullptr);
     cv::Size2d coverDimensions(cv::Size input) const noexcept;
     int m_targetWidth;
     int m_targetHeight;

@@ -865,10 +865,25 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
             }
         }
     }
+    // 保留原后缀以区分同名的不同格式。转换输出也不能覆盖已有同名 PNG。
+    std::set<fs::path> names(files.begin(), files.end());
+    std::vector<std::string> destinations;
+    for (const auto &file : files)
+    {
+        auto name = u8path(ImageNormalizer::standaloneOutputPath(pathToUtf8(file)));
+        if (name != file)
+        {
+            while (!names.insert(name).second)
+            {
+                name += ".png";
+            }
+        }
+        destinations.push_back(pathToUtf8(output / name));
+    }
     std::atomic<size_t> completed{0}, failed{0};
     const auto paths = [&](std::size_t index)
     {
-        return detail::NormalizePaths{pathToUtf8(input / files[index]), pathToUtf8(output / files[index])};
+        return detail::NormalizePaths{pathToUtf8(input / files[index]), destinations[index]};
     };
     const auto complete = [&](bool ok)
     {

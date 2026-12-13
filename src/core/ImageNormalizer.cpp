@@ -76,6 +76,12 @@ std::vector<int> libraryWriteParams(const std::string& format, const LibraryEnco
 }
 } // namespace
 
+std::string ImageNormalizer::standaloneOutputPath(const std::string &path)
+{
+    const auto format = imageFormat(path);
+    return format == ".jxl" || format == ".avif" ? path + ".png" : path;
+}
+
 std::string ImageNormalizer::libraryOutputExtension(const std::string& inputPath)
 {
     const auto format = imageFormat(inputPath);
@@ -83,7 +89,7 @@ std::string ImageNormalizer::libraryOutputExtension(const std::string& inputPath
     {
         return pathToUtf8(u8path(inputPath).extension());
     }
-    if (format == ".bmp" || format == ".tiff")
+    if (format == ".bmp" || format == ".tiff" || format == ".jxl" || format == ".avif")
     {
         return ".png";
     }
@@ -92,6 +98,15 @@ std::string ImageNormalizer::libraryOutputExtension(const std::string& inputPath
 
 cv::Mat ImageNormalizer::readLibrarySource(const std::string& inputPath, bool* requiresPngRewrite)
 {
+    const auto ext = imageFormat(inputPath);
+    if (ext == ".jxl" || ext == ".avif")
+    {
+        if (requiresPngRewrite)
+        {
+            *requiresPngRewrite = false;
+        }
+        return imageFileFormat(inputPath) == ext ? imreadUnicode(inputPath) : cv::Mat{};
+    }
     auto bytes = readBytesUnicode(inputPath);
     const auto format = signedImageFormat(bytes);
     if (requiresPngRewrite)
@@ -237,8 +252,37 @@ ImageNormalizer::PreparedImage ImageNormalizer::prepareImage(const std::string& 
                                                              const std::string& outputPath, bool library)
 {
     // 保存与解码共用同一份字节，源文件随后变化也不会使特征与图库副本错配。
-    auto encoded = readBytesUnicode(inputPath);
     const auto inputFormat = imageFormat(inputPath);
+    if (inputFormat == ".jxl" || inputFormat == ".avif")
+    {
+        const auto task = m_runtime ? imageRead(*m_runtime) : ImageRead{};
+        auto source = openImageSource(inputPath, task);
+        const auto &meta = source->metadata();
+        if (library && "." + meta.format != inputFormat)
+        {
+            throw std::runtime_error("input signature does not match the file extension");
+        }
+        PreparedImage result;
+        if (meta.supportsEfficientRegionRead || meta.bytes() > task.budget() / 2)
+        {
+            if (requiresSmartCrop(meta.size()))
+            {
+                // 推理结果为归一化坐标。推理线程选定窗口后再向源图取最终像素。
+                result.pixels = source->readThumbnail({1536, 1536}, task);
+                result.source = std::move(source);
+            }
+            else
+            {
+                result.pixels = normalize({}, nullptr, {}, source.get());
+            }
+        }
+        else
+        {
+            result.pixels = source->readRegion({{}, meta.size()}, task);
+        }
+        return result;
+    }
+    auto encoded = readBytesUnicode(inputPath);
     const auto outputFormat = imageFormat(outputPath);
     const auto format = signedImageFormat(encoded);
     if (encoded.empty())
@@ -278,7 +322,8 @@ void ImageNormalizer::cropImage(PreparedImage& image)
 {
     if (!image.copyOriginal)
     {
-        image.pixels = normalize(image.pixels, &image.cropTrace, image.covered);
+        image.pixels = normalize(image.pixels, &image.cropTrace, image.covered, image.source.get());
+        image.source.reset();
         image.covered.release();
     }
 }
@@ -286,7 +331,7 @@ void ImageNormalizer::cropImage(PreparedImage& image)
 void ImageNormalizer::precomputeCover(PreparedImage &image, std::size_t readLimit)
 {
     const auto sourceBytes = image.bufferBytes();
-    if (image.copyOriginal || sourceBytes >= readLimit)
+    if (image.copyOriginal || image.source || sourceBytes >= readLimit)
     {
         return;
     }
@@ -479,6 +524,13 @@ void ImageNormalizer::preencodeLibraryImage(const std::string &outputPath, Prepa
 
 cv::Mat ImageNormalizer::processToMat(const std::string& inputPath)
 {
+    const auto ext = imageFormat(inputPath);
+    if (ext == ".jxl" || ext == ".avif")
+    {
+        auto image = prepareImage(inputPath, {}, false);
+        cropImage(image);
+        return image.pixels;
+    }
     cv::Mat src = imreadUnicode(inputPath, cv::IMREAD_COLOR);
     if (src.empty())
     {
@@ -488,16 +540,27 @@ cv::Mat ImageNormalizer::processToMat(const std::string& inputPath)
 }
 
 cv::Mat ImageNormalizer::normalize(const cv::Mat& src, [[maybe_unused]] std::optional<CropTrace> *deferredTrace,
-                                   const cv::Mat &precomputedCover)
+                                   const cv::Mat &precomputedCover, ImageSource *source)
 {
-    if (src.cols == m_targetWidth && src.rows == m_targetHeight)
+    if (!source && src.cols == m_targetWidth && src.rows == m_targetHeight)
     {
         return src;
     }
-    const cv::Mat covered = precomputedCover.empty() ? resizeToCover(src) : precomputedCover;
-#if MOSAICRAFT_SMART_CROP
     const cv::Size target(m_targetWidth, m_targetHeight);
-    if (m_smartCrop && covered.size() != target)
+    const auto dimensions = coverDimensions(source ? source->metadata().size() : src.size());
+    if (dimensions.width > 1'000'000 || dimensions.height > 1'000'000)
+    {
+        throw std::runtime_error("normalized cover dimension exceeds 1 million pixels");
+    }
+    const cv::Size size = dimensions;
+    const cv::Mat covered = source ? cv::Mat{} : precomputedCover.empty() ? resizeToCover(src) : precomputedCover;
+    const auto crop = [&](cv::Rect roi)
+    {
+        return source ? source->scaledWindow(size, roi, m_runtime ? imageRead(*m_runtime) : ImageRead{})
+                      : covered(roi).clone();
+    };
+#if MOSAICRAFT_SMART_CROP
+    if (m_smartCrop && size != target)
     {
         const auto start = std::chrono::steady_clock::now();
         auto analysis = m_smartCrop(src);
@@ -509,7 +572,7 @@ cv::Mat ImageNormalizer::normalize(const cv::Mat& src, [[maybe_unused]] std::opt
             m_smartStats->cudaTiming.merge(analysis.cudaTiming);
             m_smartStats->inferenceMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
         }
-        const auto decision = chooseSmartCrop(covered.size(), target, analysis);
+        const auto decision = chooseSmartCrop(size, target, analysis);
         // Benchmark the actual selected ROI without adding fields to the public response.
         static const bool trace = []
         {
@@ -522,7 +585,7 @@ cv::Mat ImageNormalizer::normalize(const cv::Mat& src, [[maybe_unused]] std::opt
 #endif
         if (trace || precisionTrace)
         {
-            CropTrace entry{covered.size(), decision.roi};
+            CropTrace entry{size, decision.roi};
             if (precisionTrace)
             {
                 entry.source = src.size();
@@ -541,17 +604,18 @@ cv::Mat ImageNormalizer::normalize(const cv::Mat& src, [[maybe_unused]] std::opt
         }
         if (m_smartStats)
         {
-            const bool moved = decision.roi.x != (covered.cols - target.width) / 2 ||
-                               decision.roi.y != (covered.rows - target.height) / 2;
+            const bool moved = decision.roi.x != (size.width - target.width) / 2 ||
+                               decision.roi.y != (size.height - target.height) / 2;
             m_smartStats->facesFound += decision.faceFound;
             m_smartStats->mainFaceClipped += decision.mainFaceClipped;
             m_smartStats->moved += moved;
             m_smartStats->centered += !moved;
         }
-        return covered(decision.roi).clone();
+        return crop(decision.roi);
     }
 #endif
-    return centerCrop(covered);
+    return source ? crop({(size.width - target.width) / 2, (size.height - target.height) / 2,
+                          target.width, target.height}) : centerCrop(covered);
 }
 
 bool ImageNormalizer::requiresSmartCrop(cv::Size input) const noexcept
