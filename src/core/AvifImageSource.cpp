@@ -312,7 +312,10 @@ public:
         }
     }
 
-    uint64_t decodeCount() const override { return count.load(); }
+    uint64_t decodeCount() const override
+    {
+        return count.load();
+    }
 };
 } // namespace
 

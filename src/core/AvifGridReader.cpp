@@ -270,7 +270,10 @@ cv::Size inspectItem(const AvifGrid &grid, const AvifItem &item, ImageMetadata *
             else
             {
                 require(!view->rotation && view->mirror == -1);
-                const auto value = [&] { return uint32_t(r.number(4)); };
+                const auto value = [&]
+                {
+                    return uint32_t(r.number(4));
+                };
                 view->aperture({value(), value(), value(), value(), value(), value(), value(), value()});
             }
         }
@@ -438,7 +441,10 @@ bool AvifGrid::parse(ImageMetadata &info, const ImageRead &task)
     info.format = "avif";
     info.width = view.size().width;
     info.height = view.size().height;
-    info.hasAlpha = std::any_of(cells.begin(), cells.end(), [](const AvifCell &cell) { return cell.alpha != 0; });
+    info.hasAlpha = std::any_of(cells.begin(), cells.end(), [](const AvifCell &cell)
+    {
+        return cell.alpha != 0;
+    });
     info.channels += info.hasAlpha;
     info.supportsEfficientRegionRead = true;
     return true;
@@ -526,10 +532,16 @@ bmff::Boxes AvifGrid::single(const AvifCell &cell) const
                     data.number(1, 2);
                     data.number(3 - from, 2);
                 };
-                data.box("auxl", [&] { link(2); });
+                data.box("auxl", [&]
+                {
+                    link(2);
+                });
                 if (cell.premultiplied)
                 {
-                    data.box("prem", [&] { link(1); });
+                    data.box("prem", [&]
+                    {
+                        link(1);
+                    });
                 }
             });
         }

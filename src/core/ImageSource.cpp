@@ -37,14 +37,20 @@ uint64_t ImageRead::budget() const
 
 ImageRead imageRead(RuntimeContext &runtime)
 {
-    return {[&runtime] { runtime.checkCanceled(); },
+    return
+    {
+        [&runtime]
+        {
+            runtime.checkCanceled();
+        },
         [&runtime](const char *phase, uint64_t done, uint64_t total)
         {
             const std::string_view id(phase);
             const char *unit = id == "jxl_pixels" ? "pixels" : id == "avif_items" ? "tiles" :
                                id == "image_version" ? "bytes" : id == "image_decode" ? "images" : "rows";
             runtime.advance(phase, done, total ? int64_t(total) : -1, unit, done == total && id != "avif_items");
-        }};
+        }
+    };
 }
 
 std::shared_ptr<ImageSource> openImageSource(const std::string &path, const ImageRead &task)

@@ -22,7 +22,10 @@ struct ImageMetadata
     std::vector<uint8_t> icc;
 
     cv::Size size() const;
-    uint64_t bytes() const { return width * height * 3; }
+    uint64_t bytes() const
+    {
+        return width * height * 3;
+    }
 };
 
 struct ImageRead
@@ -46,17 +49,32 @@ class ImageSource
 {
 public:
     virtual ~ImageSource() = default;
-    const ImageMetadata &metadata() const { return info; }
+    const ImageMetadata &metadata() const
+    {
+        return info;
+    }
     cv::Mat readRegion(ImageRect64 region, const ImageRead &task = {});
     cv::Mat readScaledRegion(ImageRect64 region, cv::Size output, const ImageRead &task = {});
     cv::Mat readThumbnail(cv::Size limit, const ImageRead &task = {});
     void readRows(uint64_t first, uint32_t count, const RowConsumer &consume, const ImageRead &task = {});
     // 以全图为基准计算缩放权重，保证任意相邻工作区的像素连续。
     cv::Mat scaledWindow(cv::Size full, cv::Rect window, const ImageRead &task = {});
-    virtual uint64_t decodeCount() const { return 0; }
-    virtual uint64_t diskBytes() const { return 0; }
-    virtual uint64_t decoderPeakBytes() const { return 0; }
-    virtual uint64_t decoderMappedBytes() const { return 0; }
+    virtual uint64_t decodeCount() const
+    {
+        return 0;
+    }
+    virtual uint64_t diskBytes() const
+    {
+        return 0;
+    }
+    virtual uint64_t decoderPeakBytes() const
+    {
+        return 0;
+    }
+    virtual uint64_t decoderMappedBytes() const
+    {
+        return 0;
+    }
 
 protected:
     ImageMetadata info;

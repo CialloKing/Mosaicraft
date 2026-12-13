@@ -19,7 +19,10 @@ public:
         return {this, allocate, release};
     }
 
-    size_t peak() const { return m_peak.load(std::memory_order_relaxed); }
+    size_t peak() const
+    {
+        return m_peak.load(std::memory_order_relaxed);
+    }
 
     bool exhausted() const
     {

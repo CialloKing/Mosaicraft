@@ -11,11 +11,26 @@ public:
     TargetImage(cv::Mat pixels);
     TargetImage(std::shared_ptr<ImageSource> source, cv::Size work, const ImageRead &task = {});
     void pad(cv::Size padded);
-    cv::Mat operator()(cv::Rect r) const { return region(r, {}); }
-    const cv::Mat &resident() const { return image; }
-    cv::Size size() const { return {cols, rows}; }
-    bool empty() const { return !cols || !rows; }
-    uint64_t residentBytes() const { return image.total() * image.elemSize(); }
+    cv::Mat operator()(cv::Rect r) const
+    {
+        return region(r, {});
+    }
+    const cv::Mat &resident() const
+    {
+        return image;
+    }
+    cv::Size size() const
+    {
+        return {cols, rows};
+    }
+    bool empty() const
+    {
+        return !cols || !rows;
+    }
+    uint64_t residentBytes() const
+    {
+        return image.total() * image.elemSize();
+    }
     int cols = 0, rows = 0;
 
 private:

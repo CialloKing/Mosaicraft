@@ -186,11 +186,25 @@ class DecoderMemory
     }
 
 public:
-    DecoderMemory(size_t limit, uint64_t disk) : heap(limit), memory(heap.manager()), reservedDisk(disk) {}
-    JxlMemoryManager manager() { return {this, allocate, release}; }
-    bool exhausted() const { return failed || heap.exhausted(); }
-    size_t peak() const { return heap.peak(); }
-    uint64_t mappedBytes() const { return mappedPeak.load(); }
+    DecoderMemory(size_t limit, uint64_t disk) : heap(limit), memory(heap.manager()), reservedDisk(disk)
+    {
+    }
+    JxlMemoryManager manager()
+    {
+        return {this, allocate, release};
+    }
+    bool exhausted() const
+    {
+        return failed || heap.exhausted();
+    }
+    size_t peak() const
+    {
+        return heap.peak();
+    }
+    uint64_t mappedBytes() const
+    {
+        return mappedPeak.load();
+    }
 };
 
 // 每个块紧密排列，边块不补齐。偏移可从坐标直接推导，无需常驻整张索引。
@@ -238,7 +252,10 @@ public:
         }
     }
 
-    bool onDisk() const { return bool(file); }
+    bool onDisk() const
+    {
+        return bool(file);
+    }
 
     void write(int x, int y, int count, const uint8_t *rgb)
     {
@@ -468,9 +485,18 @@ public:
         process(nullptr, task);
     }
 
-    uint64_t diskBytes() const override { return disk.load(); }
-    uint64_t decoderPeakBytes() const override { return peak.load(); }
-    uint64_t decoderMappedBytes() const override { return mapped.load(); }
+    uint64_t diskBytes() const override
+    {
+        return disk.load();
+    }
+    uint64_t decoderPeakBytes() const override
+    {
+        return peak.load();
+    }
+    uint64_t decoderMappedBytes() const override
+    {
+        return mapped.load();
+    }
 };
 } // namespace
 
