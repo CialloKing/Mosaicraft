@@ -15,7 +15,7 @@ Both entries call the same core services for mosaic generation, library building
 `/api/info` 在 `entryPoints` 中暴露相同的入口边界，调用方可据此区分当前入口和支持的可执行入口集合。
 `/api/info` exposes the same entry point boundary in `entryPoints`, so callers can distinguish the current entry from the supported executable entry set.
 
-当前源码 API 为 **1.20**，主版本为 **1**。1.20 的 `render` 请求不再接受 `seed`。实时预览返回原尺寸图片，客户端应按响应的 `Content-Type` 解码，并使用 `referenceSize` 和 `matchTile` 对齐参考图。
+当前源码 API 为 **1.20**，主版本为 **1**。1.20 的 `render` 请求不再接受 `seed`。实时预览可按层级请求目标图块，客户端应按响应的 `Content-Type` 解码。
 
 1.19 新增 AVIF 分块策略和去重配置，并报告实际策略及去重统计。1.18 新增 AVIF Grid 输出和编码参数，支持分块规划、编码进度和运行中取消。
 
@@ -279,7 +279,7 @@ render 接受 outputMode、format、nativeTileW/H、quality、pngLevel、writeMo
 
 启动异步图库构建任务 / Starts an asynchronous library build job.
 
-新写入的素材使用 JPG/JPEG、PNG 或 WebP。符合尺寸的支持格式原样复制，BMP 和 TIFF/TIF 转为 PNG。重新编码可选 `jpgQuality`（`1..100`，默认 `100`）、`webpQuality`（省略为无损，显式 `1..100` 为有损）和 `pngLevel`（`0..9`，默认 `9`）。`normalizeOnly: true` 时提交这些字段会返回 `400`。
+新写入的素材使用 JPG/JPEG、PNG 或 WebP。符合尺寸的支持格式原样复制，BMP、TIFF/TIF、JXL 和 AVIF 转为 PNG。重新编码可选 `jpgQuality`（`1..100`，默认 `100`）、`webpQuality`（省略为无损，显式 `1..100` 为有损）和 `pngLevel`（`0..9`，默认 `9`）。`normalizeOnly: true` 时提交这些字段会返回 `400`。
 
 默认对全库按平均颜色的 HSV 色相和明暗排序并从 `000000` 连续编号，`appendMode: true` 也会重新排列旧图片。输入与输出同目录时，新素材必须符合图库尺寸及格式，否则须使用独立输出目录；原地追加已归一化素材，不执行智能裁剪。符合条件的新素材仍会改名，字节保持原样。图片 ID、使用统计保持不变；`normalizeOnly: true` 不执行全库重排。
 Builds order the entire library by mean-color HSV hue and lightness and number files consecutively from `000000`, including append and same-directory builds. New in-place inputs must already match the library dimensions and storage formats. Their names can change, but their bytes, IDs and prior usage are preserved. `normalizeOnly: true` skips reordering.
@@ -400,8 +400,8 @@ Runs a mosaic request synchronously. New UI code should prefer `POST /api/jobs/m
 成功生成后返回 HTTP 200 和服务结果，不返回 job。同步生成和异步建库/生成共用串行执行锁，以保证特征缓存写入一致。
 Returns HTTP 200 with a service result after successful generation, without a job. Synchronous generation and asynchronous build/mosaic pipelines share a serial execution lock to keep feature cache writes consistent.
 
-两个生成端点默认允许超大输出，无需额外字段或开关。原图和缩放后的工作图单轴最多 100 万像素，总面积分别最多 1 亿和 100 亿像素。JPEG/WebP 超限时按统一编码策略改用 PNG 或缩小输出图块；网格本身超过编码上限时失败。PNG/TIFF 可指定 `writeMode: "stream"` 降低内存占用。不兼容的旧图库必须在新目录重建，当前更新不迁移或重建已有有效图库。
-Both mosaic endpoints allow large output by default, without an extra field or switch. The source and resized working target are limited to 1 million pixels per axis, with total limits of 100 million and 10 billion pixels respectively. JPEG/WebP overflow follows the format policy above; a grid exceeding codec limits fails. PNG/TIFF can use `writeMode: "stream"` to reduce memory use. Unsupported libraries must be rebuilt in a new directory before generation.
+两个生成端点默认允许超大输出，无需额外字段或开关。原图和缩放后的工作图单轴最多 100 万像素。工作图最多 100 亿像素。OpenCV 整图解码限 1 亿像素，JXL 和 AVIF 的限制见[超大目标图与素材导入](../cli.md#超大目标图与素材导入)。JPEG/WebP 超限时按统一编码策略改用 PNG 或缩小输出图块；网格本身超过编码上限时失败。PNG/TIFF 可指定 `writeMode: "stream"` 降低内存占用。不兼容的旧图库必须在新目录重建，当前更新不迁移或重建已有有效图库。
+Both mosaic endpoints allow large output by default, without an extra field or switch. Both images are limited to 1 million pixels per axis. The working image is capped at 10 billion pixels. The 100 million pixel input limit applies to full-frame OpenCV decoding. JXL and AVIF use native decoders. JPEG/WebP overflow follows the format policy above; a grid exceeding codec limits fails. PNG/TIFF can use `writeMode: "stream"` to reduce memory use. Unsupported libraries must be rebuilt in a new directory before generation.
 
 两个生成端点均接受 `generatePreview: true`，默认 `false`，等价于 CLI `--thumbnail`。只支持单图；与 `tiled` 或 `deepZoom` 组合返回 400，诊断字段为 `generatePreview`。沿用宽度最多 1400、总像素最多 400 万、不放大的 JPEG 预览，质量固定为 92。同步响应只返回产物元数据，使用任务端点生成才能通过任务产物接口下载。
 `generatePreview` is optional and off by default. It uses the existing bounded JPEG preview generator and is incompatible with tiled/DeepZoom output.
@@ -414,9 +414,16 @@ Preview polling also returns `preview.runtime` while queued or running, includin
 
 `GET /api/mosaic/preview/{id}` 返回 `preview.state` 和 `preview.progress`。`progress.stage` 为 `queued`、`validating`、`reading_library`、`preparing_library`、`building_index`、`matching` 或 `finalizing`。读取素材记录时，`progress.activities` 中的 `reading_library` 活动按 `images` 计数。匹配格子时，`matching` 活动按 `tiles` 计数。活动包含 `completed`、`total` 和 `unit`，`total` 未知时为 `null`。
 
-完成后状态为 `succeeded`，包含 `columns`、`rows`、行优先排列的 `imageIds`（`-1` 表示无候选）、按素材 ID 索引的 `assetVersions` 和标识网格及图库的 `editKey`。实际匹配后端见 `featureBackend`、`scoreBackend` 和 `fallbackReason`，阶段耗时见 `metrics`。向 `GET /api/mosaic/preview/{id}/image/{asset}` 请求原尺寸图片，`asset` 为 `reference` 或当前预览图库中的数字素材 ID。旧链接的 `-16`、`-32`、`-64`、`-128` 后缀仍可用，但不再改变尺寸。JPEG、PNG、WebP、BMP 返回原文件字节，其他可解码格式按原尺寸转为 PNG。使用 `DELETE /api/mosaic/preview/{id}` 取消或释放预览。
+完成后状态为 `succeeded`，包含 `columns`、`rows`、行优先排列的 `imageIds`（`-1` 表示无候选）、按素材 ID 索引的 `assetVersions` 和标识网格及图库的 `editKey`。实际匹配后端见 `featureBackend`、`scoreBackend` 和 `fallbackReason`，阶段耗时见 `metrics`。使用 `DELETE /api/mosaic/preview/{id}` 取消或释放预览。
 
-`reference` 返回原尺寸目标图。`referenceSize` 为工作图补边前的宽高，`matchTile` 为匹配块宽高；按这两组尺寸映射原图并反射补边，可与选图网格共用同一视角。Web UI 在当前预览上应用替换，再用有效素材 ID 判断上下左右是否重复。
+`GET /api/mosaic/preview/{id}/image/{asset}` 只访问当前会话的目标和素材。目标文件已改变时请重新预览。按以下方式指定 `asset`。
+
+- 返回 `referenceTileSize` 时可请求 `reference-<level>-<x>-<y>`。层级为 0～12，横纵编号从 0 开始。每块覆盖补边后工作图的 `512 × 2^level` 像素见方区域，返回宽高各不超过 512 的 PNG。右、下边缘按实际范围截断，越界请求返回 400。例如 `reference-1-0-0` 覆盖左上角最多 1024×1024 像素。
+- `referenceSize` 是补边前的工作尺寸。补边后的宽高为 `columns × matchTile[0]` 和 `rows × matchTile[1]`，分级图块已包含镜像补边。
+- `reference` 提供无补边参考图。长边不超过 2048 且文件不超过 16 MiB 的 JPEG、PNG、WebP、BMP 可直接返回源文件，其他情况返回长边最多 2048 的工作图 PNG。
+- 数字素材 ID 返回原尺寸图片。旧链接的 `-16`、`-32`、`-64`、`-128` 后缀仍可用。JPEG、PNG、WebP、BMP 返回原字节，其他可解码格式转为 PNG。
+
+Web UI 在当前预览上应用替换，再用有效素材 ID 判断上下左右是否重复。
 
 发现 `preview-editing` 后，可用 `GET /api/mosaic/preview/{id}/recommendations?position=0` 查询单格最多 60 张推荐，实际数量取决于匹配候选数和通过筛选的素材数。位置从 0 开始按行计数。`GET /api/mosaic/preview/{id}/library?q=&offset=0` 按素材 ID 顺序每页返回 24 张，可按文件名或 ID 过滤。两种列表的每项均包含 `id`、`name`、`version` 和 `available`。
 
