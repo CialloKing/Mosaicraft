@@ -23,8 +23,14 @@ struct AvifItem
     std::string type;
     std::vector<std::pair<uint64_t, uint64_t>> extents;
     std::vector<unsigned> properties, children;
-    unsigned alpha = 0;
-    size_t key = 0;
+    unsigned alpha = 0, premultipliedBy = 0;
+};
+
+struct AvifCell
+{
+    unsigned color, alpha;
+    bool premultiplied;
+    size_t key;
 };
 
 // 只保留元数据和原文件的范围。临时单图容器由当前图块的原始属性及 AV1 数据构成。
@@ -33,6 +39,7 @@ struct AvifGrid
     ImageInput file;
     std::map<unsigned, AvifItem> items;
     std::vector<bmff::Box> properties;
+    std::vector<AvifCell> cells;
     std::vector<uint8_t> propertyData;
     unsigned primary = 0;
     int columns = 0;
@@ -40,6 +47,6 @@ struct AvifGrid
     AvifView view;
 
     bool parse(ImageMetadata &info, const ImageRead &task);
-    bmff::Boxes single(const AvifItem &item) const;
+    bmff::Boxes single(const AvifCell &cell) const;
 };
 } // namespace mosaicraft

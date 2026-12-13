@@ -1,5 +1,6 @@
 #include "AvifInput.h"
 #include "HostMemory.h"
+#include <opencv2/imgproc.hpp>
 #include <algorithm>
 #include <atomic>
 #include <list>
@@ -135,15 +136,23 @@ struct Decoder
         check(avifDecoderNextImage(d), d);
         image = d->image;
         bmff::require(image->width == unsigned(expected.width) && image->height == unsigned(expected.height));
-        cv::Mat bgr(expected, CV_8UC3);
+        // 直接请求 BGR 时 libavif 会先乘透明度。先取直通 BGRA 再丢弃透明通道，与 JXL 一致。
+        const bool alpha = image->alphaPlane != nullptr;
+        cv::Mat bgr(expected, alpha ? CV_8UC4 : CV_8UC3);
         avifRGBImage rgb;
         avifRGBImageSetDefaults(&rgb, image);
         rgb.depth = 8;
-        rgb.format = AVIF_RGB_FORMAT_BGR;
+        rgb.format = alpha ? AVIF_RGB_FORMAT_BGRA : AVIF_RGB_FORMAT_BGR;
         rgb.rowBytes = uint32_t(bgr.step);
         rgb.pixels = bgr.data;
         rgb.avoidLibYUV = image->matrixCoefficients == AVIF_MATRIX_COEFFICIENTS_IDENTITY;
         check(avifImageYUVToRGB(image, &rgb), d);
+        if (alpha)
+        {
+            cv::Mat color;
+            cv::cvtColor(bgr, color, cv::COLOR_BGRA2BGR);
+            return color;
+        }
         return bgr;
     }
 };
@@ -159,7 +168,7 @@ class AvifSource final : public ImageSource
     std::unordered_map<size_t, decltype(recent)::iterator> cache;
     uint64_t cached = 0;
 
-    cv::Mat tile(const AvifItem &item, uint64_t budget)
+    cv::Mat tile(const AvifCell &item, uint64_t budget)
     {
         if (const auto found = cache.find(item.key); found != cache.end())
         {
@@ -210,7 +219,6 @@ class AvifSource final : public ImageSource
         const int w = grid.tile.width, h = grid.tile.height;
         const int x0 = region.x / w, y0 = region.y / h;
         const int x1 = (region.br().x - 1) / w, y1 = (region.br().y - 1) / h;
-        const auto &ids = grid.items.at(grid.primary).children;
         cv::Mat output(region.size(), CV_8UC3);
         const auto budget = task.budget();
         size_t done = 0;
@@ -219,7 +227,7 @@ class AvifSource final : public ImageSource
         {
             for (int x = x0; x <= x1; ++x)
             {
-                const auto &item = grid.items.at(ids.at(y * grid.columns + x));
+                const auto &item = grid.cells.at(y * grid.columns + x);
                 const cv::Rect cell(x * w, y * h, w, h);
                 const auto clip = region & cell;
                 tile(item, budget)(clip - cell.tl()).copyTo(output(clip - region.tl()));

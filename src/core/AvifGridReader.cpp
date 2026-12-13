@@ -115,6 +115,11 @@ void references(AvifGrid &grid, Reader r)
                 require(grid.items.at(child).type == "av01");
                 item.children.push_back(child);
             }
+            else if (box.type == "prem")
+            {
+                require(count == 1 && !item.premultipliedBy);
+                item.premultipliedBy = child;
+            }
             else if (box.type == "auxl")
             {
                 const auto alpha = std::any_of(item.properties.begin(), item.properties.end(), [&](unsigned p)
@@ -244,7 +249,14 @@ cv::Size inspectItem(const AvifGrid &grid, const AvifItem &item, ImageMetadata *
         }
         else if (box.type == "irot" || box.type == "imir" || box.type == "clap")
         {
-            require(view && !size.empty());
+            if (!view)
+            {
+                // libavif 也会把主图的变换属性关联到每个叶子。应在组合裁剪后只应用一次。
+                const auto &root = grid.items.at(grid.primary).properties;
+                require(std::find(root.begin(), root.end(), p) != root.end());
+                continue;
+            }
+            require(!size.empty());
             if (box.type == "irot")
             {
                 view->rotation = unsigned(r.number(1));
@@ -398,33 +410,41 @@ bool AvifGrid::parse(ImageMetadata &info, const ImageRead &task)
         AvifView alphaView;
         require(inspectItem(*this, alpha, nullptr, &alphaView) == canvas && layout(alpha) == columns);
     }
-    std::map<std::tuple<std::vector<Range>, std::vector<unsigned>, unsigned>, size_t> keys;
+    for (const auto &[id, item] : items)
+    {
+        require(!item.premultipliedBy || item.premultipliedBy == item.alpha);
+        require(!item.alpha || !items.at(item.alpha).alpha);
+    }
+    std::map<std::tuple<std::vector<Range>, std::vector<unsigned>, unsigned, bool>, size_t> keys;
     for (size_t i = 0; i < root.children.size(); ++i)
     {
         if (task.check && i % 256 == 0)
         {
             task.check();
         }
-        auto &leaf = items.at(root.children[i]);
+        const auto &leaf = items.at(root.children[i]);
+        require(!root.alpha || !leaf.alpha);
         require(inspectItem(*this, leaf, nullptr, nullptr) == tile);
         const auto alpha = root.alpha ? items.at(root.alpha).children.at(i) : leaf.alpha;
         if (alpha)
         {
             require(inspectItem(*this, items.at(alpha), nullptr, nullptr) == tile);
         }
-        // 同一源内属性索引不可变，包含 av1C、颜色和位深。输出统一为直通 BGR8。
-        leaf.key = keys.emplace(std::make_tuple(leaf.extents, leaf.properties, alpha), keys.size()).first->second;
+        // 透明度可以按位置关联。即使多个位置引用同一彩色叶子，也要区分相应的透明平面。
+        const bool prem = root.premultipliedBy || leaf.premultipliedBy;
+        const auto key = keys.emplace(std::make_tuple(leaf.extents, leaf.properties, alpha, prem), keys.size());
+        cells.push_back({root.children[i], alpha, prem, key.first->second});
     }
     info.format = "avif";
     info.width = view.size().width;
     info.height = view.size().height;
-    info.hasAlpha = root.alpha != 0 || items.at(root.children.front()).alpha != 0;
+    info.hasAlpha = std::any_of(cells.begin(), cells.end(), [](const AvifCell &cell) { return cell.alpha != 0; });
     info.channels += info.hasAlpha;
     info.supportsEfficientRegionRead = true;
     return true;
 }
 
-bmff::Boxes AvifGrid::single(const AvifItem &item) const
+bmff::Boxes AvifGrid::single(const AvifCell &cell) const
 {
     using namespace bmff;
     Boxes data;
@@ -434,12 +454,20 @@ bmff::Boxes AvifGrid::single(const AvifItem &item) const
         data.number(0, 4);
         data.name("avifmif1miaf");
     });
-    const auto offset = data.size() + 8;
+    const unsigned count = cell.alpha ? 2 : 1;
+    const AvifItem *planes[] = {&items.at(cell.color), cell.alpha ? &items.at(cell.alpha) : nullptr};
+    size_t offsets[3] = {};
     data.box("mdat", [&]
     {
-        payload(*file, item, data, std::max<uint64_t>(hostBufferBudget(4), hostMiB));
+        const auto limit = std::max<uint64_t>(hostBufferBudget(4), hostMiB);
+        for (unsigned i = 0; i < count; ++i)
+        {
+            offsets[i] = data.size();
+            payload(*file, *planes[i], data, limit);
+        }
+        offsets[count] = data.size();
+        require(data.size() <= UINT32_MAX);
     });
-    const auto length = data.size() - offset;
     data.box("meta", [&]
     {
         data.number(0, 4);
@@ -459,47 +487,82 @@ bmff::Boxes AvifGrid::single(const AvifItem &item) const
         {
             data.number(0, 4);
             data.number(0x4400, 2);
-            data.number(1, 2);
-            data.number(1, 2);
-            data.number(0, 2);
-            data.number(1, 2);
-            data.number(offset, 4);
-            data.number(length, 4);
+            data.number(count, 2);
+            for (unsigned i = 0; i < count; ++i)
+            {
+                data.number(i + 1, 2);
+                data.number(0, 2);
+                data.number(1, 2);
+                data.number(offsets[i], 4);
+                data.number(offsets[i + 1] - offsets[i], 4);
+            }
         });
         data.box("iinf", [&]
         {
             data.number(0, 4);
-            data.number(1, 2);
-            data.box("infe", [&]
+            data.number(count, 2);
+            for (unsigned i = 0; i < count; ++i)
             {
-                data.number(2, 1);
-                data.number(0, 3);
-                data.number(1, 2);
-                data.number(0, 2);
-                data.name("av01");
-                data.number(0, 1);
-            });
+                data.box("infe", [&]
+                {
+                    data.number(2, 1);
+                    data.number(i, 3);
+                    data.number(i + 1, 2);
+                    data.number(0, 2);
+                    data.name("av01");
+                    data.number(0, 1);
+                });
+            }
         });
+        if (cell.alpha)
+        {
+            // 交给 libavif 处理预乘透明度，避免把隐藏像素合成到黑色背景。
+            data.box("iref", [&]
+            {
+                data.number(0, 4);
+                const auto link = [&](unsigned from)
+                {
+                    data.number(from, 2);
+                    data.number(1, 2);
+                    data.number(3 - from, 2);
+                };
+                data.box("auxl", [&] { link(2); });
+                if (cell.premultiplied)
+                {
+                    data.box("prem", [&] { link(1); });
+                }
+            });
+        }
         data.box("iprp", [&]
         {
             std::vector<unsigned> selected;
-            bool color = false;
-            for (auto p : items.at(primary).properties)
+            size_t first[3] = {};
+            for (unsigned i = 0; i < count; ++i)
             {
-                if (properties[p].type == "colr")
+                first[i] = selected.size();
+                const auto owner = i ? items.at(primary).alpha : primary;
+                const auto inherited = i ? "auxC" : "colr";
+                if (owner)
                 {
-                    selected.push_back(p);
-                    color = true;
+                    for (auto p : items.at(owner).properties)
+                    {
+                        if (properties[p].type == inherited)
+                        {
+                            selected.push_back(p);
+                        }
+                    }
+                }
+                const bool inherit = selected.size() != first[i];
+                for (auto p : planes[i]->properties)
+                {
+                    const auto type = properties[p].type;
+                    if (type == "ispe" || type == "av1C" || type == "pixi" || (!inherit && type == inherited))
+                    {
+                        selected.push_back(p);
+                    }
                 }
             }
-            for (auto p : item.properties)
-            {
-                const auto type = properties[p].type;
-                if (type == "ispe" || type == "av1C" || type == "pixi" || (type == "colr" && !color))
-                {
-                    selected.push_back(p);
-                }
-            }
+            first[count] = selected.size();
             require(selected.size() < 128);
             data.box("ipco", [&]
             {
@@ -511,12 +574,15 @@ bmff::Boxes AvifGrid::single(const AvifItem &item) const
             data.box("ipma", [&]
             {
                 data.number(0, 4);
-                data.number(1, 4);
-                data.number(1, 2);
-                data.number(selected.size(), 1);
-                for (size_t i = 0; i < selected.size(); ++i)
+                data.number(count, 4);
+                for (unsigned i = 0; i < count; ++i)
                 {
-                    data.number((properties[selected[i]].type == "av1C" ? 128 : 0) + i + 1, 1);
+                    data.number(i + 1, 2);
+                    data.number(first[i + 1] - first[i], 1);
+                    for (size_t j = first[i]; j < first[i + 1]; ++j)
+                    {
+                        data.number((properties[selected[j]].type == "av1C" ? 128 : 0) + j + 1, 1);
+                    }
                 }
             });
         });
