@@ -2,6 +2,7 @@
 
 #include "ApiJson.h"
 #include "Base64.h"
+#include "HostMemory.h"
 #include "BatchProcessor.h"
 #include "MosaicPlanning.h"
 #include "LibraryVisuals.h"
@@ -464,6 +465,10 @@ ApiResponse getPreview(const std::string &id, JobManager &jobs)
         body["featureHeight"] = selection.featureHeight;
         body["matchTile"] = {snapshot.request.config.tileW, snapshot.request.config.tileH};
         body["referenceSize"] = {selection.referenceSize.width, selection.referenceSize.height};
+        if (selection.referencePixels)
+        {
+            body["referenceTileSize"] = 512;
+        }
         body["featureBackend"] = selection.featureBackend;
         body["scoreBackend"] = selection.scoreBackend;
         body["fallbackReason"] = snapshot.result.runtime.fallbackReason;
@@ -591,7 +596,7 @@ class PreviewImageCache
     std::list<Entry> m_recent;
     std::unordered_map<std::string, std::list<Entry>::iterator> m_entries;
     size_t m_bytes = 0;
-    static constexpr size_t budget = 256ULL * 1024 * 1024;
+
 
   public:
     ApiResponse::Image get(const std::string &key)
@@ -609,6 +614,7 @@ class PreviewImageCache
     void put(const std::string &key, const ApiResponse::Image &image)
     {
         std::lock_guard<std::mutex> lock(m_mutex);
+        const auto budget = ImageRead{}.budget() / 4;
         const size_t bytes = key.size() * 2 + image->capacity();
         if (image->empty() || bytes > budget || m_entries.find(key) != m_entries.end())
         {
@@ -740,6 +746,82 @@ ApiResponse libraryImageResponse(const PreviewAsset &asset, int edge = 0)
     }
 }
 
+template<size_t N>
+bool imageCoordinates(std::string_view key, std::array<int *, N> parts)
+{
+    const char *start = key.data(), *end = start + key.size();
+    for (auto *value : parts)
+    {
+        const auto parsed = std::from_chars(start, end, *value);
+        const bool last = value == parts.back();
+        if (parsed.ec != std::errc{} || *value < 0 ||
+            (last ? parsed.ptr != end : parsed.ptr == end || *parsed.ptr != '-'))
+        {
+            return false;
+        }
+        start = last ? end : parsed.ptr + 1;
+    }
+    return true;
+}
+
+ApiResponse referenceImage(const PreviewSnapshot &snapshot, const std::string &asset)
+{
+    const auto &selection = *snapshot.selection;
+    const auto &image = selection.referencePixels;
+    if (!image)
+    {
+        return previewImageNotFound();
+    }
+    cv::Rect region({}, selection.referenceSize);
+    cv::Size output = region.size();
+    if (asset != "reference")
+    {
+        int level = 0, x = 0, y = 0;
+        if (!imageCoordinates<3>(std::string_view(asset).substr(10), {&level, &x, &y}) || level > 12)
+        {
+            return badRequest("invalid target level or tile");
+        }
+        const int step = 1 << level, side = 512 * step;
+        if (x > (image->cols - 1) / side || y > (image->rows - 1) / side)
+        {
+            return badRequest("target tile outside image");
+        }
+        region = cv::Rect(x * side, y * side, side, side) & cv::Rect({}, image->size());
+        output = {(region.width + step - 1) / step, (region.height + step - 1) / step};
+    }
+    else if (std::max(output.width, output.height) > 2048)
+    {
+        const auto scale = 2048.0 / std::max(output.width, output.height);
+        output = {std::max(1, cvRound(output.width * scale)), std::max(1, cvRound(output.height * scale))};
+    }
+    // 限制每个服务进程同时构建的窗口数量。即使命中编码缓存也必须复核目标版本。
+    static std::array<std::mutex, 2> slots;
+    const std::lock_guard lock(slots[std::hash<std::string>{}(asset) % slots.size()]);
+    if (previewPathVersion(snapshot.request.inputPath) != selection.targetVersion)
+    {
+        return previewConflict("target changed; refresh the preview");
+    }
+    const auto key = snapshot.id + "/target/" + std::to_string(selection.targetVersion) + "/" + asset;
+    if (auto cached = previewImages().get(key))
+    {
+        return {200, apiOkJson(), {}, cached, "image/png"};
+    }
+    try
+    {
+        const auto pixels = image->readScaledRegion(region, output);
+        std::vector<unsigned char> bytes;
+        if (cv::imencode(".png", pixels, bytes, {cv::IMWRITE_PNG_COMPRESSION, 1}))
+        {
+            return imageResponse(std::move(bytes), key);
+        }
+    }
+    catch (const std::exception &)
+    {
+        return previewImageNotFound();
+    }
+    return previewImageNotFound();
+}
+
 ApiResponse previewImage(const ApiRequest &request, JobManager &jobs)
 {
     PreviewSnapshot snapshot;
@@ -747,24 +829,9 @@ ApiResponse previewImage(const ApiRequest &request, JobManager &jobs)
     {
         return previewNotFound();
     }
-    if (request.artifactId == "reference")
+    if (request.artifactId == "reference" || request.artifactId.rfind("reference-", 0) == 0)
     {
-        auto bytes = readBytesUnicode(snapshot.request.inputPath);
-        if (bytes.empty() || previewFileVersion(bytes) != snapshot.selection->targetVersion)
-        {
-            return previewConflict("target changed; refresh the preview");
-        }
-        // 文件版本必须逐次校验。浏览器可直接显示的原图已经在手，无需再占缓存。
-        if (browserImageMime(bytes))
-        {
-            return imageResponse(std::move(bytes));
-        }
-        const auto key = snapshot.request.inputPath + '\0' + "reference:" + std::to_string(snapshot.selection->targetVersion);
-        if (auto cached = previewImages().get(key))
-        {
-            return {200, apiOkJson(), {}, cached, "image/png"};
-        }
-        return imageResponse(std::move(bytes), key);
+        return referenceImage(snapshot, request.artifactId);
     }
     // Older clients included the thumbnail size. It no longer selects another rendition.
     const std::string_view key = request.artifactId;
@@ -936,18 +1003,9 @@ ApiResponse stitchCatalogImage(const LibraryStitchLayout &layout, const std::str
     int edge = 1200;
     if (key != "overview")
     {
-        std::array<int *, 5> parts{&region.x, &region.y, &region.width, &region.height, &edge};
-        const char *start = key.data(), *end = start + key.size();
-        for (const auto value : parts)
+        if (!imageCoordinates<5>(key, {&region.x, &region.y, &region.width, &region.height, &edge}))
         {
-            const auto parsed = std::from_chars(start, end, *value);
-            const bool last = value == parts.back();
-            if (parsed.ec != std::errc{} || *value < 0 ||
-                (last ? parsed.ptr != end : parsed.ptr == end || *parsed.ptr != '-'))
-            {
-                return badRequest("invalid sheet region");
-            }
-            start = last ? end : parsed.ptr + 1;
+            return badRequest("invalid sheet region");
         }
     }
     try

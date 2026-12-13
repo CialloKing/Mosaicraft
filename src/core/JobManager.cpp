@@ -248,6 +248,7 @@ void JobManager::runPreview(const std::shared_ptr<PreviewJob> &job)
         else
         {
             selection = std::make_shared<MosaicSelection>();
+            selection->useReferencePixels = true;
             MosaicService service(MOSAICRAFT_TRIAL_HOT_ANN ? &m_libraryIndex : nullptr);
             result = service.preview(job->snapshot.request, job->snapshot.effectiveSeed(), m_previewWorkspace, job->canceled,
                                      *selection, *job->runtime);

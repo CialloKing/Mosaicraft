@@ -603,7 +603,7 @@ const interactivePreview = (() => {
       const load = {controller, url};
       const previewId = plan.id;
       loading.set(key, load);
-      // 同一版本的原图在所有缩放级别共享一次请求和解码。
+      // 素材按版本复用，目标图按会话、层级与视口块复用。
       void (async () => {
         try {
           const response = await fetchImage(SERVER_URL + url, controller.signal);
@@ -674,8 +674,52 @@ const interactivePreview = (() => {
     }
   }
 
+  function targetViewport(g, visible, sx, sy, prefix) {
+    const [tw, th] = plan.matchTile;
+    const width = plan.columns * tw, height = plan.rows * th;
+    const base = plan.referenceTileSize;
+    const id = 'reference:' + plan.id;
+    if (!base || Math.max(width, height) <= 2048) {
+      return {key: id, image: cache.get(id), urls: [[id, prefix + 'reference']]};
+    }
+    // 与画布共用可见区和物理像素密度。服务端已按匹配网格做镜像补边。
+    const density = Math.max(g.tw * sx / tw, g.th * sy / th);
+    const level = clamp(Math.floor(Math.log2(1 / density)), 0, 12);
+    const side = base * 2 ** level;
+    const left = Math.max(0, Math.floor((visible.x0 - g.x) * tw / g.tw / side));
+    const top = Math.max(0, Math.floor((visible.y0 - g.y) * th / g.th / side));
+    const right = Math.ceil(Math.min(width, (visible.x1 - g.x) * tw / g.tw) / side);
+    const bottom = Math.ceil(Math.min(height, (visible.y1 - g.y) * th / g.th) / side);
+    const urls = [], tiles = [];
+    for (let j = top; j < bottom; j++) {
+      for (let i = left; i < right; i++) {
+        const suffix = [level, i, j].join('-');
+        const key = id + ':' + suffix;
+        urls.push([key, prefix + 'reference-' + suffix]);
+        const bitmap = cache.get(key);
+        if (bitmap) tiles.push({bitmap, x: i * side, y: j * side,
+          w: Math.min(side, width - i * side), h: Math.min(side, height - j * side)});
+      }
+    }
+    // 整批就绪后再叠加，避免平移时将上一批的局部像素混入新视口。
+    return {key: urls[0]?.[0] || id, image: tiles.length && tiles.length === urls.length ? {tiles} : null, urls};
+  }
+
   function drawReference(ctx, image, col, row, columns, rows, x, y, w, h) {
     const [tw, th] = plan.matchTile;
+    if (image.tiles) {
+      const left = col * tw, top = row * th, width = columns * tw, height = rows * th;
+      for (const tile of image.tiles) {
+        const u = Math.max(tile.x, left), v = Math.max(tile.y, top);
+        const a = Math.min(tile.x + tile.w, left + width) - u;
+        const b = Math.min(tile.y + tile.h, top + height) - v;
+        if (a <= 0 || b <= 0) continue;
+        const rx = tile.bitmap.width / tile.w, ry = tile.bitmap.height / tile.h;
+        ctx.drawImage(tile.bitmap, (u - tile.x) * rx, (v - tile.y) * ry, a * rx, b * ry,
+          x + (u - left) / width * w, y + (v - top) / height * h, a / width * w, b / height * h);
+      }
+      return;
+    }
     MosaicraftViewport.drawTarget(ctx, image, ...plan.referenceSize,
       col * tw, row * th, columns * tw, rows * th, x, y, w, h);
   }
@@ -800,8 +844,9 @@ const interactivePreview = (() => {
     const count = (lastRow - firstRow) * (lastCol - firstCol);
     densityWarning.hidden = count <= visibleTileWarning;
     const prefix = endpoint + '/' + plan.id + '/image/';
-    const referenceKey = (showReference || opacity > 0) && count ? 'reference:' + plan.id : '';
-    const referenceBitmap = cache.get(referenceKey);
+    const target = (showReference || opacity > 0) && count ? targetViewport(g, visible, sx, sy, prefix)
+      : {key: '', urls: []};
+    const referenceKey = target.key, referenceBitmap = target.image;
     const reference = opacity > 0 ? referenceBitmap : undefined;
     const content = [plan.id, editRevision, opacity].join('/');
     const view = {x: g.x, y: g.y, tw: g.tw, th: g.th, width: pixelW, height: pixelH,
@@ -824,14 +869,14 @@ const interactivePreview = (() => {
       lastGeometry = geometryKey;
     }
 
-    const keyForLayout = [geometryKey, plan.id, editRevision, referenceKey, !!reference, opacity].join('/');
+    const keyForLayout = [geometryKey, plan.id, editRevision, referenceKey, !!referenceBitmap, opacity].join('/');
     const layoutChanged = keyForLayout !== layoutKey;
     if (layoutChanged) {
       layoutKey = keyForLayout;
       wanted = new Map();
       slots = [];
       slotsByAsset = new Map();
-      if (referenceKey) wanted.set(referenceKey, prefix + 'reference');
+      for (const [key, url] of target.urls) wanted.set(key, url);
       const keys = new Map();
       const columns = MosaicraftViewport.pixelBands(firstCol, lastCol, g.x, g.tw, sx);
       const rows = MosaicraftViewport.pixelBands(firstRow, lastRow, g.y, g.th, sy);
