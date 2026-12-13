@@ -34,7 +34,7 @@ struct MosaicPlan
     int sourceWidth = 0, sourceHeight = 0;
     int libraryWidth = 0, libraryHeight = 0, libraryCount = 0;
     uint64_t rawBytes = 0, files = 0;
-    std::string mode, writeMode;
+    std::string sourceFormat, mode, writeMode;
     ByteRange matchingRam, writingRam, fileBytes;
     std::optional<ByteRange> matchingVram;
     std::optional<AvifGridPlan> avif;

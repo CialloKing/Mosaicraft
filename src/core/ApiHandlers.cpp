@@ -66,7 +66,7 @@ ApiResponse mosaicPlanResponse(const std::string &body)
     const auto &output = plan.output;
     const auto avif = plan.avif ? avifPlanToJson(*plan.avif) : nlohmann::json(nullptr);
     return {200, apiOkJson("plan",
-        {{"sourceWidth", plan.sourceWidth}, {"sourceHeight", plan.sourceHeight},
+        {{"sourceWidth", plan.sourceWidth}, {"sourceHeight", plan.sourceHeight}, {"sourceFormat", plan.sourceFormat},
          {"workingWidth", plan.target.width}, {"workingHeight", plan.target.height},
          {"columns", output.tilesX}, {"rows", output.tilesY}, {"tileCount", uint64_t(output.tilesX) * output.tilesY},
          {"tileWidth", output.tileWidth}, {"tileHeight", output.tileHeight}, {"width", output.width}, {"height", output.height},

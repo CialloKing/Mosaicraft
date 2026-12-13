@@ -33,8 +33,8 @@ uint64_t divUp(uint64_t value, uint64_t divisor)
     return value / divisor + (value % divisor != 0);
 }
 
-// 仅缓存最近一张目标图的尺寸，调整表单参数时复用正式解码的尺寸口径。
-cv::Size sourceSize(const std::string &input)
+// 仅缓存最近一张目标图的头部信息，调整表单参数时不重复解析容器。
+cv::Size sourceSize(const std::string &input, std::string &format)
 {
     const auto path = std::filesystem::absolute(u8path(input)).lexically_normal();
     std::error_code error;
@@ -53,14 +53,18 @@ cv::Size sourceSize(const std::string &input)
     static std::filesystem::file_time_type cachedModified;
     static uintmax_t cachedBytes = 0;
     static cv::Size cachedSize;
+    static std::string cachedFormat;
     const std::lock_guard<std::mutex> lock(mutex);
     if (path == cachedPath && modified == cachedModified && bytes == cachedBytes)
     {
+        format = cachedFormat;
         return cachedSize;
     }
     try
     {
-        const auto size = openImageSource(pathToUtf8(path))->metadata().size();
+        const auto source = openImageSource(pathToUtf8(path));
+        const auto size = source->metadata().size();
+        format = cachedFormat = source->metadata().format;
         cachedPath = path;
         cachedModified = modified;
         cachedBytes = bytes;
@@ -238,7 +242,7 @@ ServiceResult planMosaic(MosaicRequest request, MosaicPlan &plan)
     {
         return ServiceResult::failure(1, "outputPath is a directory", "invalid_argument", "outputPath");
     }
-    const auto size = sourceSize(request.inputPath);
+    const auto size = sourceSize(request.inputPath, plan.sourceFormat);
     if (size.empty())
     {
         return ServiceResult::failure(1, "cannot read target image", "input_unreadable", "inputPath");

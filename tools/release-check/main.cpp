@@ -475,7 +475,8 @@ void scenarios(Api &api, const fs::path &root, const Json &contracts, bool vulka
                 {"nativeTileH", 32}, {"candidates", 10}, {"topNRandom", 1}, {"pngLevel", 1},
                 {"format", "png"}, {"threads", 2}, {"useGpu", false}};
     const auto plan = api.json("/api/mosaic/plan", mosaic).at("plan");
-    require(plan.at("columns") == 2 && plan.at("rows") == 2 && plan.at("rawBytes") == 36 * 64 * 3 &&
+    require(plan.at("sourceFormat") == "bmp" && plan.at("columns") == 2 && plan.at("rows") == 2 &&
+            plan.at("rawBytes") == 36 * 64 * 3 &&
             !fs::exists(root / "mosaic.png"), "Mosaic planning must report the grid without creating an image");
     auto scale = mosaic;
     if (supportsTargetSize)

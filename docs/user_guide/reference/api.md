@@ -384,7 +384,7 @@ Cancels a queued job or requests cancellation during AVIF Grid encoding. Other r
 
 ### `POST /api/mosaic/plan` 与 `POST /api/mosaic/sample-size`
 
-规划接受标准生成参数，返回 `plan` 中的工作图、网格、成品尺寸、有效 Tile、实际格式、路径、文件数量上界及警告。`rawBytes` 为未压缩 RGB 体积，`matchingRam`、`matchingVram`、`writingRam`、`fileBytes` 为 `{low, high}` 字节估算。CPU 构建或强制 CPU 时显存项为空。JXL、AVIF 的 `fileBytes` 为 `null`，可通过选图抽样估算实际体积。规划不执行匹配或写入输出。AVIF 规划另返回 `plan.avif`，包含 `grid`、`columns`、`rows`、`tileCount`、`tileWidth`、`tileHeight`、`chroma`、`workers`、`threadsPerWorker` 和 `codecBytes`。运行中的 Grid 写出以 `avif_tiles` 上报进度，可通过 `DELETE /api/jobs/{id}` 请求取消。
+规划接受标准生成参数。读取文件头后，`plan.sourceWidth`、`plan.sourceHeight` 和 `plan.sourceFormat` 分别给出原图宽高和按签名识别的格式（如 `jxl` 或 `avif`）。`plan` 还包含工作图、网格、成品尺寸、有效 Tile、实际格式、路径、文件数量上界及警告。`rawBytes` 为未压缩 RGB 体积，`matchingRam`、`matchingVram`、`writingRam`、`fileBytes` 为 `{low, high}` 字节估算。CPU 构建或强制 CPU 时显存项为空。JXL、AVIF 的 `fileBytes` 为 `null`，可通过选图抽样估算实际体积。规划不执行匹配或写入输出。AVIF 规划另返回 `plan.avif`，包含 `grid`、`columns`、`rows`、`tileCount`、`tileWidth`、`tileHeight`、`chroma`、`workers`、`threadsPerWorker` 和 `codecBytes`。运行中的 Grid 写出以 `avif_tiles` 上报进度，可通过 `DELETE /api/jobs/{id}` 请求取消。
 
 采样额外接受 `previewId` 和可选 `previewEdits`，返回 202。通过现有预览 GET/DELETE 接口查询或取消。成功状态含 `preview.fileSample`，记录 `bytes`、`pixels` 和 `regions`。最多抽取 16 个区域、编码 400 万像素。分块按 JPEG 文件数外推，DeepZoom 按各层的像素和 JPEG 文件数外推。采样成功后返回估算区间。
 
