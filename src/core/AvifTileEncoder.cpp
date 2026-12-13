@@ -9,70 +9,7 @@ namespace mosaicraft
 {
 namespace
 {
-void require(bool condition)
-{
-    if (!condition)
-    {
-        throw std::runtime_error("unexpected AVIF item structure from libavif");
-    }
-}
-
-using Bytes = AvifBytes;
-struct Reader
-{
-    Bytes bytes;
-
-    Bytes take(size_t count)
-    {
-        require(count <= bytes.size());
-        const auto result = bytes.first(count);
-        bytes = bytes.subspan(count);
-        return result;
-    }
-
-    uint64_t number(unsigned count)
-    {
-        require(count <= 8);
-        uint64_t value = 0;
-        for (const auto byte : take(count))
-        {
-            value = (value << 8) | byte;
-        }
-        return value;
-    }
-};
-
-struct Box
-{
-    std::string_view type;
-    Bytes full, payload;
-};
-
-Box readBox(Reader &reader)
-{
-    const auto full = reader.bytes;
-    auto size = reader.number(4);
-    const auto name = reader.take(4);
-    size = size == 1 ? reader.number(8) : size == 0 ? full.size() : size;
-    const auto header = full.size() - reader.bytes.size();
-    require(size >= header && size <= full.size());
-    return {{reinterpret_cast<const char *>(name.data()), name.size()}, full.first(size_t(size)),
-            reader.take(size_t(size - header))};
-}
-
-Bytes findBox(Bytes input, std::string_view name)
-{
-    Reader reader{input};
-    while (!reader.bytes.empty())
-    {
-        const auto box = readBox(reader);
-        if (box.type == name)
-        {
-            return box.payload;
-        }
-    }
-    throw std::runtime_error("missing AVIF box: " + std::string(name));
-}
+using namespace bmff;
 
 Bytes extent(Bytes input, Bytes iloc, uint64_t primary)
 {

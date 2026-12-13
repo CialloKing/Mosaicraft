@@ -26,35 +26,8 @@ namespace mosaicraft
 {
 namespace
 {
+using bmff::Boxes;
 using Bytes = AvifBytes;
-
-struct Boxes : std::vector<uint8_t>
-{
-    void number(uint64_t value, unsigned width)
-    {
-        for (unsigned n = width; n > 0; --n)
-        {
-            push_back(uint8_t(value >> ((n - 1) * 8)));
-        }
-    }
-
-    void name(std::string_view value) { insert(end(), value.begin(), value.end()); }
-    void append(Bytes bytes) { insert(end(), bytes.begin(), bytes.end()); }
-
-    template<class Write>
-    void box(std::string_view type, Write write)
-    {
-        const auto start = size();
-        number(0, 4);
-        name(type);
-        write();
-        const auto length = size() - start;
-        for (unsigned n = 0; n < 4; ++n)
-        {
-            (*this)[start + n] = uint8_t(length >> ((3 - n) * 8));
-        }
-    }
-};
 
 class PartialFile
 {
