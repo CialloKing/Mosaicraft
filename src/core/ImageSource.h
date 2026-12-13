@@ -55,6 +55,7 @@ public:
     virtual uint64_t decodeCount() const { return 0; }
     virtual uint64_t diskBytes() const { return 0; }
     virtual uint64_t decoderPeakBytes() const { return 0; }
+    virtual uint64_t decoderMappedBytes() const { return 0; }
 
 protected:
     ImageMetadata info;

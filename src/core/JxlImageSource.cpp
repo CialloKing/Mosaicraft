@@ -14,6 +14,8 @@
 #include <sys/stat.h>
 #else
 #include <unistd.h>
+#include <sys/mman.h>
+#include <fcntl.h>
 #endif
 
 namespace mosaicraft
@@ -64,6 +66,130 @@ Temp temporary(uint64_t bytes)
     }
     return file;
 }
+
+// Modular 等码流可能在第一次像素回调前申请多个全尺寸平面。
+// 只把大工作区映射到临时文件，零碎分配继续走与编码器共用的物理内存预算。
+class DecoderMemory
+{
+    struct alignas(std::max_align_t) Header
+    {
+        size_t length;
+        bool mapped;
+    };
+
+    JxlMemory heap;
+    JxlMemoryManager memory;
+    uint64_t reservedDisk;
+    std::atomic_uint64_t mapped{0}, mappedPeak{0};
+    std::atomic_bool failed{false};
+
+    static void *map(size_t bytes, uint64_t reserve)
+    {
+        auto file = temporary(bytes + reserve);
+#ifdef _WIN32
+        const auto handle = reinterpret_cast<HANDLE>(_get_osfhandle(_fileno(file.get())));
+        const auto section = CreateFileMappingW(handle, nullptr, PAGE_READWRITE,
+                                                 DWORD(uint64_t(bytes) >> 32), DWORD(bytes), nullptr);
+        if (!section)
+        {
+            return nullptr;
+        }
+        auto *base = MapViewOfFile(section, FILE_MAP_WRITE, 0, 0, bytes);
+        CloseHandle(section);
+        return base;
+#else
+        const int fd = fileno(file.get());
+#ifdef __APPLE__
+        fstore_t space{};
+        space.fst_flags = F_ALLOCATEALL;
+        space.fst_posmode = F_PEOFPOSMODE;
+        space.fst_length = off_t(bytes);
+        if (fcntl(fd, F_PREALLOCATE, &space) < 0 || ftruncate(fd, off_t(bytes)))
+#else
+        if (posix_fallocate(fd, 0, off_t(bytes)))
+#endif
+        {
+            return nullptr;
+        }
+        auto *base = mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        return base == MAP_FAILED ? nullptr : base;
+#endif
+    }
+
+    static void *allocate(void *context, size_t bytes) noexcept
+    {
+        auto &self = *static_cast<DecoderMemory *>(context);
+        if (bytes > SIZE_MAX - sizeof(Header))
+        {
+            return nullptr;
+        }
+        const auto length = sizeof(Header) + bytes;
+        const bool toDisk = self.reservedDisk && length >= 16 * hostMiB;
+        void *base = nullptr;
+        try
+        {
+            if (toDisk)
+            {
+                if (length <= UINT64_MAX - self.reservedDisk)
+                {
+                    base = map(length, self.reservedDisk);
+                }
+                if (base)
+                {
+                    const auto total = self.mapped.fetch_add(length) + length;
+                    auto peak = self.mappedPeak.load();
+                    while (peak < total && !self.mappedPeak.compare_exchange_weak(peak, total))
+                    {
+                    }
+                }
+            }
+            else
+            {
+                base = self.memory.alloc(self.memory.opaque, length);
+            }
+        }
+        catch (...)
+        {
+            // C 回调不能传播临时目录或文件系统异常。
+        }
+        if (!base)
+        {
+            self.failed = true;
+            return nullptr;
+        }
+        return new (base) Header{length, toDisk} + 1;
+    }
+
+    static void release(void *context, void *data) noexcept
+    {
+        if (!data)
+        {
+            return;
+        }
+        auto &self = *static_cast<DecoderMemory *>(context);
+        auto *block = static_cast<Header *>(data) - 1;
+        if (block->mapped)
+        {
+            self.mapped -= block->length;
+#ifdef _WIN32
+            UnmapViewOfFile(block);
+#else
+            munmap(block, block->length);
+#endif
+        }
+        else
+        {
+            self.memory.free(self.memory.opaque, block);
+        }
+    }
+
+public:
+    DecoderMemory(size_t limit, uint64_t disk) : heap(limit), memory(heap.manager()), reservedDisk(disk) {}
+    JxlMemoryManager manager() { return {this, allocate, release}; }
+    bool exhausted() const { return failed || heap.exhausted(); }
+    size_t peak() const { return heap.peak(); }
+    uint64_t mappedBytes() const { return mappedPeak.load(); }
+};
 
 // 每个块紧密排列，边块不补齐。偏移可从坐标直接推导，无需常驻整张索引。
 class PixelStore
@@ -155,7 +281,7 @@ class JxlSource final : public ImageSource
     ImageInput file;
     std::mutex mutex;
     std::unique_ptr<PixelStore> pixels;
-    std::atomic_uint64_t peak{0}, disk{0};
+    std::atomic_uint64_t peak{0}, disk{0}, mapped{0};
 
     struct Output
     {
@@ -198,7 +324,8 @@ class JxlSource final : public ImageSource
 
     void process(PixelStore *store, const ImageRead &task)
     {
-        JxlMemory memory(std::max<size_t>(ImageRead{}.budget() * 4, 16 * hostMiB));
+        DecoderMemory memory(std::max<size_t>(ImageRead{}.budget() * 4, 16 * hostMiB),
+                             store && store->onDisk() ? info.bytes() : 0);
         auto manager = memory.manager();
         const auto workers = std::min(4u, std::thread::hardware_concurrency());
         const bool parallel = store && workers > 1 && info.bytes() >= 3 * hostMiB;
@@ -208,7 +335,7 @@ class JxlSource final : public ImageSource
         auto *d = decoder.get();
         const auto fail = [&]
         {
-            throw std::runtime_error(memory.exhausted() ? "JPEG XL decoder exceeded available working memory" :
+            throw std::runtime_error(memory.exhausted() ? "JPEG XL decoder exceeded available working memory or temporary disk space" :
                 "libjxl cannot decode this stream (damaged data or unsupported JPEG XL dimensions/features)");
         };
         if (!d || (runner && JxlDecoderSetParallelRunner(d, JxlThreadParallelRunner, runner.get()) != JXL_DEC_SUCCESS) ||
@@ -234,6 +361,7 @@ class JxlSource final : public ImageSource
             }
             const auto status = JxlDecoderProcessInput(d);
             peak = std::max(peak.load(), uint64_t(memory.peak()));
+            mapped = std::max(mapped.load(), memory.mappedBytes());
             if (out && out->error)
             {
                 std::rethrow_exception(out->error);
@@ -340,6 +468,7 @@ public:
 
     uint64_t diskBytes() const override { return disk.load(); }
     uint64_t decoderPeakBytes() const override { return peak.load(); }
+    uint64_t decoderMappedBytes() const override { return mapped.load(); }
 };
 } // namespace
 

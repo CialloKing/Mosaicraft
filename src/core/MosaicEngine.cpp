@@ -432,6 +432,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
             target = TargetImage(source, {geometry.width, geometry.height}, task);
             runtime.metric("inputDiskBytes", double(source->diskBytes()));
             runtime.metric("inputDecoderPeakBytes", double(source->decoderPeakBytes()));
+            runtime.metric("inputDecoderMappedBytes", double(source->decoderMappedBytes()));
         }
     }
     catch (const std::exception &error)
