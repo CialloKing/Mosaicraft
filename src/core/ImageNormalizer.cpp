@@ -1,4 +1,5 @@
 ﻿#include "ImageNormalizer.h"
+#include "ImageSource.h"
 #include "LibraryPng.h"
 #include "UnicodeIO.h"
 #include "RequestValidation.h"
@@ -54,32 +55,7 @@ std::string_view signedImageFormat(const std::vector<uint8_t>& bytes)
         return {};
     }
     const std::string_view header(reinterpret_cast<const char*>(bytes.data()), bytes.size());
-    const auto starts = [&](std::string_view signature)
-    {
-        return header.substr(0, signature.size()) == signature;
-    };
-    if (starts("\xff\xd8\xff"))
-    {
-        return ".jpg";
-    }
-    if (starts("\x89PNG\r\n\x1a\n"))
-    {
-        return ".png";
-    }
-    if (header.size() >= 12 && starts("RIFF") && header.substr(8, 4) == "WEBP")
-    {
-        return ".webp";
-    }
-    if (starts("BM"))
-    {
-        return ".bmp";
-    }
-    if (starts({"II\x2a\0", 4}) || starts({"MM\0\x2a", 4}) ||
-        starts({"II\x2b\0", 4}) || starts({"MM\0\x2b", 4}))
-    {
-        return ".tiff";
-    }
-    return {};
+    return mosaicraft::signedImageFormat(header);
 }
 
 std::vector<int> libraryWriteParams(const std::string& format, const LibraryEncodingOptions& encoding)

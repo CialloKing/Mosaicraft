@@ -21,6 +21,8 @@ add_library(mosaicraft_core SHARED
     ApiJson.cpp
     ApiMetadata.cpp
     ApiRequestParser.cpp
+    ImageSource.cpp
+    OpenCvImageSource.cpp
     ImageNormalizer.cpp
     SmartCropInference.cpp
     SmartCropSession.cpp
