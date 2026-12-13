@@ -12,26 +12,6 @@ namespace mosaicraft
 {
 namespace
 {
-struct SourceStamp
-{
-    uintmax_t bytes = 0;
-    std::filesystem::file_time_type modified{};
-    bool operator==(const SourceStamp &other) const { return bytes == other.bytes && modified == other.modified; }
-};
-
-SourceStamp stamp(const std::string &file)
-{
-    std::error_code error;
-    const auto path = u8path(file);
-    const auto bytes = std::filesystem::file_size(path, error);
-    if (error)
-    {
-        return {};
-    }
-    const auto modified = std::filesystem::last_write_time(path, error);
-    return error ? SourceStamp{} : SourceStamp{bytes, modified};
-}
-
 struct TargetFeatures
 {
     cv::Scalar lab;
@@ -43,14 +23,14 @@ struct TargetFeatures
 struct EvaluationCache
 {
     std::string key;
-    SourceStamp targetStamp;
+    FileStamp targetStamp;
     std::string libraryKey;
-    TargetImage target;
     std::vector<ImageRecord> records;
     std::unordered_map<int, int> index;
     LibraryFeatureStore::Reader::Session session;
 
-    TargetFeatures features(size_t position, int columns, cv::Size size, const MosaicEngine::Config &config) const
+    TargetFeatures features(const TargetImage &target, size_t position, int columns, cv::Size size,
+                            const MosaicEngine::Config &config) const
     {
         const cv::Rect region(static_cast<int>(position % columns) * config.tileW,
                              static_cast<int>(position / columns) * config.tileH, config.tileW, config.tileH);
@@ -96,32 +76,43 @@ struct EvaluationCache
 std::mutex evaluationMutex;
 std::unique_ptr<EvaluationCache> evaluation;
 
-ServiceResult prepareEvaluation(Database &database, const MosaicRequest &request, const MosaicSelection &selection)
+ServiceResult prepareEvaluation(Database &database, const MosaicRequest &request, const MosaicSelection &selection,
+                                TargetImage &target, RuntimeContext *runtime)
 {
-    const auto input = stamp(request.inputPath);
+    const auto input = fileStamp(request.inputPath);
     const auto libraryKey = database.assetKey();
-    if (evaluation && evaluation->key == selection.editKey && evaluation->targetStamp == input &&
-        evaluation->libraryKey == libraryKey)
+    // 全局评分缓存只留图库数据。像素由会话持有，关闭最后一个视口即可释放 JXL 临时文件。
+    const bool current = evaluation && evaluation->key == selection.editKey && evaluation->targetStamp == input &&
+                         evaluation->libraryKey == libraryKey;
+    const auto task = runtime ? imageRead(*runtime) : ImageRead{};
+    if (!current && previewPathVersion(request.inputPath, task) != selection.targetVersion)
+    {
+        return ServiceResult::failure(1, "target changed", "preview_stale");
+    }
+    if (selection.referencePixels)
+    {
+        target = *selection.referencePixels;
+    }
+    else
+    {
+        auto source = openImageSource(request.inputPath, task);
+        const auto size = source->metadata().size();
+        TargetGeometry geometry;
+        std::string error;
+        if (!resolveTargetGeometry(size.width, size.height, request.config, geometry, error) ||
+            geometry.columns != selection.columns || geometry.rows != selection.rows)
+        {
+            return ServiceResult::failure(1, "target grid changed", "preview_stale");
+        }
+        target = TargetImage(source, {geometry.width, geometry.height}, task);
+        target.pad({request.config.tileW * selection.columns, request.config.tileH * selection.rows});
+    }
+    if (current)
     {
         return ServiceResult::success();
     }
     evaluation.reset();
     auto cache = std::make_unique<EvaluationCache>();
-    if (previewPathVersion(request.inputPath) != selection.targetVersion)
-    {
-        return ServiceResult::failure(1, "target changed", "preview_stale");
-    }
-    auto source = openImageSource(request.inputPath);
-    const auto size = source->metadata().size();
-    TargetGeometry geometry;
-    std::string error;
-    if (!resolveTargetGeometry(size.width, size.height, request.config, geometry, error) ||
-        geometry.columns != selection.columns || geometry.rows != selection.rows)
-    {
-        return ServiceResult::failure(1, "target grid changed", "preview_stale");
-    }
-    cache->target = TargetImage(source, {geometry.width, geometry.height});
-    cache->target.pad({request.config.tileW * selection.columns, request.config.tileH * selection.rows});
     const bool includeUseCounts = request.config.usePenalty > 0;
     cache->records = database.allRecords(includeUseCounts);
     if (cache->records.empty() ||
@@ -157,7 +148,8 @@ try
     {
         return ServiceResult::failure(2, library.error(), library.errorCode(), "dbPath");
     }
-    if (auto status = prepareEvaluation(library, request, selection); !status.ok)
+    TargetImage target;
+    if (auto status = prepareEvaluation(library, request, selection, target, runtime); !status.ok)
     {
         return status;
     }
@@ -178,7 +170,7 @@ try
         PreviewTileScore result{probe.position, id, {}, {}, {}};
         if (id > 0 || explain)
         {
-            const auto features = evaluation->features(probe.position, selection.columns, size, config);
+            const auto features = evaluation->features(target, probe.position, selection.columns, size, config);
             if (auto selected = evaluation->score(reader, features, id, config))
             {
                 result.score = selected->score;
@@ -206,7 +198,7 @@ try
                 const cv::Rect rect(static_cast<int>(probe.position % selection.columns) * config.tileW,
                                     static_cast<int>(probe.position / selection.columns) * config.tileH,
                                     config.tileW, config.tileH);
-                cv::imencode(".png", evaluation->target(rect), result.targetPng, {cv::IMWRITE_PNG_COMPRESSION, 1});
+                cv::imencode(".png", target(rect), result.targetPng, {cv::IMWRITE_PNG_COMPRESSION, 1});
             }
         }
         scores.push_back(std::move(result));
@@ -244,7 +236,8 @@ try
     {
         return ServiceResult::failure(1, "comparison assets changed", "preview_stale");
     }
-    if (auto status = prepareEvaluation(library, request, a); !status.ok)
+    TargetImage target;
+    if (auto status = prepareEvaluation(library, request, a, target, runtime); !status.ok)
     {
         return status;
     }
@@ -289,7 +282,7 @@ try
         }
         if (idA > 0 && idB > 0)
         {
-            const auto features = evaluation->features(position, a.columns, featureSize, config);
+            const auto features = evaluation->features(target, position, a.columns, featureSize, config);
             const auto scoreA = evaluation->score(reader, features, idA, fixed);
             const auto scoreB = idA == idB ? scoreA : evaluation->score(reader, features, idB, fixed);
             if (scoreA && scoreB)

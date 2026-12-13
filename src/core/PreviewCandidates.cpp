@@ -104,14 +104,14 @@ bool prepareFeatures(const MosaicRequest &request, const MosaicSelection &select
         return true;
     }
 
-    TargetImage target = workspace.target;
+    TargetImage target = selection.referencePixels ? *selection.referencePixels : workspace.target;
     const auto &config = request.config;
+    if (workspace.target.empty() && previewPathVersion(request.inputPath) != selection.targetVersion)
+    {
+        return false;
+    }
     if (target.empty())
     {
-        if (previewPathVersion(request.inputPath) != selection.targetVersion)
-        {
-            return false;
-        }
         auto source = openImageSource(request.inputPath);
         const auto size = source->metadata().size();
         TargetGeometry geometry;

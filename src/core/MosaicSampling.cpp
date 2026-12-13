@@ -59,9 +59,16 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
     std::unique_ptr<TileCompositor> compositor;
     if (cfg.overlayStrength > 0)
     {
-        const auto task = runtime ? imageRead(*runtime) : ImageRead{};
-        target = TargetImage(openImageSource(request.inputPath, task), {plan.target.width, plan.target.height}, task);
-        target.pad({cfg.tileW * selection.columns, cfg.tileH * selection.rows});
+        if (selection.referencePixels)
+        {
+            target = *selection.referencePixels;
+        }
+        else
+        {
+            const auto task = runtime ? imageRead(*runtime) : ImageRead{};
+            target = TargetImage(openImageSource(request.inputPath, task), {plan.target.width, plan.target.height}, task);
+            target.pad({cfg.tileW * selection.columns, cfg.tileH * selection.rows});
+        }
         compositor = std::make_unique<TileCompositor>(target, selection.columns, selection.rows,
                                                      cv::Size(out.tileWidth, out.tileHeight));
     }
