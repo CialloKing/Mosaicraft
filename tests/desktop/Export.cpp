@@ -135,10 +135,18 @@ int DesktopSmokeWindow::exportImageFormats()
                          file.errorString().toUtf8().constData(), logOutput->toPlainText().toUtf8().constData());
             return 1;
         }
-        auto source = mosaicraft::openImageSource(path.toStdString());
-        auto input = PreviewImage::openImageSource(source);
-        const auto actual = nativePreviewTile(*input, result.resultSize);
-        const auto expected = displayPixels(std::make_shared<const cv::Mat>(source->readRegion({0, 0, 192, 160})));
+        // 使用正式文档切换撤销旧视口，避免主画布在离屏取样时抢回目标解码队列。
+        if (!require(openPath(path) && documents[activeDocument].targetPreview, "Qt opens exported target"))
+        {
+            return 1;
+        }
+        const auto input = documents[activeDocument].targetPreview;
+        ui->canvasViews->setUpdatesEnabled(false);
+        const auto actual = nativePreviewTile(*input, {192, 160});
+        ui->canvasViews->setUpdatesEnabled(true);
+        const auto expected = displayPixels(std::make_shared<const cv::Mat>(input->source->readRegion({0, 0, 192, 160})));
+        documents[activeDocument].dirty = false;
+        closeDocument(activeDocument);
         if (!require(actual == expected.convertToFormat(QImage::Format_RGB32), "Qt reopens exported pixels via viewport"))
         {
             return 1;
