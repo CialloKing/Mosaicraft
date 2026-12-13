@@ -1671,6 +1671,10 @@ QString MainWindow::libraryFailure(const mosaicraft::ServiceResult &result, cons
     {
         details.append(tr("图库数据库结构或特征与当前版本不兼容。若来自旧版，请在新目录重建图库。"));
     }
+    else if (code == "input_unreadable" && diagnostic.field == "inputDir")
+    {
+        details.append(tr("未找到可用的图片。请检查素材目录和读取权限。如果图片在子目录中，请开启「递归扫描子目录」。"));
+    }
     else if (code == "library_lock_access_denied")
     {
         details.append(tr("系统拒绝访问图库操作锁。请检查程序是否有权限在图库目录创建文件及读写锁文件。"));

@@ -558,6 +558,10 @@
         <translation>The database schema or features are incompatible with this version. For a library from an older version, rebuild it in a new folder.</translation>
     </message>
     <message>
+        <source>未找到可用的图片。请检查素材目录和读取权限。如果图片在子目录中，请开启「递归扫描子目录」。</source>
+        <translation>No usable images found. Check the source folder and read permissions. If your images are in subfolders, enable recursive scanning.</translation>
+    </message>
+    <message>
         <source>系统拒绝访问图库操作锁。请检查程序是否有权限在图库目录创建文件及读写锁文件。</source>
         <translation>Access to the library lock was denied. Check whether the app can create files in the library folder and read and write the lock file.</translation>
     </message>

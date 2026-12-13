@@ -425,6 +425,20 @@ int DesktopSmokeWindow::library()
         return 1;
     }
     refreshLibraryPage(managed.id);
+    auto emptySource = managed;
+    emptySource.source = root.filePath("empty-source");
+    const bool attempted = QDir().mkdir(emptySource.source) && waitForWork([&]
+    {
+        runLibraryTask("maintain-library", libraryBuildRequest(emptySource), tr("正在同步来源…"), emptySource);
+    });
+    const auto failure = libraryUi->libraryFeedback->text();
+    if (!require(attempted && activeLibrary() == firstLibrary && failure.contains("input_unreadable") &&
+                 failure.contains(QDir::toNativeSeparators(emptySource.source)) &&
+                 failure.contains(tr("未找到可用的图片。请检查素材目录和读取权限。如果图片在子目录中，请开启「递归扫描子目录」。")),
+                 "empty source keeps the active library and identifies the input folder"))
+    {
+        return 1;
+    }
     const auto badImage = QDir(source).filePath("bad.png");
     QFile damaged(badImage);
     if (!require(damaged.open(QIODevice::WriteOnly) && damaged.write("damaged") == 7, "corrupt input fixture"))
