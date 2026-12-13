@@ -799,6 +799,10 @@ ApiResponse referenceImage(const PreviewSnapshot &snapshot, const std::string &a
     const std::lock_guard lock(slots[std::hash<std::string>{}(asset) % slots.size()]);
     // 新视口只从已授权的工作图取像素。对大文件复用编辑器的大小和修改时间检查，
     // 避免每拖动一次都顺序扫描数 GiB。创建、导出及原文件响应仍核对完整字节指纹。
+    if (snapshot.canceled && *snapshot.canceled)
+    {
+        return previewImageNotFound();
+    }
     const bool quick = asset != "reference" && selection.targetStamp.first > 16 * hostMiB;
     const auto &path = snapshot.request.inputPath;
     if (quick ? fileStamp(path) != selection.targetStamp : previewPathVersion(path) != selection.targetVersion)
@@ -829,7 +833,16 @@ ApiResponse referenceImage(const PreviewSnapshot &snapshot, const std::string &a
     }
     try
     {
-        const auto pixels = image->readScaledRegion(region, output);
+        ImageRead task;
+        task.check = [&snapshot]
+        {
+            if (snapshot.canceled && *snapshot.canceled)
+            {
+                throw std::runtime_error("preview closed");
+            }
+        };
+        const auto pixels = image->readScaledRegion(region, output, task);
+        task.check();
         if (quick && fileStamp(path) != selection.targetStamp)
         {
             return previewConflict("target changed; refresh the preview");

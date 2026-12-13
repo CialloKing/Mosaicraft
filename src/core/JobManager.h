@@ -55,6 +55,7 @@ struct PreviewSnapshot
     ServiceResult result;
     ProgressSnapshot progress;
     std::shared_ptr<const MosaicSelection> selection;
+    std::shared_ptr<const std::atomic_bool> canceled;
     std::optional<FileSizeSample> fileSample;
     std::shared_ptr<const PreviewComparison> comparison;
     MosaicRequest request;
@@ -118,8 +119,19 @@ private:
     {
         PreviewSnapshot snapshot;
         std::shared_ptr<const MosaicSelection> source, compareRight;
-        std::shared_ptr<RuntimeContext> runtime = std::make_shared<RuntimeContext>(false);
         std::atomic_bool canceled{false};
+        std::unique_ptr<RuntimeContext> runtime;
+
+        PreviewJob()
+        {
+            resetRuntime();
+        }
+
+        void resetRuntime()
+        {
+            runtime = std::make_unique<RuntimeContext>(
+                false, RuntimeContext::StageHandler{}, RuntimeContext::ProgressHandler{}, &canceled);
+        }
         bool interrupted = false;
         std::chrono::steady_clock::time_point queuedAt, accessed;
     };

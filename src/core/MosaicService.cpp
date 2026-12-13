@@ -165,7 +165,7 @@ ServiceResult MosaicService::run(const MosaicRequest &request, RuntimeContext &r
 ServiceResult MosaicService::preview(const MosaicRequest &request, uint32_t seed, PreviewWorkspace &workspace,
                                      const std::atomic_bool &canceled, MosaicSelection &selection) const
 {
-    RuntimeContext runtime(false);
+    RuntimeContext runtime(false, {}, {}, &canceled);
     return preview(request, seed, workspace, canceled, selection, runtime);
 }
 

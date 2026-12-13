@@ -131,6 +131,8 @@ bool JobManager::getPreview(const std::string &id, PreviewSnapshot &out)
     }
     it->second->accessed = std::chrono::steady_clock::now();
     out = it->second->snapshot;
+    // 仅在交给请求的快照上保活取消标志，任务自身不持有指向自己的共享引用。
+    out.canceled = std::shared_ptr<const std::atomic_bool>(it->second, &it->second->canceled);
     const auto runtime = it->second->runtime->snapshot();
     out.progress = runtime.progress;
     // Completed operations retain their diagnostics, including sampling and comparison failures.
@@ -205,6 +207,7 @@ void JobManager::trimPreviews()
         }
         else if (job->accessed < cutoff)
         {
+            job->canceled = true;
             it = m_previews.erase(it);
         }
         else
@@ -219,6 +222,7 @@ void JobManager::trimPreviews()
     });
     for (size_t i = 4 - pinned; i < finished.size(); ++i)
     {
+        finished[i]->canceled = true;
         m_previews.erase(finished[i]->snapshot.id);
     }
 }
@@ -267,6 +271,8 @@ void JobManager::runPreview(const std::shared_ptr<PreviewJob> &job)
             // 用户仍在等待这份预览，正式任务结束后继续处理。
             job->interrupted = false;
             job->canceled = false;
+            // 被正式任务抢占时，旧的取消诊断不能污染恢复后的预览。
+            job->resetRuntime();
             job->snapshot.state = JobState::Queued;
             job->runtime->stage("queued");
             job->queuedAt = std::chrono::steady_clock::now();
