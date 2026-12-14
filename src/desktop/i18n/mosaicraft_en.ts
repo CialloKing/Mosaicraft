@@ -658,8 +658,8 @@
         <translation>Startup check for “%1”: %2</translation>
     </message>
     <message>
-        <source>所有工程的贴图缓存：%1 MiB / 自动预算 %2 MiB</source>
-        <translation>Tile cache across projects: %1 MiB / automatic budget %2 MiB</translation>
+        <source>所有工程的贴图缓存：%1 MiB / 当前预算 %2 MiB</source>
+        <translation>Tile cache across projects: %1 MiB / current budget %2 MiB</translation>
     </message>
     <message>
         <source>正在准备目标图…</source>
@@ -2086,6 +2086,10 @@ A local Qt Widgets workspace.</translation>
         <translation>Available Memory</translation>
     </message>
     <message>
+        <source>程序当前占用</source>
+        <translation>Application Memory in Use</translation>
+    </message>
+    <message>
         <source>图形处理器设置</source>
         <translation>Graphics Processor Settings</translation>
     </message>
@@ -2134,12 +2138,12 @@ A local Qt Widgets workspace.</translation>
         <translation>Applies to future previews, exports, and library builds.</translation>
     </message>
     <message>
-        <source>预览内存上限</source>
-        <translation>Preview Memory Limit</translation>
+        <source>程序内存上限</source>
+        <translation>Application Memory Limit</translation>
     </message>
     <message>
-        <source>上限按物理内存总量计算。内存不足时会自动缩减贴图缓存。</source>
-        <translation>Based on total physical memory. The tile cache shrinks when available memory runs low.</translation>
+        <source>所有工程和任务共享上限。手动设置按物理内存总量计算，自动模式按可用内存调整。</source>
+        <translation>All projects and tasks share this limit. Manual limits use total physical memory. Auto follows available memory.</translation>
     </message>
     <message>
         <source>替换已有输出前再次确认</source>

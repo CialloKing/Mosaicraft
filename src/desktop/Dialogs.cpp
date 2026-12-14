@@ -1,6 +1,7 @@
 #include "Dialogs.h"
 #include "DesktopTasks.h"
 #include "core/DesktopPreviewMemory.h"
+#include "core/TaskResources.h"
 #include "ui_SettingsDialog.h"
 
 #include <QCoreApplication>
@@ -11,6 +12,7 @@
 
 namespace
 {
+constexpr auto programMemoryPercentKey = "preferences/programMemoryPercent";
 constexpr auto previewMemoryPercentKey = "preferences/previewMemoryPercent";
 constexpr auto legacyPreviewMemoryPercentKey = "preferences/previewMemoryPercentLegacy";
 
@@ -127,7 +129,7 @@ bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const
     form.monitorLibrary->setChecked(settings.value("preferences/monitorLibrary", false).toBool());
     form.benchmarkAppend->setChecked(settings.value("preferences/benchmarkAppend", false).toBool());
     form.defaultThreads->setValue(settings.value("preferences/threads", 0).toInt());
-    form.previewMemoryPercent->setValue(previewMemoryPercent(settings));
+    form.programMemoryPercent->setValue(programMemoryPercent(settings));
     form.confirmOverwrite->setChecked(settings.value("preferences/confirmOverwrite", true).toBool());
     chooseData(form.interfaceLanguage, {"system", "zh_CN", "en"}, settings.value("language/locale", "zh_CN").toString());
     form.openLogWindow->setChecked(settings.value(openLogWindowSetting).toBool());
@@ -147,23 +149,25 @@ bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const
     uint64_t totalMemory = 0;
     const auto updateBudget = [&]
     {
-        const int percent = form.previewMemoryPercent->value();
-        const auto bytes = percent > 0 ? mosaicraft::desktopPreviewMemoryLimit(totalMemory, percent)
-            : mosaicraft::desktopPixelBudget(mosaicraft::PreviewPixels::Canvas, 0, 0);
-        form.memoryBudgetValue->setText(totalMemory ? memoryAmount(bytes) : QStringLiteral("—"));
+        const int percent = form.programMemoryPercent->value();
+        form.memoryBudgetValue->setText(totalMemory && percent > 0
+            ? memoryAmount(mosaicraft::desktopMemoryLimit(totalMemory, percent)) : QStringLiteral("—"));
     };
     const auto refreshMemory = [&]
     {
-        const auto available = mosaicraft::availableMemory(&totalMemory);
+        const auto memory = mosaicraft::systemMemorySample();
+        totalMemory = memory.total;
+        const auto resident = mosaicraft::processResidentBytes();
         form.totalMemoryValue->setText(totalMemory ? memoryAmount(totalMemory) : QStringLiteral("—"));
-        form.availableMemoryValue->setText(totalMemory ? memoryAmount(available) : QStringLiteral("—"));
+        form.availableMemoryValue->setText(totalMemory ? memoryAmount(memory.available) : QStringLiteral("—"));
+        form.programMemoryValue->setText(resident ? memoryAmount(resident) : QStringLiteral("—"));
         updateBudget();
     };
-    form.previewMemorySlider->setRange(form.previewMemoryPercent->minimum(), form.previewMemoryPercent->maximum());
-    form.previewMemorySlider->setValue(form.previewMemoryPercent->value());
-    QObject::connect(form.previewMemorySlider, &QSlider::valueChanged, form.previewMemoryPercent, &QSpinBox::setValue);
-    QObject::connect(form.previewMemoryPercent, &QSpinBox::valueChanged, form.previewMemorySlider, &QSlider::setValue);
-    QObject::connect(form.previewMemoryPercent, &QSpinBox::valueChanged, &dialog, updateBudget);
+    form.programMemorySlider->setRange(form.programMemoryPercent->minimum(), form.programMemoryPercent->maximum());
+    form.programMemorySlider->setValue(form.programMemoryPercent->value());
+    QObject::connect(form.programMemorySlider, &QSlider::valueChanged, form.programMemoryPercent, &QSpinBox::setValue);
+    QObject::connect(form.programMemoryPercent, &QSpinBox::valueChanged, form.programMemorySlider, &QSlider::setValue);
+    QObject::connect(form.programMemoryPercent, &QSpinBox::valueChanged, &dialog, updateBudget);
     QTimer memoryTimer;
     memoryTimer.setInterval(1000);
     QObject::connect(&memoryTimer, &QTimer::timeout, &dialog, refreshMemory);
@@ -230,19 +234,21 @@ bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const
     settings.setValue("preferences/monitorLibrary", form.monitorLibrary->isChecked());
     settings.setValue("preferences/benchmarkAppend", form.benchmarkAppend->isChecked());
     settings.setValue("preferences/threads", form.defaultThreads->value());
-    settings.setValue(previewMemoryPercentKey, form.previewMemoryPercent->value());
-    settings.setValue(legacyPreviewMemoryPercentKey, false);
+    settings.setValue(programMemoryPercentKey, form.programMemoryPercent->value());
+    settings.remove(previewMemoryPercentKey);
+    settings.remove(legacyPreviewMemoryPercentKey);
     settings.setValue("preferences/confirmOverwrite", form.confirmOverwrite->isChecked());
     settings.setValue("language/locale", form.interfaceLanguage->currentData().toString());
     settings.setValue(openLogWindowSetting, form.openLogWindow->isChecked());
     return true;
 }
 
-int previewMemoryPercent(const QSettings &settings)
+int programMemoryPercent(const QSettings &settings)
 {
     bool valid = false;
-    const int percent = settings.value(previewMemoryPercentKey).toInt(&valid);
-    if (percent == 65 && settings.value(legacyPreviewMemoryPercentKey, true).toBool())
+    const bool migrating = !settings.contains(programMemoryPercentKey);
+    const int percent = settings.value(migrating ? previewMemoryPercentKey : programMemoryPercentKey).toInt(&valid);
+    if (migrating && percent == 65 && settings.value(legacyPreviewMemoryPercentKey, true).toBool())
     {
         // 旧版打开设置后也会保存默认值，无法与手动输入的 65% 区分。
         return mosaicraft::defaultEditorMemoryPercent;

@@ -909,7 +909,7 @@ void MainWindow::restoreEdits(int direction, bool clearAll)
         input.edits.push_back({size_t(edit["position"].toInteger(-1)), edit["imageId"].toInt(-1),
                                edit["version"].toString().toStdString()});
     }
-    startEditorTask("restore", [input = std::move(input), memory = previewMemoryPercent(settings)](auto &session, auto &runtime) mutable
+    startEditorTask("restore", [input = std::move(input), memory = programMemoryPercent(settings)](auto &session, auto &runtime) mutable
     {
         return session.applyEdits(std::move(input), runtime, memory);
     }, doc.previewRequest, {}, std::move(nextEdits), direction);
@@ -924,7 +924,7 @@ void MainWindow::replaceTile(QListWidgetItem *item)
     const auto version = item->data(AssetVersion).toString();
     if (document.selectedTile < 0 || id == currentCandidate || version.isEmpty()) return;
     const mosaicraft::EditorEdit edit{size_t(document.selectedTile), id, version.toStdString()};
-    const int memoryPercent = previewMemoryPercent(settings);
+    const int memoryPercent = programMemoryPercent(settings);
     startEditorTask("replace", [edit, memoryPercent](auto &session, auto &runtime)
     {
         return session.replace(edit, runtime, memoryPercent);
@@ -979,7 +979,7 @@ void MainWindow::generatePreview()
                                edit["version"].toString().toStdString()});
     }
     const auto request = input.mosaic;
-    const int memoryPercent = previewMemoryPercent(settings);
+    const int memoryPercent = programMemoryPercent(settings);
     startEditorTask("preview", [input = std::move(input), memoryPercent](auto &session, auto &runtime) mutable
     {
         return session.preview(std::move(input), runtime, memoryPercent);
@@ -1044,7 +1044,7 @@ void MainWindow::refreshPreviewMemory()
         ui->canvasInfo->setToolTip({});
         return;
     }
-    const auto percent = previewMemoryPercent(settings);
+    const auto percent = programMemoryPercent(settings);
     const auto sample = mosaicraft::desktopMemorySample();
     const uint64_t allowance = mosaicraft::desktopPixelBudget(mosaicraft::PreviewPixels::Canvas, percent,
         sample, cachedKiB * 1024 + referenceBytes);
@@ -1099,7 +1099,7 @@ void MainWindow::distributePreviewMemory(qsizetype budget)
         remaining -= active->setCacheLimitKiB(remaining);
         retained += active->cachedKiB();
     }
-    ui->canvasInfo->setToolTip(tr("所有工程的贴图缓存：%1 MiB / 自动预算 %2 MiB")
+    ui->canvasInfo->setToolTip(tr("所有工程的贴图缓存：%1 MiB / 当前预算 %2 MiB")
         .arg(QLocale().toString(retained / 1024.0, 'f', 1))
         .arg(QLocale().toString((budget - remaining) / 1024.0, 'f', 1)));
 }

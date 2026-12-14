@@ -1,5 +1,6 @@
 #include "DesktopSmokeWindow.h"
 #include "Dialogs.h"
+#include "core/DesktopPreviewMemory.h"
 #include "LibraryLocation.h"
 #include "ui_MainWindow.h"
 
@@ -236,8 +237,8 @@ int DesktopSmokeWindow::workspace()
                     const auto backend = dialog->findChild<QComboBox *>("defaultBackend");
                     const auto useGpu = dialog->findChild<QCheckBox *>("useGpu");
                     const auto detectedGpu = dialog->findChild<QLabel *>("detectedGpuValue");
-                    const auto memory = dialog->findChild<QSpinBox *>("previewMemoryPercent");
-                    const auto slider = dialog->findChild<QSlider *>("previewMemorySlider");
+                    const auto memory = dialog->findChild<QSpinBox *>("programMemoryPercent");
+                    const auto slider = dialog->findChild<QSlider *>("programMemorySlider");
                     const auto budget = dialog->findChild<QLabel *>("memoryBudgetValue");
                     correctPage = correctPage && device && backend && useGpu && detectedGpu && !device->isEditable() &&
                                   !useGpu->isChecked() && !backend->isEnabled() &&
@@ -281,7 +282,7 @@ int DesktopSmokeWindow::workspace()
                 if (index == 3)
                 {
                     const auto option = dialog->findChild<QCheckBox *>("openLogWindow");
-                    const auto memory = dialog->findChild<QSpinBox *>("previewMemoryPercent");
+                    const auto memory = dialog->findChild<QSpinBox *>("programMemoryPercent");
                     correctPage = correctPage && option && !option->isChecked() && memory && memory->value() == 37;
                     if (option)
                     {
@@ -301,7 +302,11 @@ int DesktopSmokeWindow::workspace()
     }
     settings.sync();
     const QSettings savedSettings(settings.fileName(), settings.format());
-    if (!require(previewMemoryPercent(savedSettings) == 37 && savedSettings.value("preferences/backend").toString() == "cpu" &&
+    const auto memory = mosaicraft::desktopMemorySample();
+    if (!require(programMemoryPercent(savedSettings) == 37 &&
+                 memory.programLimit == mosaicraft::desktopMemoryLimit(memory.total, 37) &&
+                 mosaicraft::hostMemoryReserve(memory.total) == 0 &&
+                 savedSettings.value("preferences/backend").toString() == "cpu" &&
                  savedSettings.value("preferences/device").toString().isEmpty(),
                  "performance preferences survive reloading settings") ||
         !require(logWindow->isWindow() && logWindow->isVisible() && !logWindow->isModal() && logOutput->isReadOnly() &&

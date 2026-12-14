@@ -490,7 +490,7 @@ void MainWindow::runJob(Job type, const QString &destination)
         const auto viewport = ui->editorImageView->viewport();
         const auto viewportPixels = viewport->size() * viewport->devicePixelRatioF();
         const cv::Size pixels{viewportPixels.width(), viewportPixels.height()};
-        const auto memoryPercent = previewMemoryPercent(settings);
+        const auto memoryPercent = programMemoryPercent(settings);
         work = [request = std::move(request), zip, type, memoryPercent, pixels](auto &, auto &runtime)
             -> DesktopTaskResult
         {

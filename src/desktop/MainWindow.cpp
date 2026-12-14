@@ -1,5 +1,6 @@
 #include "MainWindow.h"
 #include "core/ApiJson.h"
+#include "core/DesktopPreviewMemory.h"
 #include "core/ApiRequestParser.h"
 #include "LibraryLocation.h"
 #include "Dialogs.h"
@@ -63,6 +64,14 @@ bool isImage(const QFileInfo &file)
         !mosaicraft::imageFileFormat(file.absoluteFilePath().toStdString()).empty());
 }
 
+void applyProgramMemoryLimit(const QSettings &settings)
+{
+    if (!mosaicraft::setDesktopMemoryPercent(programMemoryPercent(settings)))
+    {
+        qWarning("Could not update the Windows working set limit. The application memory budget is still active.");
+    }
+}
+
 QString nativePath(const QString &path)
 {
     return QDir::toNativeSeparators(path);
@@ -103,6 +112,7 @@ MainWindow::MainWindow(QSettings &settings, QWidget *parent)
       network(new QNetworkAccessManager(this)),
       tasks(*this, QFileInfo(settings.fileName()).dir().filePath("desktop-task-history.sqlite3"))
 {
+    applyProgramMemoryLimit(settings);
     ui->setupUi(this);
     ui->brandMark->setPixmap(windowIcon().pixmap(ui->brandMark->size(), ui->brandMark->devicePixelRatioF()));
     setAcceptDrops(true);
@@ -147,6 +157,7 @@ void MainWindow::setupMenu()
     const auto openSettings = [this](SettingsPage page) {
         if (editSettings(this, settings, page, deviceProbe()))
         {
+            applyProgramMemoryLimit(settings);
             updateRecentMenu();
             refreshPreviewMemory();
             updateEditorControls();

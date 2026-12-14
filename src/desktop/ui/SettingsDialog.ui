@@ -21,10 +21,10 @@ QWidget#librarySettingsContent QComboBox, QWidget#librarySettingsContent QSpinBo
 QComboBox QAbstractItemView { background: #303030; selection-background-color: #606060; }
 QGroupBox { background: #363636; border: 1px solid #4a4a4a; border-radius: 5px; margin-top: 13px; padding: 9px; }
 QGroupBox::title { subcontrol-origin: margin; left: 9px; padding: 0 5px; color: #d6d6d6; font-weight: bold; }
-QSlider#previewMemorySlider::groove:horizontal { height: 8px; border-radius: 4px; background: #242424; }
-QSlider#previewMemorySlider::sub-page:horizontal { border-radius: 4px; background: #6198e2; }
-QSlider#previewMemorySlider::handle:horizontal { width: 14px; margin: -5px 0; border-radius: 4px; border: 1px solid #777; background: #dedede; }
-QSlider#previewMemorySlider::handle:horizontal:focus, QSlider#previewMemorySlider::handle:horizontal:hover { border-color: #6198e2; background: #fff; }
+QSlider#programMemorySlider::groove:horizontal { height: 8px; border-radius: 4px; background: #242424; }
+QSlider#programMemorySlider::sub-page:horizontal { border-radius: 4px; background: #6198e2; }
+QSlider#programMemorySlider::handle:horizontal { width: 14px; margin: -5px 0; border-radius: 4px; border: 1px solid #777; background: #dedede; }
+QSlider#programMemorySlider::handle:horizontal:focus, QSlider#programMemorySlider::handle:horizontal:hover { border-color: #6198e2; background: #fff; }
 QWidget#performancePage QComboBox:disabled { color: #929292; border-color: #484848; }
 QPushButton { background: #383838; border: 1px solid #535353; border-radius: 4px; padding: 6px 12px; }
 QPushButton:hover { background: #484848; }
@@ -74,13 +74,15 @@ QPushButton:default { background: #575757; border-color: #727272; }
                 <item row="0" column="1"><widget class="QLabel" name="totalMemoryValue"><property name="alignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property><property name="metricValue" stdset="0"><bool>true</bool></property></widget></item>
                 <item row="1" column="0"><widget class="QLabel" name="availableMemoryLabel"><property name="text"><string>当前可用内存</string></property></widget></item>
                 <item row="1" column="1"><widget class="QLabel" name="availableMemoryValue"><property name="alignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property><property name="metricValue" stdset="0"><bool>true</bool></property></widget></item>
+                <item row="2" column="0"><widget class="QLabel" name="residentMemoryLabel"><property name="text"><string>程序当前占用</string></property></widget></item>
+                <item row="2" column="1"><widget class="QLabel" name="programMemoryValue"><property name="alignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property><property name="metricValue" stdset="0"><bool>true</bool></property></widget></item>
                </layout>
               </item>
               <item>
                <layout class="QHBoxLayout" name="memoryBudgetRow">
-                <item><widget class="QLabel" name="previewMemoryLabel"><property name="text"><string>预览内存上限</string></property><property name="buddy"><cstring>previewMemoryPercent</cstring></property></widget></item>
+                <item><widget class="QLabel" name="programMemoryLabel"><property name="text"><string>程序内存上限</string></property><property name="buddy"><cstring>programMemoryPercent</cstring></property></widget></item>
                 <item>
-                 <widget class="QSpinBox" name="previewMemoryPercent">
+                 <widget class="QSpinBox" name="programMemoryPercent">
                   <property name="minimum"><number>0</number></property>
                   <property name="maximum"><number>100</number></property>
                   <property name="specialValueText"><string>自动</string></property>
@@ -97,13 +99,13 @@ QPushButton:default { background: #575757; border-color: #727272; }
                </layout>
               </item>
               <item>
-               <widget class="QSlider" name="previewMemorySlider">
+               <widget class="QSlider" name="programMemorySlider">
                 <property name="minimumSize"><size><width>0</width><height>22</height></size></property>
                 <property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property>
-                <property name="accessibleName"><string>预览内存上限</string></property>
+                <property name="accessibleName"><string>程序内存上限</string></property>
                </widget>
               </item>
-              <item><widget class="QLabel" name="previewMemoryHint"><property name="text"><string>上限按物理内存总量计算。内存不足时会自动缩减贴图缓存。</string></property><property name="wordWrap"><bool>true</bool></property><property name="muted" stdset="0"><bool>true</bool></property></widget></item>
+              <item><widget class="QLabel" name="programMemoryHint"><property name="text"><string>所有工程和任务共享上限。手动设置按物理内存总量计算，自动模式按可用内存调整。</string></property><property name="wordWrap"><bool>true</bool></property><property name="muted" stdset="0"><bool>true</bool></property></widget></item>
              </layout>
             </widget>
            </item>

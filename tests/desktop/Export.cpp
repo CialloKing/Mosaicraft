@@ -450,7 +450,7 @@ int DesktopSmokeWindow::exportProject()
     // The portable-project tests cover damaged bytes. Check cleanup of the desktop preview snapshot here.
     auto request = buildProjectRequest(documents[activeDocument], directory.path(), true);
     mosaicraft::RuntimeContext runtime(false);
-    const auto failed = mosaicraft::ProjectService().preview(request, runtime, previewMemoryPercent(settings), {320, 240});
+    const auto failed = mosaicraft::ProjectService().preview(request, runtime, programMemoryPercent(settings), {320, 240});
     if (!require(!failed.status.ok && !QFileInfo::exists(directory.filePath("materials.bin")) &&
                  QFile::rename(missingPath, materialPath), "failed import removes its snapshot"))
     {
