@@ -187,6 +187,14 @@ int DesktopSmokeWindow::exportProject()
         qWarning().noquote() << logOutput->toPlainText();
         return 1;
     }
+    ui->toggleInspectorButton->click();
+    selectTile(right, right->mapFromScene(QPointF(36, 16)));
+    ui->toggleInspectorButton->click();
+    if (!require(ui->candidatesTab->isVisible() && documents[activeDocument].selectedTile == 0 &&
+                 ui->candidateList->count() == 2, "hidden candidates ignore clicks and retain selection"))
+    {
+        return 1;
+    }
     const int oldId = currentCandidate;
     auto replacement = ui->candidateList->item(ui->candidateList->currentRow() == 0 ? 1 : 0);
     const int replacementId = replacement->data(Qt::UserRole).toInt();

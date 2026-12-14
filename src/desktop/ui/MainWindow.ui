@@ -46,6 +46,7 @@ QFrame#modeRail QToolButton:checked { background: #484848; }
 QFrame#modeRail QToolButton:checked:hover:enabled, QFrame#modeRail QToolButton:checked:focus:enabled { background: #525252; }
 QFrame#modeRail QToolButton:checked:disabled { background: #373737; }
 QToolButton#newTabButton { padding: 3px; min-width: 24px; max-width: 28px; }
+QToolButton#toggleInspectorButton { padding: 3px 7px; }
 QWidget#captionControls QToolButton { font: 10px "Segoe MDL2 Assets"; background: transparent; border: 0; border-radius: 0; padding: 0; }
 QWidget#captionControls QToolButton:hover { background: #464646; }
 QWidget#captionControls QToolButton#captionClose:hover { background: #c42b1c; }
@@ -133,9 +134,16 @@ QProgressBar::chunk { background: #a0a0a0; }
             <property name="spacing"><number>6</number></property>
             <property name="leftMargin"><number>6</number></property><property name="topMargin"><number>6</number></property><property name="rightMargin"><number>6</number></property><property name="bottomMargin"><number>6</number></property>
             <item>
-             <layout class="QHBoxLayout" name="tabsRow" stretch="1,0">
+             <layout class="QHBoxLayout" name="tabsRow" stretch="1,0,0">
               <item><widget class="QTabBar" name="projectTabs"><property name="drawBase"><bool>false</bool></property><property name="expanding"><bool>false</bool></property><property name="tabsClosable"><bool>true</bool></property><property name="elideMode"><enum>Qt::TextElideMode::ElideMiddle</enum></property></widget></item>
               <item><widget class="QToolButton" name="newTabButton"><property name="text"><string notr="true">+</string></property><property name="toolTip"><string>新建工程</string></property><property name="accessibleName"><string>新建工程</string></property></widget></item>
+              <item>
+               <widget class="QToolButton" name="toggleInspectorButton">
+                <property name="text"><string>收起面板</string></property>
+                <property name="arrowType"><enum>Qt::ArrowType::RightArrow</enum></property>
+                <property name="toolButtonStyle"><enum>Qt::ToolButtonStyle::ToolButtonTextBesideIcon</enum></property>
+               </widget>
+              </item>
              </layout>
             </item>
             <item>

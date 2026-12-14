@@ -337,8 +337,28 @@ int DesktopSmokeWindow::preview()
     {
         return 1;
     }
+    auto sizes = ui->editorSplitter->sizes();
+    sizes[1] += 60;
+    ui->editorSplitter->setSizes(sizes);
     ui->compareModeButton->click();
     QApplication::processEvents();
+    const auto panelWidth = ui->inspectorTabs->width();
+    const auto compareFit = zoom;
+    const auto togglePanel = [this]
+    {
+        ui->toggleInspectorButton->click();
+        // 分栏先重新布局，视口收到 Resize 后才会排队更新缩放与中心点。
+        QApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+        QApplication::processEvents();
+    };
+    togglePanel();
+    if (!require(ui->inspectorTabs->isHidden() && ui->toggleInspectorButton->isVisible() &&
+                 ui->editorCanvasPanel->width() == ui->editorSplitter->width() && fitView && zoom > compareFit,
+                 "hiding the inspector refits the full-width comparison") ||
+        !require(capture("06-compare-wide", this), "full-width comparison capture"))
+    {
+        return 1;
+    }
     auto right = ui->compareImageView;
     const QPoint wheelPoint = right->viewport()->rect().center() + QPoint(20, 12);
     QWheelEvent wheel(wheelPoint, right->viewport()->mapToGlobal(wheelPoint), {}, {0, 120}, Qt::NoButton,
@@ -365,6 +385,15 @@ int DesktopSmokeWindow::preview()
     QApplication::sendEvent(left->viewport(), &move);
     QApplication::sendEvent(left->viewport(), &release);
     if (!require(canvasCenter != originalCenter && centersAlign(), "synchronized compare pan"))
+    {
+        return 1;
+    }
+    const auto pannedCenter = canvasCenter;
+    const auto manualZoom = zoom;
+    togglePanel();
+    if (!require(ui->inspectorTabs->isVisible() && ui->inspectorTabs->width() == panelWidth &&
+                 !fitView && zoom == manualZoom && canvasCenter == pannedCenter && centersAlign(),
+                 "restoring the inspector preserves its width and manual comparison view"))
     {
         return 1;
     }

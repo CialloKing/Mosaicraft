@@ -245,6 +245,19 @@ void MainWindow::setupEditor()
     connect(ui->projectTabs, &QTabBar::currentChanged, this, &MainWindow::showDocument);
     connect(ui->projectTabs, &QTabBar::tabCloseRequested, this, &MainWindow::closeDocument);
     connect(ui->newTabButton, &QToolButton::clicked, this, &MainWindow::newDocument);
+    connect(ui->toggleInspectorButton, &QToolButton::clicked, this, [this]
+    {
+        // 只隐藏分栏，让 QSplitter 保留用户拖出的宽度，画布沿用原有的缩放和定位逻辑。
+        const bool expand = ui->inspectorTabs->isHidden();
+        ui->inspectorTabs->setVisible(expand);
+        ui->toggleInspectorButton->setText(expand ? tr("收起面板") : tr("展开面板"));
+        ui->toggleInspectorButton->setArrowType(expand ? Qt::RightArrow : Qt::LeftArrow);
+        if (ui->inspectorTabs->currentWidget() == ui->candidatesTab && activeDocument >= 0 &&
+            documents[activeDocument].selectedTile >= 0)
+        {
+            refreshCanvas(true);
+        }
+    });
     connect(ui->generatePreviewButton, &QPushButton::clicked, this, &MainWindow::generatePreview);
     connect(ui->targetScale, &QToolButton::clicked, this, [this]
     {
@@ -593,7 +606,7 @@ void MainWindow::refreshCanvas(bool preserveView)
                 missingLayer->isChecked()));
         }
     }
-    if (mode != ViewMode::Target && ui->inspectorTabs->currentWidget() == ui->candidatesTab &&
+    if (mode != ViewMode::Target && ui->candidatesTab->isVisibleTo(ui->editPage) &&
         document->selectedTile >= 0 && previewCurrent())
     {
         const auto grid = document->previewGrid;
@@ -749,7 +762,10 @@ bool MainWindow::handleCanvasEvent(QObject *object, QEvent *event)
 
 void MainWindow::selectTile(QGraphicsView *view, const QPoint &point)
 {
-    if (busy() || !previewCurrent() || ui->inspectorTabs->currentWidget() != ui->candidatesTab) return;
+    if (busy() || !ui->candidatesTab->isVisibleTo(ui->editPage) || !previewCurrent())
+    {
+        return;
+    }
     auto &document = documents[activeDocument];
     if (document.view == ViewMode::Target || (document.view == ViewMode::Compare && view != ui->compareImageView)) return;
     const auto pixel = view->mapToScene(point);

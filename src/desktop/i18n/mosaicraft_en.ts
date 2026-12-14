@@ -726,6 +726,14 @@
         <translation>New Project</translation>
     </message>
     <message>
+        <source>收起面板</source>
+        <translation>Hide Panel</translation>
+    </message>
+    <message>
+        <source>展开面板</source>
+        <translation>Show Panel</translation>
+    </message>
+    <message>
         <source>目标</source>
         <translation>Target</translation>
     </message>
