@@ -126,15 +126,26 @@ struct Decoder
         auto *d = decoder.get();
         auto *image = d->image;
         bmff::require(image->width == unsigned(expected.width) && image->height == unsigned(expected.height));
-        const uint64_t bytes = uint64_t(expected.width) * expected.height;
+        const uint64_t pixels = uint64_t(expected.width) * expected.height;
         HostAllocation allocation;
-        const auto working = bytes * ((image->depth > 8 ? 15 : 10) + (d->alphaPresent ? 6 : 0));
-        if (bytes > hostMiB && !allocation.grow(working) && working > ImageRead{}.budget() * 4)
+        const auto working = pixels * ((image->depth > 8 ? 15 : 10) + (d->alphaPresent ? 6 : 0));
+        if (pixels > hostMiB && !allocation.grow(working) && working > ImageRead{}.budget() * 4)
         {
             throw std::runtime_error("insufficient available memory for an individual AVIF item");
         }
-        // 小图优先让外层并行。libavif 在取首帧时才把线程数交给 AV1 解码器。
-        d->maxThreads = int(cpu.expand(cpuWorkers(1 + (bytes - 1) / (128 * 1024), requested)));
+        // AOM 开启行并行时会额外保留整帧中间数据，并非每线程只多一条带。
+        // 预留不足时沿用解码器的串行路径，不能为了并行把原本能读的图变成内存错误。
+        const auto desired = cpuWorkers(1 + (pixels - 1) / (128 * 1024), requested);
+        const auto scratch = pixels * 64 * (d->alphaPresent ? 2 : 1);
+        HostAllocation parallel;
+        if (desired > 1 && scratch <= hostBufferBudget(2) && parallel.grow(scratch))
+        {
+            d->maxThreads = int(cpu.expand(desired));
+            if (d->maxThreads == 1)
+            {
+                parallel.release();
+            }
+        }
         check(avifDecoderNextImage(d), d);
         image = d->image;
         bmff::require(image->width == unsigned(expected.width) && image->height == unsigned(expected.height));

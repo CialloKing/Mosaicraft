@@ -292,6 +292,7 @@ class JxlSource final : public ImageSource
         const ImageRead &task;
         const ImageMetadata &info;
         void *runner;
+        unsigned workers;
         std::mutex lock;
         uint64_t completed = 0;
         std::exception_ptr error;
@@ -316,7 +317,7 @@ class JxlSource final : public ImageSource
                     out.error = std::current_exception();
                     return JXL_PARALLEL_RET_RUNNER_ERROR;
                 }
-                const auto next = begin + std::min<uint32_t>(end - begin, 64);
+                const auto next = begin + std::min<uint32_t>(end - begin, std::max(64u, out.workers));
                 const auto status = JxlThreadParallelRunner(out.runner, opaque, init, func, begin, next);
                 if (status != JXL_PARALLEL_RET_SUCCESS || out.error)
                 {
@@ -376,7 +377,7 @@ class JxlSource final : public ImageSource
         std::unique_ptr<Output> out;
         if (store)
         {
-            out.reset(new Output{*store, task, info, runner.get()});
+            out.reset(new Output{*store, task, info, runner.get(), workers});
             task.update("jxl_pixels", 0, info.width * info.height);
         }
         std::unique_ptr<JxlDecoder, decltype(&JxlDecoderDestroy)> decoder(JxlDecoderCreate(&manager), JxlDecoderDestroy);

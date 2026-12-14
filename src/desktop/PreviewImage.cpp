@@ -293,7 +293,7 @@ private:
             {
                 // 总览由图像源在真正解码时领取配额；外层重复领取会把内部并行降为串行。
                 std::optional<mosaicraft::CpuActivity> cpu;
-                if (!source || key)
+                if (share == 1)
                 {
                     cpu.emplace();
                 }
