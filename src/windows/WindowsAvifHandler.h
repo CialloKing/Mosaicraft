@@ -1,6 +1,7 @@
 #pragma once
 
 #include <windows.h>
+#include <objbase.h>
 
 namespace avifHandler
 {
@@ -36,11 +37,26 @@ inline State state(HKEY handlers)
     {
         return State::Unreadable;
     }
-    if (current == ERROR_SUCCESS)
+    if (current == ERROR_SUCCESS && saved == ERROR_SUCCESS)
     {
-        return saved == ERROR_SUCCESS ? State::Conflict : State::Enabled;
+        return State::Conflict;
     }
-    return saved == ERROR_SUCCESS ? State::Disabled : State::Missing;
+    if (current == ERROR_FILE_NOT_FOUND && saved == ERROR_FILE_NOT_FOUND)
+    {
+        return State::Missing;
+    }
+
+    // 空键或损坏的备份不代表可用的属性处理器。默认值必须是处理器的 CLSID。
+    const auto name = current == ERROR_SUCCESS ? active : backup;
+    wchar_t value[39];
+    DWORD bytes = sizeof(value);
+    IID id;
+    if (RegGetValueW(handlers, name, nullptr, RRF_RT_REG_SZ, nullptr, value, &bytes) != ERROR_SUCCESS ||
+        FAILED(IIDFromString(value, &id)) || IsEqualGUID(id, GUID_NULL))
+    {
+        return State::Unreadable;
+    }
+    return current == ERROR_SUCCESS ? State::Enabled : State::Disabled;
 }
 
 inline LSTATUS setDisabled(HKEY handlers, bool disable)

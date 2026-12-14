@@ -30,9 +30,23 @@ function Get-AvifHandlerState {
         $active = $names -contains '.avif'
         $backup = $names -contains 'Mosaicraft.Disabled.avif'
         if ($active -and $backup) { return 'Conflict' }
+        if (!$active -and !$backup) { return 'Missing' }
+
+        # 和 Qt 一样，只把含有效 CLSID 的默认值视为可用的注册项或备份。
+        $name = if ($active) { '.avif' } else { 'Mosaicraft.Disabled.avif' }
+        $key = $handlers.OpenSubKey($name)
+        try {
+            $id = [guid]::Empty
+            if (!$key -or ![guid]::TryParseExact($key.GetValue(''), 'B', [ref]$id) -or
+                $id -eq [guid]::Empty -or $key.GetValueKind('') -ne 'String') {
+                throw '无法确认 AVIF 属性处理器注册项或备份的有效性。'
+            }
+        }
+        finally {
+            if ($key) { $key.Dispose() }
+        }
         if ($active) { return 'Enabled' }
-        if ($backup) { return 'Disabled' }
-        return 'Missing'
+        return 'Disabled'
     }
     finally {
         if ($handlers) { $handlers.Dispose() }

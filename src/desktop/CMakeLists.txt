@@ -94,7 +94,7 @@ if(WIN32)
     target_sources(MosaicraftDesktopLogic PRIVATE WindowsFirstFrame.cpp WindowsTitleBar.cpp
         WindowsProjectAssociation.cpp WindowsPortableSettings.cpp WindowsAvifSettings.cpp)
     target_sources(MosaicraftDesktop PRIVATE "${icon_rc}")
-    target_link_libraries(MosaicraftDesktopLogic PUBLIC user32 shell32 dwmapi gdi32 advapi32)
+    target_link_libraries(MosaicraftDesktopLogic PUBLIC user32 shell32 dwmapi gdi32 advapi32 ole32 uuid)
     add_dependencies(MosaicraftDesktop MosaicraftAvifHandler)
 elseif(APPLE)
     set(bundle_icon "${mosaicraft_icon_dir}/mosaicraft-icon.icns")

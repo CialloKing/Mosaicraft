@@ -39,14 +39,17 @@ int DesktopSmokeWindow::workspace()
             return 1;
         }
         using avifHandler::State;
-        const DWORD original = 42;
-        DWORD value = 0, bytes = sizeof(value);
+        const wchar_t original[] = L"{12345678-1234-4321-ABCD-0123456789AB}";
+        wchar_t value[39];
+        DWORD bytes = sizeof(value);
         const bool roundTrip = avifHandler::state(hive) == State::Missing &&
-            RegSetKeyValueW(hive, avifHandler::active, nullptr, REG_DWORD, &original, sizeof(original)) == ERROR_SUCCESS &&
+            RegSetKeyValueW(hive, avifHandler::active, nullptr, REG_SZ, L"", sizeof(wchar_t)) == ERROR_SUCCESS &&
+            avifHandler::state(hive) == State::Unreadable &&
+            RegSetKeyValueW(hive, avifHandler::active, nullptr, REG_SZ, original, sizeof(original)) == ERROR_SUCCESS &&
             avifHandler::state(hive) == State::Enabled && avifHandler::setDisabled(hive, true) == ERROR_SUCCESS &&
             avifHandler::state(hive) == State::Disabled && avifHandler::setDisabled(hive, false) == ERROR_SUCCESS &&
-            RegGetValueW(hive, avifHandler::active, nullptr, RRF_RT_REG_DWORD, nullptr, &value, &bytes) == ERROR_SUCCESS &&
-            value == original && RegSetKeyValueW(hive, avifHandler::backup, nullptr, REG_DWORD, &value, bytes) == ERROR_SUCCESS &&
+            RegGetValueW(hive, avifHandler::active, nullptr, RRF_RT_REG_SZ, nullptr, value, &bytes) == ERROR_SUCCESS &&
+            wcscmp(value, original) == 0 && RegSetKeyValueW(hive, avifHandler::backup, nullptr, REG_SZ, value, bytes) == ERROR_SUCCESS &&
             avifHandler::state(hive) == State::Conflict && avifHandler::setDisabled(hive, true) != ERROR_SUCCESS &&
             avifHandler::setDisabled(hive, false) != ERROR_SUCCESS;
         RegCloseKey(hive);
