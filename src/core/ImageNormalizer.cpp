@@ -1,5 +1,5 @@
 ﻿#include "ImageNormalizer.h"
-#include "ImageSource.h"
+#include "ImageFile.h"
 #include "LibraryPng.h"
 #include "UnicodeIO.h"
 #include "RequestValidation.h"
@@ -48,16 +48,6 @@ std::string imageFormat(const std::string& path)
     return extension;
 }
 
-std::string_view signedImageFormat(const std::vector<uint8_t>& bytes)
-{
-    if (bytes.empty())
-    {
-        return {};
-    }
-    const std::string_view header(reinterpret_cast<const char*>(bytes.data()), bytes.size());
-    return mosaicraft::signedImageFormat(header);
-}
-
 std::vector<int> libraryWriteParams(const std::string& format, const LibraryEncodingOptions& encoding)
 {
     if (format == ".jpg")
@@ -96,39 +86,33 @@ std::string ImageNormalizer::libraryOutputExtension(const std::string& inputPath
     return {};
 }
 
-cv::Mat ImageNormalizer::readLibrarySource(const std::string& inputPath, bool* requiresPngRewrite)
+cv::Mat ImageNormalizer::readLibrarySource(const std::string& inputPath, bool* requiresPngRewrite) try
 {
-    const auto ext = imageFormat(inputPath);
-    if (ext == ".jxl" || ext == ".avif")
-    {
-        if (requiresPngRewrite)
-        {
-            *requiresPngRewrite = false;
-        }
-        return imageFileFormat(inputPath) == ext ? imreadUnicode(inputPath) : cv::Mat{};
-    }
-    auto bytes = readBytesUnicode(inputPath);
-    const auto format = signedImageFormat(bytes);
     if (requiresPngRewrite)
     {
         *requiresPngRewrite = false;
     }
+    ImageFile file(inputPath);
+    const auto format = file.format();
     if (format.empty() || format != imageFormat(inputPath))
     {
         return {};
     }
-    try
+    if (format == ".jxl" || format == ".avif")
     {
-        if (requiresPngRewrite && format == ".png")
-        {
-            *requiresPngRewrite = stripOversizedPngText(bytes);
-        }
-        return cv::imdecode(bytes, cv::IMREAD_COLOR);
+        return imreadUnicode(inputPath);
     }
-    catch (const cv::Exception&)
+    if (requiresPngRewrite && format == ".png" && !file.needsFileDecoder())
     {
-        return {};
+        auto bytes = file.bytes(0, file.length);
+        *requiresPngRewrite = stripOversizedPngText(bytes);
+        return decodeImageBytes(bytes);
     }
+    return file.decode();
+}
+catch (const std::exception &)
+{
+    return {};
 }
 
 ImageNormalizer::ImageNormalizer(int targetWidth, int targetHeight, SmartAnalysis smartCrop, SmartCropStats *stats,
@@ -283,19 +267,21 @@ ImageNormalizer::PreparedImage ImageNormalizer::prepareImage(const std::string& 
         }
         return result;
     }
-    auto encoded = readBytesUnicode(inputPath);
+    auto file = std::make_shared<ImageFile>(inputPath);
     const auto outputFormat = imageFormat(outputPath);
-    const auto format = signedImageFormat(encoded);
-    if (encoded.empty())
-    {
-        throw std::runtime_error("cannot read input or file is empty");
-    }
+    const auto format = file->format();
     if (library && (format.empty() || format != inputFormat))
     {
         throw std::runtime_error("input signature does not match the file extension");
     }
-    const bool requiresPngRewrite = format == ".png" && stripOversizedPngText(encoded);
-    auto src = cv::imdecode(encoded, cv::IMREAD_COLOR);
+    std::vector<uint8_t> encoded;
+    if (!file->needsFileDecoder())
+    {
+        encoded = file->bytes(0, file->length);
+        file.reset();
+    }
+    const bool requiresPngRewrite = format == ".png" && !file && stripOversizedPngText(encoded);
+    auto src = file ? file->decode() : cv::imdecode(encoded, cv::IMREAD_COLOR);
     if (src.empty())
     {
         throw std::runtime_error("cannot decode input");
@@ -308,15 +294,17 @@ ImageNormalizer::PreparedImage ImageNormalizer::prepareImage(const std::string& 
     {
         throw std::runtime_error("PNG has oversized iTXt; use a separate output file");
     }
-    if (!sameSizeAndFormat)
+    PreparedImage result;
+    result.pixels = std::move(src);
+    result.copyOriginal = sameSizeAndFormat;
+    result.sameFile = sameFile;
+    if (sameSizeAndFormat && !sameFile)
     {
-        // 推理与写盘不需要保留将被重新编码的原始字节。
-        std::vector<uint8_t>().swap(encoded);
+        // 仅原样复制需要把压缩字节或源文件保留到写出阶段。
+        result.bytes = std::move(encoded);
+        result.originalFile = std::move(file);
     }
-    return PreparedImage
-    {
-        std::move(src), std::move(encoded), sameSizeAndFormat, sameFile, {}, {}
-    };
+    return result;
 }
 
 void ImageNormalizer::cropImage(PreparedImage& image)
@@ -353,6 +341,22 @@ void ImageNormalizer::precomputeCover(PreparedImage &image, std::size_t readLimi
     }
 }
 
+// 大文件保留解码时的句柄，同尺寸原样复制不能重新按路径读取，也不必持有整份压缩字节。
+static bool copyOriginalFile(ImageFile &source, const std::string &outputPath)
+{
+    std::ofstream output(u8path(outputPath), std::ios::binary);
+    std::vector<char> block(1024 * 1024);
+    for (uint64_t offset = 0; output && offset < source.length; )
+    {
+        const auto count = size_t(std::min<uint64_t>(block.size(), source.length - offset));
+        source.read(offset, block.data(), count);
+        output.write(block.data(), std::streamsize(count));
+        offset += count;
+    }
+    output.close();
+    return output.good();
+}
+
 void ImageNormalizer::saveImage(const std::string& outputPath, PreparedImage& image,
                                 const std::vector<int>& writeParams, cv::Mat* storedPixels, bool compactPng,
                                 LibraryTimings* timings)
@@ -364,7 +368,8 @@ void ImageNormalizer::saveImage(const std::string& outputPath, PreparedImage& im
     const auto write = [&]()
     {
         BenchmarkTimer timer(timings ? &timings->write : nullptr);
-        const bool saved = writeBytesUnicode(outputPath, image.bytes);
+        const bool saved = image.originalFile ? copyOriginalFile(*image.originalFile, outputPath)
+                                              : writeBytesUnicode(outputPath, image.bytes);
         // A service must not publish a partial library after an output disk or sharing failure.
         if (!saved && m_runtime)
         {
@@ -374,7 +379,7 @@ void ImageNormalizer::saveImage(const std::string& outputPath, PreparedImage& im
     };
     if (image.copyOriginal)
     {
-        if (!image.sameFile && compactPng)
+        if (!image.sameFile && !image.originalFile && compactPng)
         {
             compactLibraryPng(image.bytes, image.pixels.total());
         }

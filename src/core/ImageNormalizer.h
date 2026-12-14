@@ -13,6 +13,7 @@
 namespace mosaicraft
 {
 class RuntimeContext;
+class ImageFile;
 struct SmartCropAnalysis;
 struct SmartCropStats;
 
@@ -81,6 +82,7 @@ public:
         std::optional<CropTrace> cropTrace;
         cv::Mat covered;
         std::shared_ptr<ImageSource> source;
+        std::shared_ptr<ImageFile> originalFile;
 
         std::size_t bufferBytes() const;
     };
