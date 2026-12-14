@@ -1316,44 +1316,23 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
         {
             reportMatching(0);
         }
-        // 单线程时特征、Canny、ANN 与评分依次运行，不为闲置阶段另开线程池。
-        const bool sharedSchedule = trialOptions.share < 0 ? bool(MOSAICRAFT_TRIAL_SCHEDULE) : trialOptions.share != 0;
-        const bool wantPrefetch = trialOptions.prefetch < 0 ? bool(MOSAICRAFT_TRIAL_SCHEDULE) : trialOptions.prefetch != 0;
-        bool shareWorkers = cfg.threads == 1 || ((sharedSchedule || wantPrefetch) && cfg.threads > 0 && !portableRequested);
-        // 顺序选图和预取协调各占一个执行位。少于四个执行位时不启动预取。
-        const bool overlap = wantPrefetch && shareWorkers && cfg.threads >= 4 && !selection && !m_preview && !cfg.analyze &&
-                             !m_previewWorkspace && (templateCuda ? preflight.device == 0 : !cudaEnabled);
-        unsigned queryThreads = cpuLimit(cfg.threads);
-        unsigned featureThreads = queryThreads;
-        if (cfg.threads > 0)
-        {
-            featureThreads = std::min(featureThreads, static_cast<unsigned>(cfg.threads - (overlap ? 2 : 0)));
-        }
         if (!templateCuda && static_cast<size_t>(dbCount) > readerBudget / LibraryFeatureStore::Reader::rowBytes)
         {
             // ANN 保留量会压缩读缓存，批次必须随实际预算下降才能在评分前固定所有候选。
             batchRows = std::min(batchRows, std::max<size_t>(1, readerBudget / LibraryFeatureStore::Reader::rowBytes / N));
         }
-        const auto featureSlots = static_cast<unsigned>(std::min<size_t>(batchRows, featureThreads));
-        if (cfg.threads == 0 && largeFastCpuImage && !selection && !cfg.analyze && !m_previewWorkspace)
-        {
-            constexpr size_t rowsPerWorker = 16;
-            const size_t tableBytes = annIndex->visitedTableBytes();
-            if (tableBytes > 0)
-            {
-                // 只扩有足够独立行的批次，额外访问表从特征预算中预留，避免大图库放大每线程开销。
-                const size_t extraBudget = readerBudget / 16;
-                const size_t wide = std::min<size_t>(
-                    {cpuLimit(), batchRows / rowsPerWorker, queryThreads + extraBudget / tableBytes});
-                if (wide > queryThreads)
-                {
-                    readerBudget -= (wide - queryThreads) * tableBytes;
-                    queryThreads = static_cast<unsigned>(wide);
-                    // CPU 特征、ANN 和基础评分是串行阶段，同尺寸时不留两套常驻池。
-                    shareWorkers = queryThreads == featureSlots;
-                }
-            }
-        }
+        // 自动匹配的 CPU 特征、ANN 和基础评分依次执行，按实际批量共用一套工作池。
+        const auto capacity = cpuLimit(cfg.threads);
+        const auto queryThreads = cpuWorkers(batchRows, cfg.threads);
+        const bool sharedSchedule = trialOptions.share < 0 ? bool(MOSAICRAFT_TRIAL_SCHEDULE) : trialOptions.share != 0;
+        const bool wantPrefetch = trialOptions.prefetch < 0 ? bool(MOSAICRAFT_TRIAL_SCHEDULE) : trialOptions.prefetch != 0;
+        const bool shareWorkers = queryThreads == 1 || (!portableRequested &&
+            (cfg.threads == 0 ? !cudaEnabled : sharedSchedule || wantPrefetch));
+        // 顺序选图和预取协调各占一个执行位，按实际配额而非用户填写的上限预留。
+        const bool overlap = wantPrefetch && shareWorkers && cfg.threads > 0 && capacity >= 4 &&
+            !selection && !m_preview && !cfg.analyze && !m_previewWorkspace &&
+            (templateCuda ? preflight.device == 0 : !cudaEnabled);
+        const auto featureSlots = overlap ? std::min(queryThreads, capacity - 2) : queryThreads;
         WorkerPool featureWorkers(featureSlots);
         std::unique_ptr<WorkerPool> separateQueries;
         if (!shareWorkers)
@@ -1770,7 +1749,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
             return cpuWorkspace <= hostBudget && cpuMatchingBufferBytes(rows, N) +
                    checkedMatchProduct(checkedMatchProduct(rows, N), scalarBytes + 2 * sizeof(int)) <= hostBudget - cpuWorkspace;
         };
-        if (backends.scoring == ScoreBackend::Cpu && !selection && cfg.threads != 1)
+        if (backends.scoring == ScoreBackend::Cpu && !selection && queryWorkers.size() > 1)
         {
             while (batchRows > 1 && !fitsCpuScores(batchRows))
             {
@@ -1778,7 +1757,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
             }
             metrics.maximumBatchTiles = batchRows;
         }
-        const bool parallelBase = backends.scoring == ScoreBackend::Cpu && !selection && cfg.threads != 1 &&
+        const bool parallelBase = backends.scoring == ScoreBackend::Cpu && !selection && queryWorkers.size() > 1 &&
                                   batchRows > 1 && fitsCpuScores(batchRows);
         size_t identicalHits = 0;
         double identicalProbeMs = 0;
@@ -2142,7 +2121,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
         };
         // 扩搜会再次读取当前设备特征；下一批预取不能提前覆盖同一个工作区。
         const bool cpuOverlap = overlap && !cudaEnabled && parallelBase && fitsCpuScores(batchRows * 2);
-        const bool gpuOverlap = templateCuda && (cfg.threads == 0 || overlap) && !m_selectionOptions.expand &&
+        const bool gpuOverlap = templateCuda && capacity > 1 && (cfg.threads == 0 || overlap) && !m_selectionOptions.expand &&
                                 hostBudget >= scratch + pinnedBytes &&
                                 gpuMatchingBufferBytes(batchRows, featBytes, N, cfg.analyze, pipeline) <=
                                     (hostBudget - scratch - pinnedBytes) / 2;
