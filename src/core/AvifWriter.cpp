@@ -1,10 +1,10 @@
 #include "AvifWriter.h"
 
+#include "AvifGridBoxes.h"
 #include "AvifTileEncoder.h"
 #include "RuntimeContext.h"
 #include "UnicodeIO.h"
 #include <algorithm>
-#include <array>
 #include <condition_variable>
 #include <fstream>
 #include <memory>
@@ -26,6 +26,7 @@ namespace mosaicraft
 {
 namespace
 {
+using avifGrid::Item;
 using bmff::Boxes;
 using Bytes = AvifBytes;
 
@@ -92,16 +93,8 @@ public:
         append(header);
         metaStart_ = position_;
         // 每项最多使用 64 字节元数据，余量用于共享属性和完整 box 头。
-        mdatStart_ = metaStart_ + 8192 + items_.size() * 64;
-        seek(mdatStart_);
-        append(std::array<uint8_t, 16>{});
-        Boxes grid;
-        grid.number(1, 2); // version 0, large output dimensions
-        grid.number(plan.rows - 1, 1);
-        grid.number(plan.columns - 1, 1);
-        grid.number(plan.size.width, 4);
-        grid.number(plan.size.height, 4);
-        locate(0, grid);
+        seek(metaStart_ + 8192 + items_.size() * 64 + 16);
+        locate(0, avifGrid::gridPayload(plan));
         if (plan.payloadDedupEnabled)
         {
             payloads_.reserve(plan.count());
@@ -176,8 +169,9 @@ public:
     void finish()
     {
         Boxes b;
-        b.reserve(size_t(mdatStart_ - metaStart_));
-        const bool wide = items_.size() > 65535;
+        const auto dataStart = items_[0].offset;
+        b.reserve(size_t(dataStart - metaStart_));
+        const bool wide = items_.size() > UINT16_MAX;
         const unsigned idWidth = wide ? 4 : 2;
         b.box("meta", [&]
         {
@@ -195,26 +189,7 @@ public:
                 b.number(0, 3);
                 b.number(1, idWidth);
             });
-            b.box("iloc", [&]
-            {
-                b.number(wide ? 2 : 0, 1);
-                b.number(0, 3);
-                b.number(0x8800, 2);
-                b.number(items_.size(), idWidth);
-                for (size_t i = 0; i < items_.size(); ++i)
-                {
-                    const auto &item = items_[i];
-                    if (!item.length)
-                    {
-                        throw std::runtime_error("missing AVIF Grid tile");
-                    }
-                    b.number(i + 1, idWidth);
-                    b.number(0, wide ? 4 : 2);
-                    b.number(1, 2);
-                    b.number(item.offset, 8);
-                    b.number(item.length, 8);
-                }
-            });
+            avifGrid::writeLocations(b, items_, dataStart, position_);
             b.box("iinf", [&]
             {
                 b.number(wide, 1);
@@ -276,33 +251,22 @@ public:
                 });
             });
         });
-        const auto spare = mdatStart_ - metaStart_;
-        if (b.size() + 8 > spare)
+        // 按真实数据长度选择 mdat 头。普通头多出的 8 字节并入 free，码流起点不变。
+        const auto header = avifGrid::mediaHeader(position_ - dataStart);
+        const auto mdatStart = dataStart - header.size();
+        if (b.size() + 8 > mdatStart - metaStart_)
         {
             throw std::runtime_error("AVIF Grid metadata exceeds reserved space");
         }
-        const auto end = position_;
+        b.number(mdatStart - metaStart_ - b.size(), 4);
+        b.name("free");
         seek(metaStart_);
         append(b);
-        Boxes header;
-        header.number(spare - b.size(), 4);
-        header.name("free");
-        append(header);
-        seek(mdatStart_);
-        header.clear();
-        header.number(1, 4);
-        header.name("mdat");
-        header.number(end - mdatStart_, 8);
+        seek(mdatStart);
         append(header);
     }
 
 private:
-    struct Item
-    {
-        uint64_t offset = 0, length = 0;
-        unsigned config = 0;
-    };
-
     const Item *findPayload(unsigned item, Bytes payload)
     {
         const std::string_view bytes(reinterpret_cast<const char *>(payload.data()), payload.size());
@@ -395,7 +359,7 @@ private:
     size_t compareCapacity_ = 0;
     std::optional<uint64_t> bufferedOffset_;
     bool needsAppendSeek_ = false;
-    uint64_t position_ = 0, metaStart_ = 0, mdatStart_ = 0;
+    uint64_t position_ = 0, metaStart_ = 0;
 };
 
 struct GridTasks

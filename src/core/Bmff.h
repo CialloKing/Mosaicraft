@@ -141,6 +141,11 @@ struct Boxes : std::vector<uint8_t>
 {
     void number(uint64_t value, unsigned width)
     {
+        // 自适应字段选窄时应停止写出，不能静默截断偏移、长度或索引。
+        if (width > 8 || (width < 8 && (value >> (width * 8)) != 0))
+        {
+            throw std::overflow_error("AVIF value exceeds its BMFF field width");
+        }
         for (unsigned n = width; n > 0; --n)
         {
             push_back(uint8_t(value >> ((n - 1) * 8)));

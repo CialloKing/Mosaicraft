@@ -4,7 +4,7 @@
 #include "core/MatchingScore.h"
 #include "core/NeighborhoodState.h"
 #include "core/AnalysisTiles.h"
-#include "core/Bmff.h"
+#include "core/AvifGridBoxes.h"
 #include "core/FeatureExtractor.h"
 #include "core/FeatureUtils.h"
 #include "core/FeatureIO.h"
@@ -2958,6 +2958,43 @@ TEST_CASE("bounded cache shares immutable pixels and output modes agree")
     }
     CHECK_FALSE(writeMosaicOutput(config, utf8(workspace.root / "missing" / "out.png"),
         2, 3, 18, 32, records, selected, stats));
+}
+
+TEST_CASE("AVIF Grid selects field widths at the exact BMFF boundaries")
+{
+    using namespace avifGrid;
+    constexpr uint64_t limit = UINT32_MAX;
+    for (const uint64_t offset : {limit, limit + 1})
+    {
+        for (const uint64_t length : {limit, limit + 1})
+        {
+            bmff::Boxes b;
+            writeLocations(b, {{offset, length}}, 0, offset + length);
+            bmff::Reader r{bmff::findBox(b, "iloc")};
+            CHECK(r.number(4) == 0);
+            const auto widths = unsigned(r.number(1));
+            CHECK(widths == ((offset == limit ? 0x40 : 0x80) | (length == limit ? 4 : 8)));
+            r.take(9);
+            CHECK(r.number(widths >> 4) == offset);
+            CHECK(r.number(widths & 15) == length);
+            CHECK(r.bytes.empty());
+        }
+    }
+    bmff::Boxes b;
+    CHECK_THROWS(writeLocations(b, {{UINT64_MAX, 1}}, 0, UINT64_MAX));
+    CHECK_THROWS(b.number(limit + 1, 4));
+    const auto shortHeader = mediaHeader(limit - 8), extendedHeader = mediaHeader(limit - 7);
+    CHECK(shortHeader.size() == 8);
+    CHECK(bmff::Reader{shortHeader}.number(4) == limit);
+    CHECK(extendedHeader.size() == 16);
+    CHECK(bmff::Reader{AvifBytes(extendedHeader).subspan(8)}.number(8) == limit + 9);
+    AvifGridPlan plan;
+    plan.size = {65535, 65535};
+    CHECK(gridPayload(plan).size() == 8);
+    plan.size.height++;
+    CHECK(gridPayload(plan).size() == 12);
+    plan.columns = plan.rows = 256;
+    CHECK_THROWS(gridPayload(plan));
 }
 
 TEST_CASE("AVIF Grid compares all nine av1C fields, not the entire record")
