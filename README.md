@@ -41,7 +41,7 @@ Windows PowerShell 使用 ./mosaicraft.exe。完整步骤见[快速开始](docs/
 
 部分超大 AVIF 包含大量 Grid 图块。右键单击这类文件时，Windows 文件资源管理器可能在读取图片属性时长时间无响应。遇到此问题时，可以禁用 Windows 的 AVIF 属性处理器。
 
-- 在 **Qt 桌面端**打开「设置 → 通用设置 → Windows 兼容性」，在「AVIF 右键卡顿修复」中点击「禁用 AVIF 属性处理器」。按系统提示授权后立即生效，无需点击「保存」。要撤销，在同一位置点击「恢复 AVIF 属性处理器」。
+- 在 **Qt 桌面端**打开「设置 → 通用设置 → Windows 兼容性」，在「AVIF 右键卡顿修复」中点击「禁用 AVIF 属性处理器」。按系统提示授权后立即生效，无需点击「保存」。要撤销，在同一位置点击「启用 AVIF 属性处理器」。
 - 使用 **Web UI 或 CLI** 时，在 `MosaicraftWebUI.exe` 或 `mosaicraft.exe` 所在目录打开 PowerShell，运行 `.\Set-AvifPropertyHandler.ps1`。按提示输入 `D` 禁用或 `R` 恢复。请将脚本和 `MosaicraftAvifHandler.exe` 放在同一目录。
 
 **此操作需要管理员权限，影响本机所有用户的全部 AVIF 文件。** 图片内容不会改变，但资源管理器和 Windows 搜索可能无法读取图片尺寸等属性。Qt 与脚本共用备份，可以互相恢复。[查看脚本参数和备份说明](docs/user_guide/quick-start.md#windows-avif)
