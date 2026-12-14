@@ -11,9 +11,8 @@
 #include <QWinEventNotifier>
 #include <qt_windows.h>
 #include <shellapi.h>
-#include <shlobj_core.h>
 
-#include "WindowsAvifHandler.h"
+#include "windows/WindowsAvifHandler.h"
 
 namespace
 {
@@ -136,7 +135,6 @@ void WindowsAvifSettings::finish(bool disable, unsigned long error)
         QMessageBox::warning(this, title(), tr("无法更改 AVIF 属性处理器（错误 %1）。\n%2").arg(error).arg(qt_error_string(error)));
         return;
     }
-    SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
     if (currentState() != (disable ? State::Disabled : State::Enabled))
     {
         QMessageBox::warning(this, title(), tr("注册状态与预期不符，请检查当前设置。"));

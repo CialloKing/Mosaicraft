@@ -22,7 +22,7 @@
 #include <QTimer>
 
 #ifdef Q_OS_WIN
-#include "WindowsAvifHandler.h"
+#include "windows/WindowsAvifHandler.h"
 #include "WindowsProjectAssociation.h"
 #endif
 

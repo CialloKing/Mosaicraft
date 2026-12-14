@@ -89,20 +89,10 @@ qt_add_resources(MosaicraftDesktopLogic mosaicraft_icons
         "${mosaicraft_icon_dir}/view-modes/compare.png"
 )
 if(WIN32)
-    set(icon_rc "${CMAKE_CURRENT_BINARY_DIR}/mosaicraft-icon.rc")
-    configure_file("${mosaicraft_icon_dir}/mosaicraft-icon.rc.in" "${icon_rc}" @ONLY)
-    set_source_files_properties("${icon_rc}" PROPERTIES
-        OBJECT_DEPENDS "${mosaicraft_icon_dir}/mosaicraft-icon.ico"
-    )
     target_sources(MosaicraftDesktopLogic PRIVATE WindowsFirstFrame.cpp WindowsTitleBar.cpp
         WindowsProjectAssociation.cpp WindowsPortableSettings.cpp WindowsAvifSettings.cpp)
     target_sources(MosaicraftDesktop PRIVATE "${icon_rc}")
     target_link_libraries(MosaicraftDesktopLogic PUBLIC user32 shell32 dwmapi gdi32 advapi32)
-    # Keep Qt, codecs and user plugins out of the elevated process.
-    add_executable(MosaicraftAvifHandler WIN32 WindowsAvifHandlerMain.cpp "${icon_rc}")
-    set_target_properties(MosaicraftAvifHandler PROPERTIES AUTOMOC OFF AUTOUIC OFF
-        MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-    target_link_libraries(MosaicraftAvifHandler PRIVATE advapi32)
     add_dependencies(MosaicraftDesktop MosaicraftAvifHandler)
 elseif(APPLE)
     set(bundle_icon "${mosaicraft_icon_dir}/mosaicraft-icon.icns")
@@ -172,9 +162,6 @@ if(MOSAICRAFT_DEPLOY_QT)
         set(CMAKE_INSTALL_BINDIR .)
     endif()
     install(TARGETS MosaicraftDesktop BUNDLE DESTINATION . RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
-    if(WIN32)
-        install(TARGETS MosaicraftAvifHandler RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
-    endif()
     set(deploy_options)
     if(NOT APPLE)
         # The image picker supports WebP and TIFF.

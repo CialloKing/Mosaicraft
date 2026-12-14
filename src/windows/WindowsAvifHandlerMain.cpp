@@ -1,6 +1,7 @@
 #include "WindowsAvifHandler.h"
 
 #include <cstring>
+#include <shlobj_core.h>
 
 int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR command, int)
 {
@@ -19,5 +20,10 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR command, int)
     }
     const auto result = avifHandler::setDisabled(handlers, disable);
     RegCloseKey(handlers);
+    if (result == ERROR_SUCCESS)
+    {
+        // Qt 和 PowerShell 都需要通知资源管理器重新读取关联。
+        SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
+    }
     return result;
 }

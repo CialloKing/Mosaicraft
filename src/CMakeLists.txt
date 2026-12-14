@@ -35,6 +35,22 @@ if(NOT MOSAICRAFT_BUILD_DESKTOP OR MOSAICRAFT_DESKTOP_WEBUI)
     add_subdirectory(webui)
 endif()
 
+if(WIN32)
+    set(mosaicraft_icon_dir "${CMAKE_CURRENT_SOURCE_DIR}/desktop/resources")
+    set(icon_rc "${CMAKE_CURRENT_BINARY_DIR}/mosaicraft-icon.rc")
+    configure_file("${mosaicraft_icon_dir}/mosaicraft-icon.rc.in" "${icon_rc}" @ONLY)
+    set_source_files_properties("${icon_rc}" PROPERTIES OBJECT_DEPENDS "${mosaicraft_icon_dir}/mosaicraft-icon.ico")
+
+    # 各入口共用同一工具，管理员进程只加载系统库。
+    add_executable(MosaicraftAvifHandler WIN32 windows/WindowsAvifHandlerMain.cpp "${icon_rc}")
+    set_property(TARGET MosaicraftAvifHandler PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    target_link_libraries(MosaicraftAvifHandler PRIVATE advapi32 shell32)
+    add_dependencies(mosaicraft MosaicraftAvifHandler)
+    if(TARGET MosaicraftWebUI)
+        add_dependencies(MosaicraftWebUI MosaicraftAvifHandler)
+    endif()
+endif()
+
 if(MOSAICRAFT_BUILD_DESKTOP)
     add_subdirectory(desktop)
     if(MOSAICRAFT_QT_DEPLOY_SCRIPT)

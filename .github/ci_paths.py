@@ -19,7 +19,7 @@ shared = all_jobs or changed(
     "contracts.json", "cli-options.json", "vcpkg*.json", ".github/actions/native-dependencies/*",
     "src/webui/frontend/viewer-core.js", "src/webui/frontend/portable-viewer.js",
     "cmake/ports/*", "cmake/triplets/*", "cmake/Prepare*.cmake", "cmake/Packaging.cmake",
-    "src/CMakeLists.txt", "cmake/WindowsVcpkg.cmake", "cmake/DeployRuntime.cmake.in",
+    "src/CMakeLists.txt", "src/windows/*", "cmake/WindowsVcpkg.cmake", "cmake/DeployRuntime.cmake.in",
     "cmake/*.h.in", "cmake/InstallVcpkgWithProgress.ps1", "cmake/ReleaseChecks.cmake",
     "cmake/smart-crop-models.json", "cmake/smart-crop-vulkan.json", "cmake/vcpkg-tool.json",
 )
