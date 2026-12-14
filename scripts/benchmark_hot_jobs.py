@@ -54,7 +54,7 @@ def session(a,exe,src,source,out):
                 for i in range(a.jobs):
                     image=out/f'task-{i}.png'
                     body=dict(inputPath=str(target),dbPath=str(db),outputPath=str(image),format='png',backend=a.backend,
-                        tileW=9,tileH=16,nativeTileW=9,nativeTileH=16,outW=270,outH=480,threads=8,candidates=150,
+                        tileW=9,tileH=16,nativeTileW=9,nativeTileH=16,outW=270,outH=480,threads=a.threads,candidates=150,
                         seed=42,topNRandom=10,lRange=255,generatePreview=False,scoreMode='fast',resourceMonitor=False)
                     start=time.perf_counter(); job=api('/api/jobs/mosaic',body)['job']
                     while job['state'] not in ('succeeded','failed','canceled'):
@@ -82,6 +82,7 @@ def main():
     for k in ('server','prepared','input','output'):
         p.add_argument('--'+k,type=Path,required=True)
     p.add_argument('--jobs',type=int,default=10)
+    p.add_argument('--threads',type=int,default=0,choices=range(257),metavar='0..256')
     p.add_argument('--backend',choices=('cpu','cuda'),default='cpu')
     p.add_argument('--candidate',type=Path,help='pair complete sessions using a second server')
     p.add_argument('--rounds',type=int,default=8); p.add_argument('--warmups',type=int,default=2)
@@ -99,7 +100,7 @@ def main():
     variants=[dict(id=name,sha256=digest(exe)) for name,exe in zip(('baseline','candidate'),bins)]
     keys=('first','second','session_total')
     report=dict(reference='baseline',variants=variants,cases=[dict(id=k) for k in keys],
-                backend=a.backend,jobs=a.jobs,snapshot_sha256=source,input_sha256=digest(a.input),
+                backend=a.backend,jobs=a.jobs,threads=a.threads,snapshot_sha256=source,input_sha256=digest(a.input),
                 exploratory=a.rounds<8 or a.warmups<2,complete=False,samples=[])
     orders=balanced_orders(2,a.rounds,random.Random(29)); expected=None
     for phase,count in [('warmup',a.warmups),('measured',a.rounds)]:

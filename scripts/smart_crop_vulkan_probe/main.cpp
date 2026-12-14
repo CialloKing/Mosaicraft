@@ -42,7 +42,6 @@ void configure(ncnn::Net &net, int device)
 {
     net.set_vulkan_device(device);
     auto &opt = net.opt;
-    opt.num_threads = 1;
     opt.use_vulkan_compute = true;
     opt.use_fp16_arithmetic = opt.use_fp16_storage = opt.use_fp16_packed = opt.use_fp16_uniform = false;
     opt.use_bf16_storage = opt.use_bf16_packed = false;

@@ -28,7 +28,7 @@ foreach ($key in @($start.Environment.Keys)) {
     }
 }
 foreach ($arg in @('library', 'normalize', $source, '--recursive', '-o', (Join-Path $output 'images'),
-                   '--size', '180x320', '--threads', '3', '--crop', $Crop, '--crop-device', 'cuda', '--json')) {
+                   '--size', '180x320', '--crop', $Crop, '--crop-device', 'cuda', '--json')) {
     $start.ArgumentList.Add($arg)
 }
 $process = [Diagnostics.Process]::Start($start)

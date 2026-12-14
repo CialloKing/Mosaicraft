@@ -67,7 +67,7 @@ def main():
     for k in ('baseline', 'candidate', 'project', 'output'):
         p.add_argument('--' + k, type=Path, required=True)
     p.add_argument('--formats', nargs='+', choices=('png', 'jpg', 'tiff', 'html', 'deepzoom'), default=['png', 'jpg', 'tiff', 'html'])
-    p.add_argument('--threads', type=int, default=8)
+    p.add_argument('--threads', type=int, default=0)
     p.add_argument('--write-mode', choices=('stream', 'batch', 'auto'), default='stream')
     p.add_argument('--adaptive-candidate-cache', action='store_true', help='enable adaptive cache only for the candidate')
     p.add_argument('--warmups', type=int, default=2)

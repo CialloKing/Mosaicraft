@@ -73,7 +73,7 @@ def main():
         request = dict(inputPath=str(Path(case["input"]).resolve()), dbPath=str(snapshot),
                        outputPath=str(root / (tag + ".png")), backend=device.split(":")[0],
                        device=device, scoreMode=mode, tileW=9, tileH=16, outW=case["width"], outH=case["height"],
-                       nativeTileW=9, nativeTileH=16, lRange=255, candidates=150, threads=8,
+                       nativeTileW=9, nativeTileH=16, lRange=255, candidates=150, threads=0,
                        topNRandom=top, seed=seed, format="png", overwrite=True, resourceMonitor=monitor)
         if benchmark is not None:
             # API 1.5 以前的基线不认识设备和评分模式字段，计算参数仍保持相同。

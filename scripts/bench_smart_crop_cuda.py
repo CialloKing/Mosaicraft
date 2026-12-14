@@ -67,7 +67,7 @@ def keeps_source_names(executable, work):
         env = os.environ.copy()
         env.pop("MOSAICRAFT_SMART_CROP_EXPERIMENT", None)
         subprocess.run([str(executable), "library", "normalize", str(source), "-o", str(output),
-                        "--size", "1x1", "--threads", "1", "--json"],
+                        "--size", "1x1", "--json"],
                        check=True, capture_output=True, env=env)
         names = {path.name for path in output.iterdir()}
         if names not in ({"probe.bmp"}, {"0.bmp"}):
@@ -159,20 +159,14 @@ def run(args, name, parts, *, reuse_weights=None, executable=None, dual_max_pixe
                 policy = "auto"
             if reuse_weights is not None:
                 env["OPENCV_DNN_CUDA_REUSE_CONV2_WEIGHTS"] = str(int(reuse_weights))
-            if device == "cpu" and args.study == "hybrid":
-                env["OPENCV_FOR_THREADS_NUM"] = "2"
             if trace:
                 env["MOSAICRAFT_SMART_CROP_TRACE_ROI"] = "1"
                 # OpenCV graph fallback can happen below the app's CUDA session metrics.
                 env["OPENCV_LOG_LEVEL"] = "INFO"
                 if session_variant is not None:
                     env["MOSAICRAFT_BENCH_CROP_ROI_FILE"] = str(prefix.with_suffix(".roi"))
-            threads = "1" if args.study == "devices" else "4" if hetero or cuda_lanes is not None else "3"
-            if args.study == "cuda-sessions":
-                threads = str(args.session_threads)
             command = [str(executable), "library", "build" if build else "normalize", str(source), "--recursive",
-                       "-o", str(prefix), "--size", args.size, "--threads",
-                       threads,
+                       "-o", str(prefix), "--size", args.size, "--threads", str(args.session_threads),
                        "--crop", args.mode, "--crop-device", policy, "--json"]
             if args.study == "cuda-sessions":
                 command += ["--crop-cuda-sessions", str(cuda_lanes)]
@@ -503,7 +497,7 @@ def main():
                         help="CUDA session candidate (repeatable, compares with one session)")
     parser.add_argument("--session-reference", choices=("1", "same-1", "auto"), default="1",
                         help="first CUDA session variant and correctness reference")
-    parser.add_argument("--session-threads", type=int, default=0, help="thread budget for the CUDA session study")
+    parser.add_argument("--session-threads", "--threads", type=int, default=0, help="CPU thread budget (0: automatic)")
     parser.add_argument("--session-input", choices=("fused", "pinned", "legacy"), default="fused")
     parser.add_argument("--session-operation", choices=("normalize", "build"), default="normalize")
     parser.add_argument("--session-build-backend", choices=("cuda", "cpu"), default="cuda")
@@ -547,12 +541,12 @@ def main():
         parser.error("the cuda-sessions study requires Windows")
     if args.study in {"same-cuda", "cuda-input"} and (os.name != "nt" or args.mode != "smart-anime"):
         parser.error(f"the {args.study} study requires Windows and smart-anime")
-    if args.study != "cuda-sessions" and (args.session_count or args.session_threads or args.session_input != "fused"
+    if args.study != "cuda-sessions" and (args.session_count or args.session_input != "fused"
                                          or args.session_operation != "normalize" or args.session_build_backend != "cuda"
                                          or args.session_reference != "1"):
         parser.error("session options require the cuda-sessions study")
-    if args.session_threads < 0:
-        parser.error("--session-threads must be nonnegative")
+    if not 0 <= args.session_threads <= 256:
+        parser.error("--threads must be in 0..256")
     if args.precision_fixtures and (args.study != "cuda-precision" or args.size != "180x320"):
         parser.error("--precision-fixtures requires the cuda-precision study at 180x320")
     original_input = args.input
@@ -579,7 +573,7 @@ def main():
     source_hashes = input_hashes(args.input)
     report = {"executableSha256": sha256(args.exe), "mode": args.mode, "size": args.size, "study": args.study,
               "gpu": subprocess.check_output(nvidia_query(args.gpu, "name,driver_version,memory.total"), text=True).strip(),
-              "inputSha256": source_hashes, "runs": []}
+              "threads": args.session_threads, "inputSha256": source_hashes, "runs": []}
     if repeat_input is not None:
         report["repeatInput"] = repeat_input
     dual_limits = {f"dual-{n}": n for n in args.dual_max_pixels}

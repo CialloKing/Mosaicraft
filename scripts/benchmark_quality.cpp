@@ -70,7 +70,7 @@ static Target prepare(const Json &item, int featureWidth, int featureHeight)
     const size_t count = size_t(target.columns) * target.rows;
     target.features.resize(count, 0, 0, false, false);
     // 一个公共 CPU 参考空间，避免把模板 CUDA 的近似误差当成方案效果。
-    WorkerPool workers(8);
+    WorkerPool workers(cpuWorkers(count));
     workers.run(count, [&](size_t index)
     {
         cv::Mat native, lab, gray;
@@ -210,7 +210,7 @@ static Json oracle(const Target &target, const std::vector<ImageRecord> &records
                    const std::vector<LibraryFeatureStore::Reader::Row> &payloads, const FeatureIndex &index)
 {
     std::vector<Json> rows(32);
-    WorkerPool workers(8);
+    WorkerPool workers(cpuWorkers(rows.size()));
     workers.run(rows.size(), [&](size_t sample)
     {
         const size_t tile = sample * (size_t(target.columns) * target.rows - 1) / 31;

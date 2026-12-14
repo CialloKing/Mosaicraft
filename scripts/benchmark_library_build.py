@@ -42,7 +42,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     for k in ('baseline','candidate','inputs','append','output'):
         p.add_argument('--'+k,type=Path,required=True)
-    p.add_argument('--threads',type=int,default=8)
+    p.add_argument('--threads',type=int,default=0)
     p.add_argument('--rounds',type=int,default=8); p.add_argument('--warmups',type=int,default=2)
     p.add_argument('--extend',type=Path,help='keep measured build/add pairs from this completed report')
     a = p.parse_args()

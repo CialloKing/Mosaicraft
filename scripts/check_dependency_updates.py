@@ -168,7 +168,7 @@ def main():
         ("pnnx", ncnn, latest_release, "pnnx/pnnx"),
     ]
     sources.extend((key, versions[key], latest_release, repo) for key, repo in vendored.items())
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor() as pool:
         pending = [(key, current, pool.submit(lookup, key, fetch, repo)) for key, current, fetch, repo in sources]
         overrides = {
             "aom": pool.submit(lookup, "aom", latest_aom),

@@ -48,14 +48,13 @@ int main()
     {
         for (bool statistics : {false, true})
         {
-            const unsigned threads = statistics ? 8 : 16;
-            WorkerPool workers(threads);
             CompatibleFeatureWorkspace workspace;
             if (!workspace.prepare(side, side, 256, (statistics ? 64ULL : 256ULL) * 1024 * 1024, statistics))
             {
                 return 2;
             }
             const size_t count = 512;
+            WorkerPool workers(cpuWorkers(std::min<size_t>(count, workspace.capacity())));
             std::vector<cv::Mat> images(count);
             cv::RNG random(123);
             for (auto &image : images)
@@ -99,7 +98,7 @@ int main()
                         }
                     }
                     const double ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
-                    report.push_back({{"side", side}, {"statistics", statistics}, {"threads", threads},
+                    report.push_back({{"side", side}, {"statistics", statistics}, {"threads", workers.size()},
                         {"images", count}, {"batch_capacity", workspace.capacity()}, {"run", run},
                         {"warmup", run == 0}, {"backend", gpu ? "generic_cuda" : "cpu"}, {"wall_ms", ms},
                         {"prepare_ms", timings.prepareMs}, {"cpu_completion_ms", timings.cpuMs},
