@@ -15,6 +15,7 @@
 #include <QLocale>
 #include <QMessageBox>
 #include <QSettings>
+#include <QSignalBlocker>
 #include <QUrl>
 
 #include <type_traits>
@@ -136,7 +137,12 @@ void MainWindow::updateOutputControls()
     ui->formatLabel->setVisible(image);
     ui->outputFormat->setVisible(image);
     ui->qualityLabel->setVisible(quality);
-    ui->qualityLabel->setText(format == "avif" ? tr("AVIF 继承质量") : fixedWriter ? tr("质量（100 为无损）")
+    if (!outputQualityExplicit)
+    {
+        const QSignalBlocker blocked(ui->outputQuality);
+        ui->outputQuality->setValue(mosaicraft::detail::defaultOutputQuality(image ? format.toStdString() : "jpg"));
+    }
+    ui->qualityLabel->setText(image && format == "avif" ? tr("AVIF 继承质量") : fixedWriter ? tr("质量（100 为无损）")
         : image && format == "webp" ? tr("WebP 质量") : tr("JPEG 质量"));
     ui->outputQuality->setVisible(quality);
     ui->pngLabel->setVisible(png);
@@ -427,13 +433,10 @@ void MainWindow::applyEncodingOptions(mosaicraft::MosaicEngine::Config &config) 
         {
             config.pngCompressionLevel = ui->outputPng->value();
         }
-        else if (config.outputFormat == "jpg" || config.outputFormat == "webp" ||
-                 mosaicraft::detail::isSingleImageOnlyFormat(config.outputFormat))
-        {
-            config.jpegQuality = ui->outputQuality->value();
-        }
     }
-    else if (config.outputMode != OutputMode::Html)
+    if (outputQualityExplicit && config.outputMode != OutputMode::Html &&
+        (config.outputMode != OutputMode::Image || config.outputFormat == "jpg" || config.outputFormat == "webp" ||
+         mosaicraft::detail::isSingleImageOnlyFormat(config.outputFormat)))
     {
         config.jpegQuality = ui->outputQuality->value();
     }

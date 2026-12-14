@@ -90,7 +90,6 @@ int DesktopSmokeWindow::exportImageFormats()
     ui->targetWidth->setValue(96);
     ui->matchWidth->setValue(12);
     ui->lightnessRange->setValue(255);
-    ui->outputQuality->setValue(100);
     ui->exportThumbnail->setChecked(false);
     for (const auto &format : {QStringLiteral("jxl"), QStringLiteral("avif")})
     {
@@ -101,6 +100,10 @@ int DesktopSmokeWindow::exportImageFormats()
             return 1;
         }
         ui->outputFormat->setCurrentIndex(index);
+        if (!require(ui->outputQuality->value() == 70, "JXL and AVIF default to quality 70"))
+        {
+            return 1;
+        }
         if (format == "jxl")
         {
             if (!require(!ui->outputJxlEffort->isHidden() && ui->outputJxlEffort->value() == 3,
@@ -153,7 +156,8 @@ int DesktopSmokeWindow::exportImageFormats()
         }
         qInfo().noquote() << "Verified Qt export" << format << "192x160," << file.size() << "bytes";
     }
-    return 0;
+    ui->outputFormat->setCurrentIndex(ui->outputFormat->findData("jpg"));
+    return require(ui->outputQuality->value() == 100, "JPEG keeps its original default quality") ? 0 : 1;
 }
 
 int DesktopSmokeWindow::exportProject()

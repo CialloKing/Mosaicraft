@@ -705,11 +705,17 @@ QJsonObject MainWindow::captureOptions() const
         else if (const auto combo = qobject_cast<QComboBox *>(field)) options[key] = combo->currentData().toString();
         else if (const auto button = qobject_cast<QAbstractButton *>(field)) options[key] = button->isChecked();
     }
+    // 不把随格式变化的默认值保存为手动设置，否则切换格式或恢复文档后会固定旧质量。
+    if (!outputQualityExplicit)
+    {
+        options.remove("outputQuality");
+    }
     return options;
 }
 
 void MainWindow::applyOptions(const QJsonObject &options)
 {
+    outputQualityExplicit = options.contains("outputQuality");
     // The AVIF dialog is transient, so its fields are not part of the widget list.
     avifOptions = {};
     const auto avif = options.value("avif").toObject();
@@ -750,6 +756,10 @@ void MainWindow::formChanged()
         return;
     }
     auto &document = documents[activeDocument];
+    if (sender() == ui->outputQuality)
+    {
+        outputQualityExplicit = true;
+    }
     const auto savedBlend = document.options.value("targetBlend");
     document.options = captureOptions();
     if (!document.manifest.isEmpty() && sender() != ui->targetBlend && savedBlend.isDouble())

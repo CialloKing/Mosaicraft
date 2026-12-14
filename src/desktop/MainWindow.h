@@ -228,6 +228,7 @@ private:
                                                  bool preview = false) const;
     mosaicraft::ProjectRequest buildProjectRequest(const Document &document, const QString &destination,
                                                    bool preview = false) const;
+    bool outputQualityExplicit = false;
     mosaicraft::AvifEncodingOptions avifOptions;
     void showAvifOptions();
     void applyEncodingOptions(mosaicraft::MosaicEngine::Config &config) const;
