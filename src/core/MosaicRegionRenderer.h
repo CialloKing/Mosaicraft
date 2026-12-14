@@ -16,8 +16,8 @@ public:
     using Load = std::function<std::shared_ptr<const cv::Mat>(size_t)>;
 
     MosaicRegionRenderer(cv::Size tile, int columns, size_t count, Load load);
-    void render(cv::Rect region, cv::Mat &rgb, unsigned workers = 1);
-    void renderPadded(cv::Rect region, cv::Size paddedSize, cv::Mat &rgb);
+    void render(cv::Rect region, cv::Mat &rgb, unsigned workers);
+    void renderPadded(cv::Rect region, cv::Size paddedSize, cv::Mat &rgb, unsigned workers);
     void reuseFailures(cv::Rect source, cv::Rect destination);
     int failures() const { return failures_; }
 

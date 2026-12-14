@@ -155,6 +155,12 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
         return {rawBytes, rowBytes, add(required, cached), add(required, cached), cached, previewRows, avif.grid, {},
                 effective, 0, 0, true, avif};
     }
+    if (config.generatePreview && threadLimit > 1)
+    {
+        // 基础预算已包含一行；水平并行缩小还会同时保留同批的其余行。
+        fixed = add(fixed, std::min<uint64_t>(PreviewAccumulator::kBatchBytes,
+            (width + previewSize.width) * sizeof(cv::Vec3f) * (height - 1)));
+    }
     const uint64_t streamBytes = add(add(fixed, rowBytes), rowBytes);
     const uint64_t batchBytes = add(add(streamBytes, rawBytes), rawBytes);
     const size_t initialCache = adaptive ? outputCacheBudget(0, 0, 0, tileBytes, reusableTiles) : ImageCache::kDefaultBudget;
@@ -347,8 +353,13 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         const unsigned placementSlots = pngImage && budget.stream ? std::min(workers, static_cast<unsigned>(tilesX)) : workers;
         const auto poolSize = reserveEncoder ? std::min(placementSlots, outputThreads - 1)
             : static_cast<unsigned>(std::max<size_t>(placementSlots, budget.png.workers));
-        WorkerPool pool(regions ? 1 : poolSize);
-        stats.workerSlots = jxl ? budget.jxlThreads : avif ? budget.avif.workers : pool.size();
+        // 区域编码由编解码器调度，不需要额外启动一个空闲的拼贴池。
+        std::optional<WorkerPool> pool;
+        if (!regions)
+        {
+            pool.emplace(poolSize);
+        }
+        stats.workerSlots = jxl ? budget.jxlThreads : avif ? budget.avif.workers : pool->size();
         std::atomic<int> failures{0};
         std::atomic<int64_t> loadingNs{0}, decodeNs{0}, resizeNs{0};
         std::atomic<int64_t> samplingNs{0}, blendingNs{0};
@@ -433,7 +444,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             std::atomic<size_t> completed{0};
             const auto folder = path + "_files/0";
             std::filesystem::create_directories(u8path(folder));
-            pool.run(count,
+            pool->run(count,
                      [&](size_t i)
                      {
                          if (i % 128 == 0)
@@ -471,7 +482,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                     runtime->stage("building_pyramid");
                 }
                 if (!DeepZoomWriter::buildPyramid(folder, tileW, tileH, tilesX, tilesY, config.jpegQuality,
-                                                   pool, config.benchmark, runtime))
+                                                   *pool, config.benchmark, runtime))
                 {
                     throw std::runtime_error("DeepZoom pyramid or manifest could not be written");
                 }
@@ -522,7 +533,8 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                 {
                     preview = std::make_unique<PreviewAccumulator>(cv::Size(width, height));
                 }
-                preview->append(rows, offset, regions ? workers : 1);
+                const auto inUse = stats.parallelStream ? std::min(outputThreads - 1, poolSize) : 0;
+                preview->append(rows, offset, int(outputThreads - inUse));
                 stats.previewMs += elapsed(start);
             }
         };
@@ -550,7 +562,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         auto fill = [&](cv::Mat &destination, int tileRow)
         {
             pressure.check();
-            pool.run(tilesX,
+            pool->run(tilesX,
                      [&](size_t x)
                      {
                          place(destination(cv::Rect(static_cast<int>(x) * tileW, 0, tileW, tileH)),
@@ -573,7 +585,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                     try
                     {
                         parallelPng = std::make_unique<ParallelPngWriter>(stats.path, width, height,
-                                                                        config.pngCompressionLevel, fixedSub, budget.png, pool);
+                                                                        config.pngCompressionLevel, fixedSub, budget.png, *pool);
                     }
                     catch (const std::bad_alloc &)
                     {
@@ -696,7 +708,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                     [&](cv::Rect rectangle, cv::Size padded, cv::Mat &rgb)
                     {
                         pressure.check();
-                        renderer.renderPadded(rectangle, padded, rgb);
+                        renderer.renderPadded(rectangle, padded, rgb, budget.avif.threads);
                     }, runtime,
                     [&](size_t i) -> int64_t
                     {
@@ -841,7 +853,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             const auto progressBatch = std::max<size_t>(1, count / 100);
             const auto start = now();
             cv::Mat canvas(height, width, CV_8UC3);
-            pool.run(count,
+            pool->run(count,
                      [&](size_t i)
                      {
                          if (i % 128 == 0)

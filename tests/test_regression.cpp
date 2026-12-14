@@ -2979,6 +2979,9 @@ TEST_CASE("AVIF material Grid respects geometry, position effects and memory")
     CHECK(single.bytes <= budget);
     const auto limited = planAvif({1536, 1536}, {}, {}, "batch", 8, 164ULL * 1024 * 1024);
     CHECK(limited.threads == 3);
+    const auto wide = planAvif({2048, 2048}, {}, {}, "batch", 32, budget);
+    CHECK(wide.threads == 32);
+    CHECK(wide.bytes <= budget);
     grid = plan(256, 256, {64, 64});
     CHECK(grid.materialAligned);
     CHECK(grid.materialsPerBlockX * grid.materialsPerBlockY == 2);

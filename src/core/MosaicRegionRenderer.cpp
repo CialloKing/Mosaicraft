@@ -53,11 +53,11 @@ void MosaicRegionRenderer::render(cv::Rect region, cv::Mat &rgb, unsigned worker
     }
 }
 
-void MosaicRegionRenderer::renderPadded(cv::Rect region, cv::Size paddedSize, cv::Mat &rgb)
+void MosaicRegionRenderer::renderPadded(cv::Rect region, cv::Size paddedSize, cv::Mat &rgb, unsigned workers)
 {
     rgb.create(paddedSize, CV_8UC3);
     auto valid = rgb(cv::Rect({}, region.size()));
-    render(region, valid);
+    render(region, valid, workers);
     if (region.size() != paddedSize)
     {
         cv::copyMakeBorder(valid, rgb, 0, paddedSize.height - region.height,

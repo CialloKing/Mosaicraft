@@ -100,8 +100,8 @@ AvifGridPlan planAvif(cv::Size size, cv::Size sourceTile, const AvifEncodingOpti
         available = std::min(available, o.memoryMiB * MiB);
     }
     cpu = std::max(1U, cpu);
-    const unsigned threads = std::min(cpu, o.threadsPerWorker ? o.threadsPerWorker : 2U);
-    const unsigned requested = o.workers ? o.workers : std::min(cpu, 256U);
+    const unsigned minimumThreads = std::clamp(o.threadsPerWorker, 1U, cpu);
+    const unsigned requested = o.workers ? std::min(o.workers, cpu) : cpu;
     const auto estimate = [&](cv::Size tile, unsigned tileThreads)
     {
         // 编码器同时保留转换平面、参考平面及压缩缓冲。
@@ -116,7 +116,7 @@ AvifGridPlan planAvif(cv::Size size, cv::Size sourceTile, const AvifEncodingOpti
         }
         const auto perWorker = bytes / workers;
         const auto spare = perWorker - estimate(tile, minimum);
-        const auto useful = std::clamp(ceilDivide(unsigned(pixels(tile)), 128 * 1024), minimum, 16U);
+        const auto useful = std::max(ceilDivide(unsigned(pixels(tile)), 128 * 1024), minimum);
         return unsigned(std::min<uint64_t>({cpu / workers, useful, minimum + spare / (8 * MiB)}));
     };
     const bool stream = mode == "stream" || o.grid == "on" || o.tileWidth || o.tileHeight;
@@ -133,10 +133,10 @@ AvifGridPlan planAvif(cv::Size size, cv::Size sourceTile, const AvifEncodingOpti
     const bool tryMaterialFirst = preferMaterial && exactLayout && size != sourceTile &&
         (o.gridPolicy == AvifGridPolicy::Material || materials.hasRepeats.value_or(false));
     const bool singleFits = !stream && size.width <= maxAxis && size.height <= maxAxis && pixels(size) <= maxPixels &&
-        estimate(size, threads) <= available && (batch || pixels(size) <= 2048ULL * 2048);
+        estimate(size, minimumThreads) <= available && (batch || pixels(size) <= 2048ULL * 2048);
     const auto single = [&]() -> AvifGridPlan
     {
-        const auto inner = codecThreads(size, 1, threads, available);
+        const auto inner = codecThreads(size, 1, minimumThreads, available);
         return {size, size, 1, 1, 1, inner, specified ? specified : 444, false, estimate(size, inner)};
     };
     if (singleFits && (batch || !tryMaterialFirst))
@@ -149,7 +149,7 @@ AvifGridPlan planAvif(cv::Size size, cv::Size sourceTile, const AvifEncodingOpti
     }
     const int chroma = specified ? specified : o.lossless || o.matrix == "identity" || size.width % 2 ? 444 :
         size.height % 2 ? 422 : 420;
-    const auto gridCandidate = [&](cv::Size tile, unsigned tileThreads, bool materialReuse) -> AvifGridPlan
+    const auto gridCandidate = [&](cv::Size tile, bool singleMaterial, bool materialReuse) -> AvifGridPlan
     {
         const auto cols = ceilDivide(size.width, tile.width);
         const auto rows = ceilDivide(size.height, tile.height);
@@ -161,8 +161,14 @@ AvifGridPlan planAvif(cv::Size size, cv::Size sourceTile, const AvifEncodingOpti
         // 项目目录、任务分组和码流索引均按 Grid 项数增长，独立于编码槽位。
         const uint64_t overhead = 8 * MiB + uint64_t(cols) * rows *
             ((o.deduplicate ? 64 : 0) + (materialReuse ? 64 : 0));
-        // 普通块即使很小也保留原有的块内线程下限，避免 AOM 切换为单线程时改变有损像素。
         const auto bytes = available - std::min(available, overhead);
+        auto tileThreads = minimumThreads;
+        // AOM 的串行与并行模式可能产生不同的有损像素。资源允许时普通块保持并行模式，
+        // 这只是启动并行模式的下限，实际线程数由块数、像素量和剩余内存决定。
+        if (!o.threadsPerWorker && !singleMaterial && !o.lossless && cpu > 1 && estimate(tile, 2) <= bytes)
+        {
+            tileThreads = 2;
+        }
         const auto slots = bytes / estimate(tile, tileThreads);
         const auto desired = std::min(requested, cpu / tileThreads);
         const auto workers = unsigned(std::min<uint64_t>({cols * rows, desired, slots}));
@@ -208,7 +214,7 @@ AvifGridPlan planAvif(cv::Size size, cv::Size sourceTile, const AvifEncodingOpti
                 }
                 const bool reuse = o.deduplicate && materials.hasRepeats.value_or(true);
                 const auto tile = cv::Size(x * sourceTile.width, y * sourceTile.height);
-                auto candidate = gridCandidate(tile, x * y == 1 && !o.threadsPerWorker ? 1 : threads, reuse);
+                auto candidate = gridCandidate(tile, x * y == 1, reuse);
                 if (candidate.grid)
                 {
                     candidate.materialAligned = true;
@@ -252,7 +258,7 @@ AvifGridPlan planAvif(cv::Size size, cv::Size sourceTile, const AvifEncodingOpti
         };
         tile.width = fit(tile.width, size.width, o.tileWidth, chroma != 444);
         tile.height = fit(tile.height, size.height, o.tileHeight, chroma == 420);
-        auto candidate = gridCandidate(tile, threads, false);
+        auto candidate = gridCandidate(tile, false, false);
         if (!candidate.grid)
         {
             continue;

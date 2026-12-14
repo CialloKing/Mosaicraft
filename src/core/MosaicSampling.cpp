@@ -164,8 +164,7 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
                 {
                     cv::Mat rgb;
                     cv::cvtColor(pixels, rgb, cv::COLOR_BGR2RGB);
-                    auto codecPlan = *plan.avif;
-                    codecPlan.threads = 1;
+                    const auto &codecPlan = *plan.avif;
                     auto encoded = encodeAvif(rgb, codecPlan, cfg.avif, cfg.jpegQuality);
                     encodedBytes += codecPlan.grid ? extractAvifTile(std::move(encoded)).payload.size()
                                                    : encoded->data.size;

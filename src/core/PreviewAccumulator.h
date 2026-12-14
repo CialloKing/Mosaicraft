@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ProcessResources.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -38,7 +39,7 @@ public:
         m_sum = cv::Mat::zeros(1, m_image.cols, CV_64FC3);
     }
 
-    void append(const cv::Mat &rows, int firstRow, unsigned workers = 1)
+    void append(const cv::Mat &rows, int firstRow, int requestedThreads = 0)
     {
         if (rows.empty() || rows.type() != CV_8UC3 || rows.cols != m_source.width || firstRow != m_rowsRead ||
             rows.rows > m_source.height - m_rowsRead)
@@ -46,6 +47,7 @@ public:
             throw std::invalid_argument("preview expects consecutive full-width three-channel rows");
         }
         // 水平缩小可以分批并行，纵向仍按原行序累加，保持跨条带的舍入结果一致。
+        const auto workers = cpuWorkers(rows.rows, requestedThreads);
         const uint64_t bytesPerRow = (uint64_t(rows.cols) + m_image.cols) * sizeof(cv::Vec3f);
         const int batch = workers > 1 ? int(std::clamp<uint64_t>(kBatchBytes / bytesPerRow, 1, rows.rows)) : 1;
         m_floatRows.create(batch, rows.cols, CV_32FC3);
