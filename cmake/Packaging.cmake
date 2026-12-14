@@ -94,6 +94,13 @@ endif()
 install(TARGETS mosaicraft RUNTIME DESTINATION "${_native_dest}")
 if(WIN32)
     install(TARGETS MosaicraftAvifHandler RUNTIME DESTINATION "${_native_dest}")
+    set(avif_script "${CMAKE_SOURCE_DIR}/src/windows/Set-AvifPropertyHandler.ps1")
+    install(FILES "${avif_script}" DESTINATION "${_native_dest}")
+    if(TARGET MosaicraftWebUI)
+        # A standalone WebUI component also needs both files beside the server.
+        install(FILES "${avif_script}" "$<TARGET_FILE:MosaicraftAvifHandler>"
+            DESTINATION "${_native_dest}" COMPONENT WebUI EXCLUDE_FROM_ALL)
+    endif()
 endif()
 install(FILES "${CMAKE_SOURCE_DIR}/contracts.json" DESTINATION "${_native_data_dest}")
 install(FILES "${CMAKE_SOURCE_DIR}/third_party/miniz/LICENSE" "${CMAKE_SOURCE_DIR}/third_party/miniz/SOURCE.md"

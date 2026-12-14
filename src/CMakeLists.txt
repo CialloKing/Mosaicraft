@@ -45,6 +45,14 @@ if(WIN32)
     add_executable(MosaicraftAvifHandler WIN32 windows/WindowsAvifHandlerMain.cpp "${icon_rc}")
     set_property(TARGET MosaicraftAvifHandler PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
     target_link_libraries(MosaicraftAvifHandler PRIVATE advapi32 shell32)
+    # CLI、Web UI 和 Qt 使用同一个 bin 目录，单独构建任一入口也会同步脚本。
+    add_custom_target(mosaicraft_avif_script
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:MosaicraftAvifHandler>"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/windows/Set-AvifPropertyHandler.ps1"
+            "$<TARGET_FILE_DIR:MosaicraftAvifHandler>/Set-AvifPropertyHandler.ps1"
+        VERBATIM)
+    add_dependencies(MosaicraftAvifHandler mosaicraft_avif_script)
     add_dependencies(mosaicraft MosaicraftAvifHandler)
     if(TARGET MosaicraftWebUI)
         add_dependencies(MosaicraftWebUI MosaicraftAvifHandler)
