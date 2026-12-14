@@ -108,7 +108,6 @@ AvifGridPlan planAvif(cv::Size size, cv::Size sourceTile, const AvifEncodingOpti
         return pixels(tile) * (o.depth == 8 ? 48 : 72) + (32 + 8ULL * tileThreads) * MiB;
     };
     // 先并行编码独立块。单图或块数不足时，再把剩余的 CPU 和内存分给块内编码。
-    // 小块能并行的行很少，额外线程的同步成本反而更高。
     const auto codecThreads = [&](cv::Size tile, unsigned workers, unsigned minimum, uint64_t bytes)
     {
         if (o.threadsPerWorker)
@@ -162,10 +161,7 @@ AvifGridPlan planAvif(cv::Size size, cv::Size sourceTile, const AvifEncodingOpti
         // 项目目录、任务分组和码流索引均按 Grid 项数增长，独立于编码槽位。
         const uint64_t overhead = 8 * MiB + uint64_t(cols) * rows *
             ((o.deduplicate ? 64 : 0) + (materialReuse ? 64 : 0));
-        if (!o.threadsPerWorker && pixels(tile) <= 128 * 1024)
-        {
-            tileThreads = 1;
-        }
+        // 普通块即使很小也保留原有的块内线程下限，避免 AOM 切换为单线程时改变有损像素。
         const auto bytes = available - std::min(available, overhead);
         const auto slots = bytes / estimate(tile, tileThreads);
         const auto desired = std::min(requested, cpu / tileThreads);

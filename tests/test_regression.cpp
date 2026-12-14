@@ -2975,6 +2975,9 @@ TEST_CASE("AVIF material Grid respects geometry, position effects and memory")
     CHECK_FALSE(grid.materialReuseEnabled);
     CHECK(grid.payloadDedupEnabled);
     CHECK(std::string_view(grid.fallbackReason) == "position_dependent_pixels");
+    const auto regular = planAvif({5760, 5120}, {180, 320}, {}, "stream", 16, budget, {true, false});
+    CHECK(regular.threads == 2);
+    CHECK(regular.workers == 8);
     options.workers = 3;
     options.threadsPerWorker = 2;
     grid = plan(8, 8, {64, 64});
