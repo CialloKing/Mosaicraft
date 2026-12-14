@@ -94,6 +94,36 @@ int DesktopSmokeWindow::canvas()
         return 1;
     }
     {
+        // 细红线在总览中会被平均。冻结 GUI 回调，检查切层的第一帧而非最终高清帧。
+        cv::Mat pixels(256, 4096, CV_8UC3, cv::Scalar(255, 0, 0));
+        pixels.col(512).setTo(cv::Scalar(0, 0, 255));
+        const auto source = PreviewImage::openImageSource(std::make_shared<mosaicraft::TargetImage>(pixels));
+        source->setPrefetchPaused(true);
+        const auto initial = nativePreviewTile(*source, {128, 64}, {512, 0});
+        const auto request = source->request;
+        const auto draw = [&](int x, qreal density)
+        {
+            QImage frame(128, 64, QImage::Format_RGB32);
+            frame.fill(Qt::black);
+            QPainter painter(&frame);
+            painter.translate(-x, 0);
+            source->paint(&painter, QRectF(x, 0, 128, 64), density);
+            return frame;
+        };
+        const auto smaller = draw(512, 0.5);
+        const auto unseen = draw(3968, 0.25);
+        const auto started = source->detailJobsStarted;
+        const auto restored = draw(512, 1);
+        if (!require(!initial.isNull() && initial.pixelColor(0, 0) == Qt::red && smaller == initial &&
+                     unseen.pixelColor(127, 63) == Qt::blue && restored == initial && source->request == request &&
+                     !request->canceled && source->detailJobsStarted == started,
+                     "source zoom retains detail, covers uncached pans and reuses the original LOD"))
+        {
+            return 1;
+        }
+        source->releaseViewport(nullptr);
+    }
+    {
         // Isolate two cold canvases from the main window's repaint and memory timers.
         const auto snapshot = std::make_shared<QTemporaryDir>(root.filePath("tile-snapshot-XXXXXX"));
         const auto makePreview = [&](const QString &name, QColor color, bool inMemory)

@@ -20,6 +20,17 @@
 namespace
 {
 using PreviewClock = std::chrono::steady_clock;
+constexpr int tileSide = 512;
+constexpr int overviewSide = 2048;
+
+// 每张图有独立缓存。源图每轴最多一百万像素，14 位格坐标还留有补边余量。
+constexpr int coordinateBits = 14;
+constexpr quint32 coordinateMask = (1u << coordinateBits) - 1;
+int levelOf(quint32 key)
+{
+    return int(key >> (2 * coordinateBits)) - 1;
+}
+
 quint64 tileJob(quint32 key, quint32 asset)
 {
     return (quint64(key) << 32) | asset;
@@ -89,6 +100,22 @@ private:
         const auto spare = mosaicraft::hostMemoryHeadroom(memory.total, memory.available);
         const auto tileBytes = quint64(std::max<qsizetype>(1, image->detailTileKiB)) * 1024;
         const int workers = std::max(1, int(std::min<quint64>(cpuCapacity, spare / tileBytes)));
+        if (image->source && image->sourceOverview.isNull())
+        {
+            // 整帧解码只启动一个任务，滚轮只改变随后要取的区域。Grid 仍优先服务可见区。
+            const bool regional = image->source->metadata().supportsEfficientRegionRead;
+            if (!image->request->overviewStarted && active < workers &&
+                (!regional || workers > 1 || !image->detailPending()))
+            {
+                image->request->overviewStarted = start(image, 0, false, true);
+            }
+            if (!regional && (!image->request->overviewStarted || image->inFlight.contains(0)))
+            {
+                image->waitingForDetail = true;
+                image->queueDetailProgress();
+                return;
+            }
+        }
         image->fillQueue(workers);
         while (active < workers && !image->queued.isEmpty())
         {
@@ -172,7 +199,8 @@ private:
     std::shared_ptr<mosaicraft::HostAllocation> reserve(const PreviewImage &image, quint32 asset, bool display)
     {
         const auto spanBytes = image.source ? 0 : image.spans[asset].bytes;
-        const auto tileBytes = quint64(image.detailTileKiB) * 1024;
+        const auto tileBytes = image.source && !asset ? quint64(overviewSide) * overviewSide * 3
+                                                     : quint64(image.detailTileKiB) * 1024;
         const auto demand = spanBytes + tileBytes * (display ? (image.raster && image.raster->reference ? 4 : 2) : 1);
         auto allocation = std::make_shared<mosaicraft::HostAllocation>();
         return allocation->grow(demand) ? allocation : nullptr;
@@ -223,7 +251,10 @@ private:
         }
         const auto job = tileJob(key, asset);
         image->inFlight.insert(job);
-        ++image->detailJobsStarted;
+        if (key)
+        {
+            ++image->detailJobsStarted;
+        }
         ++active;
         const auto started = PreviewClock::now();
 
@@ -234,10 +265,8 @@ private:
         const auto source = image->source;
         const auto request = image->request;
         const auto span = source ? mosaicraft::EditorTileSpan{} : image->spans[asset];
-        const auto cell = source ? image->tileRect({int((key - 1) % image->grid.width()),
-                                                    int((key - 1) / image->grid.width())})
-                                       .intersected(QRectF({}, QSizeF(image->dimensions))).toRect() : QRect{};
-        const auto factor = std::max(1, image->tileSize.width() / 512);
+        const auto cell = source && key ? image->sourceCell(key) : QRect{};
+        const int factor = source && key ? 1 << levelOf(key) : 1;
         pool.start([this, owner = std::weak_ptr<PreviewImage>(image), directory, raster, base, span, asset,
                     position, key, job, background, started, allocation, source, request, cell, factor]
         {
@@ -253,7 +282,7 @@ private:
                     {
                         if (request->canceled)
                         {
-                            throw std::runtime_error("viewport changed");
+                            throw std::runtime_error("preview closed");
                         }
                     };
                     task.progress = [request](std::string_view phase, uint64_t done, uint64_t total)
@@ -264,8 +293,19 @@ private:
                             request->total = total;
                         }
                     };
+                    if (source->metadata().supportsEfficientRegionRead)
+                    {
+                        // Grid 原始项与 Qt 分辨率缓存各占一份，不能各自吃掉全部预算。
+                        task.cacheLimit = mosaicraft::hostBufferBudget(16);
+                    }
                     const cv::Size output((cell.width() + factor - 1) / factor, (cell.height() + factor - 1) / factor);
-                    auto block = source->readScaledRegion({cell.x(), cell.y(), cell.width(), cell.height()}, output, task);
+                    auto block = key ? source->readScaledRegion({cell.x(), cell.y(), cell.width(), cell.height()}, output, task)
+                                     : source->readOverview({overviewSide, overviewSide}, task);
+                    // 原尺寸 ROI 的步长可能是整张原图的宽度，避免按整行给每块重复计费。
+                    if (block.step != size_t(block.cols) * block.elemSize())
+                    {
+                        block = block.clone();
+                    }
                     pixels = displayPixels(std::make_shared<const cv::Mat>(std::move(block)));
                 }
                 else
@@ -284,12 +324,12 @@ private:
                 QRectF dirty;
                 if (image && image->request == request)
                 {
-                    if (request && !error.isEmpty())
+                    image->inFlight.remove(job);
+                    if (request && !error.isEmpty() && image->visibleRegions.contains(key))
                     {
                         image->sourceError = error;
                     }
-                    image->inFlight.remove(job);
-                    if (!pixels.isNull())
+                    if (key && !pixels.isNull())
                     {
                         const auto now = PreviewClock::now();
                         image->decodeLatency.emplace_back(now, std::chrono::duration<qreal>(now - started).count());
@@ -304,7 +344,15 @@ private:
                     if (image == current.lock() && image->viewportAttached && image->assetKey(key) == asset &&
                         (!background || !image->prefetchPaused || image->visibleRegions.contains(key)))
                     {
-                        dirty = image->finishTile(key, std::move(pixels));
+                        if (key)
+                        {
+                            dirty = image->finishTile(key, std::move(pixels));
+                        }
+                        else if (!pixels.isNull())
+                        {
+                            image->sourceOverview = std::move(pixels);
+                            dirty = image->requestedRect;
+                        }
                     }
                 }
                 if (!dirty.isEmpty())
@@ -405,7 +453,7 @@ std::shared_ptr<PreviewImage> PreviewImage::openImageSource(std::shared_ptr<mosa
     const auto size = source->metadata().size();
     image->source = std::move(source);
     image->dimensions = {size.width, size.height};
-    image->detailTileKiB = 512 * 512 * 3 / 1024;
+    image->detailTileKiB = tileSide * tileSide * 3 / 1024;
     image->prefetchEnabled = true;
     return image;
 }
@@ -481,7 +529,8 @@ qsizetype PreviewImage::cachedKiB() const
         countShared(mosaicTiles);
         countShared(visibleTiles);
     }
-    return visibleTiles.totalCost() + mosaicTiles.totalCost() - shared + qsizetype((baseBytes + 1023) / 1024);
+    return visibleTiles.totalCost() + mosaicTiles.totalCost() - shared + qsizetype((baseBytes + 1023) / 1024)
+           + (sourceOverview.sizeInBytes() + 1023) / 1024;
 }
 
 qsizetype PreviewImage::setCacheLimitKiB(qsizetype limit)
@@ -565,13 +614,22 @@ bool PreviewImage::replaceTile(int position, quint32 key, mosaicraft::EditorTile
 
 quint32 PreviewImage::tileKey(int column, int row) const
 {
-    const auto index = size_t(row) * grid.width() + column;
     if (source)
     {
-        return quint32(index) + 1;
+        // 0 保留给图片级总览任务，不随当前网格列数重新编号。
+        return (quint32(sourceLevel + 1) << (2 * coordinateBits)) | (quint32(row) << coordinateBits) | quint32(column);
     }
+    const auto index = size_t(row) * grid.width() + column;
     const auto asset = tileKeys[index];
     return asset && raster->reference ? quint32(index) + 1 : asset;
+}
+
+QRect PreviewImage::sourceCell(quint32 key) const
+{
+    const int side = tileSide << levelOf(key);
+    const int left = int(key & coordinateMask) * side;
+    const int top = int((key >> coordinateBits) & coordinateMask) * side;
+    return {left, top, std::min(side, dimensions.width() - left), std::min(side, dimensions.height() - top)};
 }
 
 quint32 PreviewImage::assetKey(quint32 key) const
@@ -683,6 +741,7 @@ void PreviewImage::releaseViewport(const void *viewport)
             request.reset();
             inFlight.clear();
             mosaicTiles.clear();
+            sourceOverview = {};
         }
         requestedViewport = nullptr;
         requestedRect = {};
@@ -780,13 +839,15 @@ void PreviewImage::requestTiles(QRectF area, const void *viewport, qreal density
     {
         if (source)
         {
-            if (request)
+            if (!request)
             {
-                request->canceled = true;
+                request = std::make_shared<SourceRequest>();
             }
-            request = std::make_shared<SourceRequest>();
+            else if (!waitingForDetail)
+            {
+                request->start = PreviewClock::now();
+            }
             sourceError.clear();
-            inFlight.clear();
         }
         walk = TileWalk(bounds);
         queued.clear();
@@ -1047,7 +1108,7 @@ void PreviewImage::fillQueue(qsizetype limit)
         visibleRegions.insert(key, cell);
         if (unseenReady.remove(key))
         {
-            queueRepaint(requestedRect);
+            queueRepaint(source ? cell.intersected(requestedRect) : requestedRect);
         }
         if (mosaicTiles.contains(key) || visibleTiles.contains(key))
         {
@@ -1077,7 +1138,9 @@ void PreviewImage::fillQueue(qsizetype limit)
 QRectF PreviewImage::finishTile(quint32 key, QImage image)
 {
     const bool visible = visibleRegions.contains(key);
-    const auto dirty = visible ? (walk.pending() ? requestedRect : visibleRegions.value(key).intersected(requestedRect)) : QRectF();
+    // 源图键对应唯一矩形，不必等可见区扫描完，也不用整屏重画。
+    const auto dirty = source ? QRectF(sourceCell(key)).intersected(requestedRect)
+                              : visible ? (walk.pending() ? requestedRect : visibleRegions.value(key).intersected(requestedRect)) : QRectF();
     if (image.isNull())
     {
         failed.insert(key);
@@ -1123,27 +1186,66 @@ QRectF PreviewImage::finishTile(quint32 key, QImage image)
     return dirty;
 }
 
+void PreviewImage::paintSourceFallback(QPainter *painter, QRectF visible)
+{
+    const auto draw = [&](const QImage &image, QRectF cell)
+    {
+        // 只向 Qt 提交可见部分，避免高倍率下整幅底图超出光栅画笔的坐标范围。
+        const auto part = cell.intersected(visible);
+        const auto sx = image.width() / cell.width(), sy = image.height() / cell.height();
+        painter->drawImage(part, image, QRectF((part.x() - cell.x()) * sx, (part.y() - cell.y()) * sy,
+                                              part.width() * sx, part.height() * sy));
+    };
+    if (sourceOverview.isNull())
+    {
+        painter->fillRect(visible, QColor(96, 96, 96));
+    }
+    else
+    {
+        draw(sourceOverview, QRectF(QPointF(), QSizeF(dimensions)));
+    }
+
+    // 只遍历实际驻留的旧块，避免大幅缩小时枚举整幅原图的细网格。粗层先画，细层覆盖。
+    auto keys = mosaicTiles.keys() + visibleTiles.keys();
+    keys.removeIf([&](quint32 key)
+    {
+        return levelOf(key) == sourceLevel || !visible.intersects(sourceCell(key));
+    });
+    std::sort(keys.begin(), keys.end(), std::greater<quint32>());
+    for (const auto key : keys)
+    {
+        const auto *tile = mosaicTiles.object(key);
+        draw(tile ? *tile : *visibleTiles.object(key), sourceCell(key));
+    }
+}
+
 void PreviewImage::paint(QPainter *painter, QRectF visible, qreal density, const void *viewport, QRectF demand)
 {
     const QRectF bounds{QPointF(), QSizeF(dimensions)};
     visible = visible.intersected(bounds);
-    if (visible.isEmpty() || density <= 0) return;
+    if (visible.isEmpty() || density <= 0)
+    {
+        return;
+    }
     if (source)
     {
         // 按当前物理像素密度选择二次幂层级。只为视口及方向预取区创建 512 像素块。
-        int factor = 1;
-        while (factor < 2048 && density * factor <= 0.5)
+        int level = 0;
+        while (level < 11 && density * (1 << level) <= 0.5)
         {
-            factor *= 2;
+            ++level;
         }
-        const int side = 512 * factor;
-        if (side != tileSize.width())
+        if (level != sourceLevel)
         {
-            releaseViewport(viewport);
+            // 同一格坐标在不同层可以覆盖完全不同的像素。只重建需求，保留解码和 LRU。
+            sourceLevel = level;
+            const int side = tileSide << level;
             tileSize = {side, side};
-            grid = {(dimensions.width() + side - 1) / side, (dimensions.height() + side - 1) / side};
+            walk = TileWalk();
+            outskirtsBounds = {};
         }
-        mosaicTiles.setMaxCost(qsizetype(mosaicraft::hostBufferBudget(16) / 1024));
+        const auto limit = qsizetype(mosaicraft::hostBufferBudget(16) / 1024);
+        mosaicTiles.setMaxCost(std::max<qsizetype>(0, limit - (sourceOverview.sizeInBytes() + 1023) / 1024));
     }
     if (!source && density < qMin(qreal(overview.width()) / dimensions.width(), qreal(overview.height()) / dimensions.height()))
     {
@@ -1160,6 +1262,26 @@ void PreviewImage::paint(QPainter *painter, QRectF visible, qreal density, const
     const int lastRow = int(std::ceil(visible.bottom() / span.height()));
     painter->save();
     painter->setClipRect(bounds, Qt::IntersectClip);
+    if (source)
+    {
+        bool missing = false;
+        for (int row = firstRow; row < lastRow && !missing; ++row)
+        {
+            for (int column = firstColumn; column < lastColumn; ++column)
+            {
+                const auto key = tileKey(column, row);
+                if (!mosaicTiles.contains(key) && !visibleTiles.contains(key))
+                {
+                    missing = true;
+                    break;
+                }
+            }
+        }
+        if (missing)
+        {
+            paintSourceFallback(painter, visible);
+        }
+    }
     for (int row = firstRow; row < lastRow; ++row)
     {
         for (int column = firstColumn; column < lastColumn; ++column)
@@ -1176,7 +1298,11 @@ void PreviewImage::paint(QPainter *painter, QRectF visible, qreal density, const
             {
                 painter->drawImage(cell, *tile, QRectF(tile->rect()));
             }
-            else if (!source && key && !failed.contains(key))
+            else if (source)
+            {
+                continue;
+            }
+            else if (key && !failed.contains(key))
             {
                 const qreal sx = qreal(overview.width()) / dimensions.width();
                 const qreal sy = qreal(overview.height()) / dimensions.height();

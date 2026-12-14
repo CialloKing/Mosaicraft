@@ -83,6 +83,8 @@ private:
     quint32 assetKey(quint32 key) const;
     QRect tileBounds(QRectF area) const;
     QRectF tileRect(QPoint position) const;
+    QRect sourceCell(quint32 key) const;
+    void paintSourceFallback(QPainter *painter, QRectF visible);
     void requestTiles(QRectF area, const void *viewport, qreal density, bool detail = true);
     void fillQueue(qsizetype limit);
     QRectF finishTile(quint32 key, QImage image);
@@ -100,11 +102,14 @@ private:
     {
         std::atomic_bool canceled{false};
         std::atomic_uint64_t done{0}, total{0};
-        const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+        bool overviewStarted = false;
+        std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     };
     std::shared_ptr<mosaicraft::ImageSource> source;
     std::shared_ptr<SourceRequest> request;
     QString sourceError;
+    QImage sourceOverview;
+    int sourceLevel = -1;
     std::shared_ptr<QTemporaryDir> directory;
     QSize dimensions, tileSize, grid;
     QPixmap overview;
