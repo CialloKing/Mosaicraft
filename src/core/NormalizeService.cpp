@@ -1,6 +1,7 @@
 #include "NormalizeService.h"
 #include "CudaCropPipeline.h"
 #include "HostMemory.h"
+#include "LibraryPng.h"
 #include "MosaicService.h"
 #include "OutputPublication.h"
 #include "RequestValidation.h"
@@ -472,7 +473,7 @@ detail::CudaCropMemory cudaCropMemory(int device)
 std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &properties, int threads,
                                                   const BuildRequest &request, uint64_t featureReserve, bool online,
                                                   std::size_t queueBytes, int encodeWorkers, bool overlapModels,
-                                                  bool parallelPngReads)
+                                                  int readWorkers)
 {
     int driver = 0, runtime = 0;
     const auto size = GetEnvironmentVariableW(L"LOCALAPPDATA", nullptr, 0);
@@ -539,9 +540,9 @@ std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &propert
         {
             key.push_back("concurrent-crop-models");
         }
-        if (parallelPngReads)
+        if (readWorkers > 1)
         {
-            key.push_back("parallel-png-read");
+            key.push_back(nlohmann::json::array({"parallel-png-read", readWorkers}));
         }
     }
     return detail::CudaCropCache(std::filesystem::path(local) / L"Mosaicraft" / L"cuda-crop-tuning.sqlite3", key.dump());
@@ -588,37 +589,40 @@ void detail::CudaCropSchedule::configure(const BuildRequest &request, SmartCropS
         }
         auto memory = cudaCropMemory(device);
         memory.free -= std::min(memory.free, m_featureReserve);
-        m_sessions = online ? std::min(3, cudaCropHardwareSessionLimit(count, 0, threads, properties.multiProcessorCount,
-                                                                      properties.concurrentKernels != 0)) :
+        m_sessions = online ? cudaCropHardwareSessionLimit(count, 0, threads, properties.multiProcessorCount,
+                                                         properties.concurrentKernels != 0) :
             cudaCropSessionLimit(count, requested, threads, properties.multiProcessorCount,
                                  properties.concurrentKernels != 0, memory, m_precisionWeightReserve);
     }
     if (usesPipeline())
     {
-        if (hasPreencodeOutput)
+        m_queueBytes = hostBufferBudget(8);
+        const auto outputBytes = uint64_t(request.normalizeHeight) * request.normalizeWidth * 3;
+        if (hasPreencodeOutput && outputBytes)
         {
-            // 按剩余应用线程数分配编码名额，避免抢占推理、解码和写出的线程。
-            m_encodeWorkers = std::max(0, threads - m_sessions - 2);
+            // 推理、读取和有序写出各自需要执行位。编码任务数还受在途像素预算限制。
+            const auto available = std::max(0, threads - m_sessions - 2);
+            m_encodeWorkers = int(std::min<uint64_t>({count, unsigned(available), m_queueBytes / outputBytes}));
         }
         // 编码积压时优先给编解码器留 CPU 资源。Ada 的推理密集型建库受益于双模型并行。
         m_overlapModels = !request.normalizeOnly && request.cropMode == CropMode::SmartAnime &&
             canQueryDevice && properties.major == 8 && properties.minor == 9 && properties.concurrentKernels &&
             crop::requestedPrecision() == crop::ConvPrecision::Fp32 && m_encodeWorkers == 0 &&
             threads >= 2 * m_sessions + 2;
-        m_queueBytes = hostBufferBudget(8);
-        // 只给实测受 PNG 解码限制的建库增加读线程，并使用现有 CPU 和内存余量。
-        const auto outputBytes = uint64_t(request.normalizeHeight) * request.normalizeWidth * 3;
-        m_parallelPngReads = !request.normalizeOnly && request.cropMode == CropMode::SmartAnime &&
-            allPngInputs && count >= 32 &&
-            outputBytes && m_queueBytes / outputBytes >= static_cast<unsigned>(threads) &&
-            threads > m_sessions + 2 + modelWorkers() + m_encodeWorkers;
+        if (!request.normalizeOnly && request.cropMode == CropMode::SmartAnime && allPngInputs && count >= 32)
+        {
+            // 读队列只占主机缓冲的四分之一，实际超出单槽的 PNG 仍独占解码。
+            const int available = threads - m_sessions - modelWorkers() - m_encodeWorkers - 1;
+            const auto capacity = m_queueBytes / 4 / (pngCoverBudget + outputBytes);
+            m_readWorkers = int(cpuWorkers(std::min<uint64_t>(count, capacity), std::max(1, available)));
+        }
     }
     if (!requested && m_sessions > 1)
     {
         try
         {
             m_cache = cudaCropCache(properties, threads, request, featureReserve, online, m_queueBytes,
-                                    m_encodeWorkers, m_overlapModels, m_parallelPngReads);
+                                    m_encodeWorkers, m_overlapModels, m_readWorkers);
         }
         catch (...)
         {
@@ -710,7 +714,7 @@ void detail::CudaCropSchedule::report(RuntimeContext &runtime, const ImageNormal
         runtime.metric("smartCropCudaMemoryDenials", static_cast<double>(m_stats.memoryDenied));
         runtime.metric("smartCropCudaWriterBackpressureMs", m_stats.writerBackpressureMs);
         runtime.metric("smartCropEncodeWorkers", m_encodeWorkers);
-        runtime.metric("smartCropReadWorkers", m_parallelPngReads ? 2 : 1);
+        runtime.metric("smartCropReadWorkers", m_readWorkers);
         runtime.metric("smartCropModelWorkers", modelWorkers());
         runtime.metric("smartCropPreencodedImages", static_cast<double>(m_stats.preencodedImages));
         runtime.metric("smartCropPreencodeMs", m_stats.preencodeMs);

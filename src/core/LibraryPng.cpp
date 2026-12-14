@@ -33,9 +33,8 @@ bool pngFitsParallelRead(const std::string &path, std::size_t budget) try
 {
     std::ifstream input(u8path(path), std::ios::binary | std::ios::ate);
     const auto length = input.tellg();
-    constexpr std::size_t coverBudget = 4ull * 1024 * 1024;
-    if (length < 33 || budget <= coverBudget ||
-        static_cast<std::uint64_t>(length) > (budget - coverBudget) / 2)
+    if (length < 33 || budget <= pngCoverBudget ||
+        static_cast<std::uint64_t>(length) > (budget - pngCoverBudget) / 2)
     {
         return false;
     }
@@ -51,7 +50,7 @@ bool pngFitsParallelRead(const std::string &path, std::size_t budget) try
     const std::uint64_t width = png_get_uint_32(header.data() + 16);
     const std::uint64_t height = png_get_uint_32(header.data() + 20);
     // 压缩数据按向量扩容的两倍估算，再为像素和等比缩放保留空间。
-    const auto pixels = (budget - coverBudget - 2 * static_cast<std::size_t>(length)) / 4;
+    const auto pixels = (budget - pngCoverBudget - 2 * static_cast<std::size_t>(length)) / 4;
     return width && height && width * height <= pixels;
 }
 catch (const std::exception &)

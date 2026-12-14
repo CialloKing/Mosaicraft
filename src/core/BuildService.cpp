@@ -611,7 +611,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
         const detail::CudaCropLibraryOutput sink{
             request.encoding, accept,
-            static_cast<std::size_t>(cropSchedule.encodeWorkers()), cropSchedule.parallelPngReads()
+            static_cast<std::size_t>(cropSchedule.encodeWorkers()), cropSchedule.readWorkers()
         };
         cropSchedule.run(request, *smartCrop, files.size(), paths, {}, cropTimings, checkCanceled, &sink);
 #endif
@@ -1074,8 +1074,9 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
         if (cropSchedule.usesPipeline())
         {
-            featureThreads = std::min(slots, std::max(1, cropThreadBudget - cropSchedule.sessions() -
-                                                         1 - cropSchedule.encodeWorkers() - cropSchedule.modelWorkers()));
+            const auto occupied = cropSchedule.sessions() + cropSchedule.readWorkers() +
+                                  cropSchedule.encodeWorkers() + cropSchedule.modelWorkers();
+            featureThreads = std::min(slots, std::max(1, cropThreadBudget - occupied));
         }
 #endif
         WorkerPool workers(cpuWorkers(batchLimit, featureThreads));

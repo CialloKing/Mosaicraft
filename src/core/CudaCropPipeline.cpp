@@ -90,8 +90,8 @@ void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t 
         std::uint64_t reusableInput = 0;
     };
 
-    const bool parallelReads = library && library->parallelPngReads;
-    const std::size_t readers = parallelReads ? 2 : 1;
+    const std::size_t readers = library ? cpuWorkers(count, library->readWorkers) : 1;
+    const bool parallelReads = readers > 1;
     queueBytes = queueBytes ? queueBytes : hostBufferBudget(8);
     const auto readBudget = queueBytes / 4;
     const auto readLimit = readBudget / readers;

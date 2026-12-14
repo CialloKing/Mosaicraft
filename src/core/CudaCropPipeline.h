@@ -58,7 +58,7 @@ struct CudaCropLibraryOutput
     const LibraryEncodingOptions &encoding;
     std::function<void(std::size_t, cv::Mat)> accept;
     std::size_t encodeWorkers = 0;
-    bool parallelPngReads = false;
+    int readWorkers = 1;
 };
 
 void runCudaCropPipeline(std::vector<ImageNormalizer> &normalizers, std::size_t count,
@@ -89,9 +89,9 @@ public:
     {
         return m_overlapModels ? m_sessions : 0;
     }
-    bool parallelPngReads() const
+    int readWorkers() const
     {
-        return m_parallelPngReads;
+        return m_readWorkers;
     }
     bool usesPipeline() const
     {
@@ -112,7 +112,7 @@ private:
     int m_sessions = 1, m_requested = 0, m_encodeWorkers = 0;
     bool m_singlePipeline = false;
     bool m_overlapModels = false;
-    bool m_parallelPngReads = false;
+    int m_readWorkers = 1;
     uint64_t m_featureReserve = 0;
     uint64_t m_precisionWeightReserve = 0;
     std::size_t m_queueBytes = 0;

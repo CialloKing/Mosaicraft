@@ -8,6 +8,7 @@
 namespace mosaicraft
 {
 // 仅对大小可从文件头估计的 RGB/RGBA8 PNG 开放并行读槽。
+inline constexpr std::size_t pngCoverBudget = 4ull * 1024 * 1024;
 bool pngFitsParallelRead(const std::string &path, std::size_t budget);
 
 // 删除 OpenCV 无法读取的超大 iTXt；其余块保持原字节，无法安全改写时保持输入不变。
