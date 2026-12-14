@@ -2,6 +2,7 @@
 #include "HostMemory.h"
 #include "JxlMemory.h"
 #include "ProcessResources.h"
+#include <opencv2/imgproc.hpp>
 #include <jxl/decode.h>
 #include <jxl/thread_parallel_runner.h>
 #include <algorithm>
@@ -263,6 +264,14 @@ public:
         }
     }
 
+    cv::Mat overview(cv::Size size) const
+    {
+        // 直接在原始存储上采样。即使是磁盘后备也无需复制整帧或逐行读回所有像素。
+        cv::Mat result;
+        cv::resize(pixels, result, size, 0, 0, cv::INTER_LINEAR);
+        return result;
+    }
+
     cv::Mat region(cv::Rect r) const
     {
         // 外部映射不由 Mat 引用计数管理，返回的区域必须能独立于源文件存活。
@@ -480,7 +489,7 @@ class JxlSource final : public ImageSource
         }
     }
 
-    cv::Mat read(cv::Rect rect, const ImageRead &task) override
+    const PixelStore &decoded(const ImageRead &task)
     {
         // 仅在整帧成功后发布只读像素；取消或失败时 call_once 允许下次重试。
         std::call_once(initialized, [&]
@@ -491,7 +500,17 @@ class JxlSource final : public ImageSource
             disk = next->onDisk() ? info.bytes() : 0;
             pixels = std::move(next);
         });
-        return pixels->region(rect);
+        return *pixels;
+    }
+
+    cv::Mat read(cv::Rect rect, const ImageRead &task) override
+    {
+        return decoded(task).region(rect);
+    }
+
+    cv::Mat readOverview(cv::Size limit, const ImageRead &task) override
+    {
+        return decoded(task).overview(info.thumbnailSize(limit));
     }
 
 public:

@@ -215,6 +215,47 @@ class AvifSource final : public ImageSource
         return pixels;
     }
 
+    cv::Mat readOverview(cv::Size limit, const ImageRead &task) override
+    {
+        if (!info.supportsEfficientRegionRead)
+        {
+            return readThumbnail(limit, task);
+        }
+        auto size = info.thumbnailSize(limit);
+        if (grid.view.rotation % 2)
+        {
+            std::swap(size.width, size.height);
+        }
+        const auto crop = grid.view.crop;
+        const auto project = [&](cv::Point p)
+        {
+            return cv::Point(cvRound(double(p.x - crop.x) * size.width / crop.width),
+                             cvRound(double(p.y - crop.y) * size.height / crop.height));
+        };
+        // 每格只访问一次，边界共用同一套舍入。避免分带缩放时反复解码整行 Grid。
+        cv::Mat result(size, CV_8UC3);
+        const auto w = grid.tile.width, h = grid.tile.height;
+        for (int y = crop.y / h; y <= (crop.br().y - 1) / h; ++y)
+        {
+            for (int x = crop.x / w; x <= (crop.br().x - 1) / w; ++x)
+            {
+                const cv::Rect cell(x * w, y * h, w, h);
+                const auto clip = cell & crop;
+                const cv::Rect dest(project(clip.tl()), project(clip.br()));
+                if (!dest.empty())
+                {
+                    if (task.check)
+                    {
+                        task.check();
+                    }
+                    const auto pixels = tile(grid.cells.at(y * grid.columns + x), task.budget());
+                    cv::resize(pixels(clip - cell.tl()), result(dest), dest.size(), 0, 0, cv::INTER_LINEAR);
+                }
+            }
+        }
+        return grid.view.orient(result);
+    }
+
     cv::Mat read(cv::Rect area, const ImageRead &task) override
     {
         if (!info.supportsEfficientRegionRead)

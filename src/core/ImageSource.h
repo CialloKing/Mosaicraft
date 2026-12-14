@@ -22,6 +22,7 @@ struct ImageMetadata
     std::vector<uint8_t> icc;
 
     cv::Size size() const;
+    cv::Size thumbnailSize(cv::Size limit) const;
     uint64_t bytes() const
     {
         return width * height * 3;
@@ -56,6 +57,11 @@ public:
     cv::Mat readRegion(ImageRect64 region, const ImageRead &task = {});
     cv::Mat readScaledRegion(ImageRect64 region, cv::Size output, const ImageRead &task = {});
     cv::Mat readThumbnail(cv::Size limit, const ImageRead &task = {});
+    // 仅用于交互时的低清底图。允许稀疏采样，不改变归一化和成品缩放的精度。
+    virtual cv::Mat readOverview(cv::Size limit, const ImageRead &task = {})
+    {
+        return readThumbnail(limit, task);
+    }
     void readRows(uint64_t first, uint32_t count, const RowConsumer &consume, const ImageRead &task = {});
     // 以全图为基准计算缩放权重，保证任意相邻工作区的像素连续。
     cv::Mat scaledWindow(cv::Size full, cv::Rect window, const ImageRead &task = {});

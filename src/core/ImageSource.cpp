@@ -249,12 +249,16 @@ cv::Mat ImageSource::scaledWindow(cv::Size full, cv::Rect window, const ImageRea
     return scale({{}, info.size()}, full, window, task);
 }
 
+cv::Size ImageMetadata::thumbnailSize(cv::Size limit) const
+{
+    const auto full = size();
+    const auto factor = std::min({1.0, double(limit.width) / full.width, double(limit.height) / full.height});
+    return {std::max(1, cvRound(full.width * factor)), std::max(1, cvRound(full.height * factor))};
+}
+
 cv::Mat ImageSource::readThumbnail(cv::Size limit, const ImageRead &task)
 {
-    const auto size = info.size();
-    const auto factor = std::min({1.0, double(limit.width) / size.width, double(limit.height) / size.height});
-    return readScaledRegion({{}, size}, {std::max(1, cvRound(size.width * factor)),
-                                         std::max(1, cvRound(size.height * factor))}, task);
+    return readScaledRegion({{}, info.size()}, info.thumbnailSize(limit), task);
 }
 
 cv::Mat ImageSource::scale(cv::Rect input, cv::Size full, cv::Rect window, const ImageRead &task)
