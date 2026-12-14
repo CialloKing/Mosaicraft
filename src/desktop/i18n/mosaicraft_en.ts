@@ -2016,6 +2016,61 @@ A local Qt Widgets workspace.</translation>
     </message>
 </context>
 <context>
+    <name>WindowsAvifSettings</name>
+    <message>
+        <source>Windows 文件资源管理器</source>
+        <translation>Windows File Explorer</translation>
+    </message>
+    <message>
+        <source>禁用可缓解右键单击超大 AVIF 图片时的卡顿，但资源管理器和搜索可能无法读取图片尺寸等信息。
+管理员授权后立即更改系统设置，影响本机所有用户，无需点击「保存」。</source>
+        <translation>Disabling the handler can reduce delays when you right-click large AVIF images. Explorer and Windows Search may lose access to image dimensions and other details.
+Administrator approval applies the change immediately for all users. You do not need to click Save.</translation>
+    </message>
+    <message>
+        <source>禁用 AVIF 属性处理器</source>
+        <translation>Disable AVIF Property Handler</translation>
+    </message>
+    <message>
+        <source>恢复 AVIF 属性处理器</source>
+        <translation>Restore AVIF Property Handler</translation>
+    </message>
+    <message>
+        <source>AVIF 属性处理器已启用</source>
+        <translation>AVIF property handler enabled</translation>
+    </message>
+    <message>
+        <source>已禁用，原注册项已备份</source>
+        <translation>Disabled. Original registration backed up.</translation>
+    </message>
+    <message>
+        <source>未注册 AVIF 属性处理器，没有可恢复的备份。</source>
+        <translation>No AVIF property handler is registered and no backup is available.</translation>
+    </message>
+    <message>
+        <source>AVIF 属性处理器已重新注册。为避免覆盖，已保留当前注册项和备份。</source>
+        <translation>The AVIF property handler was registered again. Both the current registration and the backup have been preserved.</translation>
+    </message>
+    <message>
+        <source>无法读取 AVIF 属性处理器的注册状态。</source>
+        <translation>Unable to read the AVIF property handler registration.</translation>
+    </message>
+    <message>
+        <source>正在更改系统设置…</source>
+        <translation>Updating system settings…</translation>
+    </message>
+    <message>
+        <source>无法更改 AVIF 属性处理器（错误 %1）。
+%2</source>
+        <translation>Could not change the AVIF property handler (error %1).
+%2</translation>
+    </message>
+    <message>
+        <source>注册状态与预期不符，请检查当前设置。</source>
+        <translation>The registration does not match the requested change. Check the current setting.</translation>
+    </message>
+</context>
+<context>
     <name>SettingsDialog</name>
     <message>
         <source>Mosaicraft 设置</source>

@@ -38,17 +38,17 @@ int DesktopSmokeWindow::workspace()
         {
             return 1;
         }
-        using namespace avifHandler;
+        using avifHandler::State;
         const DWORD original = 42;
         DWORD value = 0, bytes = sizeof(value);
-        const bool roundTrip = state(hive) == State::Missing &&
-            RegSetKeyValueW(hive, active, nullptr, REG_DWORD, &original, sizeof(original)) == ERROR_SUCCESS &&
-            state(hive) == State::Enabled && setDisabled(hive, true) == ERROR_SUCCESS &&
-            state(hive) == State::Disabled && setDisabled(hive, false) == ERROR_SUCCESS &&
-            RegGetValueW(hive, active, nullptr, RRF_RT_REG_DWORD, nullptr, &value, &bytes) == ERROR_SUCCESS &&
-            value == original && RegSetKeyValueW(hive, backup, nullptr, REG_DWORD, &value, bytes) == ERROR_SUCCESS &&
-            state(hive) == State::Conflict && setDisabled(hive, true) != ERROR_SUCCESS &&
-            setDisabled(hive, false) != ERROR_SUCCESS;
+        const bool roundTrip = avifHandler::state(hive) == State::Missing &&
+            RegSetKeyValueW(hive, avifHandler::active, nullptr, REG_DWORD, &original, sizeof(original)) == ERROR_SUCCESS &&
+            avifHandler::state(hive) == State::Enabled && avifHandler::setDisabled(hive, true) == ERROR_SUCCESS &&
+            avifHandler::state(hive) == State::Disabled && avifHandler::setDisabled(hive, false) == ERROR_SUCCESS &&
+            RegGetValueW(hive, avifHandler::active, nullptr, RRF_RT_REG_DWORD, nullptr, &value, &bytes) == ERROR_SUCCESS &&
+            value == original && RegSetKeyValueW(hive, avifHandler::backup, nullptr, REG_DWORD, &value, bytes) == ERROR_SUCCESS &&
+            avifHandler::state(hive) == State::Conflict && avifHandler::setDisabled(hive, true) != ERROR_SUCCESS &&
+            avifHandler::setDisabled(hive, false) != ERROR_SUCCESS;
         RegCloseKey(hive);
         if (!require(roundTrip, "AVIF handler disable, restore and conflict protection"))
         {
@@ -258,6 +258,13 @@ int DesktopSmokeWindow::workspace()
             correctPage = pages && pages->currentIndex() == index;
             if (dialog)
             {
+#ifdef Q_OS_WIN
+                if (index == 0)
+                {
+                    const auto button = dialog->findChild<QPushButton *>("avifHandlerButton");
+                    correctPage = correctPage && button && !button->autoDefault() && capture("03-general", dialog);
+                }
+#endif
                 if (index == 1)
                 {
                     const auto device = dialog->findChild<QComboBox *>("defaultDevice");

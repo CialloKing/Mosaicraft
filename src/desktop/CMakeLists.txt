@@ -95,7 +95,7 @@ if(WIN32)
         OBJECT_DEPENDS "${mosaicraft_icon_dir}/mosaicraft-icon.ico"
     )
     target_sources(MosaicraftDesktopLogic PRIVATE WindowsFirstFrame.cpp WindowsTitleBar.cpp
-        WindowsProjectAssociation.cpp WindowsPortableSettings.cpp)
+        WindowsProjectAssociation.cpp WindowsPortableSettings.cpp WindowsAvifSettings.cpp)
     target_sources(MosaicraftDesktop PRIVATE "${icon_rc}")
     target_link_libraries(MosaicraftDesktopLogic PUBLIC user32 shell32 dwmapi gdi32 advapi32)
     # Keep Qt, codecs and user plugins out of the elevated process.
