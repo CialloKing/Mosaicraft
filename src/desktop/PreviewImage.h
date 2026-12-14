@@ -101,6 +101,7 @@ private:
     struct SourceRequest
     {
         std::atomic_bool canceled{false};
+        std::atomic_int level{0};
         std::atomic_uint64_t done{0}, total{0};
         bool overviewStarted = false;
         std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
@@ -147,6 +148,7 @@ private:
     QTimer repaintTimer;
     QTimer detailProgressTimer;
     QTimer idleTimer;
+    QTimer sourceTimer;
     const void *requestedViewport = nullptr;
     quint64 detailJobsStarted = 0;
     bool waitingForDetail = false;

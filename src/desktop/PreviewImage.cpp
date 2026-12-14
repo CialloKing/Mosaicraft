@@ -22,6 +22,9 @@ namespace
 using PreviewClock = std::chrono::steady_clock;
 constexpr int tileSide = 512;
 constexpr int overviewSide = 2048;
+struct ObsoleteScale
+{
+};
 
 // 每张图有独立缓存。源图每轴最多一百万像素，14 位格坐标还留有补边余量。
 constexpr int coordinateBits = 14;
@@ -117,6 +120,11 @@ private:
             }
         }
         image->fillQueue(workers);
+        if (image->sourceTimer.isActive() && image->detailPending())
+        {
+            image->waitingForDetail = true;
+            return;
+        }
         while (active < workers && !image->queued.isEmpty())
         {
             if (!start(image, image->queued.first(), false, active == 0))
@@ -272,17 +280,24 @@ private:
         {
             QImage pixels;
             QString error;
+            bool obsolete = false;
             try
             {
                 const mosaicraft::CpuActivity cpu;
                 if (source)
                 {
                     mosaicraft::ImageRead task;
-                    task.check = [request]
+                    task.check = [request, key, factor]
                     {
                         if (request->canceled)
                         {
                             throw std::runtime_error("preview closed");
+                        }
+                        // 总览和小块继续完成。大倍率缩小可能跨数千个 Grid 项，切层后
+                        // 在已解码项或分带的边界停止，及时让出工作线程。
+                        if (factor >= 4 && request->level != levelOf(key))
+                        {
+                            throw ObsoleteScale();
                         }
                     };
                     task.progress = [request](std::string_view phase, uint64_t done, uint64_t total)
@@ -313,11 +328,16 @@ private:
                     pixels = displayPixels(raster->load(span, asset, position, *base));
                 }
             }
+            catch (const ObsoleteScale &)
+            {
+                obsolete = true;
+            }
             catch (const std::exception &exception)
             {
                 error = QString::fromUtf8(exception.what());
             }
-            QMetaObject::invokeMethod(this, [this, owner, asset, key, job, background, started, allocation, request, error, pixels = std::move(pixels)]() mutable
+            QMetaObject::invokeMethod(this, [this, owner, asset, key, job, background, started, allocation, request,
+                                             error, obsolete, pixels = std::move(pixels)]() mutable
             {
                 --active;
                 const auto image = owner.lock();
@@ -344,7 +364,15 @@ private:
                     if (image == current.lock() && image->viewportAttached && image->assetKey(key) == asset &&
                         (!background || !image->prefetchPaused || image->visibleRegions.contains(key)))
                     {
-                        if (key)
+                        if (obsolete)
+                        {
+                            // GUI 收到取消前可能已经缩回原层，不能把它标记为解码失败。
+                            if (image->visibleRegions.contains(key) && image->missingTile(key))
+                            {
+                                image->queued.append(key);
+                            }
+                        }
+                        else if (key)
                         {
                             dirty = image->finishTile(key, std::move(pixels));
                         }
@@ -395,6 +423,13 @@ PreviewImage::PreviewImage()
         }
     });
 
+    // 合并连续滚轮的高清需求，不延迟当前帧的缓存绘制和首次整图解码。
+    sourceTimer.setSingleShot(true);
+    sourceTimer.setInterval(24);
+    connect(&sourceTimer, &QTimer::timeout, this, [this]
+    {
+        PreviewTileLoader::instance(true).request(shared_from_this());
+    });
 
     // A non-restarting timer bounds latency even if workers keep completing tiles.
     repaintTimer.setSingleShot(true);
@@ -742,6 +777,7 @@ void PreviewImage::releaseViewport(const void *viewport)
             inFlight.clear();
             mosaicTiles.clear();
             sourceOverview = {};
+            sourceTimer.stop();
         }
         requestedViewport = nullptr;
         requestedRect = {};
@@ -846,6 +882,11 @@ void PreviewImage::requestTiles(QRectF area, const void *viewport, qreal density
             else if (!waitingForDetail)
             {
                 request->start = PreviewClock::now();
+            }
+            request->level = sourceLevel;
+            if (sameViewport)
+            {
+                sourceTimer.start();
             }
             sourceError.clear();
         }
@@ -1014,7 +1055,7 @@ qsizetype PreviewImage::keepVisibleRecent()
 
 bool PreviewImage::canPrefetch()
 {
-    if (!prefetchEnabled || prefetchPaused || outskirts.isEmpty())
+    if (!prefetchEnabled || prefetchPaused || outskirts.isEmpty() || (source && !warmAllowed))
     {
         return false;
     }
