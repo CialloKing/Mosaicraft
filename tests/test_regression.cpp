@@ -3062,7 +3062,9 @@ TEST_CASE("AVIF shares material and exact payload extents without changing pixel
         CHECK(cv::norm(edge, decoded(cv::Rect(320, 2, 32, 60)), cv::NORM_INF) == 0);
         CHECK(previewPathVersion(utf8(compactPath)) == previewFileVersion(readBytesUnicode(utf8(compactPath))));
         REQUIRE(decoded.size() == rgb.size());
-        CHECK(cv::norm(decoded, imreadUnicode(utf8(separatePath)), cv::NORM_INF) == 0);
+        const auto separateSource = openImageSource(utf8(separatePath));
+        CHECK(cv::norm(decoded, separateSource->readOverview(rgb.size()), cv::NORM_INF) == 0);
+        CHECK(separateSource->decodeCount() < separate.gridCells);
         if (lossless)
         {
             cv::Mat expected;

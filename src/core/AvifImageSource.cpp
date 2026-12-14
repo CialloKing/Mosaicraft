@@ -170,6 +170,8 @@ class AvifSource final : public ImageSource
     std::list<std::pair<size_t, cv::Mat>> recent;
     std::unordered_map<size_t, decltype(recent)::iterator> cache;
     uint64_t cached = 0;
+    bmff::Boxes lastPayload;
+    size_t lastKey = 0;
 
     cv::Mat tile(const AvifCell &item, uint64_t budget)
     {
@@ -184,20 +186,42 @@ class AvifSource final : public ImageSource
                 cached -= bytes;
             }
         };
+        const auto lookup = [&](size_t key) -> cv::Mat
+        {
+            const auto found = cache.find(key);
+            if (found == cache.end())
+            {
+                return {};
+            }
+            recent.splice(recent.begin(), recent, found->second);
+            auto pixels = found->second->second;
+            trim(0);
+            return pixels;
+        };
         const CpuActivity activity;
         const std::lock_guard decodingLock(decoding[item.key % decoding.size()]);
         {
             const std::lock_guard lock(mutex);
-            if (const auto found = cache.find(item.key); found != cache.end())
+            if (auto pixels = lookup(item.key); !pixels.empty())
             {
-                recent.splice(recent.begin(), recent, found->second);
-                auto pixels = found->second->second;
-                trim(0);
                 return pixels;
+            }
+        }
+        const auto payload = grid.single(item);
+        // 旧版 Grid 会把重复素材写在不同偏移。只比较一份小容器，包含颜色、透明度和解码属性；
+        // 逐字节相同且原像素仍在 LRU 中才复用，不额外持有已淘汰的解码结果。
+        const bool comparable = payload.size() <= std::min<uint64_t>(64 * 1024, budget / 64);
+        {
+            const std::lock_guard lock(mutex);
+            if (comparable && payload == lastPayload)
+            {
+                if (auto pixels = lookup(lastKey); !pixels.empty())
+                {
+                    return pixels;
+                }
             }
             trim(bytes);
         }
-        const auto payload = grid.single(item);
         Decoder input;
         auto *d = input.decoder.get();
         check(avifDecoderSetIOMemory(d, payload.data(), payload.size()), d);
@@ -211,6 +235,11 @@ class AvifSource final : public ImageSource
             recent.emplace_front(item.key, pixels);
             cache.emplace(item.key, recent.begin());
             cached += bytes;
+            if (comparable)
+            {
+                lastPayload = payload;
+                lastKey = item.key;
+            }
         }
         return pixels;
     }
