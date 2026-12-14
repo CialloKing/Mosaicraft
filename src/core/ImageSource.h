@@ -41,7 +41,7 @@ struct ImageRead
     uint64_t budget() const;
 };
 
-ImageRead imageRead(RuntimeContext &runtime);
+ImageRead imageRead(RuntimeContext *runtime, int threads);
 using ImageRect64 = cv::Rect_<int64_t>;
 using RowConsumer = std::function<void(const cv::Mat &)>;
 

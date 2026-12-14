@@ -559,7 +559,7 @@ bool writeHtmlProject(const MosaicEngine::Config &config, const std::string &dir
         if (sourceFormat == ".jxl" || sourceFormat == ".avif")
         {
             // 离线查看器只读取单张目标资源。按原始尺寸写出工作色彩，不能用缩略图替代。
-            const auto task = imageRead(runtime);
+            const auto task = imageRead(&runtime, config.threads);
             auto input = openImageSource(targetPath, task);
             const auto size = input->metadata().size();
             if (!validImageSize(size.width, size.height))

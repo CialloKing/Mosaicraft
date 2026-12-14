@@ -397,8 +397,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
     }
 
     runtime.stage("preparing_target");
-    auto task = imageRead(runtime);
-    task.threads = cfg.threads;
+    const auto task = imageRead(&runtime, cfg.threads);
     TargetImage target;
     uint64_t targetVersion = 0;
     std::string preparedKey, targetHash;

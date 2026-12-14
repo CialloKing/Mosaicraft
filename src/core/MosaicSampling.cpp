@@ -65,8 +65,7 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
         }
         else
         {
-            auto task = runtime ? imageRead(*runtime) : ImageRead{};
-            task.threads = cfg.threads;
+            const auto task = imageRead(runtime, cfg.threads);
             target = TargetImage(openImageSource(request.inputPath, task), {plan.target.width, plan.target.height}, task);
             target.pad({cfg.tileW * selection.columns, cfg.tileH * selection.rows});
         }

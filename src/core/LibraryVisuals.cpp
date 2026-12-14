@@ -11,7 +11,7 @@ namespace mosaicraft
 {
 ServiceResult measureMosaicCoverage(const MosaicRequest &request, MosaicCoverage &coverage, RuntimeContext *runtime)
 {
-    const auto task = runtime ? imageRead(*runtime) : ImageRead{};
+    const auto task = imageRead(runtime, request.config.threads);
     auto input = openImageSource(request.inputPath, task);
     const auto size = input->metadata().size();
     TargetGeometry geometry;

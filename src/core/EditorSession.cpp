@@ -1673,7 +1673,8 @@ EditorCandidatesResult EditorSession::candidates(size_t position, RuntimeContext
     {
         const int w = target->cols / selection.columns, h = target->rows / selection.rows;
         const cv::Rect area(int(position % selection.columns) * w, int(position / selection.columns) * h, w, h);
-        result.targetTile = std::make_shared<const cv::Mat>(target->readRegion(area, imageRead(runtime)));
+        const auto task = imageRead(&runtime, state.request.config.threads);
+        result.targetTile = std::make_shared<const cv::Mat>(target->readRegion(area, task));
     }
     runtime.stage("loading_candidates");
     const auto count = row.candidates.size();

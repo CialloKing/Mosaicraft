@@ -63,7 +63,8 @@ private:
 class SmartCropSession
 {
 public:
-    SmartCropSession(CropMode mode, CropDevice policy, RuntimeContext &runtime, bool standalone, std::optional<int> vulkan = {});
+    SmartCropSession(CropMode mode, CropDevice policy, RuntimeContext &runtime, bool standalone,
+                     std::optional<int> vulkan = {}, int threads = 0);
     ~SmartCropSession();
     ImageNormalizer normalizer(int width, int height);
     std::vector<ImageNormalizer> cudaNormalizers(int count, int width, int height, bool overlapModels);
@@ -98,6 +99,7 @@ private:
     CropDevice m_policy;
     bool m_standalone;
     std::optional<int> m_vulkan;
+    int m_threads;
     SmartCropModelPair m_models{};
     std::unique_ptr<SmartCropInference> m_session;
     int m_cudaDevice = -1;

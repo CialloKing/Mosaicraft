@@ -80,7 +80,7 @@ SmartCropSessions::SmartCropSessions(const BuildRequest &request, RuntimeContext
     const auto policy = request.cropDevice.value_or(CropDevice::Auto);
     if (!usesVulkanCropDevice(policy))
     {
-        primary.emplace(request.cropMode, policy, runtime, standalone);
+        primary.emplace(request.cropMode, policy, runtime, standalone, std::nullopt, request.threads);
         return;
     }
 #if MOSAICRAFT_SMART_CROP_VULKAN
@@ -116,9 +116,9 @@ SmartCropSessions::SmartCropSessions(const BuildRequest &request, RuntimeContext
         WorkerPool probe(1);
         probe.start(1, [&](std::size_t)
         {
-            secondary.emplace(request.cropMode, CropDevice::Cpu, runtime, false, device);
+            secondary.emplace(request.cropMode, CropDevice::Cpu, runtime, false, device, request.threads);
         });
-        primary.emplace(request.cropMode, CropDevice::Cuda, runtime, false);
+        primary.emplace(request.cropMode, CropDevice::Cuda, runtime, false, std::nullopt, request.threads);
         probe.wait();
         if (standalone)
         {
@@ -127,15 +127,16 @@ SmartCropSessions::SmartCropSessions(const BuildRequest &request, RuntimeContext
     }
     else
     {
-        primary.emplace(request.cropMode, CropDevice::Cpu, runtime, standalone, device);
+        primary.emplace(request.cropMode, CropDevice::Cpu, runtime, standalone, device, request.threads);
     }
 #else
     throw SmartCropError("smart_crop_vulkan_unavailable", "this build does not support Vulkan smart crop");
 #endif
 }
 
-SmartCropSession::SmartCropSession(CropMode mode, CropDevice policy, RuntimeContext &runtime, bool standalone, std::optional<int> vulkan)
-    : m_runtime(runtime), m_policy(policy), m_standalone(standalone), m_vulkan(vulkan),
+SmartCropSession::SmartCropSession(CropMode mode, CropDevice policy, RuntimeContext &runtime, bool standalone,
+                                   std::optional<int> vulkan, int threads)
+    : m_runtime(runtime), m_policy(policy), m_standalone(standalone), m_vulkan(vulkan), m_threads(threads),
       m_initial(policy == CropDevice::Cuda ? CropDevice::Cuda : CropDevice::Cpu)
 {
     m_runtime.metric("smartCropCudaFallbacks", 0);
@@ -235,7 +236,7 @@ ImageNormalizer SmartCropSession::normalizer(int width, int height)
     return ImageNormalizer(width, height, [this](const cv::Mat &image)
     {
         return analyze(image);
-    }, &m_stats, &m_runtime);
+    }, &m_stats, &m_runtime, m_threads);
 }
 
 std::vector<ImageNormalizer> SmartCropSession::cudaNormalizers(int count, int width, int height, bool overlapModels)
@@ -245,7 +246,7 @@ std::vector<ImageNormalizer> SmartCropSession::cudaNormalizers(int count, int wi
     result.emplace_back(width, height, [this, overlapModels](const cv::Mat &image)
     {
         return analyze(image, overlapModels);
-    }, &m_stats, &m_runtime);
+    }, &m_stats, &m_runtime, m_threads);
     m_cudaLanes.resize(count - 1);
     for (auto &lane : m_cudaLanes)
     {
@@ -261,7 +262,7 @@ std::vector<ImageNormalizer> SmartCropSession::cudaNormalizers(int count, int wi
             auto analysis = lane.session->analyze(image, overlapModels);
             ++lane.images;
             return analysis;
-        }, &lane.stats, &m_runtime);
+        }, &lane.stats, &m_runtime, m_threads);
     }
     return result;
 }

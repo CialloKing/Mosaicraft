@@ -382,7 +382,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
     std::chrono::steady_clock::time_point tNormEnd = tBuildStart;
     std::chrono::steady_clock::duration batchNormalization{};
     auto normalizer = smartCrop ? smartCrop->normalizer(request.normalizeWidth, request.normalizeHeight)
-                                : ImageNormalizer(request.normalizeWidth, request.normalizeHeight, {}, nullptr, &runtime);
+                                : ImageNormalizer(request.normalizeWidth, request.normalizeHeight, {}, nullptr, &runtime, request.threads);
     std::vector<std::string> outPaths(files.size());
     std::vector<uint8_t> okFlags(files.size(), 0);
     // 新图片先用临时名字，避免失败文件和旧编号阻碍最终全库颜色排序。

@@ -84,7 +84,7 @@ ServiceResult prepareEvaluation(Database &database, const MosaicRequest &request
     // 全局评分缓存只留图库数据。像素由会话持有，关闭最后一个视口即可释放 JXL 临时文件。
     const bool current = evaluation && evaluation->key == selection.editKey && evaluation->targetStamp == input &&
                          evaluation->libraryKey == libraryKey;
-    const auto task = runtime ? imageRead(*runtime) : ImageRead{};
+    const auto task = imageRead(runtime, request.config.threads);
     if (!current && previewPathVersion(request.inputPath, task) != selection.targetVersion)
     {
         return ServiceResult::failure(1, "target changed", "preview_stale");

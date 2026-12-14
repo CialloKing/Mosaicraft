@@ -132,12 +132,13 @@ cv::Mat ImageNormalizer::readLibrarySource(const std::string& inputPath, bool* r
 }
 
 ImageNormalizer::ImageNormalizer(int targetWidth, int targetHeight, SmartAnalysis smartCrop, SmartCropStats *stats,
-                                 RuntimeContext *runtime)
+                                 RuntimeContext *runtime, int threads)
     : m_targetWidth(targetWidth)
     , m_targetHeight(targetHeight)
     , m_smartCrop(std::move(smartCrop))
     , m_smartStats(stats)
     , m_runtime(runtime)
+    , m_threads(threads)
 {
 }
 
@@ -255,7 +256,7 @@ ImageNormalizer::PreparedImage ImageNormalizer::prepareImage(const std::string& 
     const auto inputFormat = imageFormat(inputPath);
     if (inputFormat == ".jxl" || inputFormat == ".avif")
     {
-        const auto task = m_runtime ? imageRead(*m_runtime) : ImageRead{};
+        const auto task = imageRead(m_runtime, m_threads);
         auto source = openImageSource(inputPath, task);
         const auto &meta = source->metadata();
         if (library && "." + meta.format != inputFormat)
@@ -556,7 +557,7 @@ cv::Mat ImageNormalizer::normalize(const cv::Mat& src, [[maybe_unused]] std::opt
     const cv::Mat covered = source ? cv::Mat{} : precomputedCover.empty() ? resizeToCover(src) : precomputedCover;
     const auto crop = [&](cv::Rect roi)
     {
-        return source ? source->scaledWindow(size, roi, m_runtime ? imageRead(*m_runtime) : ImageRead{})
+        return source ? source->scaledWindow(size, roi, imageRead(m_runtime, m_threads))
                       : covered(roi).clone();
     };
 #if MOSAICRAFT_SMART_CROP

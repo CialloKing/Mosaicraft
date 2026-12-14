@@ -906,7 +906,7 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
         WorkerPool workers(cpuWorkers(files.size(), request.threads));
         workers.run(files.size(), [&](size_t index)
         {
-            ImageNormalizer normalizer(request.normalizeWidth, request.normalizeHeight, {}, nullptr, &runtime);
+            ImageNormalizer normalizer(request.normalizeWidth, request.normalizeHeight, {}, nullptr, &runtime, request.threads);
             process(index, normalizer, nullptr);
         });
     }

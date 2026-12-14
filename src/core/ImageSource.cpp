@@ -36,23 +36,26 @@ uint64_t ImageRead::budget() const
     return std::min(cacheLimit, std::max(minimum, hostMemoryHeadroom(memory.total, memory.available) / 8));
 }
 
-ImageRead imageRead(RuntimeContext &runtime)
+ImageRead imageRead(RuntimeContext *runtime, int threads)
 {
-    return
+    ImageRead task;
+    task.threads = threads;
+    if (runtime)
     {
-        [&runtime]
+        task.check = [runtime]
         {
-            runtime.checkCanceled();
-        },
-        [&runtime](const char *phase, uint64_t done, uint64_t total)
+            runtime->checkCanceled();
+        };
+        task.progress = [runtime](const char *phase, uint64_t done, uint64_t total)
         {
             const std::string_view id(phase);
             const char *unit = id == "jxl_pixels" ? "pixels" : id == "avif_items" ? "tiles" :
                                id == "image_version" ? "bytes" : id == "image_decode" ? "images" : "rows";
             // 分带操作已在 stripTask 屏蔽局部图块计数。独立区域的最后一次通知不能被限频丢弃。
-            runtime.advance(phase, done, total ? int64_t(total) : -1, unit, done == total);
-        }
-    };
+            runtime->advance(phase, done, total ? int64_t(total) : -1, unit, done == total);
+        };
+    }
+    return task;
 }
 
 std::shared_ptr<ImageSource> openImageSource(const std::string &path, const ImageRead &task)

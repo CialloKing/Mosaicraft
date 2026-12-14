@@ -106,13 +106,14 @@ bool prepareFeatures(const MosaicRequest &request, const MosaicSelection &select
 
     TargetImage target = selection.referencePixels ? *selection.referencePixels : workspace.target;
     const auto &config = request.config;
+    const auto task = imageRead(nullptr, config.threads);
     if (workspace.target.empty() && previewPathVersion(request.inputPath) != selection.targetVersion)
     {
         return false;
     }
     if (target.empty())
     {
-        auto source = openImageSource(request.inputPath);
+        auto source = openImageSource(request.inputPath, task);
         const auto size = source->metadata().size();
         TargetGeometry geometry;
         std::string error;
@@ -121,12 +122,12 @@ bool prepareFeatures(const MosaicRequest &request, const MosaicSelection &select
         {
             return false;
         }
-        target = TargetImage(source, {geometry.width, geometry.height});
+        target = TargetImage(source, {geometry.width, geometry.height}, task);
     }
     target.pad({config.tileW * selection.columns, config.tileH * selection.rows});
     const cv::Rect region(static_cast<int>(position % selection.columns) * config.tileW,
                           static_cast<int>(position / selection.columns) * config.tileH, config.tileW, config.tileH);
-    loadFeatures(target(region), {selection.featureWidth, selection.featureHeight},
+    loadFeatures(target.readRegion(region, task), {selection.featureWidth, selection.featureHeight},
                  config.scoreMode == ScoreMode::Fast, buffers);
     return true;
 }
