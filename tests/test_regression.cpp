@@ -4,7 +4,7 @@
 #include "core/MatchingScore.h"
 #include "core/NeighborhoodState.h"
 #include "core/AnalysisTiles.h"
-#include "core/AvifGridBoxes.h"
+#include "core/AvifContainer.h"
 #include "core/FeatureExtractor.h"
 #include "core/FeatureUtils.h"
 #include "core/FeatureIO.h"
@@ -2962,7 +2962,7 @@ TEST_CASE("bounded cache shares immutable pixels and output modes agree")
 
 TEST_CASE("AVIF Grid selects field widths at the exact BMFF boundaries")
 {
-    using namespace avifGrid;
+    using namespace avifContainer;
     constexpr uint64_t limit = UINT32_MAX;
     for (const uint64_t offset : {limit, limit + 1})
     {
@@ -2999,7 +2999,7 @@ TEST_CASE("AVIF Grid selects field widths at the exact BMFF boundaries")
 
 TEST_CASE("AVIF Grid expands property indices independently of item IDs")
 {
-    using namespace avifGrid;
+    using namespace avifContainer;
     for (const unsigned index : {127u, 128u, maxPropertyIndex})
     {
         bmff::Boxes b;
@@ -3019,6 +3019,18 @@ TEST_CASE("AVIF Grid expands property indices independently of item IDs")
     }
     bmff::Boxes b;
     CHECK_THROWS(writeAssociations(b, {}, maxPropertyIndex + 1));
+}
+
+TEST_CASE("AVIF compatible brands follow the coded item's profile and level")
+{
+    using avifContainer::profileBrand;
+    CHECK(profileBrand(0x0d4c, {4096, 2160}) == "MA1B");
+    CHECK(profileBrand(0x0e0c, {4096, 2160}).empty());
+    CHECK(profileBrand(0x100c, {4096, 4608}).empty());
+    CHECK(profileBrand(0x3040, {8192, 4320}) == "MA1A");
+    CHECK(profileBrand(0x3100, {8192, 4320}).empty());
+    CHECK(profileBrand(0x406c, {64, 64}).empty());
+    CHECK(profileBrand(0x020c, {64, 64}).empty());
 }
 
 TEST_CASE("AVIF Grid compares all nine av1C fields, not the entire record")
@@ -3171,7 +3183,7 @@ TEST_CASE("AVIF shares material and exact payload extents without changing pixel
         output = rgb(region);
     };
     CHECK_THROWS_WITH(writeAvif(utf8(compactPath), plan(), options, 75, unpadded, nullptr, materialAt),
-                      "invalid padded RGB tile for AVIF Grid");
+                      "invalid RGB dimensions or format for AVIF encoding");
     CHECK(readBytesUnicode(utf8(compactPath)) == original);
     const auto partialPath = workspace.outputDir() / "canceled.avif";
     std::atomic_bool canceled{false};

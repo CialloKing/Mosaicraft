@@ -130,7 +130,7 @@ EncodedAvifTile extractAvifTile(std::unique_ptr<AvifData> image)
                 {
                     if (!tile.config.empty())
                     {
-                        throw std::runtime_error("multiple av1C properties on an AVIF Grid tile");
+                        throw std::runtime_error("multiple av1C properties on an AVIF image item");
                     }
                     // libavif 从本块的 AV1 序列头提取 av1C；必须保留它与原码流的对应关系。
                     tile.decoderConfig = av1DecoderConfig(box.payload);
@@ -148,7 +148,7 @@ EncodedAvifTile extractAvifTile(std::unique_ptr<AvifData> image)
     }
     if (tile.config.empty())
     {
-        throw std::runtime_error("missing av1C property on an AVIF Grid tile");
+        throw std::runtime_error("missing av1C property on an AVIF image item");
     }
     require(!tile.pixels.empty() && !tile.color.empty() && !tile.dimensions.empty());
     return tile;

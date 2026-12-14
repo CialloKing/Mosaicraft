@@ -1,6 +1,6 @@
 #include "AvifWriter.h"
 
-#include "AvifGridBoxes.h"
+#include "AvifContainer.h"
 #include "AvifTileEncoder.h"
 #include "RuntimeContext.h"
 #include "UnicodeIO.h"
@@ -26,7 +26,7 @@ namespace mosaicraft
 {
 namespace
 {
-using avifGrid::Item;
+using avifContainer::Item;
 using bmff::Boxes;
 using Bytes = AvifBytes;
 
@@ -83,23 +83,15 @@ class Muxer
 public:
     Muxer(std::fstream &file, const AvifGridPlan &plan) : file_(file), plan_(plan), items_(plan.count() + 1)
     {
-        Boxes header;
-        header.box("ftyp", [&]
-        {
-            header.name("avif");
-            header.number(0, 4);
-            header.name("avifmif1miaf");
-        });
-        append(header);
-        metaStart_ = position_;
         // 固定头、共享属性和 free 共预留 256 字节。逐项按最宽 iloc、infe、dimg、常规 ipma 计费。
         // 可变长的额外 av1C 无法预知；超出预留时只将 meta 后置，不移动已经写入的 AV1 数据。
         const bool wide = items_.size() > UINT16_MAX;
         const unsigned idWidth = wide ? 4 : 2;
         const unsigned location = idWidth + (wide ? 4 : 2) + 2 + 8 + 8;
         const unsigned perItem = location + (19 + idWidth) + idWidth + (idWidth + 1 + 4);
-        seek(metaStart_ + 256 + items_.size() * perItem + 16);
-        locate(0, avifGrid::gridPayload(plan));
+        // ftyp 最多 32 字节；等全部码流验证完毕再声明 Profile。
+        seek(32 + 256 + items_.size() * perItem + 16);
+        locate(0, avifContainer::gridPayload(plan));
         if (plan.payloadDedupEnabled)
         {
             payloads_.reserve(plan.count());
@@ -134,7 +126,7 @@ public:
         auto config = std::find(properties_.begin() + 4, properties_.end(), tile.config);
         if (config == properties_.end())
         {
-            if (properties_.size() >= avifGrid::maxPropertyIndex)
+            if (properties_.size() >= avifContainer::maxPropertyIndex)
             {
                 throw std::runtime_error("too many distinct AVIF codec configurations");
             }
@@ -174,7 +166,7 @@ public:
     {
         Boxes b;
         const auto dataStart = items_[0].offset;
-        b.reserve(size_t(dataStart - metaStart_));
+        b.reserve(size_t(dataStart));
         const bool wide = items_.size() > UINT16_MAX;
         const unsigned idWidth = wide ? 4 : 2;
         b.box("meta", [&]
@@ -193,7 +185,7 @@ public:
                 b.number(0, 4);
                 b.number(1, 2);
             });
-            avifGrid::writeLocations(b, items_, dataStart, position_);
+            avifContainer::writeLocations(b, items_, dataStart, position_);
             b.box("iinf", [&]
             {
                 b.number(wide, 1);
@@ -236,15 +228,16 @@ public:
                         b.append(property);
                     }
                 });
-                avifGrid::writeAssociations(b, items_, properties_.size());
+                avifContainer::writeAssociations(b, items_, properties_.size());
             });
         });
         // 按真实数据长度选择 mdat 头。普通头多出的 8 字节并入 free，码流起点不变。
         const auto end = position_;
-        const auto header = avifGrid::mediaHeader(end - dataStart);
+        const auto header = avifContainer::mediaHeader(end - dataStart);
         const auto mdatStart = dataStart - header.size();
-        const bool front = b.size() + 8 <= mdatStart - metaStart_;
-        seek(metaStart_);
+        seek(0);
+        append(avifContainer::fileType(decoderConfig_, plan_.tile));
+        const bool front = b.size() + 8 <= mdatStart - position_;
         if (front)
         {
             append(b);
@@ -356,7 +349,7 @@ private:
     size_t compareCapacity_ = 0;
     std::optional<uint64_t> bufferedOffset_;
     bool needsAppendSeek_ = false;
-    uint64_t position_ = 0, metaStart_ = 0;
+    uint64_t position_ = 0;
 };
 
 struct GridTasks
@@ -442,13 +435,13 @@ GridTasks groupMaterials(const AvifGridPlan &plan, const AvifMaterialId &materia
     return tasks;
 }
 
-EncodedAvifTile encodeGridTile(const cv::Mat &rgb, const AvifGridPlan &plan,
-                               const AvifEncodingOptions &options, int quality)
+EncodedAvifTile encodeItem(const cv::Mat &rgb, const AvifGridPlan &plan,
+                           const AvifEncodingOptions &options, int quality)
 {
     // 边缘块也须补齐到相同编码尺寸，否则编码器可能为其选择不同的 AV1 Level。
     if (rgb.size() != plan.tile || rgb.type() != CV_8UC3 || rgb.step > UINT32_MAX)
     {
-        throw std::runtime_error("invalid padded RGB tile for AVIF Grid");
+        throw std::runtime_error("invalid RGB dimensions or format for AVIF encoding");
     }
     auto tile = extractAvifTile(encodeAvif(rgb, plan, options, quality));
     // 即使所有块都相同，实际位深、单色标志和色度采样也必须符合本次彩色导出计划。
@@ -456,9 +449,58 @@ EncodedAvifTile encodeGridTile(const cv::Mat &rgb, const AvifGridPlan &plan,
     const unsigned chroma = plan.chroma == 420 ? 0x0c : plan.chroma == 422 ? 0x08 : 0;
     if ((tile.decoderConfig & 0x7c) != (depth | chroma))
     {
-        throw std::runtime_error("AVIF Grid av1C pixel format differs from the encoding plan");
+        throw std::runtime_error("AVIF av1C pixel format differs from the encoding plan");
     }
     return tile;
+}
+
+void writeSingle(std::fstream &file, const EncodedAvifTile &image, cv::Size size)
+{
+    const auto write = [&](Bytes bytes)
+    {
+        file.write(reinterpret_cast<const char *>(bytes.data()), std::streamsize(bytes.size()));
+    };
+    const auto input = image.source->view();
+    auto header = avifContainer::fileType(image.decoderConfig, size);
+    if (input.size() >= header.size() && std::equal(header.begin(), header.end(), input.begin()))
+    {
+        write(input);
+        return;
+    }
+    // libavif 1.4.2 仅按位深和采样声明 Profile，可能给 Level 6.0 的单图标上 MA1B。
+    // 品牌数量变化时只重建单图头和绝对偏移，保留原属性及 AV1 码流，避免复制大块像素数据。
+    const auto meta = bmff::findBox(input, "meta");
+    bmff::Reader fields{meta};
+    bmff::require(fields.number(4) == 0);
+    const auto mdat = avifContainer::mediaHeader(image.payload.size());
+    const auto offset = header.size() + 8 + meta.size() + mdat.size();
+    header.box("meta", [&]
+    {
+        header.number(0, 4);
+        while (!fields.bytes.empty())
+        {
+            const auto field = bmff::readBox(fields);
+            if (field.type == "iloc")
+            {
+                // 仅接收 avifEncoderWrite 的单项布局，不能遗漏其他项或外部引用。
+                bmff::Reader entry{field.payload};
+                const auto version = entry.number(1);
+                entry.take(5); // flags 和字段宽度由原始 extent 解析器读取，写出时重新选择。
+                const unsigned width = version == 2 ? 4 : 2;
+                bmff::require(version <= 2 && entry.number(width) == 1 && entry.number(width) == 1);
+                avifContainer::writeLocations(header, {{offset, image.payload.size()}}, offset,
+                                              offset + image.payload.size());
+            }
+            else
+            {
+                header.append(field.full);
+            }
+        }
+    });
+    header.append(mdat);
+    bmff::require(header.size() == offset);
+    write(header);
+    write(image.payload);
 }
 
 void encodeGrid(std::fstream &file, const AvifGridPlan &plan, const AvifEncodingOptions &options,
@@ -546,7 +588,7 @@ void encodeGrid(std::fstream &file, const AvifGridPlan &plan, const AvifEncoding
                         render(plan.region(index), plan.tile, rgb);
                         cancel();
                         const auto start = Clock::now();
-                        auto tile = encodeGridTile(rgb, plan, options, quality);
+                        auto tile = encodeItem(rgb, plan, options, quality);
                         {
                             std::lock_guard lock(mutex);
                             slot->index = index;
@@ -675,14 +717,13 @@ AvifOutputStats writeAvif(const std::string &path, const AvifGridPlan &plan, con
             cv::Mat rgb;
             render(plan.region(0), plan.tile, rgb);
             const auto start = std::chrono::steady_clock::now();
-            auto output = encodeAvif(rgb, plan, options, legacyQuality);
+            auto output = encodeItem(rgb, plan, options, legacyQuality);
             stats.actualEncodes = stats.uniqueEncodeTasks = 1;
             stats.encodingMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-            const auto bytes = output->view();
-            file.write(reinterpret_cast<const char *>(bytes.data()), std::streamsize(bytes.size()));
+            writeSingle(file, output, plan.tile);
             if (runtime)
             {
-                runtime->avifMetrics(stats, bytes.size());
+                runtime->avifMetrics(stats, uint64_t(file.tellp()));
             }
         }
         file.close();

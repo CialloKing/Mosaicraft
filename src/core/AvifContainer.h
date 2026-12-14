@@ -4,8 +4,51 @@
 #include "Bmff.h"
 #include <algorithm>
 
-namespace mosaicraft::avifGrid
+namespace mosaicraft::avifContainer
 {
+// AVIF 1.2 §8：只用于本程序写出的自包含、无辅助轨道的静态图。Grid 已逐块核对 av1C，
+// Level 和尺寸上限针对独立编码的图像，而不是拼接后的画布。Professional 和超限 Level 不声明 Profile。
+inline std::string_view profileBrand(uint16_t config, cv::Size coded)
+{
+    const unsigned profile = config >> 13;
+    const unsigned level = (config >> 8) & 31;
+    const unsigned format = config & 0x3c; // twelve_bit、monochrome 和采样标志；允许 8/10 位。
+    // AV1 附录 A 表 A.1、A.2：2.x 至 4.x 中的 .2/.3 没有定义 Level 约束。
+    if (coded.width < 16 || coded.height < 16 || (level < 12 && (level & 2)))
+    {
+        return {};
+    }
+    const auto pixels = uint64_t(coded.width) * coded.height;
+    if (profile == 0 && level <= 13 && format == 0x0c &&
+        coded.width <= 8192 && coded.height <= 4352 && pixels <= 8'912'896)
+    {
+        return "MA1B";
+    }
+    if (profile == 1 && level <= 16 && format == 0 &&
+        coded.width <= 16384 && coded.height <= 8704 && pixels <= 35'651'584)
+    {
+        return "MA1A";
+    }
+    return {};
+}
+
+inline bmff::Boxes fileType(uint16_t config, cv::Size coded)
+{
+    bmff::Boxes brands;
+    brands.box("ftyp", [&]
+    {
+        brands.name("avif");
+        brands.number(0, 4);
+        brands.name("avifmif1miaf");
+        const auto profile = profileBrand(config, coded);
+        if (!profile.empty())
+        {
+            brands.name(profile);
+        }
+    });
+    return brands;
+}
+
 struct Item
 {
     uint64_t offset = 0, length = 0;
@@ -112,4 +155,4 @@ inline bmff::Boxes mediaHeader(uint64_t payload)
     }
     return header;
 }
-} // namespace mosaicraft::avifGrid
+} // namespace mosaicraft::avifContainer
