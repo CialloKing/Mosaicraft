@@ -80,7 +80,7 @@ static cv::Mat decodeLargeFile(std::FILE *file, int flags)
 
 cv::Mat ImageFile::decode(int flags)
 {
-    if (!needsFileDecoder())
+    if (!needsFileDecoder(length))
     {
         return decodeImageBytes(bytes(0, length), flags);
     }

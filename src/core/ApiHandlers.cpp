@@ -9,6 +9,7 @@
 #include "LibraryStitch.h"
 #include "PreviewEvaluation.h"
 #include "HistoryStore.h"
+#include "ImageFile.h"
 #include "UnicodeIO.h"
 
 #include <opencv2/imgproc.hpp>
@@ -714,7 +715,7 @@ ApiResponse libraryImageResponse(const PreviewAsset &asset, int edge = 0)
         {
             return {200, apiOkJson(), {}, cached, browserImageMime(*cached)};
         }
-        if (!edge)
+        if (!edge && !needsFileDecoder(asset.bytes))
         {
             auto bytes = readBytesUnicode(asset.path);
             if (!asset.current())
@@ -731,6 +732,13 @@ ApiResponse libraryImageResponse(const PreviewAsset &asset, int edge = 0)
         if (!asset.current())
         {
             return previewConflict("selected image changed; refresh the preview");
+        }
+        if (!edge)
+        {
+            // 超长文件不经单行的压缩字节缓冲区，直接为浏览器提供原尺寸像素。
+            std::vector<unsigned char> png;
+            cv::imencode(".png", image, png, {cv::IMWRITE_PNG_COMPRESSION, 1});
+            return imageResponse(std::move(png), cacheKey);
         }
         const double scale = std::min(1.0, static_cast<double>(edge) / std::max(image.cols, image.rows));
         cv::Mat thumbnail;

@@ -102,7 +102,7 @@ cv::Mat ImageNormalizer::readLibrarySource(const std::string& inputPath, bool* r
     {
         return imreadUnicode(inputPath);
     }
-    if (requiresPngRewrite && format == ".png" && !file.needsFileDecoder())
+    if (requiresPngRewrite && format == ".png" && !needsFileDecoder(file.length))
     {
         auto bytes = file.bytes(0, file.length);
         *requiresPngRewrite = stripOversizedPngText(bytes);
@@ -275,7 +275,7 @@ ImageNormalizer::PreparedImage ImageNormalizer::prepareImage(const std::string& 
         throw std::runtime_error("input signature does not match the file extension");
     }
     std::vector<uint8_t> encoded;
-    if (!file->needsFileDecoder())
+    if (!needsFileDecoder(file->length))
     {
         encoded = file->bytes(0, file->length);
         file.reset();
@@ -345,16 +345,12 @@ void ImageNormalizer::precomputeCover(PreparedImage &image, std::size_t readLimi
 static bool copyOriginalFile(ImageFile &source, const std::string &outputPath)
 {
     std::ofstream output(u8path(outputPath), std::ios::binary);
-    std::vector<char> block(1024 * 1024);
-    for (uint64_t offset = 0; output && offset < source.length; )
+    const auto copied = source.readBlocks([&](const uint8_t *data, size_t count)
     {
-        const auto count = size_t(std::min<uint64_t>(block.size(), source.length - offset));
-        source.read(offset, block.data(), count);
-        output.write(block.data(), std::streamsize(count));
-        offset += count;
-    }
+        return bool(output.write(reinterpret_cast<const char *>(data), std::streamsize(count)));
+    });
     output.close();
-    return output.good();
+    return copied && output.good();
 }
 
 void ImageNormalizer::saveImage(const std::string& outputPath, PreparedImage& image,

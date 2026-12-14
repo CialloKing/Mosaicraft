@@ -1,6 +1,7 @@
 #include "EditorSession.h"
 
 #include "ImageCache.h"
+#include "ImageFile.h"
 #include "DesktopPreviewMemory.h"
 #include "LibraryAccess.h"
 #include "MosaicPlanning.h"
@@ -339,11 +340,42 @@ std::vector<uint8_t> readCompressed(std::istream &input, size_t bytes)
 
 std::vector<uint8_t> captureMaterial(const PreviewAsset &source)
 {
+    if (source.available && needsFileDecoder(source.bytes))
+    {
+        // 快照中的压缩块要交给 imdecode。超长源文件直接解码，只在快照中保存无损 BGR 副本。
+        ImageFile file(source.path);
+        if (file.length != source.bytes || (!source.verifyContent && !source.current()))
+        {
+            throw std::runtime_error("a material changed while the preview was being captured");
+        }
+        if (source.verifyContent)
+        {
+            picosha2::hash256_one_by_one hash;
+            file.readBlocks([&](const uint8_t *data, size_t count)
+            {
+                hash.process(data, data + count);
+                return true;
+            });
+            hash.finish();
+            if (picosha2::get_hash_hex_string(hash) != source.hash)
+            {
+                throw std::runtime_error("project material checksum mismatch: " + source.path);
+            }
+        }
+        const auto pixels = file.decode();
+        std::vector<uint8_t> bytes;
+        if (pixels.empty() || (!source.verifyContent && !source.current()) ||
+            !cv::imencode(".png", pixels, bytes, {cv::IMWRITE_PNG_COMPRESSION, 1}))
+        {
+            throw std::runtime_error("cannot capture preview material: " + source.path);
+        }
+        return bytes;
+    }
     if (source.verifyContent)
     {
         // 便携素材的摘要校验与快照共用同一份字节，避免校验后再读一次文件。
         std::error_code error;
-        if (!source.available || !source.bytes || source.bytes > uintmax_t(INT_MAX) ||
+        if (!source.available || !source.bytes ||
             std::filesystem::file_size(u8path(source.path), error) != source.bytes || error)
         {
             throw std::runtime_error("project material is missing, truncated or has an invalid size: " + source.path);
@@ -362,7 +394,7 @@ std::vector<uint8_t> captureMaterial(const PreviewAsset &source)
         throw std::runtime_error("a material changed while the preview was being captured");
     }
     std::vector<uint8_t> bytes;
-    if (source.available && source.bytes && source.bytes <= uintmax_t(INT_MAX))
+    if (source.available && source.bytes)
     {
         // 选图时已记录压缩文件大小，可直接填充最终缓冲区，前后仍校验源素材版本。
         std::ifstream input(u8path(source.path), std::ios::binary);
@@ -669,8 +701,8 @@ struct EditorFrame
             for (; last < materials.size() && last - first < concurrency; ++last)
             {
                 const auto &asset = *materials[last].source;
-                const auto compressed = asset.bytes <= uintmax_t(INT_MAX) ? asset.bytes : 0;
                 const auto decoded = decodedBytes(asset);
+                const auto compressed = needsFileDecoder(asset.bytes) ? decoded : asset.bytes;
                 const auto demand = compressed + tileBytes + decoded;
                 if (last > first && demand > budget - reserved)
                 {

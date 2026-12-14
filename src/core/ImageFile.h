@@ -1,11 +1,19 @@
 #pragma once
 #include "ImageSource.h"
 #include "UnicodeIO.h"
+#include <algorithm>
+#include <climits>
 #include <cstdio>
 #include <mutex>
 
 namespace mosaicraft
 {
+// imdecode 需要把压缩字节表示为单行 Mat，超过列数范围时改用文件接口。
+inline bool needsFileDecoder(uint64_t bytes)
+{
+    return bytes > INT_MAX;
+}
+
 // 所有解码器持有同一打开句柄，延迟读取不会因路径被替换而串到另一文件。
 class ImageFile
 {
@@ -15,10 +23,21 @@ public:
     std::string_view format();
     cv::Mat decode(int flags = cv::IMREAD_COLOR);
 
-    // imdecode 需要把压缩字节表示为单行 Mat，超过列数范围时改用文件接口。
-    bool needsFileDecoder() const
+    template<class Consume>
+    bool readBlocks(Consume consume)
     {
-        return length > INT_MAX;
+        std::vector<uint8_t> buffer(1024 * 1024);
+        for (uint64_t offset = 0; offset < length; )
+        {
+            const auto count = size_t(std::min<uint64_t>(buffer.size(), length - offset));
+            read(offset, buffer.data(), count);
+            if (!consume(buffer.data(), count))
+            {
+                return false;
+            }
+            offset += count;
+        }
+        return true;
     }
 
     std::vector<uint8_t> bytes(uint64_t offset, uint64_t count)
