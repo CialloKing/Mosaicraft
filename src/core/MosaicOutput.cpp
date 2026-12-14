@@ -96,8 +96,8 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
     const uint64_t available = add(sample.available, residentBytes);
     const uint64_t memory = total ? hostMemoryHeadroom(total, available) : available;
     const uint64_t tileBytes = uint64_t(plan.tileWidth) * plan.tileHeight * 3;
-    const auto workers = std::min<uint64_t>(uint64_t(width / plan.tileWidth) * (height / plan.tileHeight),
-                                            outputThreadLimit(config, plan));
+    const auto threadLimit = outputThreadLimit(config, plan);
+    const auto workers = std::min<uint64_t>(uint64_t(plan.tilesX) * plan.tilesY, threadLimit);
     // 预留各 worker 正在解码和缩放的贴图，两条带可与编码同时存活。
     const uint64_t workerBytes = adaptive && workers ? std::min(tileBytes, maximum / 2 / workers) * 2 * workers : 0;
     uint64_t fixed = add(conversionBytes + 16 * MiB, previewBytes);
@@ -131,7 +131,9 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
             const auto cache = outputCacheBudget(sample.total, available, limit - slack / 4, tileBytes, reusableTiles);
             const auto codec = known ? availableForCodec - std::min<uint64_t>(availableForCodec, cache) : SIZE_MAX;
             const auto groupScratch = 256 * 256 * (3 * sizeof(float) + 3 * sizeof(int32_t));
-            const auto threads = static_cast<unsigned>(std::clamp<uint64_t>(codec / groupScratch, 1, workers));
+            // 即使只有一张大素材，编码器仍能并行压缩多个 256×256 分组。
+            const auto slots = std::min<uint64_t>(groups, threadLimit);
+            const auto threads = static_cast<unsigned>(std::clamp<uint64_t>(codec / groupScratch, 1, slots));
             return {rawBytes, previewStrip, add(minBatchBytes, cache), add(minStreamBytes, cache), cache, int(previewRows),
                     stream, {}, limit, static_cast<size_t>(std::min<uint64_t>(codec, SIZE_MAX)), threads,
                     !known || required <= limit};
@@ -142,7 +144,7 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
         const auto effective = config.avif.memoryMiB && config.avif.memoryMiB <= UINT64_MAX / MiB
             ? std::min(headroom, config.avif.memoryMiB * MiB) : headroom;
         const auto avif = planAvif({plan.width, plan.height}, {plan.tileWidth, plan.tileHeight}, config.avif,
-                                   config.writeMode, outputThreadLimit(config, plan), effective - std::min(effective, fixed),
+                                   config.writeMode, threadLimit, effective - std::min(effective, fixed),
                                    // 叠加层按格位采样，素材相同也不能复用最终像素。
                                    {config.overlayStrength == 0, repeatedMaterials});
         // 编码器释放后再生成预览。复用其预算，尽量一次拼完一整行素材，避免反复解码和混合。

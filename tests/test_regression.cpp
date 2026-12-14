@@ -3131,6 +3131,9 @@ TEST_CASE("JXL and AVIF lossless output preserves mosaic pixels")
     config.writeMode = "auto";
     config.outputFormat = "jxl";
     const auto jxl = utf8(workspace.outputDir() / "result.jxl");
+    REQUIRE(detail::makeOutputPlan({"jxl", "explicit"}, jxl, 1, 1, 3072, 4096, true, plan, error));
+    const auto oneTile = outputBudget(config, plan, 0, 0, 0, {8 * hostGiB, 4 * hostGiB});
+    CHECK(oneTile.jxlThreads == outputThreadLimit(config, plan));
     REQUIRE(detail::makeOutputPlan({"jxl", "explicit"}, jxl, 80, 20, 1000, 1000, true, plan, error));
     const auto constrained = outputBudget(config, plan, 0, 0, 0, {8 * hostGiB, 4 * hostGiB});
     const auto spacious = outputBudget(config, plan, 0, 0, 0, {96 * hostGiB, 64 * hostGiB});
