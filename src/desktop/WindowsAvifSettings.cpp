@@ -6,7 +6,6 @@
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QLabel>
-#include <QMessageBox>
 #include <QPushButton>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -34,7 +33,7 @@ State currentState()
 }
 
 WindowsAvifSettings::WindowsAvifSettings(QWidget *parent)
-    : QWidget(parent), status(new QLabel(this)), action(new QPushButton(this))
+    : QWidget(parent), status(new QLabel(this)), action(new QPushButton(this)), feedback(new QLabel(this))
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 6);
@@ -72,11 +71,12 @@ WindowsAvifSettings::WindowsAvifSettings(QWidget *parent)
     action->setAutoDefault(false);
     action->setIcon(QIcon(":/icons/shield.png"));
     action->setIconSize(QSize(17, 17));
-    connect(action, &QPushButton::clicked, this, [this]
-    {
-        apply(disableOnClick);
-    });
+    connect(action, &QPushButton::clicked, this, &WindowsAvifSettings::apply);
     content->addWidget(action);
+    feedback->setObjectName("avifHandlerFeedback");
+    feedback->setTextFormat(Qt::PlainText);
+    feedback->setWordWrap(true);
+    content->addWidget(feedback);
     auto *hint = new QLabel(tr("管理员授权后立即对本机所有用户生效，无需保存。此操作不会修改图片文件，"
                                "禁用后资源管理器和搜索可能无法读取图片尺寸等属性。"), card);
     hint->setWordWrap(true);
@@ -88,40 +88,72 @@ WindowsAvifSettings::WindowsAvifSettings(QWidget *parent)
     auto *timer = new QTimer(this);
     connect(timer, &QTimer::timeout, this, [this]
     {
-        if (isVisible() && isEnabled())
+        if (isVisible())
         {
             refresh();
         }
     });
     timer->start(2000);
+    showState(currentState());
+}
+
+void WindowsAvifSettings::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
     refresh();
 }
 
 void WindowsAvifSettings::refresh()
 {
-    const auto state = currentState();
-    disableOnClick = state == State::Enabled;
-    action->setVisible(disableOnClick || state == State::Disabled);
-    action->setText(disableOnClick ? tr("禁用 AVIF 属性处理器") : tr("恢复 AVIF 属性处理器"));
-    switch (state)
+    if (!action->isEnabled())
     {
-    case State::Enabled: status->setText(tr("已启用")); break;
-    case State::Disabled: status->setText(tr("已禁用")); break;
-    case State::Missing: status->setText(tr("未注册 AVIF 属性处理器，没有可恢复的备份。")); break;
-    case State::Conflict: status->setText(tr("AVIF 属性处理器已重新注册。为避免覆盖，已保留当前注册项和备份。")); break;
-    case State::Unreadable: status->setText(tr("无法读取 AVIF 属性处理器的注册状态。")); break;
+        return;
     }
-    const auto color = state == State::Disabled ? QStringLiteral("color: #73d79a;") : QString();
-    if (status->styleSheet() != color)
+    const auto state = currentState();
+    // 周期检查只处理外部变化，不能每两秒清掉失败或取消提示。
+    if (state != displayedState)
     {
-        status->setStyleSheet(color);
+        showState(state);
     }
 }
 
-void WindowsAvifSettings::apply(bool disable)
+void WindowsAvifSettings::showState(State state)
 {
-    setEnabled(false);
-    status->setText(tr("正在更改系统设置…"));
+    displayedState = state;
+    feedback->hide();
+    action->setVisible(state == State::Enabled || state == State::Disabled);
+    action->setEnabled(true);
+    status->setStyleSheet(state == State::Disabled ? QStringLiteral("color: #73d79a;") : QString());
+    switch (state)
+    {
+    case State::Enabled:
+        status->setText(tr("已启用"));
+        action->setText(tr("禁用 AVIF 属性处理器"));
+        break;
+    case State::Disabled:
+        status->setText(tr("已禁用"));
+        action->setText(tr("启用 AVIF 属性处理器"));
+        break;
+    case State::Missing: status->setText(tr("未注册 AVIF 属性处理器，没有可恢复的备份。")); break;
+    case State::Conflict: status->setText(tr("AVIF 属性处理器已重新注册。为避免覆盖，已保留当前注册项和备份。")); break;
+    case State::Unreadable: status->setText(tr("无法确认 AVIF 属性处理器的注册信息或备份是否有效。")); break;
+    }
+}
+
+void WindowsAvifSettings::apply()
+{
+    // 若两次轮询之间外部改了注册项，不能把用户刚才的点击解释成相反的操作。
+    const auto requested = displayedState;
+    refresh();
+    if (requested != displayedState || (requested != State::Enabled && requested != State::Disabled))
+    {
+        return;
+    }
+    const bool disable = requested == State::Enabled;
+    action->setEnabled(false);
+    feedback->hide();
+    status->setStyleSheet(QString());
+    status->setText(disable ? tr("正在禁用…") : tr("正在启用…"));
     const auto file = QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/MosaicraftAvifHandler.exe").toStdWString();
     SHELLEXECUTEINFOW request
     {
@@ -166,19 +198,24 @@ void WindowsAvifSettings::apply(bool disable)
 
 void WindowsAvifSettings::finish(bool disable, unsigned long error)
 {
-    setEnabled(true);
-    refresh();
+    // 状态、可执行的下一步和操作结果都以同一次回读为准。
+    const auto actual = currentState();
+    showState(actual);
+    if (error == ERROR_SUCCESS && actual == (disable ? State::Disabled : State::Enabled))
+    {
+        return;
+    }
     if (error == ERROR_CANCELLED)
     {
-        return;
+        feedback->setStyleSheet(QString());
+        feedback->setText(disable ? tr("已取消禁用。") : tr("已取消启用。"));
     }
-    if (error != ERROR_SUCCESS)
+    else
     {
-        QMessageBox::warning(this, tr("AVIF 右键卡顿修复"), tr("无法更改 AVIF 属性处理器（错误 %1）。\n%2").arg(error).arg(qt_error_string(error)));
-        return;
+        const auto reason = error == ERROR_SUCCESS ? tr("注册状态与预期不符。")
+            : tr("错误 %1，%2").arg(error).arg(qt_error_string(error));
+        feedback->setStyleSheet(QStringLiteral("color: #ffac99;"));
+        feedback->setText((disable ? tr("禁用失败。%1") : tr("启用失败。%1")).arg(reason));
     }
-    if (currentState() != (disable ? State::Disabled : State::Enabled))
-    {
-        QMessageBox::warning(this, tr("AVIF 右键卡顿修复"), tr("注册状态与预期不符，请检查当前设置。"));
-    }
+    feedback->show();
 }

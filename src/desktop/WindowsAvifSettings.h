@@ -5,6 +5,11 @@
 class QLabel;
 class QPushButton;
 
+namespace avifHandler
+{
+enum class State;
+}
+
 class WindowsAvifSettings final : public QWidget
 {
     Q_OBJECT
@@ -12,11 +17,14 @@ public:
     explicit WindowsAvifSettings(QWidget *parent);
 
 private:
+    void showEvent(QShowEvent *event) override;
     void refresh();
-    void apply(bool disable);
+    void showState(avifHandler::State state);
+    void apply();
     void finish(bool disable, unsigned long error);
 
     QLabel *status;
     QPushButton *action;
-    bool disableOnClick = false;
+    QLabel *feedback;
+    avifHandler::State displayedState;
 };

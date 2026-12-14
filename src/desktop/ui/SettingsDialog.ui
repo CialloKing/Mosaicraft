@@ -33,6 +33,7 @@ QCheckBox::indicator:checked:disabled { background: #1f4668; border-color: #1f46
 QCheckBox::indicator:focus, QCheckBox::indicator:hover:enabled { border-color: #6198e2; }
 QGroupBox, QFrame#avifHandlerCard { background: #343434; border: 1px solid #505050; border-radius: 10px; }
 QFrame#avifHandlerCard QLabel[muted="true"], QLabel#avifHandlerStatus, QPushButton#avifHandlerButton { font-size: 15px; }
+QLabel#avifHandlerStatus, QLabel#avifHandlerFeedback { min-height: 1.2em; }
 QGroupBox { margin-top: 13px; padding: 9px; }
 QGroupBox::title { subcontrol-origin: margin; left: 9px; padding: 0 5px; color: #dedede; font-weight: bold; }
 QSlider::groove:horizontal { height: 8px; border-radius: 4px; background: #242424; }

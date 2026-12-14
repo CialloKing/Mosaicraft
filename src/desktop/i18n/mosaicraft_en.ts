@@ -2042,8 +2042,8 @@ A local Qt Widgets workspace.</translation>
         <translation>Disable AVIF Property Handler</translation>
     </message>
     <message>
-        <source>恢复 AVIF 属性处理器</source>
-        <translation>Restore AVIF Property Handler</translation>
+        <source>启用 AVIF 属性处理器</source>
+        <translation>Enable AVIF Property Handler</translation>
     </message>
     <message>
         <source>已启用</source>
@@ -2062,22 +2062,40 @@ A local Qt Widgets workspace.</translation>
         <translation>The AVIF property handler was registered again. Both the current registration and the backup have been preserved.</translation>
     </message>
     <message>
-        <source>无法读取 AVIF 属性处理器的注册状态。</source>
-        <translation>Unable to read the AVIF property handler registration.</translation>
+        <source>无法确认 AVIF 属性处理器的注册信息或备份是否有效。</source>
+        <translation>Could not verify the AVIF property handler registration or its backup.</translation>
     </message>
     <message>
-        <source>正在更改系统设置…</source>
-        <translation>Updating system settings…</translation>
+        <source>正在禁用…</source>
+        <translation>Disabling…</translation>
     </message>
     <message>
-        <source>无法更改 AVIF 属性处理器（错误 %1）。
-%2</source>
-        <translation>Could not change the AVIF property handler (error %1).
-%2</translation>
+        <source>正在启用…</source>
+        <translation>Enabling…</translation>
     </message>
     <message>
-        <source>注册状态与预期不符，请检查当前设置。</source>
-        <translation>The registration does not match the requested change. Check the current setting.</translation>
+        <source>已取消禁用。</source>
+        <translation>Disabling the handler was canceled.</translation>
+    </message>
+    <message>
+        <source>已取消启用。</source>
+        <translation>Enabling the handler was canceled.</translation>
+    </message>
+    <message>
+        <source>注册状态与预期不符。</source>
+        <translation>The registration does not match the requested change.</translation>
+    </message>
+    <message>
+        <source>错误 %1，%2</source>
+        <translation>Error %1. %2</translation>
+    </message>
+    <message>
+        <source>禁用失败。%1</source>
+        <translation>Could not disable the handler. %1</translation>
+    </message>
+    <message>
+        <source>启用失败。%1</source>
+        <translation>Could not enable the handler. %1</translation>
     </message>
 </context>
 <context>
