@@ -122,8 +122,10 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
             // 预览在编码结束后重用工作区。压缩数据在内存中的上限随系统余量和贴图缓存预算变化。
             const auto previewRows = std::clamp<uint64_t>((availableForCodec / 8) / (width * 3), 1, plan.tileHeight);
             const auto previewStrip = config.generatePreview ? width * 3 * previewRows : 0;
-            const auto minStreamBytes = add(fixed, std::max(streamEstimate, previewStrip));
-            const auto minBatchBytes = add(fixed, std::max(batchEstimate, previewStrip));
+            const auto previewWork = previewStrip + std::min<uint64_t>(PreviewAccumulator::kBatchBytes,
+                (width + previewSize.width) * sizeof(cv::Vec3f) * (config.generatePreview ? previewRows - 1 : 0));
+            const auto minStreamBytes = add(fixed, std::max(streamEstimate, previewWork));
+            const auto minBatchBytes = add(fixed, std::max(batchEstimate, previewWork));
             const auto required = stream ? minStreamBytes : minBatchBytes;
             const auto slack = limit - std::min(limit, required);
             const auto cache = outputCacheBudget(sample.total, available, limit - slack / 4, tileBytes, reusableTiles);
@@ -135,11 +137,6 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
                     !known || required <= limit};
         }
         fixed = add(fixed, uint64_t(plan.tilesX) * plan.tilesY);
-        const auto previewRows = config.generatePreview ? std::min(plan.tileHeight, rgbRows) : rgbRows;
-        if (config.generatePreview)
-        {
-            fixed = add(fixed, width * 3 * previewRows);
-        }
         // AVIF 能减少编码槽位，保留当前可用内存的一半即可继续按块输出。
         const auto headroom = known ? std::max(limit, available / 2) : 512 * MiB;
         const auto effective = config.avif.memoryMiB && config.avif.memoryMiB <= UINT64_MAX / MiB
@@ -148,6 +145,9 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
                                    config.writeMode, outputThreadLimit(config, plan), effective - std::min(effective, fixed),
                                    // 叠加层按格位采样，素材相同也不能复用最终像素。
                                    {config.overlayStrength == 0, repeatedMaterials});
+        // 编码器释放后再生成预览。复用其预算，尽量一次拼完一整行素材，避免反复解码和混合。
+        const auto stripLimit = std::min<uint64_t>(64 * MiB, avif.bytes / 2);
+        const auto previewRows = int(std::clamp<uint64_t>(stripLimit / (width * 3), 1, plan.tileHeight));
         const auto required = add(fixed, avif.bytes);
         const auto slack = effective - std::min(effective, required);
         const auto demand = tileBytes && reusableTiles > UINT64_MAX / tileBytes ? UINT64_MAX : tileBytes * reusableTiles;
@@ -520,7 +520,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                 {
                     preview = std::make_unique<PreviewAccumulator>(cv::Size(width, height));
                 }
-                preview->append(rows, offset);
+                preview->append(rows, offset, regions ? workers : 1);
                 stats.previewMs += elapsed(start);
             }
         };
@@ -681,7 +681,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             auto render = [&](cv::Rect rectangle, cv::Mat &rgb)
             {
                 pressure.check();
-                renderer.render(rectangle, rgb, jxl ? budget.jxlThreads : budget.avif.workers);
+                renderer.render(rectangle, rgb, jxl ? budget.jxlThreads : workers);
             };
             if (runtime)
             {

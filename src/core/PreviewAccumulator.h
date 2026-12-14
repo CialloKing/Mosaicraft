@@ -17,6 +17,7 @@ public:
     static constexpr int64_t kMaxPixels = 4000000;
     static constexpr int kJpegLimit = 65500;
     static constexpr int kJpegQuality = 92;
+    static constexpr uint64_t kBatchBytes = 8ULL * 1024 * 1024;
 
     static cv::Size outputSize(cv::Size source)
     {
@@ -37,18 +38,41 @@ public:
         m_sum = cv::Mat::zeros(1, m_image.cols, CV_64FC3);
     }
 
-    void append(const cv::Mat &rows, int firstRow)
+    void append(const cv::Mat &rows, int firstRow, unsigned workers = 1)
     {
         if (rows.empty() || rows.type() != CV_8UC3 || rows.cols != m_source.width || firstRow != m_rowsRead ||
             rows.rows > m_source.height - m_rowsRead)
         {
             throw std::invalid_argument("preview expects consecutive full-width three-channel rows");
         }
+        // 水平缩小可以分批并行，纵向仍按原行序累加，保持跨条带的舍入结果一致。
+        const uint64_t bytesPerRow = (uint64_t(rows.cols) + m_image.cols) * sizeof(cv::Vec3f);
+        const int batch = workers > 1 ? int(std::clamp<uint64_t>(kBatchBytes / bytesPerRow, 1, rows.rows)) : 1;
+        m_floatRows.create(batch, rows.cols, CV_32FC3);
+        m_reducedRows.create(batch, m_image.cols, CV_32FC3);
         for (int y = 0; y < rows.rows; ++y)
         {
-            rows.row(y).convertTo(m_floatRow, CV_32FC3);
-            cv::resize(m_floatRow, m_reducedRow, cv::Size(m_image.cols, 1), 0, 0, cv::INTER_AREA);
-            const float *values = m_reducedRow.ptr<float>();
+            const int local = y % batch;
+            if (!local)
+            {
+                const int count = std::min(batch, rows.rows - y);
+                const auto reduce = [&](const cv::Range &range)
+                {
+                    auto input = m_floatRows.rowRange(range);
+                    auto output = m_reducedRows.rowRange(range);
+                    rows.rowRange(y + range.start, y + range.end).convertTo(input, CV_32FC3);
+                    cv::resize(input, output, output.size(), 0, 0, cv::INTER_AREA);
+                };
+                if (count > 1)
+                {
+                    cv::parallel_for_({0, count}, reduce, double(workers));
+                }
+                else
+                {
+                    reduce({0, 1});
+                }
+            }
+            const float *values = m_reducedRows.ptr<float>(local);
             double *sum = m_sum.ptr<double>();
             const int channels = m_image.cols * 3;
             // 以预览高度为分母使用整数坐标，避免累计浮点误差造成漏行或接缝。
@@ -89,7 +113,7 @@ public:
 
 private:
     cv::Size m_source;
-    cv::Mat m_image, m_floatRow, m_reducedRow, m_sum;
+    cv::Mat m_image, m_floatRows, m_reducedRows, m_sum;
     int m_rowsRead = 0;
     int m_outputRow = 0;
 };

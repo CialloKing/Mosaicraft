@@ -2478,7 +2478,7 @@ TEST_CASE("preview accumulator area averages independently of strip boundaries")
     for (int y = 0; y < source.rows;)
     {
         const int count = std::min(1 + y % 71, source.rows - y);
-        strips.append(source.rowRange(y, y + count), y);
+        strips.append(source.rowRange(y, y + count), y, 4);
         y += count;
     }
     cv::Mat expected;
