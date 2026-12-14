@@ -6,6 +6,7 @@
 #include "DesktopPreviewMemory.h"
 #include "ImageCache.h"
 #include "JpgStreamWriter.h"
+#include "JxlMemory.h"
 #include "JxlWriter.h"
 #include "MosaicRegionRenderer.h"
 #include "OutputCachePressure.h"
@@ -113,7 +114,7 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
             const auto availableForCodec = limit - std::min(limit, fixed);
             // 流式写出按 DC 组编码，最大输入矩形为 2048×2048。为 RGB、变换平面和组目录留空间。
             const auto chunkPixels = std::min<uint64_t>(width, 2048) * std::min<uint64_t>(height, 2048);
-            const auto groups = ((width + 255) / 256) * ((height + 255) / 256);
+            const auto groups = jxlGroups(width, height);
             const auto groupDirectory = groups * 4 * sizeof(uint64_t);
             const auto streamEstimate = chunkPixels * (3 + 3 * sizeof(float) + 3 * sizeof(int32_t)) + groupDirectory;
             const auto batchEstimate = add(streamEstimate, add(rawBytes, rawBytes));
@@ -130,10 +131,7 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
             const auto slack = limit - std::min(limit, required);
             const auto cache = outputCacheBudget(sample.total, available, limit - slack / 4, tileBytes, reusableTiles);
             const auto codec = known ? availableForCodec - std::min<uint64_t>(availableForCodec, cache) : SIZE_MAX;
-            const auto groupScratch = 256 * 256 * (3 * sizeof(float) + 3 * sizeof(int32_t));
-            // 即使只有一张大素材，编码器仍能并行压缩多个 256×256 分组。
-            const auto slots = std::min<uint64_t>(groups, threadLimit);
-            const auto threads = static_cast<unsigned>(std::clamp<uint64_t>(codec / groupScratch, 1, slots));
+            const auto threads = jxlWorkers(groups, codec, config.threads);
             return {rawBytes, previewStrip, add(minBatchBytes, cache), add(minStreamBytes, cache), cache, int(previewRows),
                     stream, {}, limit, static_cast<size_t>(std::min<uint64_t>(codec, SIZE_MAX)), threads,
                     !known || required <= limit};

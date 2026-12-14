@@ -362,14 +362,15 @@ void writeJxl(const std::string &path, cv::Size size, const JxlEncodingOptions &
 
 uint64_t measureJxl(cv::Size size, int quality, int effort, bool seek,
                     const std::function<void(cv::Rect, cv::Mat &)> &render,
-                    RuntimeContext *runtime)
+                    RuntimeContext *runtime, int requestedThreads)
 {
     JxlSizeSink sink;
     std::ostream output(&sink);
     const auto memory = sampleHostMemory();
     const auto limit = memory.total ? hostMemoryHeadroom(memory.total, memory.available) : memory.available;
     const auto budget = memory.total || memory.available ? std::min<uint64_t>(SIZE_MAX, limit / 2) : SIZE_MAX;
-    encodeJxl(output, size, {quality, effort, 1, static_cast<size_t>(budget), seek}, render, runtime, nullptr);
+    const auto workers = jxlWorkers(jxlGroups(size.width, size.height), budget, requestedThreads);
+    encodeJxl(output, size, {quality, effort, workers, static_cast<size_t>(budget), seek}, render, runtime, nullptr);
     return sink.size();
 }
 } // namespace mosaicraft

@@ -15,6 +15,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <utility>
 
 namespace
@@ -84,9 +85,9 @@ public:
 private:
     explicit PreviewTileLoader(QObject *parent) : QObject(parent)
     {
-        const int comparison = qEnvironmentVariableIntValue("MOSAICRAFT_PREVIEW_DECODE_THREADS");
-        cpuCapacity = int(mosaicraft::cpuLimit(comparison));
+        cpuCapacity = int(mosaicraft::cpuLimit(qEnvironmentVariableIntValue("MOSAICRAFT_PREVIEW_DECODE_THREADS")));
         pool.setMaxThreadCount(cpuCapacity);
+        // 同一快照只有一个追加写入位置，不能并发回收同一批素材。
         spills.setMaxThreadCount(1);
         spills.setThreadPriority(QThread::LowPriority);
     }
@@ -102,15 +103,16 @@ private:
         const auto memory = mosaicraft::desktopMemorySample();
         const auto spare = mosaicraft::hostMemoryHeadroom(memory.total, memory.available);
         const auto tileBytes = quint64(std::max<qsizetype>(1, image->detailTileKiB)) * 1024;
-        const int workers = std::max(1, int(std::min<quint64>(cpuCapacity, spare / tileBytes)));
+        const int workers = int(mosaicraft::cpuWorkers(spare / tileBytes, cpuCapacity));
         const bool regional = image->source && image->source->metadata().supportsEfficientRegionRead;
         if (image->source && image->sourceOverview.isNull())
         {
-            // 整帧解码只启动一个任务，滚轮只改变随后要取的区域。Grid 有并行余量时
-            // 留一个线程生成总览，否则优先当前视口，避免近看一角也要等整张图。
+            // 整帧解码独占剩余配额。Grid 总览与可见区域分摊，避免后台扫描堵住视口。
             if ((!regional || workers > 1) && !image->request->overviewStarted && active < workers)
             {
-                image->request->overviewStarted = start(image, 0, false, true);
+                const int available = workers - active;
+                const int share = regional ? std::max(1, available / 2) : available;
+                image->request->overviewStarted = start(image, 0, false, true, share);
             }
             if (!regional && (!image->request->overviewStarted || image->inFlight.contains(0)))
             {
@@ -254,7 +256,8 @@ private:
         return true;
     }
 
-    bool start(const std::shared_ptr<PreviewImage> &image, quint32 key, bool background, bool required = false)
+    bool start(const std::shared_ptr<PreviewImage> &image, quint32 key, bool background, bool required = false,
+               int share = 1)
     {
         const auto asset = image->assetKey(key);
         const auto allocation = reserve(*image, asset, true);
@@ -268,7 +271,7 @@ private:
         {
             ++image->detailJobsStarted;
         }
-        ++active;
+        active += share;
         const auto started = PreviewClock::now();
 
         const auto directory = image->directory;
@@ -281,17 +284,23 @@ private:
         const auto cell = source && key ? image->sourceCell(key) : QRect{};
         const int factor = source && key ? 1 << levelOf(key) : 1;
         pool.start([this, owner = std::weak_ptr<PreviewImage>(image), directory, raster, base, span, asset,
-                    position, key, job, background, started, allocation, source, request, cell, factor]
+                    position, key, job, background, started, allocation, source, request, cell, factor, share]
         {
             QImage pixels;
             QString error;
             bool obsolete = false;
             try
             {
-                const mosaicraft::CpuActivity cpu;
+                // 总览由图像源在真正解码时领取配额；外层重复领取会把内部并行降为串行。
+                std::optional<mosaicraft::CpuActivity> cpu;
+                if (!source || key)
+                {
+                    cpu.emplace();
+                }
                 if (source)
                 {
                     mosaicraft::ImageRead task;
+                    task.threads = share;
                     task.check = [request, key, factor]
                     {
                         if (request->canceled)
@@ -342,9 +351,9 @@ private:
                 error = QString::fromUtf8(exception.what());
             }
             QMetaObject::invokeMethod(this, [this, owner, asset, key, job, background, started, allocation, request,
-                                             error, obsolete, pixels = std::move(pixels)]() mutable
+                                             error, obsolete, share, pixels = std::move(pixels)]() mutable
             {
-                --active;
+                active -= share;
                 const auto image = owner.lock();
                 QRectF dirty;
                 if (image && image->request == request)

@@ -363,13 +363,13 @@ class JxlSource final : public ImageSource
         }
     };
 
-    void process(PixelStore *store, const ImageRead &task)
+    void process(PixelStore *store, const ImageRead &task, CpuActivity *cpu = nullptr)
     {
-        DecoderMemory memory(std::max<size_t>(ImageRead{}.budget() * 4, 16 * hostMiB),
-                             store && store->onDisk());
+        const auto budget = std::max<size_t>(ImageRead{}.budget() * 4, 16 * hostMiB);
+        DecoderMemory memory(budget, store && store->onDisk());
         auto manager = memory.manager();
-        const auto workers = std::min(4u, cpuLimit(task.threads));
-        const bool large = store && info.bytes() >= 3 * hostMiB;
+        const bool large = cpu && info.bytes() >= 3 * hostMiB;
+        const auto workers = large ? cpu->expand(jxlWorkers(jxlGroups(info.width, info.height), budget, task.threads)) : 0;
         std::unique_ptr<void, decltype(&JxlThreadParallelRunnerDestroy)> runner(
             large ? JxlThreadParallelRunnerCreate(&manager, workers > 1 ? workers : 0) : nullptr,
             JxlThreadParallelRunnerDestroy);
@@ -491,12 +491,14 @@ class JxlSource final : public ImageSource
 
     const PixelStore &decoded(const ImageRead &task)
     {
+        // 先取得执行位，避免持有初始化权的任务反过来等待正在等它的工作线程。
+        CpuActivity cpu;
         // 仅在整帧成功后发布只读像素；取消或失败时 call_once 允许下次重试。
         std::call_once(initialized, [&]
         {
             auto next = std::make_unique<PixelStore>(info, task);
             ++attempts;
-            process(next.get(), task);
+            process(next.get(), task, &cpu);
             disk = next->onDisk() ? info.bytes() : 0;
             pixels = std::move(next);
         });

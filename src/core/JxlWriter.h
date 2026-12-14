@@ -25,5 +25,5 @@ void writeJxl(const std::string &path, cv::Size size, const JxlEncodingOptions &
               const std::function<void(cv::Rect, cv::Mat &)> &render, RuntimeContext *runtime);
 uint64_t measureJxl(cv::Size size, int quality, int effort, bool seek,
                     const std::function<void(cv::Rect, cv::Mat &)> &render,
-                    RuntimeContext *runtime);
+                    RuntimeContext *runtime, int requestedThreads = 0);
 } // namespace mosaicraft

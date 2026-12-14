@@ -1,5 +1,7 @@
 #pragma once
+#include "ProcessResources.h"
 #include <jxl/memory_manager.h>
+#include <algorithm>
 #include <atomic>
 #include <cstdlib>
 #include <cstddef>
@@ -7,6 +9,18 @@
 
 namespace mosaicraft
 {
+inline uint64_t jxlGroups(uint64_t width, uint64_t height)
+{
+    return ((width + 255) / 256) * ((height + 255) / 256);
+}
+
+inline unsigned jxlWorkers(uint64_t groups, uint64_t bytes, int requested)
+{
+    // 每个并行的 256×256 分组都要留出变换平面和整数工作区。
+    constexpr auto scratch = 256 * 256 * (3 * sizeof(float) + 3 * sizeof(int32_t));
+    return cpuWorkers(std::min<uint64_t>(groups, bytes / scratch), requested);
+}
+
 class JxlMemory
 {
 public:

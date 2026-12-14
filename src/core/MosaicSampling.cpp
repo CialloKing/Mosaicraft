@@ -65,7 +65,8 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
         }
         else
         {
-            const auto task = runtime ? imageRead(*runtime) : ImageRead{};
+            auto task = runtime ? imageRead(*runtime) : ImageRead{};
+            task.threads = cfg.threads;
             target = TargetImage(openImageSource(request.inputPath, task), {plan.target.width, plan.target.height}, task);
             target.pad({cfg.tileW * selection.columns, cfg.tileH * selection.rows});
         }
@@ -150,7 +151,7 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
                         [&](cv::Rect rect, cv::Mat &rgb)
                         {
                             cv::cvtColor(pixels(rect), rgb, cv::COLOR_BGR2RGB);
-                        }, runtime);
+                        }, runtime, cfg.threads);
                 }
                 catch (const std::exception &error)
                 {
