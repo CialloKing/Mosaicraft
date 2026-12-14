@@ -106,7 +106,6 @@ SelectionAnalysis analyzeEditedTiles(const TargetImage &target, const MosaicEngi
 {
     SelectionAnalysis result;
     LibraryFeatureStore::Reader reader(db, records, 64ULL * 1024 * 1024, &runtime);
-    WorkerPool workers(cfg.threads > 0 ? static_cast<unsigned>(cfg.threads) : 0);
     const auto sum = cfg.labWeight + cfg.gridWeight + cfg.tinyWeight + cfg.edgeWeight + cfg.lbpWeight;
     const MatchWeights defaults{cfg.labWeight / sum, cfg.gridWeight / sum, cfg.tinyWeight / sum,
                                 cfg.edgeWeight / sum, cfg.lbpWeight / sum};
@@ -119,6 +118,7 @@ SelectionAnalysis analyzeEditedTiles(const TargetImage &target, const MosaicEngi
     };
     // 报告评估实际输出的选图。特征按批提取，手动选择没有自动候选名次。
     std::array<Sample, 64> samples;
+    WorkerPool workers(cpuWorkers(std::min(samples.size(), indices.size()), cfg.threads));
     for (size_t first = 0; first < indices.size(); first += samples.size())
     {
         const size_t count = std::min(samples.size(), indices.size() - first);

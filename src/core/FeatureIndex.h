@@ -313,8 +313,7 @@ class FeatureIndex
         {
             return indices;
         }
-        unsigned workers = cpuLimit(static_cast<int>(threads));
-        WorkerPool pool(static_cast<unsigned>(std::max<size_t>(1, std::min<size_t>(workers, count))));
+        WorkerPool pool(cpuWorkers(count, static_cast<int>(threads)));
         queryBatch(queries, k, indices, pool);
         return indices;
     }

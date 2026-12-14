@@ -903,8 +903,7 @@ static ServiceResult normalizeImagesImpl(const BuildRequest &request, RuntimeCon
     runtime.stage("normalizing");
     if (!smartCrop)
     {
-        const auto slots = std::min(files.size(), static_cast<size_t>(normalizationWorkerCount(request.threads)));
-        WorkerPool workers(static_cast<unsigned>(slots));
+        WorkerPool workers(cpuWorkers(files.size(), request.threads));
         workers.run(files.size(), [&](size_t index)
         {
             ImageNormalizer normalizer(request.normalizeWidth, request.normalizeHeight, {}, nullptr, &runtime);

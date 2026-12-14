@@ -236,7 +236,7 @@ try
             }
         }
         writeTileVector(buffers.l[0], buffers.a[0], buffers.b[0], buffers.grid[0], buffers.edge[0], buffers.queries.data());
-        WorkerPool workers(1);
+        WorkerPool workers(cpuWorkers(buffers.queries.size() / FeatureIndex::kDimension, config.threads));
         index->queryBatch(buffers.queries, config.candidates, indices, workers, MOSAICRAFT_TRIAL_ANN_ROWS);
     }
     for (auto &index : indices)

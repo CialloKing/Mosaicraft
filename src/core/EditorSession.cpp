@@ -619,8 +619,8 @@ struct EditorFrame
             composed -= material.display.size();
         }
         runtime.advance("tiles", 0, total, "tiles", true);
-        const auto workers = static_cast<unsigned>(std::min<size_t>(cpuLimit(requestedThreads), materials.size()));
-        WorkerPool pool(std::max(1u, workers));
+        const auto workers = cpuWorkers(materials.size(), requestedThreads);
+        WorkerPool pool(workers);
         const auto tileBytes = uint64_t(raster->width) * raster->height * 3;
         detailTiles = raster->decodedCache();
         std::vector<size_t> centerMaterials;

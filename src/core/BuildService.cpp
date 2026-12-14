@@ -553,11 +553,12 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
 #ifdef MOSAICRAFT_CUDA
     gpuOk = preflight.available && cuda::hasTemplateFeatures(request.normalizeWidth, request.normalizeHeight);
 #endif
-    if (gpuOk && request.threads > 1)
+    if (gpuOk && normThreads > 1)
     {
         // CUDA 管线的消费者也执行哈希和提交，给它保留一个 CPU 工作名额。
-        normThreads = request.threads - 1;
+        --normThreads;
     }
+    normThreads = int(cpuWorkers(files.size(), normThreads));
     runtime.backends(gpuOk ? "template_cuda" : "cpu", "none");
     ImageNormalizer::StandaloneTimings cropTimings;
     bool useCropSchedule = useDualCrop;
@@ -1077,7 +1078,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
                                                          1 - cropSchedule.encodeWorkers() - cropSchedule.modelWorkers()));
         }
 #endif
-        WorkerPool workers(featureThreads);
+        WorkerPool workers(cpuWorkers(batchLimit, featureThreads));
         std::unique_ptr<WorkerPool> normalizers;
         if (!inputIsOutput && !smartCrop)
         {

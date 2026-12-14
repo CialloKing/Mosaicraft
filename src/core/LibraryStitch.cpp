@@ -253,7 +253,10 @@ cv::Mat renderLibraryStitchPreview(const LibraryStitchLayout &layout, const cv::
     {
         return static_cast<int>(static_cast<int64_t>(cell) * pixels / count);
     };
-    WorkerPool workers(std::min(8, cells.height));
+    // 每个执行位同时只解码一张原尺寸素材，不能按缩小后的预览大小估算。
+    const auto tileBytes = uint64_t(layout.tileWidth) * layout.tileHeight * 3;
+    const auto rows = std::min(cells.height, image.rows);
+    WorkerPool workers(cpuWorkers(std::min<uint64_t>(rows, hostBufferBudget(8) / tileBytes)));
     workers.run(cells.height, [&](size_t row)
     {
         if (runtime)

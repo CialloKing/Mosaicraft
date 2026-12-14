@@ -30,9 +30,11 @@ constexpr uint64_t manifestLimit = 128ULL * 1024 * 1024;
 // 旧版读取器要求工程清单及浏览快照中的此字段为零。
 constexpr char legacyBrightnessJitter[] = "brightnessJitter";
 
-unsigned verificationWorkers(int requestedThreads)
+constexpr size_t verificationBatch = 128;
+
+unsigned verificationWorkers(size_t total, int requestedThreads)
 {
-    return cpuLimit(requestedThreads);
+    return total < 32 ? 1 : cpuWorkers(std::min(total, verificationBatch), requestedThreads);
 }
 
 fs::path resourcePath(const fs::path &root, const std::string &name)
@@ -320,8 +322,8 @@ void verifyResources(const Project &project, const std::vector<ResourceCheck> &r
         runtime.advance("resources", completed, total, "files", completed == total);
     };
     report(0);
-    const auto workers = verificationWorkers(requestedThreads);
-    if (workers == 1 || total < 32)
+    const auto workers = verificationWorkers(total, requestedThreads);
+    if (workers == 1)
     {
         for (size_t i = 0; i < total; ++i)
         {
@@ -332,13 +334,12 @@ void verifyResources(const Project &project, const std::vector<ResourceCheck> &r
         return;
     }
 
-    constexpr size_t batchSize = 128;
-    std::array<std::exception_ptr, batchSize> errors;
+    std::array<std::exception_ptr, verificationBatch> errors;
     WorkerPool pool(workers);
     for (size_t first = 0; first < total;)
     {
         runtime.checkCanceled();
-        const auto count = std::min(batchSize, total - first);
+        const auto count = std::min(verificationBatch, total - first);
         std::fill_n(errors.begin(), count, nullptr);
         // 同批的资源独立校验，调用线程仍按清单顺序报告进度和第一处错误。
         pool.run(count, [&](size_t i)
@@ -635,7 +636,7 @@ bool writeHtmlProject(const MosaicEngine::Config &config, const std::string &dir
             manifest["assets"].push_back(std::move(asset));
         };
         // 单执行位不建额外计算池；正常任务只并行彼此独立的素材。
-        if (config.threads != 1 && selection.size() > 1)
+        if (cpuWorkers(selection.size(), config.threads) > 1)
         {
             std::vector<int> unique, owners;
             for (int index : selection)
@@ -649,8 +650,7 @@ bool writeHtmlProject(const MosaicEngine::Config &config, const std::string &dir
                     unique.push_back(index);
                 }
             }
-            WorkerPool pool(static_cast<unsigned>(std::max<size_t>(1, std::min<size_t>(unique.size(),
-                config.threads > 0 ? std::min(config.threads, 4) : 4))));
+            WorkerPool pool(cpuWorkers(unique.size(), config.threads));
             std::vector<std::string> digests(unique.size());
             std::atomic<size_t> completed{0};
             runtime.stage("hashing_project_assets");
@@ -1210,7 +1210,7 @@ ServiceResult ProjectService::render(const ProjectRequest &request, RuntimeConte
             const auto overlayBytes = config.overlayStrength > 0 ? workers * TileCompositor::workingBytes(tileSize) : 0;
             const auto writer = outputBudget(config, plan, preparedBytes, overlayBytes, ranked.size(), verificationMemory);
             // 校验和写出先后执行，各自预留本阶段的在途内存。目标在缩放或补边时可能同时保留两份。
-            const auto decodeWorkers = checks.size() < 32 ? 1u : verificationWorkers(config.threads);
+            const auto decodeWorkers = verificationWorkers(checks.size(), config.threads);
             const auto targetPeak = std::max(targetBytes, preparedBytes) * 2;
             const auto workerShare = headroom / decodeWorkers;
             const auto sourceBytes = std::min(largestDecode, workerShare);
