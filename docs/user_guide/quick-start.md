@@ -40,13 +40,26 @@ Windows 便携 ZIP 首次启动会导入已有的用户设置和图库列表。�
 
 在「图库设置」可为选中的图库开启「启动时在后台检查完整性」。该选项默认关闭。开启后，客户端照常直接打开主窗口，后台逐一检查已启用的图库。检查结果会显示在图库卡片和报告中。
 
+<a id="windows-avif"></a>
+
 ### Windows 右键单击超大 AVIF 图片时卡顿
 
-打开「设置 → 通用设置」，在「Windows 文件资源管理器」中点击「禁用 AVIF 属性处理器」，按 Windows 提示授权。此操作会立即更改本机所有用户的系统设置，无需点击「保存」。取消管理员授权不会更改注册项。
+右键单击包含大量 Grid 图块的超大 AVIF 时，Windows 文件资源管理器可能在读取图片属性时长时间无响应。禁用 AVIF 属性处理器可以缓解此问题。**禁用会影响本机所有用户的全部 AVIF 文件**，资源管理器和 Windows 搜索可能无法读取图片尺寸等属性。图片内容、默认看图程序和 Mosaicraft 导出设置保持不变。
 
-禁用后，文件资源管理器和 Windows 搜索可能无法读取 AVIF 的尺寸等信息。图片内容、默认看图程序和 Mosaicraft 的导出设置保持不变。要撤销更改，在同一位置点击「恢复 AVIF 属性处理器」。如需恢复，请在卸载客户端前操作。
+**Qt 桌面端**打开「设置 → 通用设置 → Windows 兼容性」，在「AVIF 右键卡顿修复」中查看当前状态。点击「禁用 AVIF 属性处理器」，按 Windows 提示授权。要撤销，在同一位置点击「恢复 AVIF 属性处理器」。授权后立即生效，无需点击「保存」，关闭设置窗口也不会撤销。取消管理员授权会保留原状。
 
-Mosaicraft 会在注册表中将原来的 `.avif` 项改名为 `Mosaicraft.Disabled.avif` 作为备份。如果其他程序重新注册了处理器，客户端会保留新注册项和备份，避免互相覆盖。
+**Web UI 和 CLI** 在 `MosaicraftWebUI.exe` 或 `mosaicraft.exe` 所在目录打开 PowerShell，运行 `.\Set-AvifPropertyHandler.ps1`，按提示输入 `D` 禁用或 `R` 恢复。也可以直接运行下表中的任一命令。请保留同目录的 `MosaicraftAvifHandler.exe`，只有实际更改时才会请求管理员权限。
+
+| 目的 | PowerShell 命令 |
+| --- | --- |
+| 查看当前状态 | `.\Set-AvifPropertyHandler.ps1 Status` |
+| 预演禁用，不更改系统 | `.\Set-AvifPropertyHandler.ps1 Disable -WhatIf` |
+| 禁用并备份 | `.\Set-AvifPropertyHandler.ps1 Disable` |
+| 恢复原注册项 | `.\Set-AvifPropertyHandler.ps1 Restore` |
+
+Qt 和脚本共用一份备份。禁用时，工具会在注册表中将原来的 `.avif` 项改名为 `Mosaicraft.Disabled.avif`。若其他程序重新注册了处理器，工具会保留当前注册项和备份，避免互相覆盖。若之前手动删除过注册项，工具无法从外部 `.reg` 文件自动恢复。若系统策略禁止运行脚本，可使用 Qt 桌面端。
+
+如果不想更改系统设置，新导出时可以尝试减少图块数量。在 Qt 或 Web UI 中选择「Grid 分块策略 → 普通大块优先」，块宽和块高保持自动。命令行使用 `--avif-grid-policy large`，不要手动指定块尺寸。这个选项不会改变已有文件。
 
 <a id="qt-桌面预览的内存"></a>
 

@@ -37,6 +37,15 @@ Run these CLI commands from the extracted directory. The first command builds a 
 
 In Windows PowerShell, use `./mosaicraft.exe`. See the [quick start guide](docs/user_guide/quick-start.md) for the full walkthrough.
 
+## Windows File Explorer freezes when right-clicking large AVIF images
+
+Some very large AVIF images contain many grid tiles. When you right-click one, File Explorer may stop responding while reading its properties. If you encounter this problem, disabling the Windows AVIF property handler can help.
+
+- **Qt desktop app** — Open **Settings → General → Windows Compatibility**. Under **Fix AVIF Right-Click Freezes**, click **Disable AVIF Property Handler**. The change takes effect on administrator approval, without clicking **Save**. To undo it, click **Restore AVIF Property Handler** in the same place.
+- **Web UI and CLI** — Open PowerShell in the folder containing `MosaicraftWebUI.exe` or `mosaicraft.exe`. Run `.\Set-AvifPropertyHandler.ps1` and enter `D` to disable or `R` to restore when prompted. Keep `MosaicraftAvifHandler.exe` beside the script.
+
+**This change requires administrator approval and affects all AVIF files for every user on the computer.** Image files stay intact, but File Explorer and Windows Search may lose access to dimensions and other properties. The Qt app and script share a backup, so either can restore the handler. [Script options and backup details](docs/user_guide/quick-start.md#windows-avif)
+
 ## Documentation
 
 The guides below are in Chinese.
