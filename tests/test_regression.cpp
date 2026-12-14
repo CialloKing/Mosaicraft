@@ -3104,6 +3104,14 @@ TEST_CASE("AVIF shares material and exact payload extents without changing pixel
         }
     }
     options.deduplicate = true;
+    const auto original = readBytesUnicode(utf8(compactPath));
+    const auto unpadded = [&](cv::Rect region, cv::Size, cv::Mat &output)
+    {
+        output = rgb(region);
+    };
+    CHECK_THROWS_WITH(writeAvif(utf8(compactPath), plan(), options, 75, unpadded, nullptr, materialAt),
+                      "invalid padded RGB tile for AVIF Grid");
+    CHECK(readBytesUnicode(utf8(compactPath)) == original);
     const auto partialPath = workspace.outputDir() / "canceled.avif";
     std::atomic_bool canceled{false};
     RuntimeContext runtime(false, {}, [&](const ProgressSnapshot &progress)

@@ -481,6 +481,25 @@ GridTasks groupMaterials(const AvifGridPlan &plan, const AvifMaterialId &materia
     return tasks;
 }
 
+EncodedAvifTile encodeGridTile(const cv::Mat &rgb, const AvifGridPlan &plan,
+                               const AvifEncodingOptions &options, int quality)
+{
+    // 边缘块也须补齐到相同编码尺寸，否则编码器可能为其选择不同的 AV1 Level。
+    if (rgb.size() != plan.tile || rgb.type() != CV_8UC3 || rgb.step > UINT32_MAX)
+    {
+        throw std::runtime_error("invalid padded RGB tile for AVIF Grid");
+    }
+    auto tile = extractAvifTile(encodeAvif(rgb, plan, options, quality));
+    // 即使所有块都相同，实际位深、单色标志和色度采样也必须符合本次彩色导出计划。
+    const unsigned depth = options.depth == 12 ? 0x60 : options.depth == 10 ? 0x40 : 0;
+    const unsigned chroma = plan.chroma == 420 ? 0x0c : plan.chroma == 422 ? 0x08 : 0;
+    if ((tile.decoderConfig & 0x7c) != (depth | chroma))
+    {
+        throw std::runtime_error("AVIF Grid av1C pixel format differs from the encoding plan");
+    }
+    return tile;
+}
+
 void encodeGrid(std::fstream &file, const AvifGridPlan &plan, const AvifEncodingOptions &options,
                 int quality, const AvifRender &render, RuntimeContext *runtime, const AvifMaterialId &materialAt,
                 const AvifReuseFailures &reuseFailures, AvifOutputStats &stats)
@@ -566,7 +585,7 @@ void encodeGrid(std::fstream &file, const AvifGridPlan &plan, const AvifEncoding
                         render(plan.region(index), plan.tile, rgb);
                         cancel();
                         const auto start = Clock::now();
-                        auto tile = extractAvifTile(encodeAvif(rgb, plan, options, quality));
+                        auto tile = encodeGridTile(rgb, plan, options, quality);
                         {
                             std::lock_guard lock(mutex);
                             slot->index = index;
