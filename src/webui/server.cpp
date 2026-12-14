@@ -397,6 +397,11 @@ int main(int argc, char* argv[])
     }
 
     httplib::Server svr;
+    // 常驻请求线程遵循进程的 CPU 配额；阻塞的文件传输仍可使用库的弹性线程。
+    svr.new_task_queue = []
+    {
+        return new httplib::ThreadPool(mosaicraft::cpuLimit(), CPPHTTPLIB_THREAD_POOL_MAX_COUNT);
+    };
     svr.set_error_handler([](const httplib::Request &request, httplib::Response &response)
     {
         if (request.path.rfind("/api/", 0) == 0 && response.get_header_value("Content-Type").find("application/json") == std::string::npos)

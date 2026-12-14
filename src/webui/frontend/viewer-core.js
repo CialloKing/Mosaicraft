@@ -1,7 +1,8 @@
 // 共用窗口几何和中心优先队列；离线工程默认只按窗口保留位图。
 const MosaicraftViewport = (() => {
   const cacheBudget = 512 * 1024 * 1024;
-  const parallelLoads = 8;
+  // 浏览器可能隐去硬件信息。此时仍保留一个加载位，不能让队列停住。
+  const parallelLoads = Math.max(1, Math.floor(globalThis.navigator?.hardwareConcurrency || 1));
   // 初始浏览尺度独立于放大上限，避免提高上限后首次打开只显示素材局部。
   const initialTileHeight = 256;
   const maxTileHeight = 65536;
