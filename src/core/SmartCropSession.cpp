@@ -116,7 +116,9 @@ SmartCropSessions::SmartCropSessions(const BuildRequest &request, RuntimeContext
         WorkerPool probe(1);
         probe.start(1, [&](std::size_t)
         {
-            secondary.emplace(request.cropMode, CropDevice::Cpu, runtime, false, device, request.threads);
+            // 双设备流水线还需给 CUDA、读取和有序写出各留一个执行位。
+            const int available = normalizationWorkerCount(request.threads) - 3;
+            secondary.emplace(request.cropMode, CropDevice::Cpu, runtime, false, device, available);
         });
         primary.emplace(request.cropMode, CropDevice::Cuda, runtime, false, std::nullopt, request.threads);
         probe.wait();
@@ -169,7 +171,7 @@ SmartCropSession::~SmartCropSession() = default;
 
 void SmartCropSession::useSession(CropDevice device)
 {
-    auto next = std::make_unique<SmartCropInference>(m_models, device, m_vulkan);
+    auto next = std::make_unique<SmartCropInference>(m_models, device, m_vulkan, m_threads);
     next->probe();
     m_session = std::move(next);
 }

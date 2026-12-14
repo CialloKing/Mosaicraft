@@ -19,7 +19,7 @@ public:
 class SmartCropVulkan
 {
 public:
-    SmartCropVulkan(int device, CropMode mode);
+    SmartCropVulkan(int device, CropMode mode, int threads);
     ~SmartCropVulkan();
     cv::Mat foreground(const cv::Mat &blob) const;
     cv::Mat animeDistances(const cv::Mat &blob, int anchors) const;

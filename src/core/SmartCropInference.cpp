@@ -867,7 +867,8 @@ SmartCropModelPair loadSmartCropModelPair(CropMode mode)
                               readModel(manifest, mode == CropMode::SmartReal ? "real" : "anime")};
 }
 
-SmartCropInference::SmartCropInference(const SmartCropModelPair &models, CropDevice device, std::optional<int> vulkan) try
+SmartCropInference::SmartCropInference(const SmartCropModelPair &models, CropDevice device, std::optional<int> vulkan,
+                                       [[maybe_unused]] int threads) try
     : m_impl(std::make_unique<Impl>())
 {
     m_impl->device = device;
@@ -875,7 +876,7 @@ SmartCropInference::SmartCropInference(const SmartCropModelPair &models, CropDev
     if (vulkan)
     {
 #if MOSAICRAFT_SMART_CROP_VULKAN
-        m_impl->vulkan = std::make_unique<SmartCropVulkan>(*vulkan, models.mode);
+        m_impl->vulkan = std::make_unique<SmartCropVulkan>(*vulkan, models.mode, threads);
         return;
 #else
         throw SmartCropError("smart_crop_vulkan_unavailable", "this build does not support the Vulkan smart crop experiment");
@@ -1032,7 +1033,7 @@ SmartCropModelPair loadSmartCropModelPair(CropMode)
     throw SmartCropError("smart_crop_unavailable", "this build does not support smart crop");
 }
 
-SmartCropInference::SmartCropInference(const SmartCropModelPair &, CropDevice, std::optional<int>)
+SmartCropInference::SmartCropInference(const SmartCropModelPair &, CropDevice, std::optional<int>, int)
 {
     throw SmartCropError("smart_crop_unavailable", "this build does not support smart crop");
 }

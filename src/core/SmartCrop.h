@@ -211,7 +211,8 @@ std::string_view animeCudaInputMode() noexcept;
 class SmartCropInference
 {
 public:
-    SmartCropInference(const SmartCropModelPair &models, CropDevice device, std::optional<int> vulkan = {});
+    SmartCropInference(const SmartCropModelPair &models, CropDevice device, std::optional<int> vulkan = {},
+                       int threads = 0);
     ~SmartCropInference();
     void probe();
     std::uint64_t reusableCudaInputBytes() const noexcept;

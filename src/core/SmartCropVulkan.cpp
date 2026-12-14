@@ -1,5 +1,6 @@
 #include "SmartCropVulkan.h"
 #include "ExecutablePath.h"
+#include "ProcessResources.h"
 #include "SmartCrop.h"
 #include "SmartCropVulkanAssets.h"
 #include "third_party/picosha2/picosha2.h"
@@ -58,7 +59,6 @@ void initNet(ncnn::Net &net, int device, const char *param, const char *paramHas
 {
     net.set_vulkan_device(device);
     auto &opt = net.opt;
-    opt.num_threads = 1;
     opt.use_vulkan_compute = true;
     opt.use_fp16_arithmetic = opt.use_fp16_storage = opt.use_fp16_packed = opt.use_fp16_uniform = false;
     opt.use_bf16_storage = opt.use_bf16_packed = false;
@@ -197,9 +197,11 @@ SmartCropVulkanRuntime::~SmartCropVulkanRuntime()
     }
 }
 
-SmartCropVulkan::SmartCropVulkan(int device, CropMode mode) : m_impl(std::make_unique<Impl>())
+SmartCropVulkan::SmartCropVulkan(int device, CropMode mode, int threads) : m_impl(std::make_unique<Impl>())
 {
     (void)gpuInfo(device);
+    // 两个网络顺序推理，复用同一份宿主线程预算，不改变 GPU 图和精度。
+    m_impl->saliency.opt.num_threads = m_impl->face.opt.num_threads = int(cpuLimit(threads));
     initNet(m_impl->saliency, device, "saliency.param", kVulkanSaliencyParamHash, "saliency.bin", kVulkanSaliencyBinHash);
     if (mode == CropMode::SmartAnime)
     {
