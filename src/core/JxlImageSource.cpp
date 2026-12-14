@@ -5,7 +5,6 @@
 #include <jxl/decode.h>
 #include <jxl/thread_parallel_runner.h>
 #include <algorithm>
-#include <array>
 #include <cstdio>
 #include <cstring>
 #include <random>
@@ -69,6 +68,49 @@ Temp temporary(uint64_t bytes)
     return file;
 }
 
+void *mapTemporary(size_t bytes)
+{
+    auto file = temporary(bytes);
+#ifdef _WIN32
+    const auto handle = reinterpret_cast<HANDLE>(_get_osfhandle(_fileno(file.get())));
+    const auto section = CreateFileMappingW(handle, nullptr, PAGE_READWRITE,
+                                             DWORD(uint64_t(bytes) >> 32), DWORD(bytes), nullptr);
+    if (!section)
+    {
+        return nullptr;
+    }
+    auto *base = MapViewOfFile(section, FILE_MAP_WRITE, 0, 0, bytes);
+    CloseHandle(section);
+    return base;
+#else
+    const int fd = fileno(file.get());
+#ifdef __APPLE__
+    fstore_t space{};
+    space.fst_flags = F_ALLOCATEALL;
+    space.fst_posmode = F_PEOFPOSMODE;
+    space.fst_length = off_t(bytes);
+    if (fcntl(fd, F_PREALLOCATE, &space) < 0 || ftruncate(fd, off_t(bytes)))
+#else
+    if (posix_fallocate(fd, 0, off_t(bytes)))
+#endif
+    {
+        return nullptr;
+    }
+    auto *base = mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    return base == MAP_FAILED ? nullptr : base;
+#endif
+}
+
+void unmapTemporary(void *address, size_t bytes)
+{
+#ifdef _WIN32
+    (void)bytes;
+    UnmapViewOfFile(address);
+#else
+    munmap(address, bytes);
+#endif
+}
+
 // Modular 等码流可能在第一次像素回调前申请多个全尺寸平面。
 // 只把大工作区映射到临时文件，零碎分配继续走与编码器共用的物理内存预算。
 class DecoderMemory
@@ -81,42 +123,9 @@ class DecoderMemory
 
     JxlMemory heap;
     JxlMemoryManager memory;
-    uint64_t reservedDisk;
+    bool diskBacked;
     std::atomic_uint64_t mapped{0}, mappedPeak{0};
     std::atomic_bool failed{false};
-
-    static void *map(size_t bytes, uint64_t reserve)
-    {
-        auto file = temporary(bytes + reserve);
-#ifdef _WIN32
-        const auto handle = reinterpret_cast<HANDLE>(_get_osfhandle(_fileno(file.get())));
-        const auto section = CreateFileMappingW(handle, nullptr, PAGE_READWRITE,
-                                                 DWORD(uint64_t(bytes) >> 32), DWORD(bytes), nullptr);
-        if (!section)
-        {
-            return nullptr;
-        }
-        auto *base = MapViewOfFile(section, FILE_MAP_WRITE, 0, 0, bytes);
-        CloseHandle(section);
-        return base;
-#else
-        const int fd = fileno(file.get());
-#ifdef __APPLE__
-        fstore_t space{};
-        space.fst_flags = F_ALLOCATEALL;
-        space.fst_posmode = F_PEOFPOSMODE;
-        space.fst_length = off_t(bytes);
-        if (fcntl(fd, F_PREALLOCATE, &space) < 0 || ftruncate(fd, off_t(bytes)))
-#else
-        if (posix_fallocate(fd, 0, off_t(bytes)))
-#endif
-        {
-            return nullptr;
-        }
-        auto *base = mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-        return base == MAP_FAILED ? nullptr : base;
-#endif
-    }
 
     static void *allocate(void *context, size_t bytes) noexcept
     {
@@ -126,16 +135,13 @@ class DecoderMemory
             return nullptr;
         }
         const auto length = sizeof(Header) + bytes;
-        const bool toDisk = self.reservedDisk && length >= 16 * hostMiB;
+        const bool toDisk = self.diskBacked && length >= 16 * hostMiB;
         void *base = nullptr;
         try
         {
             if (toDisk)
             {
-                if (length <= UINT64_MAX - self.reservedDisk)
-                {
-                    base = map(length, self.reservedDisk);
-                }
+                base = mapTemporary(length);
                 if (base)
                 {
                     const auto total = self.mapped.fetch_add(length) + length;
@@ -173,11 +179,7 @@ class DecoderMemory
         if (block->mapped)
         {
             self.mapped -= block->length;
-#ifdef _WIN32
-            UnmapViewOfFile(block);
-#else
-            munmap(block, block->length);
-#endif
+            unmapTemporary(block, block->length);
         }
         else
         {
@@ -186,7 +188,7 @@ class DecoderMemory
     }
 
 public:
-    DecoderMemory(size_t limit, uint64_t disk) : heap(limit), memory(heap.manager()), reservedDisk(disk)
+    DecoderMemory(size_t limit, bool disk) : heap(limit), memory(heap.manager()), diskBacked(disk)
     {
     }
     JxlMemoryManager manager()
@@ -207,100 +209,73 @@ public:
     }
 };
 
-// 每个块紧密排列，边块不补齐。偏移可从坐标直接推导，无需常驻整张索引。
+// 内存与磁盘使用相同的行布局。映射文件已预留全部空间，读写不共享文件位置。
 class PixelStore
 {
-    static constexpr int side = 512;
-    cv::Size size;
-    cv::Mat pixels;
-    Temp file{nullptr, std::fclose};
-
-    void transfer(int x, int y, int length, uint8_t *data, bool writing)
+    struct Unmap
     {
-        while (length)
+        size_t bytes;
+        void operator()(void *address) const
         {
-            const int left = x / side * side, top = y / side * side;
-            const int w = std::min(side, size.width - left), h = std::min(side, size.height - top);
-            const size_t n = std::min(length, left + w - x);
-            const auto offset = (int64_t(top) * size.width + int64_t(left) * h + (y - top) * w + x - left) * 3;
-#ifdef _WIN32
-            const auto error = _fseeki64(file.get(), offset, SEEK_SET);
-#else
-            const auto error = fseeko(file.get(), offset, SEEK_SET);
-#endif
-            if (error || (writing ? std::fwrite(data, 3, n, file.get()) : std::fread(data, 3, n, file.get())) != n)
-            {
-                throw std::runtime_error("JPEG XL cache I/O failed, check temporary disk space");
-            }
-            data += n * 3;
-            length -= int(n);
-            x += int(n);
+            unmapTemporary(address, bytes);
         }
-    }
+    };
+    std::unique_ptr<void, Unmap> mapping;
+    cv::Mat pixels;
 
 public:
-    PixelStore(const ImageMetadata &info, const ImageRead &task) : size(info.size())
+    PixelStore(const ImageMetadata &info, const ImageRead &task) : mapping(nullptr, Unmap{size_t(info.bytes())})
     {
         HostAllocation pending;
         if (info.bytes() <= task.budget() && (info.bytes() <= hostMiB || pending.grow(info.bytes())))
         {
-            pixels.create(size, CV_8UC3);
+            pixels.create(info.size(), CV_8UC3);
         }
         else
         {
-            file = temporary(info.bytes());
+            if (info.bytes() <= SIZE_MAX)
+            {
+                mapping.reset(mapTemporary(size_t(info.bytes())));
+            }
+            if (!mapping)
+            {
+                throw std::runtime_error("cannot map JPEG XL pixel cache, check temporary disk space");
+            }
+            pixels = cv::Mat(info.size(), CV_8UC3, mapping.get());
         }
     }
 
     bool onDisk() const
     {
-        return bool(file);
+        return bool(mapping);
     }
 
-    void write(int x, int y, int count, const uint8_t *rgb)
+    void write(size_t x, size_t y, size_t count, const uint8_t *rgb)
     {
-        thread_local std::array<uint8_t, side * 3> buffer;
-        while (count)
+        auto *dst = pixels.ptr(int(y)) + x * 3;
+        for (size_t i = 0; i < count; ++i)
         {
-            const int n = std::min(count, side);
-            auto *dst = file ? buffer.data() : pixels.ptr(y) + x * 3;
-            for (int i = 0; i < n; ++i)
-            {
-                dst[i * 3] = rgb[2];
-                dst[i * 3 + 1] = rgb[1];
-                dst[i * 3 + 2] = rgb[0];
-                rgb += 3;
-            }
-            if (file)
-            {
-                transfer(x, y, n, dst, true);
-            }
-            x += n;
-            count -= n;
+            dst[0] = rgb[2];
+            dst[1] = rgb[1];
+            dst[2] = rgb[0];
+            dst += 3;
+            rgb += 3;
         }
     }
 
-    cv::Mat region(cv::Rect r)
+    cv::Mat region(cv::Rect r) const
     {
-        if (!file)
-        {
-            return pixels(r);
-        }
-        cv::Mat output(r.size(), CV_8UC3);
-        for (int y = 0; y < r.height; ++y)
-        {
-            transfer(r.x, r.y + y, r.width, output.ptr(y), false);
-        }
-        return output;
+        // 外部映射不由 Mat 引用计数管理，返回的区域必须能独立于源文件存活。
+        return onDisk() ? pixels(r).clone() : pixels(r);
     }
 };
 
 class JxlSource final : public ImageSource
 {
     ImageInput file;
-    std::mutex mutex;
-    std::unique_ptr<PixelStore> pixels;
-    std::atomic_uint64_t peak{0}, disk{0}, mapped{0};
+    std::once_flag initialized;
+    std::unique_ptr<const PixelStore> pixels;
+    std::atomic_uint64_t peak{0}, disk{0}, mapped{0}, attempts{0};
 
     struct Output
     {
@@ -350,19 +325,20 @@ class JxlSource final : public ImageSource
         static void receive(void *opaque, size_t x, size_t y, size_t n, const void *data) noexcept
         {
             auto &out = *static_cast<Output *>(opaque);
-            // libjxl 可并行递交不相交的行段；文件位置与进度共享，异常不能跨 C 边界。
-            std::lock_guard guard(out.lock);
-            if (out.error)
-            {
-                return;
-            }
+            // 不调用 FlushImage 时 libjxl 每个像素只交付一次。独立行段可并行转换，
+            // 只有进度回调和异常状态需要串行化，异常不能跨 C 边界。
             try
             {
                 if (y >= out.info.height || x > out.info.width || n > out.info.width - x)
                 {
                     throw std::runtime_error("invalid JPEG XL output coordinates");
                 }
-                out.store.write(int(x), int(y), int(n), static_cast<const uint8_t *>(data));
+                out.store.write(x, y, n, static_cast<const uint8_t *>(data));
+                std::lock_guard guard(out.lock);
+                if (out.error)
+                {
+                    return;
+                }
                 const auto before = out.completed;
                 out.completed += n;
                 if (before / hostMiB != out.completed / hostMiB)
@@ -372,6 +348,7 @@ class JxlSource final : public ImageSource
             }
             catch (...)
             {
+                std::lock_guard guard(out.lock);
                 out.error = std::current_exception();
             }
         }
@@ -380,7 +357,7 @@ class JxlSource final : public ImageSource
     void process(PixelStore *store, const ImageRead &task)
     {
         DecoderMemory memory(std::max<size_t>(ImageRead{}.budget() * 4, 16 * hostMiB),
-                             store && store->onDisk() ? info.bytes() : 0);
+                             store && store->onDisk());
         auto manager = memory.manager();
         const auto workers = std::min(4u, cpuLimit(task.threads));
         const bool large = store && info.bytes() >= 3 * hostMiB;
@@ -505,14 +482,15 @@ class JxlSource final : public ImageSource
 
     cv::Mat read(cv::Rect rect, const ImageRead &task) override
     {
-        std::lock_guard lock(mutex);
-        if (!pixels)
+        // 仅在整帧成功后发布只读像素；取消或失败时 call_once 允许下次重试。
+        std::call_once(initialized, [&]
         {
             auto next = std::make_unique<PixelStore>(info, task);
+            ++attempts;
             process(next.get(), task);
             disk = next->onDisk() ? info.bytes() : 0;
             pixels = std::move(next);
-        }
+        });
         return pixels->region(rect);
     }
 
@@ -522,6 +500,10 @@ public:
         process(nullptr, task);
     }
 
+    uint64_t decodeCount() const override
+    {
+        return attempts.load();
+    }
     uint64_t diskBytes() const override
     {
         return disk.load();

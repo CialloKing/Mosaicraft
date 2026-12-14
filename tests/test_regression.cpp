@@ -3196,8 +3196,15 @@ TEST_CASE("JXL and AVIF lossless output preserves mosaic pixels")
         CHECK(source->diskBytes() == 0);
         task.progress = {};
         const cv::Rect region(504, 3, 1050, 55);
-        CHECK(cv::norm(source->readRegion(region, task), expected(region), cv::NORM_INF) == 0);
+        const cv::Rect edge(1554, 4, 613, 57);
+        auto right = std::async(std::launch::async, [&] { return source->readRegion(edge, task); });
+        const auto left = source->readRegion(region, task);
+        const auto pixels = right.get();
+        CHECK(source->decodeCount() == 2); // 一次取消，两次并发读取共享下一次成功解码。
         CHECK(source->diskBytes() == expected.total() * 3);
+        source.reset();
+        CHECK(cv::norm(left, expected(region), cv::NORM_INF) == 0);
+        CHECK(cv::norm(pixels, expected(edge), cv::NORM_INF) == 0);
         CHECK(covered == 271 * 8);
         CHECK(stats.failed == 1);
         CHECK(runtime.snapshot().outputPreview);
