@@ -22,12 +22,39 @@
 #include <QTimer>
 
 #ifdef Q_OS_WIN
+#include "WindowsAvifHandler.h"
 #include "WindowsProjectAssociation.h"
 #endif
 
 int DesktopSmokeWindow::workspace()
 {
 #ifdef Q_OS_WIN
+    {
+        // 私有配置单元不会注册到系统，测试不需要管理员权限。
+        const auto file = QDir::toNativeSeparators(root.filePath("handlers.dat")).toStdWString();
+        HKEY hive = nullptr;
+        if (!require(RegLoadAppKeyW(file.c_str(), &hive, KEY_ALL_ACCESS, REG_PROCESS_APPKEY, 0) == ERROR_SUCCESS,
+                     "open isolated AVIF handler registry"))
+        {
+            return 1;
+        }
+        using namespace avifHandler;
+        const DWORD original = 42;
+        DWORD value = 0, bytes = sizeof(value);
+        const bool roundTrip = state(hive) == State::Missing &&
+            RegSetKeyValueW(hive, active, nullptr, REG_DWORD, &original, sizeof(original)) == ERROR_SUCCESS &&
+            state(hive) == State::Enabled && setDisabled(hive, true) == ERROR_SUCCESS &&
+            state(hive) == State::Disabled && setDisabled(hive, false) == ERROR_SUCCESS &&
+            RegGetValueW(hive, active, nullptr, RRF_RT_REG_DWORD, nullptr, &value, &bytes) == ERROR_SUCCESS &&
+            value == original && RegSetKeyValueW(hive, backup, nullptr, REG_DWORD, &value, bytes) == ERROR_SUCCESS &&
+            state(hive) == State::Conflict && setDisabled(hive, true) != ERROR_SUCCESS &&
+            setDisabled(hive, false) != ERROR_SUCCESS;
+        RegCloseKey(hive);
+        if (!require(roundTrip, "AVIF handler disable, restore and conflict protection"))
+        {
+            return 1;
+        }
+    }
     {
         QSettings classes(root.filePath("project-association.ini"), QSettings::IniFormat);
         const auto first = root.filePath(QStringLiteral("旧版 安装/MosaicraftDesktop.exe"));
