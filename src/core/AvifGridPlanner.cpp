@@ -100,12 +100,25 @@ AvifGridPlan planAvif(cv::Size size, cv::Size sourceTile, const AvifEncodingOpti
         available = std::min(available, o.memoryMiB * MiB);
     }
     cpu = std::max(1U, cpu);
-    const unsigned threads = o.threadsPerWorker ? o.threadsPerWorker : std::min(cpu, 2U);
-    const unsigned requested = o.workers ? o.workers : 4;
+    const unsigned threads = std::min(cpu, o.threadsPerWorker ? o.threadsPerWorker : 2U);
+    const unsigned requested = o.workers ? o.workers : std::min(cpu, 256U);
     const auto estimate = [&](cv::Size tile, unsigned tileThreads)
     {
         // 编码器同时保留转换平面、参考平面及压缩缓冲。
         return pixels(tile) * (o.depth == 8 ? 48 : 72) + (32 + 8ULL * tileThreads) * MiB;
+    };
+    // 先并行编码独立块。单图或块数不足时，再把剩余的 CPU 和内存分给块内编码。
+    // 小块能并行的行很少，额外线程的同步成本反而更高。
+    const auto codecThreads = [&](cv::Size tile, unsigned workers, unsigned minimum, uint64_t bytes)
+    {
+        if (o.threadsPerWorker)
+        {
+            return minimum;
+        }
+        const auto perWorker = bytes / workers;
+        const auto spare = perWorker - estimate(tile, minimum);
+        const auto useful = std::clamp(ceilDivide(unsigned(pixels(tile)), 128 * 1024), minimum, 16U);
+        return unsigned(std::min<uint64_t>({cpu / workers, useful, minimum + spare / (8 * MiB)}));
     };
     const bool stream = mode == "stream" || o.grid == "on" || o.tileWidth || o.tileHeight;
     const bool batch = mode == "batch" || o.grid == "off";
@@ -124,7 +137,8 @@ AvifGridPlan planAvif(cv::Size size, cv::Size sourceTile, const AvifEncodingOpti
         estimate(size, threads) <= available && (batch || pixels(size) <= 2048ULL * 2048);
     const auto single = [&]() -> AvifGridPlan
     {
-        return {size, size, 1, 1, 1, threads, specified ? specified : 444, false, estimate(size, threads)};
+        const auto inner = codecThreads(size, 1, threads, available);
+        return {size, size, 1, 1, 1, inner, specified ? specified : 444, false, estimate(size, inner)};
     };
     if (singleFits && (batch || !tryMaterialFirst))
     {
@@ -148,15 +162,21 @@ AvifGridPlan planAvif(cv::Size size, cv::Size sourceTile, const AvifEncodingOpti
         // 项目目录、任务分组和码流索引均按 Grid 项数增长，独立于编码槽位。
         const uint64_t overhead = 8 * MiB + uint64_t(cols) * rows *
             ((o.deduplicate ? 64 : 0) + (materialReuse ? 64 : 0));
-        const auto perWorker = estimate(tile, tileThreads);
-        const auto slots = (available - std::min(available, overhead)) / perWorker;
-        const auto desired = std::min(requested, std::max(1U, cpu / tileThreads));
+        if (!o.threadsPerWorker && pixels(tile) <= 128 * 1024)
+        {
+            tileThreads = 1;
+        }
+        const auto bytes = available - std::min(available, overhead);
+        const auto slots = bytes / estimate(tile, tileThreads);
+        const auto desired = std::min(requested, cpu / tileThreads);
         const auto workers = unsigned(std::min<uint64_t>({cols * rows, desired, slots}));
         if (!workers)
         {
             return {};
         }
-        AvifGridPlan plan{size, tile, cols, rows, workers, tileThreads, chroma, true, workers * perWorker + overhead};
+        tileThreads = codecThreads(tile, workers, tileThreads, bytes);
+        AvifGridPlan plan{size, tile, cols, rows, workers, tileThreads, chroma, true,
+                          workers * estimate(tile, tileThreads) + overhead};
         plan.payloadDedupEnabled = o.deduplicate;
         return plan;
     };

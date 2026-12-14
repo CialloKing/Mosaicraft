@@ -2952,6 +2952,13 @@ TEST_CASE("AVIF material Grid respects geometry, position effects and memory")
     CHECK(grid.singleMaterialGrid);
     CHECK(grid.count() == 65280);
     CHECK(grid.threads == 1);
+    CHECK(grid.workers == 8);
+    CHECK(grid.bytes <= budget);
+    const auto single = planAvif({1536, 1536}, {}, {}, "batch", 8, budget);
+    CHECK(single.threads == 8);
+    CHECK(single.bytes <= budget);
+    const auto limited = planAvif({1536, 1536}, {}, {}, "batch", 8, 164ULL * 1024 * 1024);
+    CHECK(limited.threads == 3);
     grid = plan(256, 256, {64, 64});
     CHECK(grid.materialAligned);
     CHECK(grid.materialsPerBlockX * grid.materialsPerBlockY == 2);
@@ -2968,6 +2975,11 @@ TEST_CASE("AVIF material Grid respects geometry, position effects and memory")
     CHECK_FALSE(grid.materialReuseEnabled);
     CHECK(grid.payloadDedupEnabled);
     CHECK(std::string_view(grid.fallbackReason) == "position_dependent_pixels");
+    options.workers = 3;
+    options.threadsPerWorker = 2;
+    grid = plan(8, 8, {64, 64});
+    CHECK(grid.workers == 3);
+    CHECK(grid.threads == 2);
     options.tileWidth = 64;
     options.tileHeight = 64;
     CHECK_THROWS(plan(4, 2, {64, 64}, {false, true}));
