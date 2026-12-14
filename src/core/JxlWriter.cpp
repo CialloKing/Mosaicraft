@@ -258,8 +258,9 @@ void encodeJxl(std::ostream &output, cv::Size size, const JxlEncodingOptions &op
     JxlMemory memory(options.memoryBudget);
     auto manager = memory.manager();
     JxlCallbacks callbacks{size, render, runtime, manager, output, coverage};
+    // libjxl 的调用线程只等待任务完成，不占用工作线程名额。
     std::unique_ptr<void, decltype(&JxlThreadParallelRunnerDestroy)> runner(
-        options.threads > 1 ? JxlThreadParallelRunnerCreate(&manager, options.threads - 1) : nullptr,
+        options.threads > 1 ? JxlThreadParallelRunnerCreate(&manager, options.threads) : nullptr,
         JxlThreadParallelRunnerDestroy);
     std::unique_ptr<JxlEncoder, decltype(&JxlEncoderDestroy)> encoder(JxlEncoderCreate(&manager), JxlEncoderDestroy);
     if (!encoder || (options.threads > 1 && !runner))

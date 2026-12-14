@@ -681,7 +681,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             auto render = [&](cv::Rect rectangle, cv::Mat &rgb)
             {
                 pressure.check();
-                renderer.render(rectangle, rgb);
+                renderer.render(rectangle, rgb, jxl ? budget.jxlThreads : budget.avif.workers);
             };
             if (runtime)
             {

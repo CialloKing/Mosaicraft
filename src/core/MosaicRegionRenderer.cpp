@@ -8,15 +8,18 @@ MosaicRegionRenderer::MosaicRegionRenderer(cv::Size tile, int columns, size_t co
 {
 }
 
-void MosaicRegionRenderer::render(cv::Rect region, cv::Mat &rgb)
+void MosaicRegionRenderer::render(cv::Rect region, cv::Mat &rgb, unsigned workers)
 {
     rgb.create(region.size(), CV_8UC3);
     const int lastX = (region.x + region.width - 1) / tile_.width;
     const int lastY = (region.y + region.height - 1) / tile_.height;
-    for (int y = region.y / tile_.height; y <= lastY; ++y)
+    const int firstX = region.x / tile_.width, firstY = region.y / tile_.height;
+    const int columns = lastX - firstX + 1, total = columns * (lastY - firstY + 1);
+    const auto paint = [&](const cv::Range &range)
     {
-        for (int x = region.x / tile_.width; x <= lastX; ++x)
+        for (int i = range.start; i < range.end; ++i)
         {
+            const int x = firstX + i % columns, y = firstY + i / columns;
             const size_t index = static_cast<size_t>(y) * columns_ + x;
             const cv::Rect tile(x * tile_.width, y * tile_.height, tile_.width, tile_.height);
             const auto overlap = region & tile;
@@ -37,6 +40,16 @@ void MosaicRegionRenderer::render(cv::Rect region, cv::Mat &rgb)
                 }
             }
         }
+    };
+    // JXL 常规编码逐个请求大区块，按互不重叠的素材格并行准备像素。
+    // 快速无损编码会并发请求 256×256 小块，避免在回调内再次分派工作。
+    if (workers > 1 && total > 1 && rgb.total() > 256 * 256)
+    {
+        cv::parallel_for_({0, total}, paint, double(workers));
+    }
+    else
+    {
+        paint({0, total});
     }
 }
 
