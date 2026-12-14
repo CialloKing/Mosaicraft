@@ -4,6 +4,7 @@
 #include "core/MatchingScore.h"
 #include "core/NeighborhoodState.h"
 #include "core/AnalysisTiles.h"
+#include "core/Bmff.h"
 #include "core/FeatureExtractor.h"
 #include "core/FeatureUtils.h"
 #include "core/FeatureIO.h"
@@ -2957,6 +2958,33 @@ TEST_CASE("bounded cache shares immutable pixels and output modes agree")
     }
     CHECK_FALSE(writeMosaicOutput(config, utf8(workspace.root / "missing" / "out.png"),
         2, 3, 18, 32, records, selected, stats));
+}
+
+TEST_CASE("AVIF Grid compares all nine av1C fields, not the entire record")
+{
+    const std::array<uint8_t, 4> record{0x81, 0x08, 0x0c, 0};
+    const auto key = bmff::av1DecoderConfig(record);
+    for (unsigned bit = 0; bit < 16; ++bit)
+    {
+        auto changed = record;
+        changed[1 + bit / 8] ^= uint8_t(1u << (bit % 8));
+        CHECK(bmff::av1DecoderConfig(changed) != key);
+    }
+    const std::array<uint8_t, 7> extra{0x81, 0x08, 0x0c, 0x10, 0x7a, 1, 0x80};
+    CHECK(bmff::av1DecoderConfig(extra) == key);
+    CHECK_THROWS(bmff::av1DecoderConfig(AvifBytes(record).first(3)));
+    auto invalid = record;
+    for (const auto header : {0x01, 0x82})
+    {
+        invalid[0] = uint8_t(header);
+        CHECK_THROWS(bmff::av1DecoderConfig(invalid));
+    }
+    invalid = record;
+    for (const auto reserved : {0x01, 0x30})
+    {
+        invalid[3] = uint8_t(reserved);
+        CHECK_THROWS(bmff::av1DecoderConfig(invalid));
+    }
 }
 
 TEST_CASE("AVIF material Grid respects geometry, position effects and memory")

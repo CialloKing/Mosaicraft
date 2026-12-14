@@ -126,7 +126,18 @@ EncodedAvifTile extractAvifTile(std::unique_ptr<AvifData> image)
             {
                 require(index <= boxes.size());
                 const auto &box = boxes[size_t(index - 1)];
-                auto *destination = box.type == "av1C" ? &tile.config : box.type == "colr" ? &tile.color :
+                if (box.type == "av1C")
+                {
+                    if (!tile.config.empty())
+                    {
+                        throw std::runtime_error("multiple av1C properties on an AVIF Grid tile");
+                    }
+                    // libavif 从本块的 AV1 序列头提取 av1C；必须保留它与原码流的对应关系。
+                    tile.decoderConfig = av1DecoderConfig(box.payload);
+                    tile.config.assign(box.full.begin(), box.full.end());
+                    continue;
+                }
+                auto *destination = box.type == "colr" ? &tile.color :
                     box.type == "pixi" ? &tile.pixels : box.type == "ispe" ? &tile.dimensions : nullptr;
                 if (destination)
                 {
@@ -135,7 +146,11 @@ EncodedAvifTile extractAvifTile(std::unique_ptr<AvifData> image)
             }
         }
     }
-    require(tile.config.size() >= 12 && !tile.pixels.empty() && !tile.color.empty() && !tile.dimensions.empty());
+    if (tile.config.empty())
+    {
+        throw std::runtime_error("missing av1C property on an AVIF Grid tile");
+    }
+    require(!tile.pixels.empty() && !tile.color.empty() && !tile.dimensions.empty());
     return tile;
 }
 

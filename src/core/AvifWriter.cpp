@@ -120,6 +120,14 @@ public:
                 size.number(plan_.size.height, 4);
             });
             properties_ = {std::move(size), tile.dimensions, tile.pixels, tile.color};
+            // 并发编码可能乱序完成，以首个写入的块为基准，无需等待第 0 块。
+            decoderConfig_ = tile.decoderConfig;
+        }
+        else if (tile.decoderConfig != decoderConfig_)
+        {
+            // MIAF §7.3.11.4.1 要求解码配置一致，不能用首块的属性覆盖其他码流的声明。
+            throw std::runtime_error("inconsistent av1C decoder configuration in AVIF Grid item " +
+                                     std::to_string(index + 2));
         }
         if (tile.dimensions != properties_[1] || tile.pixels != properties_[2] || tile.color != properties_[3])
         {
@@ -381,6 +389,7 @@ private:
     AvifGridPlan plan_;
     std::vector<Item> items_;
     std::vector<std::vector<uint8_t>> properties_;
+    uint16_t decoderConfig_ = 0;
     std::unordered_multimap<size_t, unsigned> payloads_;
     std::unique_ptr<uint8_t[]> compareBuffer_;
     size_t compareCapacity_ = 0;

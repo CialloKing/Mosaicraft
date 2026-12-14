@@ -88,6 +88,23 @@ struct Reader
     }
 };
 
+inline uint16_t av1DecoderConfig(Bytes record)
+{
+    // AV1-ISOBMFF §2.3.3：marker=1、version=1；第 4 字节未声明延迟时低四位也必须为零。
+    if (record.size() < 4 || record.data()[0] != 0x81)
+    {
+        throw std::runtime_error("invalid AVIF av1C record length, marker or version");
+    }
+    const auto delay = record.data()[3];
+    if ((delay & 0xe0) || (!(delay & 0x10) && (delay & 0x0f)))
+    {
+        throw std::runtime_error("invalid AVIF av1C reserved bits");
+    }
+    // libavif 比较的九个字段恰好连续占满这 16 位：profile、level、tier、两位位深标志、
+    // monochrome、色度子采样 X/Y 和采样位置。延迟和可选 configOBUs 不属于这个比较键。
+    return uint16_t(Reader{record.subspan(1)}.number(2));
+}
+
 struct Box
 {
     std::string_view type;

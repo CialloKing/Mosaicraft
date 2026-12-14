@@ -21,6 +21,7 @@ struct EncodedAvifTile
 {
     std::unique_ptr<AvifData> source;
     AvifBytes payload;
+    uint16_t decoderConfig = 0;
     std::vector<uint8_t> config, color, pixels, dimensions;
 };
 
