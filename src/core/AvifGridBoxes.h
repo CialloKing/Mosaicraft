@@ -66,6 +66,36 @@ inline void writeLocations(bmff::Boxes &b, const std::vector<Item> &items, uint6
     });
 }
 
+constexpr unsigned maxPropertyIndex = 0x7fff;
+
+inline void writeAssociations(bmff::Boxes &b, const std::vector<Item> &items, size_t propertyCount)
+{
+    // ipco 只登记实际使用的属性，最后一项的索引就是最大值。索引宽度与 Item ID 互不依赖。
+    bmff::require(propertyCount >= 5 && propertyCount <= maxPropertyIndex);
+    const bool wideIds = items.size() > UINT16_MAX;
+    const unsigned width = propertyCount > 127 ? 2 : 1;
+    const unsigned essential = width == 2 ? 0x8000 : 0x80;
+    b.box("ipma", [&]
+    {
+        b.number(wideIds, 1);
+        b.number(width == 2, 3);
+        b.number(items.size(), 4);
+        for (size_t i = 0; i < items.size(); ++i)
+        {
+            b.number(i + 1, wideIds ? 4 : 2);
+            b.number(i ? 4 : 3, 1);
+            b.number(i ? 2 : 1, width); // ispe
+            b.number(3, width); // pixi
+            b.number(4, width); // colr
+            if (i)
+            {
+                bmff::require(items[i].config >= 5 && items[i].config <= propertyCount);
+                b.number(essential | items[i].config, width);
+            }
+        }
+    });
+}
+
 inline bmff::Boxes mediaHeader(uint64_t payload)
 {
     const bool extended = payload > UINT32_MAX - 8;

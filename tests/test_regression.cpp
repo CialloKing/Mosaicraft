@@ -2997,6 +2997,30 @@ TEST_CASE("AVIF Grid selects field widths at the exact BMFF boundaries")
     CHECK_THROWS(gridPayload(plan));
 }
 
+TEST_CASE("AVIF Grid expands property indices independently of item IDs")
+{
+    using namespace avifGrid;
+    for (const unsigned index : {127u, 128u, maxPropertyIndex})
+    {
+        bmff::Boxes b;
+        writeAssociations(b, {{}, {0, 0, index}}, index);
+        bmff::Reader r{bmff::findBox(b, "ipma")};
+        const unsigned width = index == 127 ? 1 : 2;
+        CHECK(r.number(4) == width - 1);
+        CHECK(r.number(4) == 2);
+        r.take(3 + 3 * width);
+        CHECK(r.number(2) == 2);
+        CHECK(r.number(1) == 4);
+        CHECK(r.number(width) == 2);
+        CHECK(r.number(width) == 3);
+        CHECK(r.number(width) == 4);
+        CHECK(r.number(width) == (index | (width == 1 ? 0x80 : 0x8000)));
+        CHECK(r.bytes.empty());
+    }
+    bmff::Boxes b;
+    CHECK_THROWS(writeAssociations(b, {}, maxPropertyIndex + 1));
+}
+
 TEST_CASE("AVIF Grid compares all nine av1C fields, not the entire record")
 {
     const std::array<uint8_t, 4> record{0x81, 0x08, 0x0c, 0};

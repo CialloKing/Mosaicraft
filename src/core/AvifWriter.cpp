@@ -92,8 +92,13 @@ public:
         });
         append(header);
         metaStart_ = position_;
-        // 每项最多使用 64 字节元数据，余量用于共享属性和完整 box 头。
-        seek(metaStart_ + 8192 + items_.size() * 64 + 16);
+        // 固定头、共享属性和 free 共预留 256 字节。逐项按最宽 iloc、infe、dimg、常规 ipma 计费。
+        // 可变长的额外 av1C 无法预知；超出预留时只将 meta 后置，不移动已经写入的 AV1 数据。
+        const bool wide = items_.size() > UINT16_MAX;
+        const unsigned idWidth = wide ? 4 : 2;
+        const unsigned location = idWidth + (wide ? 4 : 2) + 2 + 8 + 8;
+        const unsigned perItem = location + (19 + idWidth) + idWidth + (idWidth + 1 + 4);
+        seek(metaStart_ + 256 + items_.size() * perItem + 16);
         locate(0, avifGrid::gridPayload(plan));
         if (plan.payloadDedupEnabled)
         {
@@ -129,7 +134,7 @@ public:
         auto config = std::find(properties_.begin() + 4, properties_.end(), tile.config);
         if (config == properties_.end())
         {
-            if (properties_.size() == 127)
+            if (properties_.size() >= avifGrid::maxPropertyIndex)
             {
                 throw std::runtime_error("too many distinct AVIF codec configurations");
             }
@@ -164,9 +169,8 @@ public:
     }
 
     uint64_t bytes() const { return position_; }
-    uint64_t metadataBytes() const { return items_[0].offset + items_[0].length; }
 
-    void finish()
+    uint64_t finish()
     {
         Boxes b;
         const auto dataStart = items_[0].offset;
@@ -185,9 +189,9 @@ public:
             });
             b.box("pitm", [&]
             {
-                b.number(wide, 1);
-                b.number(0, 3);
-                b.number(1, idWidth);
+                // 主图 ID 恒为 1，不需要随其他图块升级 pitm 版本。
+                b.number(0, 4);
+                b.number(1, 2);
             });
             avifGrid::writeLocations(b, items_, dataStart, position_);
             b.box("iinf", [&]
@@ -199,9 +203,10 @@ public:
                 {
                     b.box("infe", [&]
                     {
-                        b.number(wide ? 3 : 2, 1);
+                        const bool wideId = i + 1 > UINT16_MAX;
+                        b.number(wideId ? 3 : 2, 1);
                         b.number(i != 0, 3); // 隐藏独立编码块，只显示派生网格。
-                        b.number(i + 1, idWidth);
+                        b.number(i + 1, wideId ? 4 : 2);
                         b.number(0, 2);
                         b.name(i ? "av01" : "grid");
                         b.number(0, 1);
@@ -231,39 +236,31 @@ public:
                         b.append(property);
                     }
                 });
-                b.box("ipma", [&]
-                {
-                    b.number(wide, 1);
-                    b.number(0, 3);
-                    b.number(items_.size(), 4);
-                    for (size_t i = 0; i < items_.size(); ++i)
-                    {
-                        b.number(i + 1, idWidth);
-                        b.number(i ? 4 : 3, 1);
-                        b.number(i ? 2 : 1, 1);
-                        b.number(3, 1);
-                        b.number(4, 1);
-                        if (i)
-                        {
-                            b.number(0x80 | items_[i].config, 1);
-                        }
-                    }
-                });
+                avifGrid::writeAssociations(b, items_, properties_.size());
             });
         });
         // 按真实数据长度选择 mdat 头。普通头多出的 8 字节并入 free，码流起点不变。
-        const auto header = avifGrid::mediaHeader(position_ - dataStart);
+        const auto end = position_;
+        const auto header = avifGrid::mediaHeader(end - dataStart);
         const auto mdatStart = dataStart - header.size();
-        if (b.size() + 8 > mdatStart - metaStart_)
-        {
-            throw std::runtime_error("AVIF Grid metadata exceeds reserved space");
-        }
-        b.number(mdatStart - metaStart_ - b.size(), 4);
-        b.name("free");
+        const bool front = b.size() + 8 <= mdatStart - metaStart_;
         seek(metaStart_);
-        append(b);
+        if (front)
+        {
+            append(b);
+        }
+        Boxes padding;
+        padding.number(mdatStart - position_, 4);
+        padding.name("free");
+        append(padding);
         seek(mdatStart);
         append(header);
+        seek(end);
+        if (!front)
+        {
+            append(b);
+        }
+        return dataStart + items_[0].length + (position_ - end);
     }
 
 private:
@@ -628,19 +625,17 @@ void encodeGrid(std::fstream &file, const AvifGridPlan &plan, const AvifEncoding
             }
         }
         cancel();
-        const auto bytes = muxer.bytes();
         if (runtime)
         {
             report(true);
             runtime->stage("finishing_encoding");
         }
         const auto muxStart = Clock::now();
-        muxer.finish();
-        stats.metadataBytes = muxer.metadataBytes();
+        stats.metadataBytes = muxer.finish();
         stats.muxingMs += elapsed(muxStart);
         if (runtime)
         {
-            runtime->avifMetrics(stats, bytes);
+            runtime->avifMetrics(stats, muxer.bytes());
         }
     }
     catch (...)
