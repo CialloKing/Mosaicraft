@@ -1,0 +1,329 @@
+--- a/lib/jxl/enc_ans_params.h
++++ b/lib/jxl/enc_ans_params.h
+@@ -23,6 +23,7 @@
+ 
+ // Forward declaration to break include cycle.
+ struct CompressParams;
++class ThreadPool;
+ 
+ // RebalanceHistogram requires a signed type.
+ using ANSHistBin = int32_t;
+@@ -112,6 +113,8 @@
+   bool streaming_mode = false;
+   bool add_missing_symbols = false;
+   bool add_fixed_histograms = false;
++  // Only the top-level streaming AC pass may dispatch work on this pool.
++  ThreadPool* pool = nullptr;
+ };
+ 
+ struct Histogram {
+--- a/lib/jxl/enc_frame.cc
++++ b/lib/jxl/enc_frame.cc
+@@ -201,10 +201,38 @@
+                        color_channels, format.num_channels);
+   }
+   const uint8_t* data = reinterpret_cast<const uint8_t*>(buffer.get());
+-  for (size_t c = 0; c < color_channels; ++c) {
+-    JXL_RETURN_IF_ERROR(ConvertFromExternalPlaneNoSizeCheck(
+-        data, rect.xsize(), rect.ysize(), row_offset, bits_per_sample, format,
+-        c, pool, &color->Plane(c)));
++  // Read packed RGB once with the same scale as LoadFloatRow.
++  if (format.data_type == JXL_TYPE_UINT8 && bits_per_sample == 8 &&
++      format.num_channels == 3 && color_channels == 3)
++  {
++    JXL_ENSURE(rect.xsize() <= row_offset / 3);
++    JXL_ENSURE(color->xsize() == rect.xsize() && color->ysize() == rect.ysize());
++    const auto convert = [&](uint32_t y, size_t) -> Status
++    {
++      constexpr float scale = 1.0f / 255;
++      const uint8_t* src = data + y * row_offset;
++      float* JXL_RESTRICT r = color->PlaneRow(0, y);
++      float* JXL_RESTRICT g = color->PlaneRow(1, y);
++      float* JXL_RESTRICT b = color->PlaneRow(2, y);
++      for (size_t x = 0; x < rect.xsize(); ++x)
++      {
++        r[x] = src[3 * x] * scale;
++        g[x] = src[3 * x + 1] * scale;
++        b[x] = src[3 * x + 2] * scale;
++      }
++      return true;
++    };
++    JXL_RETURN_IF_ERROR(RunOnPool(pool, 0, rect.ysize(), ThreadPool::NoInit,
++                                  convert, "ConvertRGB"));
++  }
++  else
++  {
++    for (size_t c = 0; c < color_channels; ++c)
++    {
++      JXL_RETURN_IF_ERROR(ConvertFromExternalPlaneNoSizeCheck(
++          data, rect.xsize(), rect.ysize(), row_offset, bits_per_sample, format,
++          c, pool, &color->Plane(c)));
++    }
+   }
+   if (color_channels == 1) {
+     JXL_RETURN_IF_ERROR(CopyImageTo(color->Plane(0), &color->Plane(1)));
+@@ -1153,11 +1181,15 @@
+   JxlMemoryManager* memory_manager = enc_state->memory_manager();
+   // Save pre-Gaborish opsin for AR control field heuristics computation.
+   Image3F orig_opsin;
+-  JXL_ASSIGN_OR_RETURN(
+-      orig_opsin, Image3F::Create(memory_manager, rect.xsize(), rect.ysize()));
+-  JXL_RETURN_IF_ERROR(CopyImageTo(rect, *opsin, Rect(orig_opsin), &orig_opsin));
+-  JXL_RETURN_IF_ERROR(orig_opsin.ShrinkTo(enc_state->shared.frame_dim.xsize,
+-                                          enc_state->shared.frame_dim.ysize));
++  // ComputeARHeuristics returns before reading the original on fast tiers.
++  if (enc_state->cparams.speed_tier <= SpeedTier::kWombat)
++  {
++    JXL_ASSIGN_OR_RETURN(
++        orig_opsin, Image3F::Create(memory_manager, rect.xsize(), rect.ysize()));
++    JXL_RETURN_IF_ERROR(CopyImageTo(rect, *opsin, Rect(orig_opsin), &orig_opsin));
++    JXL_RETURN_IF_ERROR(orig_opsin.ShrinkTo(enc_state->shared.frame_dim.xsize,
++                                            enc_state->shared.frame_dim.ysize));
++  }
+ 
+   JXL_RETURN_IF_ERROR(LossyFrameHeuristics(frame_header, enc_state, enc_modular,
+                                            linear, opsin, rect, cms, pool,
+@@ -1259,7 +1291,8 @@
+ // In streaming mode, this function only performs the histogram clustering and
+ // saves the histogram bitstreams in enc_state, the actual AC global bitstream
+ // is written in OutputAcGlobal() function after all the groups are processed.
+-Status EncodeGlobalACInfo(PassesEncoderState* enc_state, BitWriter* writer,
++Status EncodeGlobalACInfo(ThreadPool* pool, PassesEncoderState* enc_state,
++                          BitWriter* writer,
+                           ModularFrameEncoder* enc_modular, AuxOut* aux_out) {
+   PassesSharedState& shared = enc_state->shared;
+   JxlMemoryManager* memory_manager = enc_state->memory_manager();
+@@ -1322,6 +1355,7 @@
+           std::min(max_histograms, hist_params.max_histograms);
+       num_histogram_groups = 1;
+     }
++    hist_params.pool = enc_state->streaming_mode ? pool : nullptr;
+     hist_params.streaming_mode = enc_state->streaming_mode;
+     hist_params.initialize_global_state = enc_state->initialize_global_state;
+     JXL_ASSIGN_OR_RETURN(
+@@ -1460,7 +1494,7 @@
+   }
+   if (frame_header.encoding == FrameEncoding::kVarDCT) {
+     JXL_RETURN_IF_ERROR(EncodeGlobalACInfo(
+-        enc_state, get_output(global_ac_index), enc_modular, aux_out));
++        pool, enc_state, get_output(global_ac_index), enc_modular, aux_out));
+   }
+ 
+   const auto process_group = [&](const uint32_t group_index,
+--- a/lib/jxl/enc_coeff_order.cc
++++ b/lib/jxl/enc_coeff_order.cc
+@@ -71,6 +71,13 @@
+                          uint32_t current_used_orders,
+                          coeff_order_t* JXL_RESTRICT order) {
+   JxlMemoryManager* memory_manager = ac_strategy.memory_manager();
++  // All transforms were committed by earlier DC groups. The order mask
++  // still accumulates even when no new coefficients need to be inspected.
++  if ((current_used_acs & ~prev_used_acs) == 0)
++  {
++    all_used_orders |= current_used_orders;
++    return true;
++  }
+   std::vector<int64_t> num_zeros(kCoeffOrderMaxSize);
+   // If compressing at high speed and only using 8x8 DCTs, only consider a
+   // subset of blocks.
+--- a/lib/jxl/enc_cluster.cc
++++ b/lib/jxl/enc_cluster.cc
+@@ -15,6 +15,7 @@
+ #include <tuple>
+ #include <vector>
+ 
++#include "lib/jxl/base/data_parallel.h"
+ #include "lib/jxl/base/status.h"
+ #include "lib/jxl/enc_ans_params.h"
+ 
+@@ -162,7 +163,7 @@
+ }
+ 
+ // First step of a k-means clustering with a fancy distance metric.
+-Status FastClusterHistograms(const std::vector<Histogram>& in,
++Status FastClusterHistograms(ThreadPool* pool, const std::vector<Histogram>& in,
+                              size_t max_histograms, bool prefix_codes,
+                              std::vector<Histogram>* out,
+                              std::vector<uint32_t>* histogram_symbols) {
+@@ -185,16 +186,34 @@
+     }
+   }
+ 
+-  if (prev_histograms > 0) {
++  // Existing clusters are immutable. Keep their nearest match for the final pass.
++  std::vector<float> previous_distances;
++  std::vector<size_t> previous_indices;
++  if (prev_histograms > 0)
++  {
++    previous_indices.resize(in.size());
+     for (size_t j = 0; j < prev_histograms; ++j) {
+       HistogramEntropy((*out)[j]);
+     }
+-    for (size_t i = 0; i < in.size(); i++) {
+-      if (dists[i] == 0.0f) continue;
+-      for (size_t j = 0; j < prev_histograms; ++j) {
+-        dists[i] = std::min(HistogramKLDivergence(in[i], (*out)[j]), dists[i]);
+-      }
+-    }
++    const auto nearest = [&](uint32_t i, size_t) -> Status
++    {
++      if (dists[i] != 0.0f)
++      {
++        for (size_t j = 0; j < prev_histograms; ++j)
++        {
++          const float distance = HistogramKLDivergence(in[i], (*out)[j]);
++          if (distance < dists[i])
++          {
++            dists[i] = distance;
++            previous_indices[i] = j;
++          }
++        }
++      }
++      return true;
++    };
++    JXL_RETURN_IF_ERROR(RunOnPool(pool, 0, in.size(), ThreadPool::NoInit,
++                                  nearest, "NearestHistogram"));
++    previous_distances = dists;
+     auto max_dist = std::max_element(dists.begin(), dists.end());
+     if (*max_dist > 0.0f) {
+       largest_idx = max_dist - dists.begin();
+@@ -218,12 +237,12 @@
+ 
+   for (size_t i = 0; i < in.size(); i++) {
+     if ((*histogram_symbols)[i] != max_histograms) continue;
+-    size_t best = 0;
+-    float best_dist = std::numeric_limits<float>::max();
+-    for (size_t j = 0; j < out->size(); j++) {
+-      float dist = j < prev_histograms
+-                       ? HistogramKLDivergence(in[i], (*out)[j])
+-                       : ClusterDistance(in[i], (*out)[j], prefix_codes);
++    size_t best = prev_histograms ? previous_indices[i] : 0;
++    float best_dist = prev_histograms ? previous_distances[i]
++                                      : std::numeric_limits<float>::max();
++    for (size_t j = prev_histograms; j < out->size(); j++)
++    {
++      const float dist = ClusterDistance(in[i], (*out)[j], prefix_codes);
+       if (dist < best_dist) {
+         best = j;
+         best_dist = dist;
+@@ -301,7 +320,7 @@
+   }
+ 
+   JXL_RETURN_IF_ERROR(HWY_DYNAMIC_DISPATCH(FastClusterHistograms)(
+-      in, prev_histograms + max_histograms, params.force_huffman, out,
++      params.pool, in, prev_histograms + max_histograms, params.force_huffman, out,
+       histogram_symbols));
+ 
+   if (prev_histograms == 0 &&
+--- a/lib/jxl/enc_ans.cc
++++ b/lib/jxl/enc_ans.cc
+@@ -22,6 +22,7 @@
+ #include "lib/jxl/base/bits.h"
+ #include "lib/jxl/base/common.h"
+ #include "lib/jxl/base/compiler_specific.h"
++#include "lib/jxl/base/data_parallel.h"
+ #include "lib/jxl/base/status.h"
+ #include "lib/jxl/common.h"
+ #include "lib/jxl/dec_ans.h"
+@@ -1129,31 +1130,76 @@
+     if (ans_fuzzer_friendly_) {
+       uint_config = HybridUintConfig(10, 0, 0);
+     }
+-    for (const auto& stream : tokens) {
+-      if (codes->lz77.enabled) {
+-        for (const auto& token : stream) {
+-          total_tokens++;
+-          uint32_t tok, nbits, bits;
+-          (token.is_lz77_length ? codes->lz77.length_uint_config : uint_config)
+-              .Encode(token.value, &tok, &nbits, &bits);
+-          tok += token.is_lz77_length ? codes->lz77.min_symbol : 0;
+-          JXL_DASSERT(token.context < num_contexts);
+-          builder[token.context].Add(tok);
+-        }
+-      } else if (num_contexts == 1) {
+-        for (const auto& token : stream) {
+-          total_tokens++;
+-          uint32_t tok, nbits, bits;
+-          uint_config.Encode(token.value, &tok, &nbits, &bits);
+-          builder[0].Add(tok);
+-        }
+-      } else {
+-        for (const auto& token : stream) {
+-          total_tokens++;
+-          uint32_t tok, nbits, bits;
+-          uint_config.Encode(token.value, &tok, &nbits, &bits);
+-          JXL_DASSERT(token.context < num_contexts);
+-          builder[token.context].Add(tok);
++    const auto count_stream = [&](const auto& stream, std::vector<Histogram>& local)
++    {
++      for (const auto& token : stream)
++      {
++        uint32_t tok, nbits, bits;
++        uint_config.Encode(token.value, &tok, &nbits, &bits);
++        JXL_DASSERT(token.context < num_contexts);
++        local[token.context].Add(tok);
++      }
++    };
++    // Count disjoint AC streams in parallel, then combine integer counts.
++    // Never run the order-dependent cluster updates concurrently.
++    const bool parallel = params.pool && !codes->lz77.enabled &&
++                          tokens.size() >= 8 && num_contexts <= 1024;
++    if (parallel)
++    {
++      const size_t parts = std::min<size_t>(tokens.size(), 16);
++      std::vector<std::vector<Histogram>> counts(parts);
++      const auto count = [&](uint32_t part, size_t) -> Status
++      {
++        auto& local = counts[part];
++        local.resize(num_contexts);
++        for (size_t i = part; i < tokens.size(); i += parts)
++        {
++          count_stream(tokens[i], local);
++        }
++        return true;
++      };
++      JXL_RETURN_IF_ERROR(RunOnPool(params.pool, 0, parts, ThreadPool::NoInit,
++                                    count, "AcHistograms"));
++      for (const auto& local : counts)
++      {
++        for (size_t i = 0; i < num_contexts; ++i)
++        {
++          builder[i].AddHistogram(local[i]);
++          total_tokens += local[i].total_count;
++        }
++      }
++    }
++    else
++    {
++      for (const auto& stream : tokens)
++      {
++        if (codes->lz77.enabled)
++        {
++          for (const auto& token : stream)
++          {
++            total_tokens++;
++            uint32_t tok, nbits, bits;
++            (token.is_lz77_length ? codes->lz77.length_uint_config : uint_config)
++                .Encode(token.value, &tok, &nbits, &bits);
++            tok += token.is_lz77_length ? codes->lz77.min_symbol : 0;
++            JXL_DASSERT(token.context < num_contexts);
++            builder[token.context].Add(tok);
++          }
++        }
++        else if (num_contexts == 1)
++        {
++          for (const auto& token : stream)
++          {
++            total_tokens++;
++            uint32_t tok, nbits, bits;
++            uint_config.Encode(token.value, &tok, &nbits, &bits);
++            builder[0].Add(tok);
++          }
++        }
++        else
++        {
++          count_stream(stream, builder);
++          total_tokens += stream.size();
+         }
+       }
+     }

@@ -15,6 +15,9 @@ CMakeLists.txt text working-tree-encoding=UTF-8 eol=lf
 CMakePresets.json text working-tree-encoding=UTF-8 eol=lf
 # vcpkg applies these patches to LF archives even on Windows.
 cmake/ports/opencv5/*.patch text eol=lf
+# Empty context lines in unified diffs carry a mandatory space.
+cmake/ports/libjxl/*.patch text eol=lf whitespace=-blank-at-eol
+cmake/ports/libjxl/*.diff text eol=lf whitespace=-blank-at-eol
 
 # 文档
 *.md    text working-tree-encoding=UTF-8 eol=lf
