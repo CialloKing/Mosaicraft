@@ -81,6 +81,8 @@ qt_add_resources(MosaicraftDesktopLogic mosaicraft_icons
         "${mosaicraft_icon_dir}/mosaicraft-icon.png"
         "${mosaicraft_icon_dir}/library.png"
         "${mosaicraft_icon_dir}/normalize.png"
+        "${mosaicraft_icon_dir}/settings.png"
+        "${mosaicraft_icon_dir}/shield.png"
         "${mosaicraft_icon_dir}/checkmark.png"
         "${mosaicraft_icon_dir}/chevron-down.png"
         "${mosaicraft_icon_dir}/chevron-up.png"

@@ -2,12 +2,14 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QFrame>
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QStyle>
 #include <QTimer>
+#include <QVBoxLayout>
 #include <QWinEventNotifier>
 #include <qt_windows.h>
 #include <shellapi.h>
@@ -32,23 +34,55 @@ State currentState()
 }
 
 WindowsAvifSettings::WindowsAvifSettings(QWidget *parent)
-    : QGroupBox(tr("Windows 文件资源管理器"), parent), status(new QLabel(this)), action(new QPushButton(this))
+    : QWidget(parent), status(new QLabel(this)), action(new QPushButton(this))
 {
     auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 6);
+    layout->setSpacing(12);
+    auto *heading = new QLabel(tr("Windows 兼容性"), this);
+    heading->setProperty("sectionTitle", true);
+    layout->addWidget(heading);
+
+    auto *card = new QFrame(this);
+    card->setObjectName("avifHandlerCard");
+    auto *content = new QVBoxLayout(card);
+    content->setContentsMargins(16, 14, 16, 14);
+    content->setSpacing(12);
+    auto *title = new QLabel(tr("AVIF 右键卡顿修复"), card);
+    title->setObjectName("avifHeading");
+    content->addWidget(title);
+    auto *description = new QLabel(tr("右键单击包含大量 Grid 图块的 AVIF 图片时，资源管理器可能长时间无响应。"
+                                      "禁用 Windows 的 AVIF 属性处理器可缓解此问题。"), card);
+    description->setProperty("muted", true);
+    description->setWordWrap(true);
+    content->addWidget(description);
+
     auto *row = new QHBoxLayout;
+    auto *caption = new QLabel(tr("属性处理器状态"), card);
+    caption->setProperty("muted", true);
+    row->addWidget(caption);
+    status->setObjectName("avifHandlerStatus");
+    status->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     status->setWordWrap(true);
     row->addWidget(status, 1);
+    content->addLayout(row);
+
+    // The system change is immediate. Pressing Enter to save preferences must never trigger it.
     action->setObjectName("avifHandlerButton");
     action->setAutoDefault(false);
-    action->setIcon(style()->standardIcon(QStyle::SP_VistaShield));
-    connect(action, &QPushButton::clicked, this, [this] { apply(disableOnClick); });
-    row->addWidget(action);
-    layout->addLayout(row);
-    auto *hint = new QLabel(tr("禁用可缓解右键单击超大 AVIF 图片时的卡顿，但资源管理器和搜索可能无法读取图片尺寸等信息。\n"
-                               "管理员授权后立即更改系统设置，影响本机所有用户，无需点击「保存」。"), this);
+    action->setIcon(QIcon(":/icons/shield.png"));
+    action->setIconSize(QSize(17, 17));
+    connect(action, &QPushButton::clicked, this, [this]
+    {
+        apply(disableOnClick);
+    });
+    content->addWidget(action);
+    auto *hint = new QLabel(tr("管理员授权后立即对本机所有用户生效，无需保存。此操作不会修改图片文件，"
+                               "禁用后资源管理器和搜索可能无法读取图片尺寸等属性。"), card);
     hint->setWordWrap(true);
     hint->setProperty("muted", true);
-    layout->addWidget(hint);
+    content->addWidget(hint);
+    layout->addWidget(card);
 
     // 处理器可能被系统重新注册，不能把上一次操作当作当前状态。
     auto *timer = new QTimer(this);
@@ -71,11 +105,16 @@ void WindowsAvifSettings::refresh()
     action->setText(disableOnClick ? tr("禁用 AVIF 属性处理器") : tr("恢复 AVIF 属性处理器"));
     switch (state)
     {
-    case State::Enabled: status->setText(tr("AVIF 属性处理器已启用")); break;
-    case State::Disabled: status->setText(tr("已禁用，原注册项已备份")); break;
+    case State::Enabled: status->setText(tr("已启用")); break;
+    case State::Disabled: status->setText(tr("已禁用")); break;
     case State::Missing: status->setText(tr("未注册 AVIF 属性处理器，没有可恢复的备份。")); break;
     case State::Conflict: status->setText(tr("AVIF 属性处理器已重新注册。为避免覆盖，已保留当前注册项和备份。")); break;
     case State::Unreadable: status->setText(tr("无法读取 AVIF 属性处理器的注册状态。")); break;
+    }
+    const auto color = state == State::Disabled ? QStringLiteral("color: #73d79a;") : QString();
+    if (status->styleSheet() != color)
+    {
+        status->setStyleSheet(color);
     }
 }
 
@@ -108,7 +147,10 @@ void WindowsAvifSettings::apply(bool disable)
     // 即使用户提前关闭设置窗口，也要释放进程句柄。
     const auto process = request.hProcess;
     auto *done = new QWinEventNotifier(process, this);
-    connect(done, &QObject::destroyed, [process] { CloseHandle(process); });
+    connect(done, &QObject::destroyed, [process]
+    {
+        CloseHandle(process);
+    });
     connect(done, &QWinEventNotifier::activated, this, [this, done, process, disable]
     {
         done->setEnabled(false);
@@ -132,11 +174,11 @@ void WindowsAvifSettings::finish(bool disable, unsigned long error)
     }
     if (error != ERROR_SUCCESS)
     {
-        QMessageBox::warning(this, title(), tr("无法更改 AVIF 属性处理器（错误 %1）。\n%2").arg(error).arg(qt_error_string(error)));
+        QMessageBox::warning(this, tr("AVIF 右键卡顿修复"), tr("无法更改 AVIF 属性处理器（错误 %1）。\n%2").arg(error).arg(qt_error_string(error)));
         return;
     }
     if (currentState() != (disable ? State::Disabled : State::Enabled))
     {
-        QMessageBox::warning(this, title(), tr("注册状态与预期不符，请检查当前设置。"));
+        QMessageBox::warning(this, tr("AVIF 右键卡顿修复"), tr("注册状态与预期不符，请检查当前设置。"));
     }
 }

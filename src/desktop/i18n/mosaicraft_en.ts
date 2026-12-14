@@ -2018,14 +2018,24 @@ A local Qt Widgets workspace.</translation>
 <context>
     <name>WindowsAvifSettings</name>
     <message>
-        <source>Windows 文件资源管理器</source>
-        <translation>Windows File Explorer</translation>
+        <source>Windows 兼容性</source>
+        <translation>Windows Compatibility</translation>
     </message>
     <message>
-        <source>禁用可缓解右键单击超大 AVIF 图片时的卡顿，但资源管理器和搜索可能无法读取图片尺寸等信息。
-管理员授权后立即更改系统设置，影响本机所有用户，无需点击「保存」。</source>
-        <translation>Disabling the handler can reduce delays when you right-click large AVIF images. Explorer and Windows Search may lose access to image dimensions and other details.
-Administrator approval applies the change immediately for all users. You do not need to click Save.</translation>
+        <source>AVIF 右键卡顿修复</source>
+        <translation>Fix AVIF Right-Click Freezes</translation>
+    </message>
+    <message>
+        <source>右键单击包含大量 Grid 图块的 AVIF 图片时，资源管理器可能长时间无响应。禁用 Windows 的 AVIF 属性处理器可缓解此问题。</source>
+        <translation>File Explorer may stop responding when you right-click an AVIF image with many grid tiles. Disabling the Windows AVIF property handler can help.</translation>
+    </message>
+    <message>
+        <source>属性处理器状态</source>
+        <translation>Property handler status</translation>
+    </message>
+    <message>
+        <source>管理员授权后立即对本机所有用户生效，无需保存。此操作不会修改图片文件，禁用后资源管理器和搜索可能无法读取图片尺寸等属性。</source>
+        <translation>Admin approval applies the change immediately for all users, without clicking Save. Images stay intact. File Explorer and Windows Search may lose access to dimensions and other properties.</translation>
     </message>
     <message>
         <source>禁用 AVIF 属性处理器</source>
@@ -2036,12 +2046,12 @@ Administrator approval applies the change immediately for all users. You do not 
         <translation>Restore AVIF Property Handler</translation>
     </message>
     <message>
-        <source>AVIF 属性处理器已启用</source>
-        <translation>AVIF property handler enabled</translation>
+        <source>已启用</source>
+        <translation>Enabled</translation>
     </message>
     <message>
-        <source>已禁用，原注册项已备份</source>
-        <translation>Disabled. Original registration backed up.</translation>
+        <source>已禁用</source>
+        <translation>Disabled</translation>
     </message>
     <message>
         <source>未注册 AVIF 属性处理器，没有可恢复的备份。</source>
@@ -2101,8 +2111,24 @@ Administrator approval applies the change immediately for all users. You do not 
         <translation>Open Log Window</translation>
     </message>
     <message>
-        <source>设置默认的文件保存行为。</source>
-        <translation>Set defaults for saving files.</translation>
+        <source>智能裁剪 CUDA 会话数</source>
+        <translation>Smart Crop CUDA Sessions</translation>
+    </message>
+    <message>
+        <source>智能裁剪时重新调优 CUDA 会话</source>
+        <translation>Retune CUDA sessions for smart cropping</translation>
+    </message>
+    <message>
+        <source>监控图库处理的资源占用</source>
+        <translation>Monitor resource use during library processing</translation>
+    </message>
+    <message>
+        <source>分析追加素材的阶段耗时</source>
+        <translation>Measure time per stage when adding images</translation>
+    </message>
+    <message>
+        <source>文件与导出</source>
+        <translation>Files and Export</translation>
     </message>
     <message>
         <source>自动查找同目录或 PATH</source>
@@ -2134,15 +2160,15 @@ Administrator approval applies the change immediately for all users. You do not 
     </message>
     <message>
         <source>物理内存总量</source>
-        <translation>Total Physical Memory</translation>
+        <translation>Total RAM</translation>
     </message>
     <message>
         <source>当前可用内存</source>
-        <translation>Available Memory</translation>
+        <translation>Available RAM</translation>
     </message>
     <message>
         <source>程序当前占用</source>
-        <translation>Application Memory in Use</translation>
+        <translation>App Memory Usage</translation>
     </message>
     <message>
         <source>图形处理器设置</source>
@@ -2194,7 +2220,7 @@ Administrator approval applies the change immediately for all users. You do not 
     </message>
     <message>
         <source>程序内存上限</source>
-        <translation>Application Memory Limit</translation>
+        <translation>Memory Limit</translation>
     </message>
     <message>
         <source>所有工程和任务共享上限。手动设置按物理内存总量计算，自动模式按可用内存调整。</source>

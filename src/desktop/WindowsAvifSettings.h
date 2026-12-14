@@ -1,11 +1,11 @@
 #pragma once
 
-#include <QGroupBox>
+#include <QWidget>
 
 class QLabel;
 class QPushButton;
 
-class WindowsAvifSettings final : public QGroupBox
+class WindowsAvifSettings final : public QWidget
 {
     Q_OBJECT
 public:
