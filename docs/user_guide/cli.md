@@ -83,6 +83,7 @@ CLI、Qt 和 Web UI 可打开 JPEG XL（含 Level 10）、普通 AVIF 和 AVIF G
 ./mosaicraft create giant.avif -l library -o result.png --target-size 5000xauto --output-tile 18x32
 ```
 
+- PNG、JPEG、TIFF 等普通格式由 OpenCV 整图解码，采用 OpenCV 自身的像素限制（`OPENCV_IO_MAX_IMAGE_PIXELS` 默认 `2^30`，即 1,073,741,824 像素）。Mosaicraft 不按文件大小拒绝解码。实际能否读取仍取决于格式、解码器和可用内存；缩小匹配尺寸不会免去原图解码。
 - AVIF Grid 按区域读取相交的图块。指向同一段数据且解码属性相同的图像项可复用缓存。普通 AVIF 及 Grid 中的单块仍受 libavif 尺寸和可用内存限制。
 - JXL 首次取像素需要解码完整首帧，帧内分组可并行处理。内存不足时，程序在系统临时目录保存分块像素，约需宽 × 高 × 3 字节。解码器内部大缓冲区还可能占用数倍于此的临时空间。请预留磁盘余量，关闭相关会话后临时文件自动释放。
 - Qt 预览默认按可用 CPU、图像大小和内存余量分配解码线程。AVIF Grid 优先加载可见区域，普通 AVIF 在并行解码所需内存不足时退回串行。需要手动限制时，在启动客户端前设置环境变量 `MOSAICRAFT_PREVIEW_DECODE_THREADS` 为正整数，设为 `0` 或不设置即恢复自动。
@@ -114,7 +115,7 @@ CLI、Qt 和 Web UI 可打开 JPEG XL（含 Level 10）、普通 AVIF 和 AVIF G
 ./mosaicraft create target.jpg -l library -o tiles --mode tiles
 ```
 
-百分比必须为正数，最多三位小数；宽高分别四舍五入，最小 1 像素。原图和切块前工作图单轴最多 100 万像素。切块前工作图总面积最多 100 亿像素。更大的 JXL 或 AVIF Grid 需用 `--target-size` 缩小工作图。由 OpenCV 整图解码的普通格式仍限 1 亿像素。`--target-size` 改变匹配网格；只想改变成品分辨率、保留格数时，请调 `--output-tile`。
+百分比必须为正数，最多三位小数；宽高分别四舍五入，最小 1 像素。原图和切块前工作图单轴最多 100 万像素。切块前工作图总面积最多 100 亿像素。更大的 JXL 或 AVIF Grid 需用 `--target-size` 缩小工作图。`--target-size` 改变匹配网格；只想改变成品分辨率、保留格数时，请调 `--output-tile`。
 
 旧 `--target-upscale` 已移除。以前只用 `--target-upscale 2` 的命令可改为 `--target-size 200%` 以获得同样的工作图尺寸，但缩放后的像素或选图可能不同。如果旧命令还指定了中间尺寸，请改用最终工作图的像素尺寸，或重新选择百分比；不再模拟先缩放再放大的效果。
 

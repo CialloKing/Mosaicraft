@@ -1075,7 +1075,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
     <details><summary>为什么文件名后缀或最终尺寸和预想的不一样？</summary><p>明确选择输出格式时，最终后缀会按格式调整。最终尺寸由目标图处理后的网格数量与输出 Tile 尺寸共同决定，参见“尺寸与格式”的例子；实际结果区提供最终路径和尺寸。</p></details>
     <details><summary>为什么使用记录没有数据？</summary><p>成功生成会自动记录最终排列，与质量分析开关无关。未使用表示未见于已记录历史；历史缺失不会补造。预览、检查、浏览、打包与工程回导不增加使用统计。</p></details>
     <details><summary>服务断线或提交超时后怎么办？</summary><p>页面会保留最后状态并自动重连。若提示“提交结果未知”，先检查任务列表确认是否已经创建任务，再决定是否重新提交，以免重复执行。</p></details>
-    <details><summary>怎样打开超大目标图？</summary><p>可直接选择 JPEG XL 和 AVIF Grid。请设置匹配前目标尺寸，控制格数。JPEG XL 首次需要顺序解码，请为临时缓存和解码器工作区留足磁盘空间。常规 OpenCV 格式原图限 1 亿像素。</p></details>
+    <details><summary>怎样打开超大目标图？</summary><p>可直接选择 JPEG XL 和 AVIF Grid。请设置匹配前目标尺寸，控制格数。JPEG XL 首次需要解码完整首帧，请为临时缓存和解码器工作区留足磁盘空间。普通格式沿用 OpenCV 的像素限制（默认约 10.74 亿像素），不另设解码文件大小上限，需留足整图解码内存。</p></details>
     <details><summary>删除图片并清理后，为什么重新建库又出现了？</summary><p>清理只同步图库中已缺失图片的记录，不修改原始素材。重新从仍包含这些图片的来源建库或追加时，它们可能再次被导入。要避免重新加入，请先整理来源素材，再建库。</p></details>
     <details><summary>为什么刷新后某些开关仍然勾选？</summary><p>页面会恢复你上次的表单草稿，包括勾选状态。“默认关闭”表示新表单的初始设置；开始新任务前可以调整已恢复的选项。</p></details>
   </section>
