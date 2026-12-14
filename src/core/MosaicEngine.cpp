@@ -9,7 +9,7 @@
 #include "FeatureMatrix.h"
 #include "LibraryFeatureStore.h"
 #include "FeatureUtils.h"
-#include "HostMemory.h"
+#include "DesktopPreviewMemory.h"
 #include "TileFeatures.h"
 #include "IdenticalTiles.h"
 #include "MatchInspection.h"
@@ -64,10 +64,17 @@ namespace mosaicraft
 MatchingLimits hostMatchingLimits()
 {
     MatchingLimits limits;
-    const auto extra = hostBufferBudget(4);
-    // 匹配工作区和图库特征同时存活。分开预算，并保留原有最低工作区。
+    const auto memory = desktopMemorySample();
+    const auto available = std::min<uint64_t>(SIZE_MAX, hostMemoryHeadroom(memory.total, memory.available));
+    const size_t extra = available / 4;
+    // 匹配工作区和图库特征同时存活，显式限额下两份默认工作区也不能超过进程余量。
     limits.hostBytes = std::max(limits.hostBytes, extra / 3);
     limits.featureBytes = std::max(limits.featureBytes, extra - extra / 3);
+    if (memory.programLimit && limits.hostBytes + limits.featureBytes > available)
+    {
+        limits.hostBytes = available / 2;
+        limits.featureBytes = available - limits.hostBytes;
+    }
     return limits;
 }
 

@@ -98,9 +98,9 @@ public:
 
         const auto tileBytes = uint64_t(tileW) * tileH * 3;
         const auto sample = outputHostMemory();
-        const bool adaptive = adaptiveOutputCache();
+        const bool adaptive = sample.programLimit || adaptiveOutputCache();
         const auto *comparison = benchmark ? std::getenv("MOSAICRAFT_BENCH_DEEP_ZOOM_CACHE") : nullptr;
-        const bool fixedSource = !adaptive || (comparison && std::string_view(comparison) == "32");
+        const bool fixedSource = !adaptive || (!sample.programLimit && comparison && std::string_view(comparison) == "32");
         // 最高层同时持有 JPEG 源图和切片，先为每个工作线程预留临时像素与编码缓冲。
         const auto headroom = hostMemoryHeadroom(sample.total, sample.available);
         const auto perWorker = tileBytes * 2 + uint64_t(dziTileSize) * dziTileSize * 6 + hostMiB;

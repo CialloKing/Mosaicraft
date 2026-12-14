@@ -1,5 +1,5 @@
 #include "LibraryStitch.h"
-#include "HostMemory.h"
+#include "DesktopPreviewMemory.h"
 #include "MosaicOutput.h"
 #include "MosaicSelection.h"
 #include "NumericParsing.h"
@@ -201,8 +201,9 @@ try
     config.threads = request.threads;
     if (output.format == "webp")
     {
-        const auto available = availableMemory();
-        if (available && outputBudget(config, output, 0, 0).batchBytes > available)
+        const auto memory = outputHostMemory();
+        if ((memory.total || memory.available) &&
+            outputBudget(config, output, 0, 0, 0, memory).batchBytes > memory.available)
         {
             return ServiceResult::failure(3, "not enough memory for a WebP canvas; choose PNG or TIFF",
                                           "out_of_memory", "format");

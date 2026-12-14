@@ -1047,14 +1047,14 @@ void MainWindow::refreshPreviewMemory()
     const auto percent = previewMemoryPercent(settings);
     const auto sample = mosaicraft::desktopMemorySample();
     const uint64_t allowance = mosaicraft::desktopPixelBudget(mosaicraft::PreviewPixels::Canvas, percent,
-        sample.total, sample.available, cachedKiB * 1024 + referenceBytes);
+        sample, cachedKiB * 1024 + referenceBytes);
     // 已发布的原尺寸参考图要继续可用，先从预算里扣除，再给可重读的贴图分配空间。
     qsizetype budget = (allowance - std::min(allowance, referenceBytes)) / 1024;
     updatePreviewPrefetch();
     distributePreviewMemory(budget);
     const auto resident = mosaicraft::editorSnapshotResidentBytes();
     const auto snapshotLimit = mosaicraft::desktopPixelBudget(mosaicraft::PreviewPixels::Snapshot, percent,
-        sample.total, sample.available, resident);
+        sample, resident);
     if (!sample.total || resident <= snapshotLimit)
     {
         return;

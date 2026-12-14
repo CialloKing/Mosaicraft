@@ -22,7 +22,7 @@ inline size_t shrinkOutputCacheBudget(size_t limit, size_t resident, HostMemoryS
     {
         return limit;
     }
-    const auto reserve = hostMemoryReserve(sample.total);
+    const auto reserve = hostMemoryReserve(sample.total) + sample.excess;
     resident = std::min(resident, limit);
     if (sample.available < reserve)
     {

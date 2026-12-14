@@ -92,14 +92,13 @@ inline constexpr uint64_t hostMiB = 1024 * 1024, hostGiB = 1024 * hostMiB;
 struct HostMemorySample
 {
     uint64_t total = 0, available = 0;
+    // 桌面端手动限额。调低上限时，缓存还需归还已经超出的部分。
+    uint64_t programLimit = 0, excess = 0;
 };
 
+HostMemorySample systemMemorySample();
 HostMemorySample sampleHostMemory();
-
-inline uint64_t hostMemoryReserve(uint64_t total)
-{
-    return total / 5;
-}
+uint64_t hostMemoryReserve(uint64_t total);
 
 inline uint64_t hostMemoryHeadroom(uint64_t total, uint64_t available)
 {

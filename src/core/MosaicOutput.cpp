@@ -89,11 +89,11 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
     {
         return a + std::min(std::numeric_limits<uint64_t>::max() - a, b);
     };
-    const bool adaptive = adaptiveOutputCache();
+    const bool adaptive = sample.programLimit || adaptiveOutputCache();
     const bool image = config.outputMode == OutputMode::Image;
     const uint64_t total = adaptive ? sample.total : 0;
     // 只加回本预算会接管的已驻留像素，可用内存已经扣除了其他占用。
-    const uint64_t available = add(sample.available, residentBytes);
+    const uint64_t available = add(sample.available, residentBytes - std::min(residentBytes, sample.excess));
     const uint64_t memory = total ? hostMemoryHeadroom(total, available) : available;
     const uint64_t tileBytes = uint64_t(plan.tileWidth) * plan.tileHeight * 3;
     const auto threadLimit = outputThreadLimit(config, plan);
@@ -174,7 +174,9 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
     const auto cacheBytes = adaptive ? outputCacheBudget(total, available, add(writerBytes, png.bufferBytes),
                                                          tileBytes, reusableTiles) : initialCache;
     const auto buffers = add(cacheBytes, png.bufferBytes);
-    return {rawBytes, rowBytes, add(batchBytes, buffers), add(streamBytes, buffers), cacheBytes, rgbRows, stream, png};
+    const auto required = add(writerBytes, buffers);
+    return {rawBytes, rowBytes, add(batchBytes, buffers), add(streamBytes, buffers), cacheBytes, rgbRows, stream, png,
+            memory, 0, 0, !sample.programLimit || required <= memory};
 }
 
 std::string outputMemoryError(const detail::OutputPlan &plan, const OutputBudget &budget)
@@ -185,10 +187,12 @@ std::string outputMemoryError(const detail::OutputPlan &plan, const OutputBudget
     }
     const auto requiredBytes = budget.stream ? budget.streamBytes : budget.batchBytes;
     const auto requiredMiB = requiredBytes / MiB + (requiredBytes % MiB != 0);
-    const auto formats = plan.format == "avif" ? "JXL, PNG or TIFF" : "PNG or TIFF";
+    const auto advice = detail::isSingleImageOnlyFormat(plan.format)
+        ? (plan.format == "avif" ? "Choose JXL, PNG or TIFF for full size." : "Choose PNG or TIFF for full size.")
+        : "Free memory or increase the program memory limit.";
     return plan.format + " output at " + std::to_string(plan.width) + " x " + std::to_string(plan.height) +
            " needs about " + std::to_string(requiredMiB) + " MiB with only " +
-           std::to_string(budget.availableBytes / MiB) + " MiB available for output. Choose " + formats + " for full size.";
+           std::to_string(budget.availableBytes / MiB) + " MiB available for output. " + advice;
 }
 
 static bool writeOutput(const MosaicEngine::Config &config, const std::string &requestedPath, int tilesX, int tilesY,
@@ -292,12 +296,10 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         }
         const auto workingBytes = budget.stream || config.outputMode != OutputMode::Image
             ? budget.streamBytes : budget.batchBytes;
-        const auto additionalBytes = workingBytes - std::min(workingBytes, stats.overlayReferenceBytes);
-        const auto reserve = additionalBytes + std::min<uint64_t>(budget.png.bufferBytes,
-            std::numeric_limits<uint64_t>::max() - additionalBytes);
-        std::optional<DesktopOutputReservation> reservation(std::in_place, memory, reserve + std::min<uint64_t>(
-            budget.cacheBytes - std::min<uint64_t>(budget.cacheBytes, verifiedBytes),
-            std::numeric_limits<uint64_t>::max() - reserve));
+        // workingBytes 已包括缓存和 PNG 编码缓冲，交接时仅预约未驻留的部分。
+        const auto resident = stats.overlayReferenceBytes + std::min<uint64_t>(budget.cacheBytes, verifiedBytes);
+        std::optional<DesktopOutputReservation> reservation(std::in_place, memory,
+            workingBytes - std::min(workingBytes, resident));
         const uint64_t tileBytes = uint64_t(tileW) * tileH * 3;
         // 回导交接按优先级排列，先释放超额贴图，再分配写出工作区。
         verifiedTiles.resize(std::min<uint64_t>(verifiedTiles.size(), budget.cacheBytes / tileBytes));
@@ -308,7 +310,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         }
         stats.cacheBudgetBytes = budget.cacheBytes;
         ImageCache cache(stats.cacheBudgetBytes, config.benchmark, tracePath && *tracePath ? &accessTrace : nullptr);
-        OutputCachePressure pressure(cache, stats.cacheBudgetBytes, adaptiveOutputCache());
+        OutputCachePressure pressure(cache, stats.cacheBudgetBytes, memory.programLimit || adaptiveOutputCache());
         const auto finishCacheStats = [&]()
         {
             const auto observed = cache.stats();

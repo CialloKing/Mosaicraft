@@ -217,6 +217,12 @@ public:
 #endif
 } // namespace
 
+uint64_t processResidentBytes()
+{
+    const auto bytes = residentBytes();
+    return bytes > 0 ? static_cast<uint64_t>(bytes) : 0;
+}
+
 uint64_t processPeakRssBytes() noexcept
 {
 #ifdef _WIN32

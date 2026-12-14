@@ -1,5 +1,7 @@
 #include "DesktopPreviewMemory.h"
+#include "TaskResources.h"
 
+#include <atomic>
 #include <chrono>
 #include <mutex>
 
@@ -9,6 +11,8 @@ namespace
 {
 using Clock = std::chrono::steady_clock;
 std::mutex memoryMutex;
+// 只有 Qt 客户端会注册策略。独立 CLI 和 Web UI 继续使用原有系统预留。
+std::atomic<int> desktopPercent{-1};
 HostMemorySample latest;
 HostMemorySample testSample;
 Clock::time_point nextSample = Clock::time_point::min();
@@ -16,12 +20,18 @@ uint64_t outputBase = 0;
 uint64_t outputReserved = 0;
 uint64_t pending = 0;
 
+HostMemorySample programMemory(HostMemorySample sample)
+{
+    const int percent = desktopPercent.load(std::memory_order_relaxed);
+    return percent > 0 ? limitDesktopMemory(sample, percent, processResidentBytes()) : sample;
+}
+
 HostMemorySample readMemoryLocked(bool phaseChanged)
 {
     const auto now = Clock::now();
     if (phaseChanged || now >= nextSample)
     {
-        latest = testSample.total ? testSample : sampleHostMemory();
+        latest = testSample.total ? programMemory(testSample) : sampleHostMemory();
         nextSample = now + std::chrono::seconds(1);
     }
     auto sample = latest;
@@ -40,6 +50,49 @@ HostMemorySample readDesktopMemory(bool phaseChanged)
     sample.available -= std::min(sample.available, pending);
     return sample;
 }
+}
+
+bool setDesktopMemoryPercent(int percent)
+{
+    const std::lock_guard lock(memoryMutex);
+    percent = std::clamp(percent, -1, 100);
+    desktopPercent.store(percent, std::memory_order_relaxed);
+    nextSample = Clock::time_point::min();
+#ifdef _WIN32
+    // 工作集覆盖 Qt 和第三方库。切回自动时恢复启动前的上限及其启用状态。
+    static SIZE_T minimum = 0, maximum = 0;
+    static DWORD flags = 0;
+    static bool applied = false;
+    const auto process = GetCurrentProcess();
+    if (percent <= 0 && !applied)
+    {
+        return true;
+    }
+    if (!applied && !GetProcessWorkingSetSizeEx(process, &minimum, &maximum, &flags))
+    {
+        return false;
+    }
+    const auto limit = percent > 0 ? desktopMemoryLimit(systemMemorySample().total, percent) : maximum;
+    const auto policy = percent > 0 || (flags & QUOTA_LIMITS_HARDWS_MAX_ENABLE)
+        ? QUOTA_LIMITS_HARDWS_MAX_ENABLE : QUOTA_LIMITS_HARDWS_MAX_DISABLE;
+    if (limit <= minimum || limit > SIZE_MAX ||
+        !SetProcessWorkingSetSizeEx(process, minimum, static_cast<SIZE_T>(limit), policy))
+    {
+        return false;
+    }
+    applied = percent > 0;
+#endif
+    return true;
+}
+
+uint64_t hostMemoryReserve(uint64_t total)
+{
+    return desktopPercent.load(std::memory_order_relaxed) < 0 ? total / 5 : 0;
+}
+
+HostMemorySample sampleHostMemory()
+{
+    return programMemory(systemMemorySample());
 }
 
 HostMemorySample desktopMemorySample()
@@ -91,6 +144,11 @@ void HostAllocation::release()
         const std::lock_guard lock(memoryMutex);
         pending -= m_pending;
         m_pending = 0;
+        if (latest.programLimit)
+        {
+            // 预约已转成实际分配，下一次申请不能再使用分配前的进程余量。
+            nextSample = Clock::time_point::min();
+        }
     }
 }
 
@@ -121,6 +179,7 @@ DesktopOutputReservation::~DesktopOutputReservation()
     {
         const std::lock_guard lock(memoryMutex);
         outputReserved -= m_bytes;
+        nextSample = Clock::time_point::min();
     }
 }
 } // namespace mosaicraft

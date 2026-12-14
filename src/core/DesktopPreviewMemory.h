@@ -15,16 +15,31 @@ enum class PreviewPixels
     Snapshot
 };
 
-inline uint64_t desktopPreviewMemoryLimit(uint64_t total, int percent)
+// 启动和保存设置时应用到整个桌面进程。0 表示按系统可用量自动调整。
+bool setDesktopMemoryPercent(int percent);
+
+inline uint64_t desktopMemoryLimit(uint64_t total, int percent)
 {
     const auto ratio = static_cast<uint64_t>(percent > 0 ? std::min(percent, 100) : 100);
     return total / 100 * ratio + total % 100 * ratio / 100;
 }
 
-// 在桌面预览的像素预算内优先保留已经驻留的像素。
-inline size_t desktopPixelBudget(PreviewPixels owner, int percent, uint64_t total, uint64_t available, uint64_t resident)
+inline HostMemorySample limitDesktopMemory(HostMemorySample sample, int percent, uint64_t resident)
 {
-    if (total == 0)
+    if (percent > 0 && sample.total)
+    {
+        sample.programLimit = desktopMemoryLimit(sample.total, percent);
+        const auto charged = std::min(sample.programLimit, resident);
+        sample.available = std::min(sample.available, sample.programLimit - charged);
+        sample.excess = resident - charged;
+    }
+    return sample;
+}
+
+// 在桌面预览的像素预算内优先保留已经驻留的像素。
+inline size_t desktopPixelBudget(PreviewPixels owner, int percent, HostMemorySample sample, uint64_t resident)
+{
+    if (!sample.total)
     {
         // 探测失败时只执行当前工作，避免在没有余量证据时增长缓存。
         return 0;
@@ -38,16 +53,16 @@ inline size_t desktopPixelBudget(PreviewPixels owner, int percent, uint64_t tota
         }
         return owner == PreviewPixels::Worker ? bytes / 4 : bytes - bytes / 4;
     };
-    const auto configured = desktopPreviewMemoryLimit(total, percent);
+    const auto configured = sample.programLimit ? sample.programLimit : desktopMemoryLimit(sample.total, percent);
     const uint64_t cap = share(std::min(configured, uint64_t(std::numeric_limits<size_t>::max())));
-    const uint64_t reserve = hostMemoryReserve(total);
+    const uint64_t reserve = hostMemoryReserve(sample.total) + sample.excess;
     resident = std::min(resident, cap);
-    if (available < reserve)
+    if (sample.available < reserve)
     {
-        return static_cast<size_t>(resident - std::min(resident, reserve - available));
+        return static_cast<size_t>(resident - std::min(resident, reserve - sample.available));
     }
     // 系统余量已扣除了驻留像素，正常情况下只对新增长的空间分配份额。
-    return static_cast<size_t>(resident + std::min(cap - resident, share(available - reserve)));
+    return static_cast<size_t>(resident + std::min(cap - resident, share(sample.available - reserve)));
 }
 
 HostMemorySample desktopMemorySample();
@@ -57,8 +72,7 @@ void setDesktopMemoryTestSample(HostMemorySample sample);
 
 inline size_t desktopPixelBudget(PreviewPixels owner, int percent, uint64_t resident)
 {
-    const auto sample = desktopMemorySample();
-    return desktopPixelBudget(owner, percent, sample.total, sample.available, resident);
+    return desktopPixelBudget(owner, percent, desktopMemorySample(), resident);
 }
 
 // 只在桌面任务线程启用；CLI 和 Web UI 保持原有内存采样策略。

@@ -151,7 +151,7 @@ private:
 };
 }
 
-HostMemorySample sampleHostMemory()
+HostMemorySample systemMemorySample()
 {
     HostMemorySample sample;
     sample.available = availableMemory(&sample.total);

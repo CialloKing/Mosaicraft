@@ -84,7 +84,7 @@ PreviewCachePolicy PreviewCachePolicy::forTask(size_t hostBudget, bool allowLarg
     const std::string_view variant = trial ? trial : "";
     const auto sample = desktopMemorySample();
     const auto available = sample.available;
-    if (variant.empty() || variant == "auto")
+    if (sample.programLimit || variant.empty() || variant == "auto")
     {
         const auto headroom = hostMemoryHeadroom(sample.total, available);
         const auto spare = headroom - std::min<uint64_t>(headroom, hostBudget);
