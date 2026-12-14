@@ -184,6 +184,12 @@ unsigned cpuLimit(int requested)
     return requested > 0 ? std::min(capacity, static_cast<unsigned>(requested)) : capacity;
 }
 
+unsigned cpuWorkers(uint64_t jobs, int requested)
+{
+    // 工作池的 0 表示自动，而不是空池。空批次也不要意外启动整个池。
+    return static_cast<unsigned>(std::clamp<uint64_t>(jobs, 1, cpuLimit(requested)));
+}
+
 CpuActivity::CpuActivity()
 {
     if (depth++ == 0)
@@ -197,15 +203,36 @@ CpuActivity::CpuActivity()
     }
 }
 
+unsigned CpuActivity::expand(unsigned desired)
+{
+    if (depth > 1 || desired <= 1 + m_extra)
+    {
+        return 1 + m_extra;
+    }
+    // 已持有一个执行位，不能再等待其他任务归还配额，否则并发解码会互相等待。
+    const std::lock_guard lock(cpuMutex);
+    const auto extra = std::min(desired - 1 - m_extra, cpuLimit() - active);
+    active += extra;
+    m_extra += extra;
+    return 1 + m_extra;
+}
+
 CpuActivity::~CpuActivity()
 {
     if (--depth == 0)
     {
         {
             const std::lock_guard lock(cpuMutex);
-            --active;
+            active -= 1 + m_extra;
         }
-        cpuReleased.notify_one();
+        if (m_extra)
+        {
+            cpuReleased.notify_all();
+        }
+        else
+        {
+            cpuReleased.notify_one();
+        }
     }
 }
 

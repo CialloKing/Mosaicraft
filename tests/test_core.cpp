@@ -30,6 +30,7 @@
 #include "core/MosaicCudaTarget.h"
 #include "../cmake/ports/opencv5/cutlass_crop_precision.hpp"
 #include "core/OutputPlan.h"
+#include "core/ProcessResources.h"
 #include "core/RequestValidation.h"
 #include "core/SelectionPolicy.h"
 #include "core/Version.h"
@@ -47,6 +48,18 @@
 #include <string>
 #include <thread>
 #include <vector>
+
+TEST_CASE("CPU budgets respect jobs, explicit limits and nested codecs")
+{
+    using namespace mosaicraft;
+    CHECK(cpuWorkers(UINT64_MAX) == cpuLimit());
+    CHECK(cpuWorkers(UINT64_MAX, 1) == 1);
+    CHECK(cpuWorkers(1) == 1);
+    CpuActivity outer;
+    CHECK(outer.expand(cpuLimit()) == cpuLimit());
+    CpuActivity nested;
+    CHECK(nested.expand(cpuLimit()) == 1);
+}
 
 TEST_CASE("CUDA target Canny respects template and workload boundaries")
 {
