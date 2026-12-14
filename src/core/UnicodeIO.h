@@ -109,7 +109,7 @@ inline std::filesystem::path u8path(const std::string& utf8)
 // ============================================================
 std::string_view signedImageFormat(std::string_view header);
 
-inline std::vector<uint8_t> readBytesUnicode(const std::string& utf8Path, bool *nativeImage = nullptr)
+inline std::vector<uint8_t> readBytesUnicode(const std::string& utf8Path)
 {
     std::ifstream ifs(u8path(utf8Path), std::ios::binary);
     if (!ifs.is_open())
@@ -123,16 +123,6 @@ inline std::vector<uint8_t> readBytesUnicode(const std::string& utf8Path, bool *
     while (ifs)
     {
         ifs.read(reinterpret_cast<char *>(chunk.data()), static_cast<std::streamsize>(chunk.size()));
-        // 普通素材一次打开即可交给 OpenCV，遇到原生格式则在首块停止，避免整文件驻留。
-        if (nativeImage && data.empty())
-        {
-            const auto format = signedImageFormat({reinterpret_cast<const char *>(chunk.data()), size_t(ifs.gcount())});
-            *nativeImage = format == ".jxl" || format == ".avif";
-            if (*nativeImage)
-            {
-                return {};
-            }
-        }
         data.insert(data.end(), chunk.data(), chunk.data() + ifs.gcount());
     }
     if (ifs.bad())

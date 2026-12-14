@@ -1,9 +1,104 @@
 #include "ImageFile.h"
 #include <algorithm>
 #include <cstring>
+#ifdef _WIN32
+#include <io.h>
+#elif defined(__APPLE__)
+#include <fcntl.h>
+#endif
 
 namespace mosaicraft
 {
+#ifdef _WIN32
+// OpenCV 的文件入口使用窄字符 fopen。只接受能无损往返的路径，避免读到同名替代字符文件。
+static std::string narrowPath(const std::filesystem::path &path)
+{
+    try
+    {
+        const auto name = path.string();
+        if (std::filesystem::path(name) == path)
+        {
+            return name;
+        }
+    }
+    catch (const std::system_error &)
+    {
+    }
+    return {};
+}
+
+static cv::Mat decodeLargeFile(std::FILE *file, int flags)
+{
+    namespace fs = std::filesystem;
+    const auto handle = reinterpret_cast<HANDLE>(_get_osfhandle(_fileno(file)));
+    std::wstring path(GetFinalPathNameByHandleW(handle, nullptr, 0, 0), L'\0');
+    const auto length = GetFinalPathNameByHandleW(handle, path.data(), DWORD(path.size()), 0);
+    if (!length || length >= path.size())
+    {
+        throw std::runtime_error("cannot resolve open image path");
+    }
+    path.resize(length);
+    if (auto name = narrowPath(path); !name.empty())
+    {
+        return cv::imread(name, flags);
+    }
+    std::wstring shortPath(GetShortPathNameW(path.c_str(), nullptr, 0), L'\0');
+    const auto count = GetShortPathNameW(path.c_str(), shortPath.data(), DWORD(shortPath.size()));
+    if (count && count < shortPath.size())
+    {
+        shortPath.resize(count);
+        if (auto name = narrowPath(shortPath); !name.empty())
+        {
+            return cv::imread(name, flags);
+        }
+    }
+    // 禁用短文件名时借用临时硬链接；跨卷时才需要文件副本，不在内存中拼接整个文件。
+    const auto alias = u8path(cv::tempfile());
+    const auto name = narrowPath(alias);
+    if (name.empty())
+    {
+        throw std::runtime_error("OpenCV cannot access the temporary directory");
+    }
+    std::error_code error;
+    fs::create_hard_link(path, alias, error);
+    if (error)
+    {
+        fs::copy_file(path, alias);
+    }
+    struct Cleanup
+    {
+        const fs::path &file;
+        ~Cleanup()
+        {
+            std::error_code ignored;
+            fs::remove(file, ignored);
+        }
+    } cleanup{alias};
+    return cv::imread(name, flags);
+}
+#endif
+
+cv::Mat ImageFile::decode(int flags)
+{
+    if (!needsFileDecoder())
+    {
+        return decodeImageBytes(bytes(0, length), flags);
+    }
+    // 从已打开的句柄定位原图，延迟预览不能因为工作目录变化或原路径被替换而串图。
+#ifdef _WIN32
+    return decodeLargeFile(stream.get(), flags);
+#elif defined(__APPLE__)
+    char path[PATH_MAX];
+    if (fcntl(fileno(stream.get()), F_GETPATH, path) < 0)
+    {
+        throw std::runtime_error("cannot resolve open image path");
+    }
+    return cv::imread(path, flags);
+#else
+    return cv::imread("/proc/self/fd/" + std::to_string(fileno(stream.get())), flags);
+#endif
+}
+
 std::string_view signedImageFormat(std::string_view header)
 {
     const auto starts = [&](std::string_view signature)
@@ -226,12 +321,8 @@ private:
         std::lock_guard lock(mutex);
         if (decoded.empty())
         {
-            if (info.width * info.height > 100'000'000 || file->length > INT_MAX)
-            {
-                throw std::runtime_error("OpenCV input exceeds the full-frame limit, use JPEG XL or AVIF Grid");
-            }
             task.update("image_decode", 0, 1);
-            auto pixels = decodeImageBytes(file->bytes(0, file->length));
+            auto pixels = file->decode();
             if (pixels.empty() || pixels.size() != info.size())
             {
                 throw std::runtime_error("cannot decode image or inconsistent image dimensions");

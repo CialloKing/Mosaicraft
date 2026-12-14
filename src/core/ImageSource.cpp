@@ -6,6 +6,48 @@
 
 namespace mosaicraft
 {
+ImageFile::ImageFile(const std::string &path)
+{
+#ifdef _WIN32
+    stream.reset(_wfopen(u8path(path).c_str(), L"rb"));
+    const auto end = stream && !_fseeki64(stream.get(), 0, SEEK_END) ? _ftelli64(stream.get()) : -1;
+#else
+    stream.reset(std::fopen(path.c_str(), "rb"));
+    const auto end = stream && !fseeko(stream.get(), 0, SEEK_END) ? ftello(stream.get()) : -1;
+#endif
+    if (end <= 0)
+    {
+        throw std::runtime_error("cannot read image or file is empty");
+    }
+    length = uint64_t(end);
+}
+
+void ImageFile::read(uint64_t offset, void *out, size_t count)
+{
+    std::lock_guard lock(mutex);
+    if (offset > length || count > length - offset)
+    {
+        throw std::runtime_error("invalid image extent");
+    }
+#ifdef _WIN32
+    const auto error = _fseeki64(stream.get(), offset, SEEK_SET);
+#else
+    const auto error = fseeko(stream.get(), off_t(offset), SEEK_SET);
+#endif
+    if (error || (count && std::fread(out, 1, count, stream.get()) != count))
+    {
+        throw std::runtime_error("truncated image data");
+    }
+}
+
+std::string_view ImageFile::format()
+{
+    char header[256];
+    const auto count = size_t(std::min<uint64_t>(sizeof(header), length));
+    read(0, header, count);
+    return signedImageFormat({header, count});
+}
+
 cv::Size ImageMetadata::size() const
 {
     // 匹配块补边后的内部画布可能略宽于文件上限。这里只检查坐标能否安全转为 int。
@@ -58,11 +100,8 @@ ImageRead imageRead(RuntimeContext *runtime, int threads)
     return task;
 }
 
-std::shared_ptr<ImageSource> openImageSource(const std::string &path, const ImageRead &task)
+static std::shared_ptr<ImageSource> openSource(ImageInput file, std::string_view format, const ImageRead &task)
 {
-    auto file = std::make_shared<ImageFile>(path);
-    const auto header = file->bytes(0, std::min<uint64_t>(256, file->length));
-    const auto format = signedImageFormat({reinterpret_cast<const char *>(header.data()), header.size()});
     if (format.empty())
     {
         throw std::runtime_error("unrecognized image signature");
@@ -77,23 +116,28 @@ std::shared_ptr<ImageSource> openImageSource(const std::string &path, const Imag
     return source;
 }
 
+std::shared_ptr<ImageSource> openImageSource(const std::string &path, const ImageRead &task)
+{
+    auto file = std::make_shared<ImageFile>(path);
+    return openSource(file, file->format(), task);
+}
+
 cv::Mat imreadUnicode(const std::string &path, int flags)
 {
     try
     {
-        bool native = false;
-        const auto bytes = readBytesUnicode(path, &native);
-        if (!native)
+        auto file = std::make_shared<ImageFile>(path);
+        const auto format = file->format();
+        if (format != ".jxl" && format != ".avif")
         {
-            return decodeImageBytes(bytes, flags);
+            return file->decode(flags);
         }
-        auto source = openImageSource(path);
-        const auto &meta = source->metadata();
-        if (flags != cv::IMREAD_COLOR || meta.width * meta.height > 100'000'000)
+        if (flags != cv::IMREAD_COLOR)
         {
             return {};
         }
-        return source->readRegion({{}, meta.size()});
+        auto source = openSource(file, format, {});
+        return source->readRegion({{}, source->metadata().size()});
     }
     catch (const std::exception &)
     {

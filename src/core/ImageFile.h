@@ -1,6 +1,7 @@
 #pragma once
 #include "ImageSource.h"
 #include "UnicodeIO.h"
+#include <cstdio>
 #include <mutex>
 
 namespace mosaicraft
@@ -9,24 +10,15 @@ namespace mosaicraft
 class ImageFile
 {
 public:
-    explicit ImageFile(const std::string &path) : stream(u8path(path), std::ios::binary | std::ios::ate)
-    {
-        const auto end = stream.tellg();
-        if (end <= 0)
-        {
-            throw std::runtime_error("cannot read image or file is empty");
-        }
-        length = uint64_t(end);
-    }
+    explicit ImageFile(const std::string &path);
+    void read(uint64_t offset, void *out, size_t count);
+    std::string_view format();
+    cv::Mat decode(int flags = cv::IMREAD_COLOR);
 
-    void read(uint64_t offset, void *out, size_t count)
+    // imdecode 需要把压缩字节表示为单行 Mat，超过列数范围时改用文件接口。
+    bool needsFileDecoder() const
     {
-        std::lock_guard lock(mutex);
-        if (offset > length || count > length - offset ||
-            !stream.seekg(std::streamoff(offset)) || !stream.read(static_cast<char *>(out), std::streamsize(count)))
-        {
-            throw std::runtime_error("truncated image data");
-        }
+        return length > INT_MAX;
     }
 
     std::vector<uint8_t> bytes(uint64_t offset, uint64_t count)
@@ -43,7 +35,7 @@ public:
     uint64_t length;
 
 private:
-    std::ifstream stream;
+    std::unique_ptr<std::FILE, decltype(&std::fclose)> stream{nullptr, std::fclose};
     std::mutex mutex;
 };
 
