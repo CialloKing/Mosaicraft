@@ -28,7 +28,7 @@ runs:
         cmake -S tools/release-check -B build/check-tool -DCMAKE_BUILD_TYPE=Release \
           -DCMAKE_RUNTIME_OUTPUT_DIRECTORY="$PWD/build/check-tool/bin" \
           -DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE="$PWD/build/check-tool/bin"
-        cmake --build build/check-tool --config Release --parallel 2
+        cmake --build build/check-tool --config Release --parallel
     - name: Verify archive without project dependencies
       shell: bash
       env:

@@ -200,7 +200,7 @@ cmake -DINSTALLER=ON -DDESKTOP_WEBUI=ON -DCUDA=ON -DVULKAN=ON `
 | 复用已有 vcpkg 依赖树 | `-DVCPKG_INSTALLED_DIR=<目录>` | 跳过 `vcpkg install`，直接复用匹配的 triplet |
 
 - **缓存与目录**：锁定 SDK 解包在 `build/tools/`，vcpkg 安装树位于 `third_party/vcpkg_installed/`（普通、`/smart-crop`、`/smart-crop-cutlass` 相互隔离）。未指定 `-DBUILD_DIR` 时默认输出至 `build/development/<平台预设>-<启用特性>`。切换编译器、架构或后端组合时请使用独立构建目录。
-- **并发与日志**：本地安装依赖按逻辑处理器数自动并发，可通过 `VCPKG_MAX_CONCURRENCY` 限制上限（GitHub Actions 在 Windows/Linux 为 4，macOS 为 2）。详细依赖构建日志位于 `build/vcpkg-buildtrees/`。
+- **并发与日志**：本地和 GitHub Actions 默认由 vcpkg 和构建工具自动选择并发数。需要限制资源时，安装依赖可设置 `VCPKG_MAX_CONCURRENCY`，构建项目可指定 `cmake --build … --parallel N`。详细依赖构建日志位于 `build/vcpkg-buildtrees/`。
 
 ---
 

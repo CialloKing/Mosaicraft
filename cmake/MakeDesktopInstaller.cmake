@@ -170,7 +170,7 @@ set(native "${work}/native")
 set(archive "${work}/setup.zip")
 execute_process(COMMAND "${CMAKE_COMMAND}" -S "${templates}" -B "${native}" ${generator}
     "-DQt6_DIR=${SETUP_QT_DIR}" "-DSETUP_ARCHIVE=${archive}" -DCMAKE_BUILD_TYPE=Release COMMAND_ERROR_IS_FATAL ANY)
-execute_process(COMMAND "${CMAKE_COMMAND}" --build "${native}" --config Release --target SetupWizard --parallel 4
+execute_process(COMMAND "${CMAKE_COMMAND}" --build "${native}" --config Release --target SetupWizard --parallel
     COMMAND_ERROR_IS_FATAL ANY)
 file(COPY "${native}/bin/SetupWizard.exe" DESTINATION "${front}")
 cmake_path(GET SETUP_QT_DIR PARENT_PATH qt_cmake)
@@ -194,7 +194,7 @@ endif()
 file(GLOB entries RELATIVE "${front}" "${front}/*")
 execute_process(COMMAND "${CMAKE_COMMAND}" -E tar cf "${archive}" --format=zip -- ${entries}
     WORKING_DIRECTORY "${front}" COMMAND_ERROR_IS_FATAL ANY)
-execute_process(COMMAND "${CMAKE_COMMAND}" --build "${native}" --config Release --target SetupHost --parallel 4
+execute_process(COMMAND "${CMAKE_COMMAND}" --build "${native}" --config Release --target SetupHost --parallel
     COMMAND_ERROR_IS_FATAL ANY)
 configure_file("${native}/bin/SetupHost.exe" "${work}/${name}" COPYONLY)
 release_file("${work}/${name}")

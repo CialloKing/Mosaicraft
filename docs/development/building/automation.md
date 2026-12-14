@@ -28,7 +28,7 @@
 ```sh
 set -e
 cmake -DBUILD_DIR=build/dev-ci -P cmake/PrepareDevelopment.cmake
-cmake --build build/dev-ci --config Release --target mosaicraft_test_targets --parallel 4
+cmake --build build/dev-ci --config Release --target mosaicraft_test_targets --parallel
 ctest --test-dir build/dev-ci -C Release --no-tests=error --output-on-failure
 node tests/test_command_shell.js
 ```

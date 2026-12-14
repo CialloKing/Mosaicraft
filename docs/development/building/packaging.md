@@ -8,10 +8,10 @@
 
 ```sh
 # 1. 编译产品目标
-cmake --build build/dev-cpu --config Release --parallel 4
+cmake --build build/dev-cpu --config Release --parallel
 
 # 2. 编译当前配置对应的全部测试及产品目标（或按需只编指定测试目标）
-cmake --build build/dev-cpu --config Release --target mosaicraft_test_targets --parallel 4
+cmake --build build/dev-cpu --config Release --target mosaicraft_test_targets --parallel
 
 # 3. 运行单元测试
 ctest --test-dir build/dev-cpu -C Release --no-tests=error --output-on-failure
@@ -22,7 +22,7 @@ ctest --test-dir build/dev-cpu -C Release --no-tests=error --output-on-failure
 - **Qt 桌面端冒烟测试**：测试代码已拆分至独立目标 `MosaicraftDesktopSmoke`（不随客户端发布），按功能分为 5 个 CTest 组（`desktop_workspace`、`desktop_canvas`、`desktop_library`、`desktop_preview`、`desktop_export`，均带 `desktop` 标签）：
   ```powershell
   # 1. 显式构建桌面冒烟测试目标
-  cmake --build build/dev-desktop --config Release --target MosaicraftDesktopSmoke --parallel 4
+  cmake --build build/dev-desktop --config Release --target MosaicraftDesktopSmoke --parallel
 
   # 2. 运行全部 5 组桌面测试（或改为 -R '^desktop_workspace$' 等只跑受影响的分组）
   ctest --test-dir build/dev-desktop -C Release -L '^desktop$' --no-tests=error --output-on-failure
@@ -39,7 +39,7 @@ ctest --test-dir build/dev-cpu -C Release --no-tests=error --output-on-failure
 
 构建命令
 ```powershell
-cmake --build build/dev-desktop --config Release --target mosaicraft_desktop_installer --parallel 4
+cmake --build build/dev-desktop --config Release --target mosaicraft_desktop_installer --parallel
 ```
 
 产物为 `build/dev-desktop/Mosaicraft_v<版本>_desktop_setup.exe` 及同名 `.sha256`，支持离线安装、覆盖升级与卸载。[Qt 离线安装器说明](https://doc.qt.io/qtinstallerframework/ifw-offline-installers.html)
@@ -60,7 +60,7 @@ Windows 桌面版需在配置时开启 `DEPLOY_QT` 或 `INSTALLER`（Qt 须含 *
 
 ```powershell
 cmake -S . -B build/dev-desktop -DMOSAICRAFT_DEPLOY_QT=ON
-cmake --build build/dev-desktop --config Release --parallel 4
+cmake --build build/dev-desktop --config Release --parallel
 $installDir = "$env:LOCALAPPDATA/Programs/Mosaicraft"
 cmake --install build/dev-desktop --config Release --prefix "$installDir"
 & "$installDir/MosaicraftDesktop.exe"

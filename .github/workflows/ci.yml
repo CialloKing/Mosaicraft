@@ -63,7 +63,7 @@ jobs:
           persist-credentials: false
       - run: |
           cmake -S tools/release-check -B build/check-docs -DCMAKE_BUILD_TYPE=Release
-          cmake --build build/check-docs --config Release --parallel 2
+          cmake --build build/check-docs --config Release --parallel
           ./build/check-docs/mosaicraft_release_check --docs "$GITHUB_WORKSPACE"
   cpu:
     needs: changes
@@ -77,10 +77,8 @@ jobs:
             runner: windows-2025-vs2026
           - platform: linux-x64
             runner: ubuntu-22.04
-            jobs: 2
           - platform: macos-arm64
             runner: macos-15
-            jobs: 2
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -111,7 +109,7 @@ jobs:
             "-DVCPKG_HOST_TRIPLET=$VCPKG_DEFAULT_HOST_TRIPLET" -DVCPKG_MANIFEST_INSTALL=OFF
       - name: Build CLI and Web UI
         shell: bash
-        run: cmake --build --preset '${{ matrix.platform }}' --target mosaicraft MosaicraftWebUI --parallel ${{ matrix.jobs }}
+        run: cmake --build --preset '${{ matrix.platform }}' --target mosaicraft MosaicraftWebUI --parallel
       - name: Smoke-test the native build
         if: runner.os != 'Windows'
         shell: sh
@@ -164,5 +162,5 @@ jobs:
         run: |
           cmake -S src/desktop/installer -B build/setup-wizard-ci -G 'Visual Studio 18 2026' -A x64 \
             "-DQt6_DIR=$MOSAICRAFT_QT_ROOT/lib/cmake/Qt6" -DTESTS=ON
-          cmake --build build/setup-wizard-ci --config Release --target SetupWizardTests --parallel 4
+          cmake --build build/setup-wizard-ci --config Release --target SetupWizardTests --parallel
           ctest --test-dir build/setup-wizard-ci -C Release --no-tests=error --output-on-failure --timeout 30
