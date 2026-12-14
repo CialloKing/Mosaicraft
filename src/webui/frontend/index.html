@@ -450,7 +450,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
     </div>
     <div class="output-encoding">
       <div class="field"><label for="m-format">输出格式</label><select id="m-format" title="自动：优先使用输出后缀，其次使用输入后缀"><option value="">自动</option><option value="jpg">JPG</option><option value="png">PNG</option><option value="webp">WebP</option><option value="tiff">TIFF</option><option value="jxl">JPEG XL</option><option value="avif">AVIF</option></select></div>
-      <div class="field"><label for="m-quality">编码质量</label><input type="number" id="m-quality" value="100" min="1" max="100"></div>
+      <div class="field"><label for="m-quality">编码质量</label><input type="number" id="m-quality" placeholder="100" min="1" max="100"></div>
     </div>
     <div class="field">
       <label for="m-output" id="output-path-label">输出文件</label>
@@ -933,7 +933,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
           <tr><td>输出 Tile 尺寸<br><code>--output-tile</code></td><td>每个入选素材在最终图中占用的像素，写成 <code>宽x高</code>。留空时默认 <code>180x320</code>，横向图库使用 <code>320x180</code>；手动填写的尺寸不自动旋转。需要较小文件时可按相同比例缩小，如 <code>32x18</code>；放大会使素材更易看清，但不会增加匹配块数。比例与匹配 Tile 不同时，整体画面比例也会改变。</td></tr>
           <tr><td>输出格式<br><code>--format</code></td><td>默认自动：先看输出文件后缀，再看目标图后缀，否则用 PNG；显式选择优先，并调整不一致的输出后缀。主拼图和工程重渲的单图支持 JPG、PNG、WebP、TIFF、JPEG XL（JXL）和 AVIF。图库拼接只支持前四种。不支持的输出后缀会报错，除非显式选择支持的格式。</td></tr>
           <tr><td>格式尺寸上限</td><td>JPG 单轴最多 65,500 像素，WebP 为 16,383。自动推导的 JPG/WebP 超限时改存 PNG 并保留尺寸；显式选定时缩小输出 Tile 以适配。若网格某轴的块数本身超限，需改用 PNG/TIFF 或分块输出。任务“输出计划”显示适配，结果区显示实际文件。</td></tr>
-          <tr><td>编码质量<br><code>--quality</code></td><td>默认 100，范围 1～100。JPEG XL 在质量 100 时逐像素无损，编码力度 <code>--jxl-effort</code> 范围 1～10，默认 3。分块 JPEG 使用通用质量，JPEG 缩略图单独编码。</td></tr>
+          <tr><td>编码质量<br><code>--quality</code></td><td>范围 1～100。留空时 JPEG XL 和 AVIF 默认 70，JPEG 和 WebP 默认 100。JPEG XL 在质量 100 时逐像素无损，编码力度 <code>--jxl-effort</code> 范围 1～10，默认 3。分块 JPEG 使用通用质量，JPEG 缩略图单独编码。</td></tr>
           <tr><td>AVIF 无损<br><code>--avif-lossless</code></td><td>AVIF 专用质量留空、使用默认 8 位和自动范围、自动矩阵时，通用质量 100 且实际色度采样为 4:4:4 才能保证 RGB 逐像素无损。4:2:0 和 4:2:2 会丢失色度信息。单独把 <code>--avif-quality</code>（0～100）设为 100 不保证无损。需要无损时勾选“RGB 像素级无损”，其他 AVIF 参数保留默认。</td></tr>
           <tr><td>AVIF 分块<br><code>--avif-grid</code></td><td>自动模式根据尺寸、内存和素材重复情况选择单图或 Grid。流式写入强制 Grid，整图写入强制单图。Grid 可按素材或普通大块编码，默认去重；叠加目标图时不按素材复用编码。大图可能超出查看器的解码能力。</td></tr>
           <tr><td>PNG 压缩级别<br><code>--png-compression</code></td><td>成品默认 6，范围 1～9。提高级别通常更省空间、保存更慢，不改变 PNG 像素；快速试图可选 1。自动改存 PNG 时也使用此值。</td></tr>
@@ -3119,7 +3119,7 @@ function syncBuildSizePresets() {
   }
 }
 
-const avifQualityHint = '默认 8 位、自动范围和自动矩阵下，AVIF 继承通用质量 100 且采用 4:4:4 时为 RGB 无损。要确保无损，请勾选“RGB 像素级无损”。';
+const avifQualityHint = 'AVIF 默认质量为 70。使用 8 位、自动范围和自动矩阵时，若继承的通用质量设为 100 且采用 4:4:4，则为 RGB 无损。要确保无损，请勾选“RGB 像素级无损”。';
 for (const prefix of ['m', 'r']) {
   const field = document.getElementById(prefix + '-avif-quality');
   field.title = '显式指定 AVIF 质量 100 不保证 RGB 无损。' + avifQualityHint;
@@ -3189,8 +3189,11 @@ function syncPreviewOption() {
     const single = prefix === 'm' ? !incompatible : projectMode === 'image' && action === 'render';
     const format = single && effectiveImageFormat(prefix);
     document.getElementById(prefix + '-avif-settings').hidden = format !== 'avif';
-    document.getElementById(prefix + '-quality').title = format === 'avif' ? avifQualityHint :
-      format === 'jxl' ? 'JPEG XL 质量 100 为逐像素无损。' : '通用编码质量 1～100，默认 100。';
+    const quality = document.getElementById(prefix + '-quality');
+    // 留空时让服务端按最终格式取默认值，不覆盖手动输入或从历史任务恢复的质量。
+    quality.placeholder = format === 'jxl' || format === 'avif' ? '70' : '100';
+    quality.title = format === 'avif' ? avifQualityHint :
+      format === 'jxl' ? 'JPEG XL 默认质量为 70，设为 100 时逐像素无损。' : '通用编码质量 1～100，默认 100。';
   }
   document.getElementById('m-jxl-effort-row').hidden = incompatible || !usesJxl('m');
   document.getElementById('r-jxl-effort-row').hidden = projectMode !== 'image' || action !== 'render' || !usesJxl('r');
@@ -3232,7 +3235,7 @@ function readFormPayload(tab) {
   return payload;
 }
 const CLI_OPTION_DEFINITIONS = @mosaicCliOptionsJson@;
-const CLI_DEFAULTS = { mosaic: { quality:100, pngLevel:6, writeMode:'auto', tileW:9, tileH:16, candidates:150,
+const CLI_DEFAULTS = { mosaic: { pngLevel:6, writeMode:'auto', tileW:9, tileH:16, candidates:150,
   topNRandom:10, lRange:20, neighborWindow:0, neighborPenalty:100, outputTile:'180x320',
   labWeight:.2, gridWeight:.45, tinyWeight:.25, edgeWeight:.05, lbpWeight:.05, usePenalty:0, overlayStrength:0 },
   build: {threads:0,normalizeSize:'180x320'}, dbusage:{limit:50} };

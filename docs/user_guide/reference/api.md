@@ -152,7 +152,7 @@ The API requires a local Host with the current port. Browser Origin must match t
 | `candidates` | `10..10000` |
 | `topNRandom` | `1..10000` |
 | `neighborWindow` | `0..1000000` |
-| `quality` | `1..100` |
+| `quality` | `1..100`；JXL 和 AVIF 默认 `70`，JPEG 和 WebP 默认 `100` |
 | `pngLevel` | 成品 `1..9`（默认 `6`），建库和追加 `0..9`（默认 `9`） |
 | `lRange` | `0..255`, candidate L difference limit |
 | weights | finite, nonnegative, positive finite sum |
