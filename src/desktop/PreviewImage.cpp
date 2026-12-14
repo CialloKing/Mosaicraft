@@ -103,12 +103,12 @@ private:
         const auto spare = mosaicraft::hostMemoryHeadroom(memory.total, memory.available);
         const auto tileBytes = quint64(std::max<qsizetype>(1, image->detailTileKiB)) * 1024;
         const int workers = std::max(1, int(std::min<quint64>(cpuCapacity, spare / tileBytes)));
+        const bool regional = image->source && image->source->metadata().supportsEfficientRegionRead;
         if (image->source && image->sourceOverview.isNull())
         {
-            // 整帧解码只启动一个任务，滚轮只改变随后要取的区域。Grid 仍优先服务可见区。
-            const bool regional = image->source->metadata().supportsEfficientRegionRead;
-            if (!image->request->overviewStarted && active < workers &&
-                (!regional || workers > 1 || !image->detailPending()))
+            // 整帧解码只启动一个任务，滚轮只改变随后要取的区域。Grid 有并行余量时
+            // 留一个线程生成总览，否则优先当前视口，避免近看一角也要等整张图。
+            if ((!regional || workers > 1) && !image->request->overviewStarted && active < workers)
             {
                 image->request->overviewStarted = start(image, 0, false, true);
             }
@@ -132,6 +132,11 @@ private:
                 break;
             }
             image->queued.removeFirst();
+        }
+        // 单线程的最后一轮扫描可能全命中缓存，不能依赖下一次鼠标事件启动总览。
+        if (regional && workers == 1 && !image->request->overviewStarted && !active)
+        {
+            image->request->overviewStarted = start(image, 0, false, true);
         }
         // 为下一次视口请求留出一个可立即运行的工作单元。
         const bool prefetch = spare >= tileBytes && !image->detailPending() && image->canPrefetch();
