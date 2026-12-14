@@ -72,6 +72,7 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
         compositor = std::make_unique<TileCompositor>(target, selection.columns, selection.rows,
                                                      cv::Size(out.tileWidth, out.tileHeight));
     }
+    const int quality = cfg.qualityFor(out.format);
     std::vector<int> codec;
     if (out.format == "png")
     {
@@ -83,7 +84,7 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
     }
     else
     {
-        codec = {out.format == "webp" ? cv::IMWRITE_WEBP_QUALITY : cv::IMWRITE_JPEG_QUALITY, cfg.jpegQuality};
+        codec = {out.format == "webp" ? cv::IMWRITE_WEBP_QUALITY : cv::IMWRITE_JPEG_QUALITY, quality};
     }
     ImageCache cache(32 * 1024 * 1024);
     uint64_t encodedBytes = 0;
@@ -146,7 +147,7 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
             {
                 try
                 {
-                    encodedBytes += measureJxl(pixels.size(), cfg.jpegQuality, cfg.jxlEffort, plan.writeMode == "stream",
+                    encodedBytes += measureJxl(pixels.size(), quality, cfg.jxlEffort, plan.writeMode == "stream",
                         [&](cv::Rect rect, cv::Mat &rgb)
                         {
                             cv::cvtColor(pixels(rect), rgb, cv::COLOR_BGR2RGB);
@@ -164,7 +165,7 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
                     cv::Mat rgb;
                     cv::cvtColor(pixels, rgb, cv::COLOR_BGR2RGB);
                     const auto &codecPlan = *plan.avif;
-                    auto encoded = encodeAvif(rgb, codecPlan, cfg.avif, cfg.jpegQuality);
+                    auto encoded = encodeAvif(rgb, codecPlan, cfg.avif, quality);
                     encodedBytes += codecPlan.grid ? extractAvifTile(std::move(encoded)).payload.size()
                                                    : encoded->data.size;
                 }

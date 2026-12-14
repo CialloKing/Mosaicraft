@@ -257,6 +257,8 @@ TEST_CASE("output format priority retains request intent and filenames")
     };
     const Case cases[] = {
         {"target.jpg", "result.png", "", "png", "output_extension", "result.png"},
+        {"target.jpg", "result.JXL", "", "jxl", "output_extension", "result.JXL"},
+        {"target.jpg", "result.png", "AVIF", "avif", "explicit", "result.avif"},
         {"target.png", "result.webp", "JPEG", "jpg", "explicit", "result.jpg"},
         {"target.JPG", "output/output", "", "jpg", "input_extension", "output/output.jpg"},
         {"target.TIF", "result", "", "tiff", "input_extension", "result.tiff"},
@@ -294,6 +296,8 @@ TEST_CASE("output format priority retains request intent and filenames")
         REQUIRE(parseMosaicRequestJson(serialized.dump(), restored, error));
         CHECK(restored.outputPath == request.outputPath);
         CHECK(restored.config.outputFormat == request.config.outputFormat);
+        const auto &formatName = restored.config.outputFormat;
+        CHECK(restored.config.qualityFor(formatName) == ((formatName == "jxl" || formatName == "avif") ? 70 : 100));
         CHECK(restored.config.formatExplicit == request.config.formatExplicit);
     }
     MosaicRequest invalid;

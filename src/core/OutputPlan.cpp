@@ -23,6 +23,11 @@ bool isSingleImageOnlyFormat(const std::string &format)
     return format == "jxl" || format == "avif";
 }
 
+int defaultOutputQuality(const std::string &format)
+{
+    return format == "jxl" || format == "avif" ? 70 : 100;
+}
+
 bool isSingleImageFormat(const std::string &format)
 {
     return format == "jpg" || format == "png" || format == "webp" || format == "tiff" || isSingleImageOnlyFormat(format);

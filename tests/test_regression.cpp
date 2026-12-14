@@ -3119,6 +3119,7 @@ TEST_CASE("JXL and AVIF lossless output preserves mosaic pixels")
     REQUIRE(writeIndexedMosaicOutput(config, png, 11, 2, 197, 31, {tile}, selected, stats, target));
     const auto expected = imreadUnicode(png);
     config.outputFormat = "avif";
+    config.jpegQuality = 100;
     const auto avif = utf8(workspace.outputDir() / "result.avif");
     REQUIRE(writeIndexedMosaicOutput(config, avif, 11, 2, 197, 31, {tile}, selected, stats, target));
     CHECK(cv::norm(expected, imreadUnicode(avif), cv::NORM_INF) == 0);
@@ -3335,7 +3336,7 @@ TEST_CASE("overlay preserves cache pixels across all output paths")
     auto jpeg = [&](const cv::Mat &image)
     {
         std::vector<uchar> bytes;
-        REQUIRE(cv::imencode(".jpg", image, bytes, {cv::IMWRITE_JPEG_QUALITY, config.jpegQuality}));
+        REQUIRE(cv::imencode(".jpg", image, bytes, {cv::IMWRITE_JPEG_QUALITY, config.qualityFor("jpg")}));
         return cv::imdecode(bytes, cv::IMREAD_COLOR);
     };
     cv::Mat encodedTiles(8, 12, CV_8UC3);

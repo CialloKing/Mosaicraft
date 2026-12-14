@@ -115,8 +115,9 @@ void estimateFileRange(MosaicPlan &plan, const MosaicEngine::Config &config, boo
         constexpr std::array<double, 5> jpg{0.065, 0.29, 0.48, 0.71, 2.30};
         constexpr std::array<double, 5> webp{0.21, 0.49, 0.62, 0.74, 1.32};
         const auto &bounds = format == "jpg" ? jpg : webp;
-        const auto end = std::lower_bound(quality.begin() + 1, quality.end(), config.jpegQuality) - quality.begin();
-        const double t = double(config.jpegQuality - quality[end - 1]) / (quality[end] - quality[end - 1]);
+        const int level = config.qualityFor(format);
+        const auto end = std::lower_bound(quality.begin() + 1, quality.end(), level) - quality.begin();
+        const double t = double(level - quality[end - 1]) / (quality[end] - quality[end - 1]);
         high = bounds[end - 1] + t * (bounds[end] - bounds[end - 1]);
         low = format == "jpg" ? 0.012 : 0.001;
     }

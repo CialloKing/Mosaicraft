@@ -2,6 +2,7 @@
 
 #include "AvifGridPlanner.h"
 #include "MatchingBatch.h"
+#include "OutputPlan.h"
 #include "SelectionPolicy.h"
 #include "ExecutionOptions.h"
 
@@ -68,9 +69,9 @@ public:
 
         bool useGpu = true;
         bool generatePreview = false; // 单图输出时同步生成面积平均 JPEG 预览，默认关闭。
-        int  jpegQuality = 100;      // JPEG 质量（1-100）
+        std::optional<int> jpegQuality; // 通用编码质量（1～100）；未指定时由最终输出格式决定。
         int  jxlEffort = 3;          // JPEG XL 编码力度（1-10）
-        std::string outputFormat = "jpg";  // 输出格式：jpg / png / webp / tiff
+        std::string outputFormat = "jpg";  // 输出格式：jpg / png / webp / tiff / jxl / avif
         bool   formatExplicit = false;    // 用户是否显式选格式；推导格式不能改变此标志。
 
         double overlayStrength = 0.0;      // 处理后的基础图透明叠加强度，0 关闭，1 完全显示基础图。
@@ -90,12 +91,17 @@ public:
         AvifEncodingOptions avif;
         std::string writeMode = "auto";  // 写入模式：auto(内存自适应) / stream(低内存) / batch(缓冲)
 
+        int qualityFor(const std::string &format) const
+        {
+            return jpegQuality.value_or(detail::defaultOutputQuality(format));
+        }
+
         void print() const
         {
             std::cout << "  tile: " << tileW << "x" << tileH
                       << "  candidates: " << candidates
                       << "  L range: " << lRange
-                      << "  quality: " << jpegQuality
+                      << "  quality: " << qualityFor(outputFormat)
                       << "  format: " << outputFormat;
             if (outputFormat == "png")
                 std::cout << "(z" << pngCompressionLevel;

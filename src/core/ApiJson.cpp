@@ -325,7 +325,10 @@ nlohmann::json mosaicRequestToJson(const MosaicRequest &request)
     value["pngLevel"] = cfg.pngCompressionLevel;
     value["writeMode"] = cfg.writeMode;
     writeAvifOptions(value, cfg.avif);
-    value["quality"] = cfg.jpegQuality;
+    if (cfg.jpegQuality)
+    {
+        value["quality"] = *cfg.jpegQuality;
+    }
     if (cfg.outputMode == OutputMode::Image)
     {
         value["jxlEffort"] = cfg.jxlEffort;
@@ -451,7 +454,10 @@ nlohmann::json projectRequestToJson(const ProjectRequest &request)
     }
     if (cfg.outputMode != OutputMode::Html)
     {
-        value["quality"] = cfg.jpegQuality;
+        if (cfg.jpegQuality)
+        {
+            value["quality"] = *cfg.jpegQuality;
+        }
         if (cfg.formatExplicit)
         {
             value["format"] = cfg.outputFormat;

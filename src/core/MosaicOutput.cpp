@@ -232,6 +232,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             }
         }
         const auto &plan = prepared ? *prepared : local;
+        const int quality = config.qualityFor(plan.format);
         const bool jxl = plan.format == "jxl";
         const bool retainPreview = runtime && runtime->outputPreviewRequested() && detail::isSingleImageOnlyFormat(plan.format);
         const bool needsPreview = config.generatePreview || retainPreview;
@@ -456,7 +457,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                          {
                              const auto tilePath =
                                  folder + "/" + std::to_string(i % tilesX) + "_" + std::to_string(i / tilesX) + ".jpg";
-                             if (!imwriteUnicode(tilePath, *image, {cv::IMWRITE_JPEG_QUALITY, config.jpegQuality}))
+                             if (!imwriteUnicode(tilePath, *image, {cv::IMWRITE_JPEG_QUALITY, quality}))
                              {
                                  throw std::runtime_error("tile write failed: " + tilePath);
                              }
@@ -481,7 +482,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                 {
                     runtime->stage("building_pyramid");
                 }
-                if (!DeepZoomWriter::buildPyramid(folder, tileW, tileH, tilesX, tilesY, config.jpegQuality,
+                if (!DeepZoomWriter::buildPyramid(folder, tileW, tileH, tilesX, tilesY, quality,
                                                    *pool, config.benchmark, runtime))
                 {
                     throw std::runtime_error("DeepZoom pyramid or manifest could not be written");
@@ -607,7 +608,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             }
             else if (format == "jpg")
             {
-                jpg = std::make_unique<JpgStreamWriter>(stats.path, width, height, config.jpegQuality);
+                jpg = std::make_unique<JpgStreamWriter>(stats.path, width, height, quality);
             }
             else
             {
@@ -704,7 +705,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             const auto encodeStart = now();
             if (avif)
             {
-                stats.avif = writeAvif(stats.path, budget.avif, config.avif, config.jpegQuality,
+                stats.avif = writeAvif(stats.path, budget.avif, config.avif, quality,
                     [&](cv::Rect rectangle, cv::Size padded, cv::Mat &rgb)
                     {
                         pressure.check();
@@ -727,7 +728,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             else
             {
                 writeJxl(stats.path, {width, height},
-                         {config.jpegQuality, config.jxlEffort, budget.jxlThreads, budget.jxlBytes, stream}, render, runtime);
+                         {quality, config.jxlEffort, budget.jxlThreads, budget.jxlBytes, stream}, render, runtime);
             }
             stats.encodingMs = elapsed(encodeStart);
             if (needsPreview)
@@ -899,7 +900,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             }
             else if (!imwriteUnicode(
                          stats.path, canvas,
-                         {format == "jpg" ? cv::IMWRITE_JPEG_QUALITY : cv::IMWRITE_WEBP_QUALITY, config.jpegQuality}))
+                         {format == "jpg" ? cv::IMWRITE_JPEG_QUALITY : cv::IMWRITE_WEBP_QUALITY, quality}))
             {
                 throw std::runtime_error("image write failed");
             }

@@ -152,7 +152,8 @@ inline bool validateMosaicRequest(MosaicRequest &request, std::string &error, st
         !validImageSize(cfg.nativeTileW, cfg.nativeTileH) || cfg.outW < 0 || cfg.outH < 0 || cfg.outW > kMaxImageDimension ||
         cfg.outH > kMaxImageDimension || cfg.candidates < 1 || cfg.candidates > 10000 ||
         cfg.topNRandom < 1 || cfg.topNRandom > 10000 || cfg.neighborWindow < 0 || cfg.neighborWindow > 1000000 ||
-        cfg.jpegQuality < 1 || cfg.jpegQuality > 100 || cfg.pngCompressionLevel < 1 || cfg.pngCompressionLevel > 9)
+        (cfg.jpegQuality && (*cfg.jpegQuality < 1 || *cfg.jpegQuality > 100)) ||
+        cfg.pngCompressionLevel < 1 || cfg.pngCompressionLevel > 9)
     {
         if (field)
         {
