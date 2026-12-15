@@ -858,14 +858,6 @@
         <translation>Score Mode</translation>
     </message>
     <message>
-        <source>快速</source>
-        <translation>Fast</translation>
-    </message>
-    <message>
-        <source>兼容</source>
-        <translation>Compatible</translation>
-    </message>
-    <message>
         <source>候选数</source>
         <translation>Candidates</translation>
     </message>
