@@ -21,22 +21,22 @@ enum class ScoreMode
     Compatible, Fast
 };
 
+inline const char *scoreModeName(ScoreMode mode)
+{
+    return mode == ScoreMode::Fast ? "FP32" : "FP64";
+}
+
 inline ScoreMode parseScoreMode(const std::string &value)
 {
-    if (value == "compatible")
+    if (value == scoreModeName(ScoreMode::Compatible))
     {
         return ScoreMode::Compatible;
     }
-    if (value == "fast")
+    if (value == scoreModeName(ScoreMode::Fast))
     {
         return ScoreMode::Fast;
     }
-    throw std::invalid_argument("scoreMode must be compatible or fast");
-}
-
-inline const char *scoreModeName(ScoreMode mode)
-{
-    return mode == ScoreMode::Fast ? "fast" : "compatible";
+    throw std::invalid_argument("scoreMode (--score-mode) must be FP32 or FP64");
 }
 
 inline std::string outputModeName(OutputMode mode)

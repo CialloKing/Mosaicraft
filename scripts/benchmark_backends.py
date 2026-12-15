@@ -264,7 +264,7 @@ def main():
                             index < 0 or index >= count for index in selected) or not output.is_file():
                         raise RuntimeError(f"{tag}: incomplete output, warning or invalid selections")
                     backend = variant["backend"]
-                    expected_score = "cpu" if backend == "cpu" or (backend in ("vulkan", "metal") and variant["scoreMode"] == "compatible") else backend
+                    expected_score = "cpu" if backend == "cpu" or (backend in ("vulkan", "metal") and variant["scoreMode"] == "FP64") else backend
                     if (backend not in summary["feature_backend"] or expected_score not in summary["score_backend"] or
                             summary["device"] != variant["device"] or summary["score_mode"] != variant["scoreMode"] or not summary["kernel"]):
                         raise RuntimeError(f"{tag}: requested backend did not run")

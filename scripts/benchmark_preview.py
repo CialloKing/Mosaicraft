@@ -50,7 +50,7 @@ def session(a, exe, experiment, db, folder, w, h, c):
     settings = dict(inputPath=str(a.input.resolve()), dbPath=str(db), outputPath=str(folder / 'unused.png'),
                     format='png', backend=a.backend, tileW=9, tileH=16, nativeTileW=9, nativeTileH=16,
                     outW=w, outH=h, threads=a.threads, candidates=c, topNRandom=10, lRange=255,
-                    generatePreview=False, scoreMode='fast', benchmark=a.diagnose)
+                    generatePreview=False, scoreMode='FP32', benchmark=a.diagnose)
     env = os.environ.copy()
     cache_mode, *flags = experiment.split('+')
     env['MOSAICRAFT_BENCH_PREVIEW_CACHE'] = cache_mode

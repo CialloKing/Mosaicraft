@@ -711,7 +711,7 @@ void scenarios(Api &api, const fs::path &root, const Json &contracts, bool vulka
         const auto gpuBuilt = api.job("build", gpuBuild, input.u8string(), gpuLibrary).at("runtime");
         require(gpuBuilt.at("featureBackend") == backend && gpuBuilt.at("device") == deviceId,
                 "Explicit GPU build used the wrong device");
-        for (const std::string mode : {"compatible", "fast"})
+        for (const std::string mode : {"FP64", "FP32"})
         {
             auto request = mosaic;
             request["useGpu"] = true;
@@ -723,7 +723,8 @@ void scenarios(Api &api, const fs::path &root, const Json &contracts, bool vulka
             request["outputPath"] = path;
             const auto execution = api.job("mosaic", request, target.u8string(), path).at("runtime");
             require(execution.at("featureBackend") == backend && execution.at("device") == deviceId &&
-                    execution.at("scoreBackend") == (mode == "fast" ? backend : "cpu"), "GPU scoring selected a different backend");
+                    execution.at("scoreMode") == mode && execution.at("scoreBackend") == (mode == "FP32" ? backend : "cpu"),
+                    "GPU scoring selected a different precision or backend");
         }
     }
     const auto history = api.json("/api/history").at("history");

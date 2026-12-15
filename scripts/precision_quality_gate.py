@@ -1,4 +1,4 @@
-"""Compare fast/compatible selections, using a prepared private library and the FP64 evaluator."""
+"""Compare FP32/FP64 selections, using a prepared private library and the FP64 evaluator."""
 import argparse
 import json
 import os
@@ -67,7 +67,7 @@ def finish(folder, study, evaluation, snapshot, snapshot_sha, prepared_report, m
     rows = {r['id']: r['quality'] for r in evaluation['runs']}
     if not evaluation['complete'] or len(rows) != len(study['runs']):
         raise ValueError('incomplete quality evaluation')
-    modes_pair = ('baseline','candidate') if 'baseline_sha256' in study else ('compatible','fast')
+    modes_pair = ('baseline','candidate') if 'baseline_sha256' in study else ('FP64','FP32')
     groups = {}
     for expected in study['runs']:
         actual = rows[expected['id']]
@@ -90,7 +90,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for field in ('prepared-run','match','quality','inputs','output'):
         parser.add_argument('--'+field, required=True, type=Path)
-    parser.add_argument('--baseline-match', type=Path, help='compare baseline fast vs candidate fast with strict per-group gates')
+    parser.add_argument('--baseline-match', type=Path, help='compare baseline FP32 vs candidate FP32 with strict per-group gates')
     parser.add_argument('--require-device-canny', action='store_true',
                         help='verify that every candidate tile ran template CUDA Canny, not the budget fallback')
     parser.add_argument('--qualify-cuda-template', choices=('portrait-180x320', 'portrait', 'landscape'),
@@ -103,7 +103,7 @@ def main():
         parser.error('--qualify-cuda-template requires --require-device-canny')
     if args.require_device_canny and (not args.baseline_match or args.finish_existing or
                                       any(not d.startswith('cuda:') for d in args.device)):
-        parser.error('device Canny verification requires a new CUDA fast/fast comparison')
+        parser.error('device Canny verification requires a new CUDA FP32/FP32 comparison')
     previous = json.loads((args.prepared_run / 'report.json').read_bytes())
     snapshot = Path(previous.get('library_snapshot', args.prepared_run / 'library/snapshot.db')).resolve()
     snapshot_sha = digest(snapshot)
@@ -140,7 +140,7 @@ def main():
         study['cuda_template'] = args.qualify_cuda_template
         environments = {label: {**os.environ, 'MOSAICRAFT_BENCH_CUDA_TARGET': choice}
                         for label, choice in (('baseline', 'legacy'), ('candidate', 'qualify-templates'))}
-    labels = ('baseline','candidate') if args.baseline_match else ('compatible','fast')
+    labels = ('baseline','candidate') if args.baseline_match else ('FP64','FP32')
     if args.baseline_match:
         study.update(baseline_sha256=digest(args.baseline_match), match_sha256=digest(args.match),
                      quality_sha256=digest(args.quality), snapshot_sha256=snapshot_sha)
@@ -153,7 +153,7 @@ def main():
                 groups[group] = {label: [] for label in labels}
                 for seed in (42, 20261110, 20261111):
                     for label in labels:
-                        mode = 'fast' if args.baseline_match else label
+                        mode = 'FP32' if args.baseline_match else label
                         binary = args.baseline_match if label == 'baseline' else args.match
                         tag = f'{group}-{seed}-{label}'
                         output = folder / (tag+'.png')
@@ -170,7 +170,7 @@ def main():
                         run([binary,req,'--match-only',*flags,'--seed',seed,*detail,'--summary',summary],
                             folder/(tag+'.log'), env=environments.get(label))
                         actual = json.loads(summary.read_bytes())
-                        scorer = 'cpu' if mode=='compatible' and backend in ('metal','vulkan') else backend
+                        scorer = 'cpu' if mode=='FP64' and backend in ('metal','vulkan') else backend
                         # match-only 的 failed 是未匹配格数，不是退出状态；稀缺场景由逐种子覆盖率门槛验收。
                         if (actual['failed'] and case['id'] != 'scarce') or actual['warnings'] or (
                                 actual['device'] != device or scorer not in actual['score_backend'] or

@@ -123,7 +123,7 @@ def main():
                         with readonly_database(src) as original, closing(sqlite3.connect(db)) as dest:
                             original.backup(dest)
                         cmd = [bins[name],'create',a.input.resolve(),'-l',db,'-o',image,'--backend',a.backend,
-                               '--score-mode','fast','--threads',a.threads if name == 'baseline' else candidate_threads,
+                               '--score-mode','FP32','--threads',a.threads if name == 'baseline' else candidate_threads,
                                '--target-size',f'{w}x{h}',
                                '--match-tile',a.match_tile,'--output-tile',a.match_tile,'--l-range',255,'--seed',42,
                                '--random-top',10,'--candidates',c,'--overwrite','--json']
@@ -135,7 +135,7 @@ def main():
                             wall = (time.perf_counter()-start)*1000
                         res = json.loads((out/f'{tag}.json').read_bytes()); rt = res['runtime']
                         if (not res['ok'] or res['warningCount'] or rt['matched'] != n or rt['failed'] or
-                            rt['device'].split(':')[0] != a.backend or rt['scoreMode'] != 'fast'):
+                            rt['device'].split(':')[0] != a.backend or rt['scoreMode'] != 'FP32'):
                             raise RuntimeError(tag+': incomplete or unexpected execution')
                         if (rt['fallbackReason'] or a.backend not in rt['featureBackend'] or
                                 a.backend not in rt['scoreBackend'] or not rt['kernelVersion']):

@@ -546,7 +546,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
         std::cout << (autoVulkan ? "Vulkan" : "CUDA") << " unavailable; using CPU before extraction: " << reason << std::endl;
     }
     runtime.computeIdentity(portableRequested ? portableDevice.id
-        : preflight.available ? "cuda:" + std::to_string(preflight.device) : "cpu", "compatible",
+        : preflight.available ? "cuda:" + std::to_string(preflight.device) : "cpu", scoreModeName(ScoreMode::Compatible),
         portableRequested ? "portable-v1" : preflight.available ? "cuda-v6" : "cpu-v6");
     bool gpuOk = false;
     bool usedCompatibleFeatures = false;
@@ -713,7 +713,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
                             runtime.emit("warning", "cuda_features_fallback",
                                          "CUDA extraction incomplete; completing features on CPU");
                             runtime.backends("cpu", "none", "CUDA extraction incomplete");
-                            runtime.computeIdentity("cpu", "compatible", "cpu-v6");
+                            runtime.computeIdentity("cpu", scoreModeName(ScoreMode::Compatible), "cpu-v6");
                         }
                         for (size_t bi = static_cast<size_t>(std::max(0, done)); bi < imgs.size(); ++bi)
                         {
@@ -1103,7 +1103,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
             const char *reason = "Vulkan feature resources unavailable; using CPU before extraction";
             runtime.emit("warning", "vulkan_resource_fallback", reason);
             runtime.backends("cpu", "none", reason);
-            runtime.computeIdentity("cpu", "compatible", "cpu-v6");
+            runtime.computeIdentity("cpu", scoreModeName(ScoreMode::Compatible), "cpu-v6");
             portableRequested = false;
         }
         // 正式对照只证明新建 CPU 图库获益；追加及其他后端保持原先的哈希位置。
@@ -1127,7 +1127,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
             }
             runtime.emit("warning", "cuda_resource_fallback",
                          "Generic CUDA resources unavailable; using CPU before extraction.");
-            runtime.computeIdentity("cpu", "compatible", "cpu-v6");
+            runtime.computeIdentity("cpu", scoreModeName(ScoreMode::Compatible), "cpu-v6");
             std::cout << "  Generic CUDA resources unavailable; using CPU before extraction." << std::endl;
         }
         runtime.backends(portableReady ? backendName(portableDevice.backend) : compatibleReady ? "compatible_cuda" : "cpu", "none");
@@ -1448,7 +1448,7 @@ static ServiceResult runBuild(BuildRequest request, RuntimeContext &runtime) try
                     runtime.emit("warning", portableReady ? "vulkan_features_fallback" : "cuda_features_fallback",
                                  std::string(error.what()) + "; recomputing features on CPU", "backend");
                     runtime.backends("cpu", "none", error.what());
-                    runtime.computeIdentity("cpu", "compatible", "cpu-v6");
+                    runtime.computeIdentity("cpu", scoreModeName(ScoreMode::Compatible), "cpu-v6");
                 }
             }
             workers.run(count,

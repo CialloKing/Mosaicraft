@@ -55,7 +55,7 @@ def session(a,exe,src,source,out):
                     image=out/f'task-{i}.png'
                     body=dict(inputPath=str(target),dbPath=str(db),outputPath=str(image),format='png',backend=a.backend,
                         tileW=9,tileH=16,nativeTileW=9,nativeTileH=16,outW=270,outH=480,threads=a.threads,candidates=150,
-                        seed=42,topNRandom=10,lRange=255,generatePreview=False,scoreMode='fast',resourceMonitor=False)
+                        seed=42,topNRandom=10,lRange=255,generatePreview=False,scoreMode='FP32',resourceMonitor=False)
                     start=time.perf_counter(); job=api('/api/jobs/mosaic',body)['job']
                     while job['state'] not in ('succeeded','failed','canceled'):
                         if time.perf_counter()-start>300:

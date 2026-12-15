@@ -15,7 +15,10 @@ TEST_CASE("portable backend options preserve defaults and reject invalid score m
     }
     CHECK(parseBackend("vulkan") == BackendPolicy::Vulkan);
     CHECK(parseBackend("metal") == BackendPolicy::Metal);
-    CHECK(parseScoreMode("fast") == ScoreMode::Fast);
+    CHECK(parseScoreMode("FP32") == ScoreMode::Fast);
+    CHECK(parseScoreMode("FP64") == ScoreMode::Compatible);
+    CHECK_THROWS_AS(parseScoreMode("fast"), std::invalid_argument);
+    CHECK_THROWS_AS(parseScoreMode("compatible"), std::invalid_argument);
     CHECK(MosaicEngine::Config{}.scoreMode == ScoreMode::Fast);
     CHECK_THROWS_AS(parseScoreMode("fp16"), std::invalid_argument);
     MosaicRequest defaults;
@@ -25,16 +28,17 @@ TEST_CASE("portable backend options preserve defaults and reject invalid score m
         defaults, error));
     CHECK(defaults.config.scoreMode == ScoreMode::Fast);
     REQUIRE(parseMosaicRequestJson(
-        R"({"inputPath":"target.png","dbPath":"library.db","backend":"vulkan","device":"vulkan:1","scoreMode":"compatible"})",
+        R"({"inputPath":"target.png","dbPath":"library.db","backend":"vulkan","device":"vulkan:1","scoreMode":"FP64"})",
         defaults, error));
     CHECK(defaults.config.scoreMode == ScoreMode::Compatible);
+    CHECK(mosaicRequestToJson(defaults)["scoreMode"] == "FP64");
     MosaicRequest request;
     REQUIRE(parseMosaicRequestJson(
-        R"({"inputPath":"target.png","dbPath":"library.db","backend":"vulkan","device":"vulkan:1","scoreMode":"fast"})",
+        R"({"inputPath":"target.png","dbPath":"library.db","backend":"vulkan","device":"vulkan:1","scoreMode":"FP32"})",
         request, error));
     CHECK(request.config.device == "vulkan:1");
     CHECK(request.config.scoreMode == ScoreMode::Fast);
-    CHECK(mosaicRequestToJson(request)["scoreMode"] == "fast");
+    CHECK(mosaicRequestToJson(request)["scoreMode"] == "FP32");
     CHECK_THROWS(compute::select(BackendPolicy::Vulkan, "vulkan:invalid"));
     CHECK_FALSE(parseMosaicRequestJson(
         R"({"inputPath":"target.png","dbPath":"library.db","backend":"cpu","device":"vulkan:0"})", request, error));

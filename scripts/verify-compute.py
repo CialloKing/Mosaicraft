@@ -95,7 +95,7 @@ def main():
         if summary["failed"] or any(index < 0 or index >= len(ids) for index in selected):
             raise RuntimeError(f"{tag}: unmatched/invalid selections")
         if device.split(":")[0] in ("vulkan", "metal") and (summary["feature_backend"] != device.split(":")[0] or
-                                summary["score_backend"] != (device.split(":")[0] if mode == "fast" else "cpu")):
+                                summary["score_backend"] != (device.split(":")[0] if mode == "FP32" else "cpu")):
             raise RuntimeError(f"{tag}: requested GPU path did not run")
         if device == "cuda:0" and any("cuda" not in summary[key] for key in ("feature_backend", "score_backend")):
             raise RuntimeError(f"{tag}: CUDA regression must not measure a CPU fallback")
@@ -105,11 +105,11 @@ def main():
         for seed in specification.get("seeds", [42, 20261113]):
             for top in specification.get("top_n", [1, 10]):
                 reference_tag = f"{case['id']}-{seed}-{top}-cpu"
-                _, reference, path = match(case, "cpu", "compatible", seed, top, reference_tag)
+                _, reference, path = match(case, "cpu", "FP64", seed, top, reference_tag)
                 study["runs"].append(dict(id=reference_tag, case=case["id"], selection=str(path),
                                           selection_sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
                 for device in specification["devices"]:
-                    for mode in ("compatible", "fast"):
+                    for mode in ("FP64", "FP32"):
                         tag = f"{case['id']}-{seed}-{top}-{device.replace(':', '-')}-{mode}"
                         summary, selected, path = match(case, device, mode, seed, top, tag)
                         if len(selected) != len(reference):
@@ -149,7 +149,7 @@ def main():
                 order = ["cpu", device] if iteration % 2 == 0 else [device, "cpu"]
                 for backend in order:
                     tag = f"perf-{device.replace(':', '-')}-{iteration}-{backend.replace(':', '-')}"
-                    summary, _, _ = match(case, backend, "fast" if backend != "cpu" else "compatible", 42, 10,
+                    summary, _, _ = match(case, backend, "FP32" if backend != "cpu" else "FP64", 42, 10,
                                           tag, True, monitor=False)
                     measurement = dict(summary["metrics"], resources=summary.get("resources", {}))
                     if iteration == 0:
@@ -167,7 +167,7 @@ def main():
             cold = {}
             for iteration in range(7):
                 for variant in (["baseline", "current"] if iteration % 2 == 0 else ["current", "baseline"]):
-                    summary, _, _ = match(case, "cuda:0", "compatible", 42, 10,
+                    summary, _, _ = match(case, "cuda:0", "FP64", 42, 10,
                         f"cuda-{iteration}-{variant}", True,
                         options.baseline_benchmark if variant == "baseline" else None, monitor=False)
                     measurement = dict(summary["metrics"], resources=summary.get("resources", {}))
