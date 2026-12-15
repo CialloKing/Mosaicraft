@@ -545,7 +545,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
       <div class="field"><label>CPU 线程上限 --threads</label><input id="m-threads" type="number" min="0" max="256" value="0"></div>
       <div class="field"><label>后端 --backend</label><select id="m-backend"><option value="auto">自动回退</option><option value="cpu">CPU</option><option value="cuda">必须使用 CUDA</option><option value="vulkan">必须使用 Vulkan</option><option value="metal">Metal（未实机验收）</option></select></div>
       <div class="field"><label>GPU 设备 --device</label><select id="m-device"><option value="auto">自动选择</option></select></div>
-      <div class="field"><label>评分精度 --score-mode</label><select id="m-score-mode"><option value="fast">快速（FP32 评分）</option><option value="compatible">兼容（FP64 评分）</option></select><small>快速模式允许素材排名变化；需要复现旧路径时请选择兼容模式。</small></div>
+      <div class="field"><label>评分精度 --score-mode</label><select id="m-score-mode"><option value="fast">FP32</option><option value="compatible">FP64</option></select><small>FP32 可能改变素材排名。需要沿用旧版评分方式时，请选择 FP64。</small></div>
     </div>
     <div class="chk-row">
       <label><input type="checkbox" id="m-benchmark"> 性能分析 --benchmark</label>
@@ -975,7 +975,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
           <tr><td>自适应权重<br><code>--adaptive-weights</code></td><td>根据各目标块的平滑、边缘和纹理特征调整匹配权重。目标同时包含平坦区域和复杂纹理时可尝试，并与关闭时的结果比较；它会改变选图，不保证所有画面都更好。</td></tr>
           <tr><td>匹配种子<br><code>--seed</code></td><td>新建拼图时固定匹配随机性，便于在相同输入、版本和后端下复现选图。重渲始终沿用原工程种子。</td></tr>
           <tr><td>基础图叠加强度<br><code>--target-blend</code></td><td>默认 0，范围 0～1；将处理后的目标图按此比例叠在素材上，0.2 约为 80% 素材加 20% 基础图。远看轮廓不明显时可从较低值尝试；越高越弱化素材细节。</td></tr>
-          <tr><td>仅 CPU<br><code>--backend cpu</code></td><td>强制 CPU，适合没有可用 CUDA 或排查 GPU 结果、资源问题。自动模式优先使用当前包的 GPU 后端（CUDA 或 Vulkan），不可用则回退 CPU。兼容模式允许 CPU 评分；快速模式允许 GPU FP32 距离。指定 GPU 资源不可用时失败。实际后端和原因以任务结果为准。</td></tr>
+          <tr><td>仅 CPU<br><code>--backend cpu</code></td><td>强制 CPU，适合没有可用 CUDA 或排查 GPU 结果、资源问题。自动模式优先使用当前包的 GPU 后端（CUDA 或 Vulkan），不可用则回退 CPU。选择 FP64 时可由 CPU 评分，选择 FP32 时可由 GPU 计算距离。指定 GPU 资源不可用时失败。实际后端和原因以任务结果为准。</td></tr>
           <tr><td>分块输出<br><code>--mode tiles</code></td><td>在完整输出目录中生成 <code>index_files</code> 图块目录，分别保存 JPEG 素材块，适合主图过大或后续自行处理分块；结果区提供实际目录。分块不是一张完整主图，不支持同时保存单图预览。</td></tr>
           <tr><td>DeepZoom<br><code>--mode deepzoom</code></td><td>生成分层图块、<code>.dzi</code> 清单和 HTML 查看页，适合浏览超大图的不同缩放级别。需一起保留相关文件与目录；查看页加载浏览组件需要联网。它使用分块输出，不能同时保存单图预览。</td></tr>
         </tbody>
@@ -2757,9 +2757,9 @@ function renderComputeStatusDetails(runtime, state) {
   const deviceId = cpuOnly ? 'cpu' : runtime.device;
   const device = (serviceInfo?.devices || []).find(item => item.id === deviceId);
   if (deviceId) html += '<p>设备 · ' + escapeHtml(device?.name || deviceId) + (device && device.id !== 'cpu' ? ' <span class="hint">(' + escapeHtml(device.id) + ')</span>' : '') + '</p>';
-  const mode = runtime.scoreMode === 'fast' ? (runtime.kernelVersion?.includes(':fp32-v') ? '快速 · FP32 评分' : '快速 · 历史实现') :
-    runtime.scoreMode === 'compatible' ? (scoring === 'cpu' ? '兼容 · CPU FP64 评分' : '兼容') : runtime.scoreMode;
-  if (mode && scoring && scoring !== 'none') html += '<p>评分模式 · ' + escapeHtml(mode) + '</p>';
+  const mode = runtime.scoreMode === 'fast' ? (runtime.kernelVersion?.includes(':fp32-v') ? 'FP32' : '历史实现（fast）') :
+    runtime.scoreMode === 'compatible' ? 'FP64' : runtime.scoreMode;
+  if (mode && scoring && scoring !== 'none') html += '<p>评分精度 · ' + escapeHtml(mode) + '</p>';
   if (!backends.length && !deviceId) html += '<p class="hint">正在确认执行设备与后端…</p>';
   if (runtime.fallbackReason) html += '<p class="hint">CPU 回退 · ' + escapeHtml(runtime.fallbackReason) + '</p>';
   if (metrics.smartCropCudaFallbacks !== undefined) {
