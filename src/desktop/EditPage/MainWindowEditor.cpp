@@ -231,8 +231,10 @@ void MainWindow::setupEditor()
     }
     ui->seedEdit->setValidator(new QRegularExpressionValidator(QRegularExpression("[0-9]{0,10}"), ui->seedEdit));
     ui->adaptiveWeights->setToolTip(tr("平滑、边缘和纹理图块自动调整权重，普通图块沿用下方权重。"));
-    ui->scoreMode->setItemData(0, QStringLiteral("fast"));
-    ui->scoreMode->setItemData(1, QStringLiteral("compatible"));
+    for (int i = 0; i < ui->scoreMode->count(); ++i)
+    {
+        ui->scoreMode->setItemData(i, ui->scoreMode->itemText(i));
+    }
 
     connectRatio(ui->targetWidth, ui->targetHeight, ui->targetLock);
     connectRatio(ui->matchWidth, ui->matchHeight, ui->matchLock);

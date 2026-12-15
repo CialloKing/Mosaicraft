@@ -97,6 +97,14 @@ int DesktopSmokeWindow::workspace()
     }
 
     documents[activeDocument].libraryRoot = library;
+    ui->scoreMode->setCurrentText(QStringLiteral("FP64"));
+    if (!require(captureOptions()["scoreMode"] == "FP64" &&
+                 buildMosaicRequest(documents[activeDocument], {}, true).config.scoreMode == mosaicraft::ScoreMode::Compatible,
+                 "FP64 selection reaches saved options and preview scoring"))
+    {
+        return 1;
+    }
+    ui->scoreMode->setCurrentText(QStringLiteral("FP32"));
     const auto showsGrid = [this](const QString &grid)
     {
         const auto text = ui->gridSummary->text();

@@ -741,7 +741,13 @@ void MainWindow::applyOptions(const QJsonObject &options)
         else if (const auto decimal = qobject_cast<QDoubleSpinBox *>(field)) decimal->setValue(value.toDouble(fallback.toDouble()));
         else if (const auto combo = qobject_cast<QComboBox *>(field))
         {
-            const int index = combo->findData(value.toString(fallback.toString()));
+            auto choice = value.toString(fallback.toString());
+            // Keep saved projects on FP64 instead of falling back to the first item.
+            if (combo == ui->scoreMode && choice == QStringLiteral("compatible"))
+            {
+                choice = QStringLiteral("FP64");
+            }
+            const int index = combo->findData(choice);
             combo->setCurrentIndex(qMax(0, index));
         }
         else if (const auto button = qobject_cast<QAbstractButton *>(field)) button->setChecked(value.toBool(fallback.toBool()));
