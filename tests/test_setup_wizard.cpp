@@ -174,7 +174,8 @@ void exercise(const QString &captures)
     auto next = wizard->findChild<QPushButton *>("primary");
     auto back = wizard->findChild<QPushButton *>("back");
     auto cancel = wizard->findChild<QPushButton *>("cancel");
-    check(stack && next && back && wizard->windowTitle().contains(QStringLiteral("安装向导")), "Language or navigation missing.");
+    auto quick = wizard->findChild<QPushButton *>("quickInstall");
+    check(stack && next && back && cancel && quick && wizard->windowTitle().contains(QStringLiteral("安装向导")), "Language or navigation missing.");
     auto page = [&](int number, const char *file) {
         QApplication::processEvents();
         if (stack->currentIndex() != number)
@@ -197,9 +198,18 @@ void exercise(const QString &captures)
               "Welcome background does not follow the reference shading.");
     }
     checkBorder(*wizard, *cancel);
+    check(next->text().contains("(&N)") && next->shortcut() == QKeySequence("Alt+N") &&
+          cancel->text().contains("(&X)") && cancel->shortcut() == QKeySequence("Alt+X") &&
+          quick->text().contains("(&Q)") && quick->shortcut() == QKeySequence("Alt+Q"),
+          "Welcome page buttons are missing access keys.");
+    const QSize welcomeNextSize = next->size();
+    const int welcomeCancelHeight = cancel->height();
     next->click();
     page(1, "components");
     checkBorder(*wizard, *back);
+    check(next->size() == welcomeNextSize && cancel->height() == welcomeCancelHeight &&
+          back->height() == welcomeCancelHeight,
+          "Welcome page button size does not match subsequent pages.");
     auto menu = wizard->findChild<QCheckBox *>("startMenuShortcut");
     auto desktop = wizard->findChild<QCheckBox *>("desktopShortcut");
     auto web = wizard->findChild<QCheckBox *>("installWebUi");
@@ -318,6 +328,12 @@ void exercise(const QString &captures)
     wizard.reset();
     auto english = makeSetupWizard({"en-GB", "zh-CN"});
     check(english->windowTitle() == "Mosaicraft Desktop Setup", "English display language not selected.");
+    auto enNext = english->findChild<QPushButton *>("primary");
+    auto enCancel = english->findChild<QPushButton *>("cancel");
+    auto enQuick = english->findChild<QPushButton *>("quickInstall");
+    check(enNext && enCancel && enQuick && enNext->shortcut() == QKeySequence("Alt+N") &&
+          enCancel->shortcut() == QKeySequence("Alt+X") && enQuick->shortcut() == QKeySequence("Alt+Q"),
+          "English welcome page buttons are missing access keys.");
     QTemporaryDir media;
     check(media.isValid(), "Could not create test installer metadata.");
     writeBytes(media.filePath("engine.exe"), "test");

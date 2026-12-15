@@ -139,6 +139,7 @@ public:
         footerDivider = makeSetupDivider();
         footerLayout->addWidget(footerDivider);
         nav = new QHBoxLayout;
+        nav->setSpacing(12);
         footerLayout->addLayout(nav);
         nav->addStretch();
         back = makeSetupButton(t("上一步(&B)", "&Back"));
@@ -149,7 +150,7 @@ public:
         next->setObjectName("primary");
         cancel = makeSetupButton();
         cancel->setObjectName("cancel");
-        for (auto b : {back, quick, next, cancel}) { b->setAutoDefault(false); nav->addWidget(b); }
+        for (auto b : {back, quick, next, cancel}) { b->setAutoDefault(false); b->setMinimumWidth(86); nav->addWidget(b); }
         next->setDefault(true);
         right->addWidget(footer);
         for (const auto &copy : copies) {
@@ -263,7 +264,6 @@ private:
 
     QString t(const char *chinese, const char *english) const { return QString::fromUtf8(zh ? chinese : english); }
     QString nextCaption(Step s) const {
-        if (s == Welcome) return t("下一步", "&Next");
         if (s == Ready) {
             return QFileInfo::exists(plan.directory + "/components.xml") ? t("覆盖安装(&I)", "Re&install")
                                                                        : t("安装(&I)", "&Install");
@@ -539,12 +539,6 @@ private:
         footer->setStyleSheet(home ? QStringLiteral("QFrame#pageFooter{background:white}") : QString());
         footerDivider->setVisible(!home);
         nav->setContentsMargins(home ? 0 : 20, home ? 0 : 10, home ? 0 : 20, home ? 0 : 11);
-        nav->setSpacing(home ? 18 : 12);
-        for (auto button : {quick, next, cancel}) {
-            button->setProperty("welcomeButton", home);
-            button->updateGeometry();
-        }
-        for (auto button : {back, next, cancel}) button->setMinimumWidth(home ? 0 : 86);
         pages->setCurrentIndex(s);
         pages->updateGeometry();
         quick->setVisible(s == Welcome && canQuickInstall());
@@ -553,11 +547,7 @@ private:
         back->setEnabled(!installing);
         next->setEnabled(!installing && (s != License || (agree->isChecked() && !licenseBytes.isEmpty())));
         next->setText(nextCaption(s));
-        cancel->setText(home ? t("退出安装", "E&xit setup") : t("取消(&C)", "&Cancel"));
-        if (home && zh) {
-            next->setShortcut(QKeySequence("Alt+N"));
-            cancel->setShortcut(QKeySequence("Alt+X"));
-        }
+        cancel->setText(home ? t("退出安装(&X)", "E&xit setup") : t("取消(&C)", "&Cancel"));
         setNote(permissionNote, {});
         cancel->setEnabled(!installing);
         cancel->setVisible(s != Finished);

@@ -127,10 +127,8 @@ public:
         setAttribute(Qt::WA_Hover);
     }
     QSize sizeHint() const override {
-        const bool home = property("welcomeButton").toBool();
-        const QFont f = home ? artworkFont(11.55, this) : font();
-        const QSize textSize = QFontMetrics(f, this).size(Qt::TextShowMnemonic, text());
-        return {qMax(home ? 86 : 64, textSize.width() + 24), qMax(home ? 22 : 28, textSize.height() + 4)};
+        const QSize textSize = QFontMetrics(font(), this).size(Qt::TextShowMnemonic, text());
+        return {qMax(64, textSize.width() + 24), qMax(28, textSize.height() + 4)};
     }
     QSize minimumSizeHint() const override { return sizeHint(); }
 private:
@@ -164,7 +162,6 @@ private:
             pill(frame.adjusted(2*edge, 2*edge, -2*edge, -2*edge), primary ? Qt::white : ink);
             pill(frame.adjusted(3*edge, 3*edge, -3*edge, -3*edge), fill);
         }
-        if (property("welcomeButton").toBool()) p.setFont(artworkFont(11.55, this));
         p.setPen(!enabled ? QColor("#657373") : primary ? QColor(Qt::white) : QColor("#087c76"));
         const bool mnemonics = style()->styleHint(QStyle::SH_UnderlineShortcut, &option, this);
         p.drawText(rect(), Qt::AlignCenter | (mnemonics ? Qt::TextShowMnemonic : Qt::TextHideMnemonic), text());
