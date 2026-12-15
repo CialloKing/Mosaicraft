@@ -24,7 +24,7 @@ Release 构建下，`nvcc` 向主机编译器传递 MSVC `/O2` 或 Linux `-O3`�
 ## 预检、设备端 Canny 与实卡基准
 
 - **预检与回退**：建库与生成前会校验设备、内核、线程数与共享内存限制。`auto` 失败时记录原因并回退 CPU；显式 `--backend cuda` 失败直接报错；`--backend cpu`、CPU-only 构建与仅归一化不执行 CUDA 预检（完整语义见 [GPU 后端指南](../../user_guide/gpu-backends.md)）。
-- **设备端 Canny 触发条件**：通过预检后，在普通 `fast` 单图生成中满足 `180×320` 图库、`9×16` 匹配格且至少 **14,400 格**时，默认尝试原图上传与设备 Canny（准备失败回退原同设备流水线；设 `MOSAICRAFT_BENCH_CUDA_TARGET=legacy` 可强制主机 Canny）。
+- 通过预检后，使用 FP32 生成普通单图时，如果图库为 `180×320`、匹配格为 `9×16` 且至少有 **14,400 格**，程序默认尝试原图上传与**设备端 Canny**。准备失败时回退到原同设备流水线。设 `MOSAICRAFT_BENCH_CUDA_TARGET=legacy` 可强制主机 Canny。
 - **实卡配对基准与画质门禁**：
   - 吞吐对比：用 `scripts/benchmark_create.py`，令 `--baseline` 与 `--candidate` 指向同一二进制，传入 `--backend cuda --baseline-cuda-target legacy --tiles 900 14400 57600`；另加 `--diagnose` 采样 `deviceCannyTiles`、传输量与 `gpuPeakBufferBytes`（基线与 900 格应为 0，大图候选在预算充足时应覆盖全部格）。
   - 逐种子画质门禁：运行 `scripts/precision_quality_gate.py --require-device-canny --qualify-cuda-template portrait-180x320`（`--baseline-match` 与 `--match` 指向同一匹配程序）。

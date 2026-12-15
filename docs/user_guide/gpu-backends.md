@@ -9,7 +9,7 @@ v1.15.36 的 Windows/Linux 双后端包可选 CPU、CUDA、Vulkan，智能裁剪
 ```sh
 ./mosaicraft devices --json
 ./mosaicraft library build photos -o library --size 180x320 -r --backend auto
-./mosaicraft create target.jpg -l library -o result.png --backend vulkan --device vulkan:0 --score-mode fast
+./mosaicraft create target.jpg -l library -o result.png --backend vulkan --device vulkan:0 --score-mode FP32
 ```
 
 设备标识必须从当前机器的 devices 输出中选择，示例 vulkan:0 不保证是你的目标 GPU。建库、追加和生成均支持 --backend 和 --device，生成另支持 --score-mode。
@@ -40,16 +40,16 @@ v1.15.36 的 Windows/Linux 双后端包可选 CPU、CUDA、Vulkan，智能裁剪
 
 | 模式 | CPU / CUDA | Vulkan / Metal |
 | --- | --- | --- |
-| fast（默认） | CPU、CUDA 以 FP32 计算五特征加权分数 | GPU 返回每候选一个 FP32 加权分数 |
-| compatible（显式选择） | 保留各后端现有特征和评分行为 | GPU 整数统计，CPU 兼容收尾与 FP64 评分 |
+| FP32（默认） | CPU、CUDA 以 FP32 计算五特征加权分数 | GPU 返回每候选一个 FP32 加权分数 |
+| FP64 | CPU、CUDA 以 FP64 评分 | GPU 统计整数特征，CPU 执行 FP64 评分 |
 
-切换 fast 与 compatible 不改变图库格式。使用 1.15.12 前创建的图库时，需要在新目录重建。fast 按格减去共同的使用次数再合成历史分，数值跨度大时使用高精度合成。不同精度可能选出不同素材；邻域和最终选图仍按顺序执行。历史请求缺少精度字段时恢复为 compatible。2026-11-13 的验收只适用于旧评分实现，不能作为新路径的准入凭据。
+切换 FP32 与 FP64 不改变图库格式。使用 1.15.12 前创建的图库时，需要在新目录重建。FP32 按格减去共同的使用次数再合成历史分，数值跨度大时使用高精度合成。不同精度可能选出不同素材，邻域和最终选图仍按顺序执行。Web UI 恢复缺少精度字段的历史请求时选择 FP64。2026-11-13 的验收只适用于旧评分实现，不能作为新路径的准入凭据。
 
 ## 当前验收结论
 
 RTX 4060 Laptop 的 CUDA/Vulkan 与 Radeon 780M 的 Vulkan 有本机记录。包内 `BUILD_INFO.txt` 记录该包的验收设备和状态。Intel、Linux GPU 和 Apple GPU 的实机覆盖见相应验收记录。
 
-任务和预览界面显示实际后端、设备与评分路径，兼容模式的 CPU 评分属于正常执行。 [实现与验收方法](../development/architecture/portable-gpu.md)
+任务和预览界面显示实际后端、设备与评分路径。Vulkan 和 Metal 使用 FP64 时由 CPU 评分。 [实现与验收方法](../development/architecture/portable-gpu.md)
 
 CPU、CUDA、RTX 4060 Laptop 和 Radeon 780M 的对照分别覆盖 900 / 3,600 格，以及 14,400 / 57,600 格和更高候选评分负载。报告保留运行波动及输出差异。 [小任务多轮复测](../archive/test_results/performance/backend-retest-20261118.md) · [重负载复测](../archive/test_results/performance/backend-scale-20261118.md)
 

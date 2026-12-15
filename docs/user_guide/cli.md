@@ -103,7 +103,7 @@ CLI、Qt 和 Web UI 可打开 JPEG XL（含 Level 10）、普通 AVIF 和 AVIF G
 | `--seed N` | 仅 `create`：无符号 32 位种子；未指定时生成并记录。`render` 始终沿用工程种子。 |
 | `--backend auto\|cpu\|cuda\|vulkan\|metal` | 建库和匹配后端；显式 GPU 请求不可用时失败；自动优先级由[发布包](gpu-backends.md#select-backend-and-device)决定。 |
 | `--device auto\|<设备标识>` | 建库、追加和生成使用同一 GPU；运行 `mosaicraft devices --json` 查看实际设备与不可用原因。 |
-| `--score-mode fast\|compatible` | 默认 fast：CPU、CUDA、Vulkan、Metal 以 FP32 计算热路径，历史与邻域在主机合成。`compatible` 显式恢复各后端原有计算路径。 |
+| `--score-mode FP32\|FP64` | 仅用于 `create`，取值区分大小写。默认 `FP32`，可选 `FP64` 双精度评分。不同精度可能选出不同素材。 |
 | `--threads N` | 默认 `0`，按进程可用的逻辑 CPU 数自动分配，考虑系统可检测的亲和性和 CPU 配额。正数指定更低的并发上限。各阶段还会按任务量和内存余量收缩；不是进程的总线程数。 |
 
 ```sh

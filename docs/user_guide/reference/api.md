@@ -15,7 +15,9 @@ Both entries call the same core services for mosaic generation, library building
 `/api/info` 在 `entryPoints` 中暴露相同的入口边界，调用方可据此区分当前入口和支持的可执行入口集合。
 `/api/info` exposes the same entry point boundary in `entryPoints`, so callers can distinguish the current entry from the supported executable entry set.
 
-当前源码 API 为 **1.21**，主版本为 **1**。1.21 新增 `plan.sourceFormat` 和分级预览图块。客户端可根据 `referenceTileSize` 选择按层级请求目标图块，并按响应的 `Content-Type` 解码。1.20 的 `render` 请求不再接受 `seed`。
+当前源码 API 为 **1.22**，主版本为 **1**。生成和预览请求的 `scoreMode` 以及结果的 `runtime.scoreMode` 统一使用 `FP32` 和 `FP64`。调用方须将 `fast` 改为 `FP32`，将 `compatible` 改为 `FP64`。取值区分大小写。
+
+1.21 新增 `plan.sourceFormat` 和分级预览图块。客户端可根据 `referenceTileSize` 选择按层级请求目标图块，并按响应的 `Content-Type` 解码。1.20 的 `render` 请求不再接受 `seed`。
 
 1.19 新增 AVIF 分块策略和去重配置，并报告实际策略及去重统计。1.18 新增 AVIF Grid 输出和编码参数，支持分块规划、编码进度和运行中取消。
 
@@ -25,13 +27,15 @@ API **1.15** accepts `cropMode`, `cropDevice`, `cudaSessions` and `cudaRetune` o
 
 从 **1.6** 起，生成、规划、覆盖分析和预览请求用统一的 `targetSize`（例如 `"50%"` 或 `"1200xauto"`）；旧 `upscale` 字段即使是 `1` 也会被拒绝。`outW` / `outH` 仍可单独使用，不能与 `targetSize` 同传。单独使用旧 `upscale: 2` 的请求可改为 `targetSize: "200%"` 以得到相同工作尺寸，但不保证缩放后的像素或选图一致。
 
-API **1.6** keeps major version **1** but removes `upscale` from mosaic requests. Use `targetSize` with the same syntax as `--target-size`, or keep `outW` / `outH` without `targetSize`. The `/api/*` paths and library schema version are unchanged. New requests that omit `scoreMode` use `fast`; saved legacy requests missing that field are restored as `compatible`.
+API **1.6** keeps major version **1** but removes `upscale` from mosaic requests. Use `targetSize` with the same syntax as `--target-size`, or keep `outW` / `outH` without `targetSize`. The `/api/*` paths and library schema version are unchanged.
+
+API **1.22** accepts only `FP32` and `FP64` for `scoreMode`. Replace `fast` with `FP32` and `compatible` with `FP64`. New requests default to `FP32`. The Web UI restores saved requests missing this field as `FP64`.
 
 `GET /api/info` 的 `info.devices` 返回可用设备：每项包含 `id`、`backend`、`name`、`available`、`integrated`、`validated`、`reason`、`maxBufferBytes`。`available` 仅表示运行时发现能力，不能代替性能或包的硬件验收。发布包的实机验收状态见 `BUILD_INFO.txt`。
 
 建库、追加和生成请求的 `backend` 支持 `auto|cpu|cuda|vulkan|metal`，`device` 缺省 `auto`，也可使用设备发现返回的标识（例如 `vulkan:1`）。后端、设备与 `useGpu` 冲突会拒绝请求。显式 GPU 请求不切换到其他 GPU 后端。
 
-生成和预览增加 `scoreMode=fast|compatible`，新请求缺省 `fast`。显式 `compatible` 保留各后端原有计算行为；Vulkan/Metal 的兼容评分在 CPU FP64 执行。快速模式在所选计算后端计算 FP32 加权基础分，再由 CPU 顺序执行历史和邻域规则。当前 Windows/Linux 双后端包的 `auto` 优先 CUDA，并在准备阶段不可用时回退 CPU。[设备选择](../gpu-backends.md#select-backend-and-device)
+生成和预览的 `scoreMode` 默认为 `FP32`，由所选计算后端计算加权基础分，再由 CPU 顺序执行历史和邻域规则。选择 `FP64` 时，Vulkan 和 Metal 使用 CPU 评分。当前 Windows/Linux 双后端包的 `auto` 优先 CUDA，并在准备阶段不可用时回退 CPU。[设备选择](../gpu-backends.md#select-backend-and-device)
 
 运行结果 `runtime` 新增实际 `device`、`scoreMode`、`kernelVersion`。`gpuComputeWaitMs` 是主机提交、执行及等待的合计，不能当作纯内核事件时间；其他便携 GPU 指标包括分配、上传、下载、库常驻及峰值缓冲。`gpuSharedMemoryBytes` 是共享 GPU 缓冲的同一份分配，不应再次加到 CPU RSS 作为物理内存总量。NVML 指标只适用于实际 CUDA 设备，其他不可取得值继续使用不可用语义。
 
@@ -164,7 +168,7 @@ The API requires a local Host with the current port. Browser Origin must match t
 | `seed` | `0..4294967295`，省略时生成并记录种子 |
 | `backend` | 建库和匹配 `auto\|cpu\|cuda\|vulkan\|metal`，显式 GPU 不切换到其他 GPU 后端 |
 | `device` | 缺省 auto；使用设备发现返回的标识；两个 GPU 阶段不跨显卡 |
-| `scoreMode` | 生成和预览 fast（新请求默认）或 compatible |
+| `scoreMode` | 生成和预览使用 `FP32`（默认）或 `FP64` |
 
 
 基础图透明叠加通过 `overlayStrength` 开启，例如 `0.2` 表示 80% 素材与 20% 基础图混合，无需额外开关。同步 `/api/mosaic` 和异步 `/api/jobs/mosaic` 均支持。使用经过单次缩放和镜像补边后的目标工作图，按全图坐标逐块双线性采样；强度 `0` 跳过叠加，`1` 在成功加载的小块中完全显示该参考图。不会改变选图和图库；缺失素材仍计为失败并沿用原背景。分析分数仍衡量选图质量，不代表最终合成画面的相似度。

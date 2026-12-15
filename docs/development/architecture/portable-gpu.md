@@ -2,14 +2,14 @@
 
 ## 执行方式
 
-| 后端 | compatible（显式） | fast（当前默认） | 自动选择 |
+| 后端 | FP64（显式） | FP32（当前默认） | 自动选择 |
 |---|---|---|---|
 | CPU | 原 FP64 评分 | FP32 评分，按运行时能力分派 SIMD 或标量归约 | 兜底 |
 | CUDA | 模板/通用 FP64 评分 | FP32 五特征评分与紧凑分数输出 | 双后端包优先 |
 | Vulkan | GPU 整数统计 + CPU 收尾/FP64 评分 | GPU 整数统计与 FP32 加权评分 | 显式选择 |
 | Metal | 与 Vulkan 相同数据契约 | MSL FP32 加权评分 | 显式选择 |
 
-`mosaicraft devices --json` 或 `/api/info.devices` 返回实际设备、能力与不可用原因。建库、追加和生成使用 `--backend`、`--device`；生成和预览使用 `--score-mode`。后端与设备冲突会被拒绝。GPU 提取与评分使用同一选定设备，兼容模式的 CPU 评分是正常计划。
+`mosaicraft devices --json` 或 `/api/info.devices` 返回实际设备、能力与不可用原因。建库、追加和生成使用 `--backend`、`--device`。生成使用 `--score-mode FP32` 或 `--score-mode FP64`，预览请求使用对应的 `scoreMode`。后端与设备冲突会被拒绝。GPU 提取与评分使用同一选定设备，Vulkan 和 Metal 的 FP64 评分由 CPU 执行。
 
 设备 ID 以本机枚举为准。独立 Vulkan 构建可用 `MOSAICRAFT_VULKAN_AUTO` 启用 Vulkan 优先策略。 [GPU 使用指南](../../user_guide/gpu-backends.md)
 
