@@ -38,6 +38,9 @@ async function checkMosaicForm(page, server, target) {
     set('m-target-size', '50%');
     const implicit = readFormPayload('mosaic');
     const command = commandFromPayload('mosaic', implicit);
+    set('m-score-mode', 'FP64');
+    const precise = commandFromPayload('mosaic', readFormPayload('mosaic'));
+    set('m-score-mode', 'FP32');
     const cmd = commandFromPayload('mosaic', implicit, 'cmd');
     restoreTargetSize(undefined, 123, 0, 2);
     const rejectedLegacy = !document.getElementById('m-target-size-migration').hidden && !val('m-target-size');
@@ -62,10 +65,12 @@ async function checkMosaicForm(page, server, target) {
     saved.fields['m-colorstr'] = '0.04';
     saved.fields['r-jitter'] = '0.04';
     localStorage.setItem(key, JSON.stringify(saved));
-    return {implicit, command, cmd, explicit, rejected, html, reenabled, rejectedLegacy};
+    return {implicit, command, precise, cmd, explicit, rejected, html, reenabled, rejectedLegacy};
   });
   assert.deepEqual([state.implicit.tileW, state.implicit.tileH], [9, 20]);
   assert.match(state.command, /--match-tile\s+9x20/);
+  assert.match(state.command, /--score-mode\s+FP32\b/);
+  assert.match(state.precise, /--score-mode\s+FP64\b/);
   assert.equal(state.implicit.targetSize, '50%');
   assert.match(state.cmd, /--target-size "50%"/);
   assert.doesNotMatch(state.command, /--target-upscale|--brightness-jitter/);
