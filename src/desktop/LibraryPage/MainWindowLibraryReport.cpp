@@ -19,6 +19,8 @@
 
 namespace
 {
+constexpr int lightnessBands = mosaicraft::ColorDistribution::lightnessBands;
+
 enum CoverageCellRoles
 {
     RoleCount = Qt::UserRole,
@@ -39,11 +41,15 @@ public:
         painter->drawLine(option.rect.bottomLeft(), option.rect.bottomRight());
 
         const QRectF pill = QRectF(option.rect).adjusted(2.0, 2.5, -2.0, -3.5);
+        const bool dark = index.column() < lightnessBands / 2;
+        const QColor ink = dark ? QColor(Qt::white) : QColor(QStringLiteral("#181818"));
         // Only the outline marks sparse coverage so even empty cells retain the hue.
         painter->setPen(Qt::NoPen);
         if (index.data(RoleSparseOrEmpty).toBool())
         {
-            QPen dashPen(QColor(QStringLiteral("#464646")), 1.0, Qt::DashLine);
+            QColor outline = ink;
+            outline.setAlpha(160);
+            QPen dashPen(outline, 1.0, Qt::DashLine);
             dashPen.setDashPattern({3.0, 2.5});
             painter->setPen(dashPen);
         }
@@ -53,7 +59,7 @@ public:
         QFont f = option.font;
         f.setPointSizeF(qMax(8.5, f.pointSizeF() - 0.5));
         painter->setFont(f);
-        painter->setPen(QColor(QStringLiteral("#181818")));
+        painter->setPen(ink);
         painter->drawText(pill, Qt::AlignCenter, index.data(Qt::DisplayRole).toString());
         painter->restore();
     }
@@ -153,7 +159,8 @@ void MainWindow::renderLibraryReport(const LibraryEntry &, const QJsonObject &st
     const auto grayLightness = colors["grayLightness"].toArray();
     const auto hueChroma = colors["hueChroma"].toArray();
     const auto total = colors["total"].toInteger();
-    const bool valid = hue.size() == 24 && hueLightness.size() == 24 * 8 && grayLightness.size() == 8;
+    const bool valid = hue.size() == 24 && hueLightness.size() == 24 * lightnessBands &&
+                       grayLightness.size() == lightnessBands;
 
     libraryUi->reportTotalLabel->setText(tr("%L1 张").arg(stats["total"].toInteger()));
 
@@ -188,7 +195,6 @@ void MainWindow::renderLibraryReport(const LibraryEntry &, const QJsonObject &st
         for (int row = 0; row < int(kLibraryHueGroups.size()); ++row)
         {
             const auto &group = kLibraryHueGroups[row];
-            const QColor color(QLatin1String(group.color));
             const auto name = groupNames[row];
             reportCoverage->insertRow(row);
             auto *vh = new QTableWidgetItem(name);
@@ -209,17 +215,17 @@ void MainWindow::renderLibraryReport(const LibraryEntry &, const QJsonObject &st
             }
             groupCounts[row] = population;
 
-            for (int band = 0; band < 8; ++band)
+            for (int band = 0; band < lightnessBands; ++band)
             {
                 qint64 count = group.bins ? 0 : at(grayLightness, band);
                 for (int bin = 0; bin < group.bins; ++bin)
                 {
-                    count += at(hueLightness, ((group.first + bin) % 24) * 8 + band);
+                    count += at(hueLightness, ((group.first + bin) % 24) * lightnessBands + band);
                 }
                 const bool sparse = 1000.0 * count < total;
                 auto *cell = valueCell(locale.toString(count));
                 cell->setData(RoleCount, count);
-                cell->setBackground(color);
+                cell->setBackground(group.coverageColor(band));
                 cell->setData(RoleSparseOrEmpty, sparse);
                 if (count > 0)
                 {

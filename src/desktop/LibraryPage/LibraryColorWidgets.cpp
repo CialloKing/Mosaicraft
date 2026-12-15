@@ -7,6 +7,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QToolTip>
+#include <QtMath>
 
 #include <algorithm>
 #include <cmath>
@@ -14,7 +15,7 @@
 namespace
 {
 // Convert CIELAB (L* in [0,100], a*, b* in [-128,127]) to sRGB if in gamut.
-bool labToSrgb(double L, double a, double b, QRgb &out)
+bool labToSrgb(double L, double a, double b, QRgb &out, double tolerance = 0.002)
 {
     const double fy = (L + 16.0) / 116.0;
     const double fx = a / 500.0 + fy;
@@ -29,7 +30,7 @@ bool labToSrgb(double L, double a, double b, QRgb &out)
     const double rLin = 3.2406 * X - 1.5372 * Y - 0.4986 * Z;
     const double gLin = -0.9689 * X + 1.8758 * Y + 0.0415 * Z;
     const double bLin = 0.0557 * X - 0.2040 * Y + 1.0570 * Z;
-    if (rLin < -0.002 || rLin > 1.002 || gLin < -0.002 || gLin > 1.002 || bLin < -0.002 || bLin > 1.002)
+    if (std::min({rLin, gLin, bLin}) < -tolerance || std::max({rLin, gLin, bLin}) > 1.0 + tolerance)
     {
         return false;
     }
@@ -43,6 +44,27 @@ bool labToSrgb(double L, double a, double b, QRgb &out)
     return true;
 }
 } // namespace
+
+QColor LibraryHueGroup::coverageColor(int band) const
+{
+    using mosaicraft::ColorDistribution;
+    const double lightness = (band + 0.5) * 100.0 / ColorDistribution::lightnessBands;
+    const double angle = qDegreesToRadians((first + bins * 0.5) * 360.0 / ColorDistribution::hueBands);
+    const double a = std::cos(angle);
+    const double b = std::sin(angle);
+
+    // Start at the web report's C* and reduce only chroma to keep the cell's L* and hue in sRGB.
+    for (int chroma = bins ? 36 : 0; chroma >= 0; --chroma)
+    {
+        QRgb rgb;
+        // Even slight clipping near black would shift the darkest band's L*.
+        if (labToSrgb(lightness, chroma * a, chroma * b, rgb, 0.0))
+        {
+            return QColor(rgb);
+        }
+    }
+    return QColor();
+}
 
 HueRibbonWidget::HueRibbonWidget(QWidget *parent)
     : QWidget(parent)

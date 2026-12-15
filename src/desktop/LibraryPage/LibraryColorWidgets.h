@@ -14,6 +14,8 @@ struct LibraryHueGroup
     const char *color;
     int first;
     int bins;
+
+    QColor coverageColor(int band) const;
 };
 
 constexpr std::array<LibraryHueGroup, 13> kLibraryHueGroups{{

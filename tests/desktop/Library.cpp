@@ -350,14 +350,18 @@ int DesktopSmokeWindow::library()
     qint64 covered = 0;
     for (int row = 0; row < libraryUi->reportCoverage->rowCount(); ++row)
     {
-        const QColor hue(QLatin1String(kLibraryHueGroups.at(row).color));
+        int previousGray = -1;
         for (int column = 0; column < libraryUi->reportCoverage->columnCount(); ++column)
         {
             const auto *cell = libraryUi->reportCoverage->item(row, column);
-            if (!require(cell && cell->background().color() == hue, "coverage cells retain the original hue even when empty"))
+            const QColor fill = cell ? cell->background().color() : QColor();
+            if (!require(fill.isValid() && fill.alpha() == 255 && qGray(fill.rgb()) > previousGray &&
+                         fill == kLibraryHueGroups.at(row).coverageColor(column),
+                         "coverage colors follow each lightness band even when empty"))
             {
                 return 1;
             }
+            previousGray = qGray(fill.rgb());
             covered += cell->data(Qt::UserRole).toLongLong();
         }
     }
