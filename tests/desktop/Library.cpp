@@ -2,6 +2,7 @@
 #include "core/Database.h"
 #include "Dialogs.h"
 #include "LibraryLocation.h"
+#include "LibraryPage/LibraryColorWidgets.h"
 #include "LibraryPage/LibraryDialog.h"
 #include "ui_MainWindow.h"
 #include "ui_LibraryWindow.h"
@@ -349,9 +350,15 @@ int DesktopSmokeWindow::library()
     qint64 covered = 0;
     for (int row = 0; row < libraryUi->reportCoverage->rowCount(); ++row)
     {
+        const QColor hue(QLatin1String(kLibraryHueGroups.at(row).color));
         for (int column = 0; column < libraryUi->reportCoverage->columnCount(); ++column)
         {
-            covered += libraryUi->reportCoverage->item(row, column)->data(Qt::UserRole).toLongLong();
+            const auto *cell = libraryUi->reportCoverage->item(row, column);
+            if (!require(cell && cell->background().color() == hue, "coverage cells retain the original hue even when empty"))
+            {
+                return 1;
+            }
+            covered += cell->data(Qt::UserRole).toLongLong();
         }
     }
     if (!require(covered == 3 && capture("12-library-report", libraryWindow), "coverage matrix counts every library record"))

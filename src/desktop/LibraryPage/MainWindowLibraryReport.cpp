@@ -22,8 +22,7 @@ namespace
 enum CoverageCellRoles
 {
     RoleCount = Qt::UserRole,
-    RoleFillColor = Qt::UserRole + 1,
-    RoleSparseOrEmpty = Qt::UserRole + 2
+    RoleSparseOrEmpty = Qt::UserRole + 1
 };
 
 class CoverageMatrixDelegate final : public QStyledItemDelegate
@@ -40,32 +39,21 @@ public:
         painter->drawLine(option.rect.bottomLeft(), option.rect.bottomRight());
 
         const QRectF pill = QRectF(option.rect).adjusted(2.0, 2.5, -2.0, -3.5);
-        const QVariant fillVar = index.data(RoleFillColor);
-        if (fillVar.isValid())
-        {
-            const QColor fill = fillVar.value<QColor>();
-            if (fill.isValid() && fill.alpha() > 0)
-            {
-                painter->setPen(Qt::NoPen);
-                painter->setBrush(fill);
-                painter->drawRoundedRect(pill, 4.0, 4.0);
-            }
-        }
-
-        const bool sparse = index.data(RoleSparseOrEmpty).toBool();
-        if (sparse)
+        // Only the outline marks sparse coverage so even empty cells retain the hue.
+        painter->setPen(Qt::NoPen);
+        if (index.data(RoleSparseOrEmpty).toBool())
         {
             QPen dashPen(QColor(QStringLiteral("#464646")), 1.0, Qt::DashLine);
             dashPen.setDashPattern({3.0, 2.5});
             painter->setPen(dashPen);
-            painter->setBrush(Qt::NoBrush);
-            painter->drawRoundedRect(pill, 4.0, 4.0);
         }
+        painter->setBrush(index.data(Qt::BackgroundRole).value<QBrush>());
+        painter->drawRoundedRect(pill, 4.0, 4.0);
 
         QFont f = option.font;
         f.setPointSizeF(qMax(8.5, f.pointSizeF() - 0.5));
         painter->setFont(f);
-        painter->setPen(sparse ? QColor(QStringLiteral("#9a9a9a")) : QColor(QStringLiteral("#efefef")));
+        painter->setPen(QColor(QStringLiteral("#181818")));
         painter->drawText(pill, Qt::AlignCenter, index.data(Qt::DisplayRole).toString());
         painter->restore();
     }
@@ -197,10 +185,10 @@ void MainWindow::renderLibraryReport(const LibraryEntry &, const QJsonObject &st
     if (valid && total > 0)
     {
         const auto at = [](const QJsonArray &array, int index) { return array.at(index).toInteger(); };
-        qint64 peak = 1;
         for (int row = 0; row < int(kLibraryHueGroups.size()); ++row)
         {
             const auto &group = kLibraryHueGroups[row];
+            const QColor color(QLatin1String(group.color));
             const auto name = groupNames[row];
             reportCoverage->insertRow(row);
             auto *vh = new QTableWidgetItem(name);
@@ -228,47 +216,26 @@ void MainWindow::renderLibraryReport(const LibraryEntry &, const QJsonObject &st
                 {
                     count += at(hueLightness, ((group.first + bin) % 24) * 8 + band);
                 }
-                if (count > 0)
-                {
-                    ++coveredCells;
-                    if (1000.0 * count < total)
-                    {
-                        ++rareCells;
-                    }
-                }
-                else
-                {
-                    ++emptyCells;
-                }
-                peak = std::max(peak, count);
+                const bool sparse = 1000.0 * count < total;
                 auto *cell = valueCell(locale.toString(count));
                 cell->setData(RoleCount, count);
-                reportCoverage->setItem(row, band, cell);
-            }
-        }
-        for (int row = 0; row < reportCoverage->rowCount(); ++row)
-        {
-            const QColor color(QLatin1String(kLibraryHueGroups[row].color));
-            for (int column = 0; column < 8; ++column)
-            {
-                auto *cell = reportCoverage->item(row, column);
-                const auto count = cell->data(RoleCount).toLongLong();
-                const bool sparse = count == 0 || 1000.0 * count < total;
+                cell->setBackground(color);
                 cell->setData(RoleSparseOrEmpty, sparse);
                 if (count > 0)
                 {
-                    QColor fill = color;
-                    fill.setAlphaF(std::min(0.76, 0.18 + 0.58 * double(count) / peak));
-                    cell->setData(RoleFillColor, fill);
-                    if (1000.0 * count < total)
+                    ++coveredCells;
+                    if (sparse)
                     {
+                        ++rareCells;
                         cell->setToolTip(tr("覆盖不足 0.1%"));
                     }
                 }
                 else
                 {
+                    ++emptyCells;
                     cell->setToolTip(tr("无素材覆盖"));
                 }
+                reportCoverage->setItem(row, band, cell);
             }
         }
         const int hdrH = std::max(26, reportCoverage->horizontalHeader()->sizeHint().height());
