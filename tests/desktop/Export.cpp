@@ -427,6 +427,14 @@ int DesktopSmokeWindow::exportProject()
         qWarning().noquote() << logOutput->toPlainText();
         return 1;
     }
+    ui->packHtmlZip->setChecked(true);
+    ui->zipCompressionLevel->setCurrentIndex(6);
+    if (!require(waitForWork([&] { exportDocument(); }) && QFileInfo(portableExport + ".zip").isFile(),
+                 "export edited selection as a compressed ZIP next to the HTML directory"))
+    {
+        qWarning().noquote() << logOutput->toPlainText();
+        return 1;
+    }
     const auto openPortable = [&](const QString &path)
     {
         bool previewStarted = false;
@@ -487,6 +495,15 @@ int DesktopSmokeWindow::exportProject()
                  !buildProjectRequest(documents[activeDocument], portableExport, true).config.seed,
                  "portable seed is read-only and never submitted as a render override"))
     {
+        return 1;
+    }
+    ui->outputMode->setCurrentIndex(ui->outputMode->findData("html"));
+    ui->packHtmlZip->setChecked(true);
+    ui->outputPath->setText(root.filePath("repacked"));
+    if (!require(htmlZipLevel() == 0 && waitForWork([&] { exportDocument(); }) &&
+                 QFileInfo(root.filePath("repacked.zip")).isFile(), "re-export a portable project as a stored ZIP"))
+    {
+        qWarning().noquote() << logOutput->toPlainText();
         return 1;
     }
     ui->tileWidth->setValue(260);

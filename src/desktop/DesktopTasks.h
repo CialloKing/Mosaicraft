@@ -92,6 +92,6 @@ private:
     std::thread m_worker;
 };
 
-mosaicraft::ServiceResult runDesktopHtmlArchive(const std::string &destination, bool overwrite,
+mosaicraft::ServiceResult runDesktopHtmlArchive(const std::string &destination, bool overwrite, int compressionLevel,
     const std::vector<std::string> &inputs, mosaicraft::RuntimeContext &runtime,
     const std::function<mosaicraft::ServiceResult(const std::string &)> &render);

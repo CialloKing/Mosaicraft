@@ -251,11 +251,20 @@ int DesktopSmokeWindow::workspace()
     }
     ui->outputMode->setCurrentIndex(ui->outputMode->findData("html"));
     const auto html = buildMosaicRequest(documents[activeDocument], root.filePath("html"));
-    if (!require(ui->encodingCard->isHidden() && !html.config.formatExplicit && !html.config.generatePreview,
+    if (!require(ui->encodingCard->isHidden() && !html.config.formatExplicit && !html.config.generatePreview &&
+                 ui->packHtmlZip->isVisible() && ui->zipCompressionLevel->isHidden() && !htmlZipLevel(),
                  "HTML option filtering"))
     {
         return 1;
     }
+    ui->packHtmlZip->setChecked(true);
+    if (!require(ui->zipCompressionLevel->isVisible() && ui->zipCompressionLevel->count() == 10 &&
+                 htmlZipLevel() == 0 && suggestedOutput().endsWith(".zip") && capture("02-export-zip", this),
+                 "HTML ZIP defaults to store only"))
+    {
+        return 1;
+    }
+    ui->packHtmlZip->setChecked(false);
 
     const QList<QAction *> settingActions{ui->actionGeneralSettings, ui->actionPerformance, ui->actionLanguage,
                                           ui->actionDeveloperOptions};

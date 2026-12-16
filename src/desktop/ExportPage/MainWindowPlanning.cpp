@@ -10,6 +10,7 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFormLayout>
 #include <QLabel>
 #include <QLocale>
 #include <QPlainTextEdit>
@@ -58,7 +59,7 @@ void MainWindow::showOutputPlan()
     }
     const auto request = buildMosaicRequest(document, outputDestination());
     const bool sample = previewCurrent() && request.config.outputMode != mosaicraft::OutputMode::Html;
-    const bool zip = ui->outputMode->currentData().toString() == "html-zip";
+    const bool zip = htmlZipLevel().has_value();
     runToolTask(false, tr("正在计算输出规划…"), [this, request, sample, zip](auto &session, auto &runtime)
     {
         MosaicPlan plan;
@@ -224,6 +225,11 @@ void MainWindow::managePortableProject()
     layout->addWidget(source);
     auto *deep = new QCheckBox(tr("解码并检查资源像素"), &dialog);
     layout->addWidget(deep);
+    auto *zipOptions = new QFormLayout;
+    auto *compression = new QComboBox(&dialog);
+    setupZipCompression(compression);
+    zipOptions->addRow(tr("ZIP 压缩等级"), compression);
+    layout->addLayout(zipOptions);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
     auto *info = buttons->addButton(tr("工程信息"), QDialogButtonBox::ActionRole);
     auto *check = buttons->addButton(tr("完整性检查"), QDialogButtonBox::ActionRole);
@@ -272,6 +278,7 @@ void MainWindow::managePortableProject()
         request.projectPath = path.toStdString();
         request.outputPath = destination.toStdString();
         request.deep = deep->isChecked();
+        request.zipCompressionLevel = compression->currentData().toInt();
         dialog.accept();
         runToolTask(false, tr("正在打包工程…"), [request](auto &, auto &runtime)
         {

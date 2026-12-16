@@ -926,6 +926,38 @@
         <translation>Portable HTML Project</translation>
     </message>
     <message>
+        <source>打包为 ZIP</source>
+        <translation>Pack as ZIP</translation>
+    </message>
+    <message>
+        <source>ZIP 压缩等级</source>
+        <translation>ZIP compression</translation>
+    </message>
+    <message>
+        <source>仅归档（不压缩）</source>
+        <translation>Store only (no compression)</translation>
+    </message>
+    <message>
+        <source>1（最快）</source>
+        <translation>1 (fastest)</translation>
+    </message>
+    <message>
+        <source>6（均衡）</source>
+        <translation>6 (balanced)</translation>
+    </message>
+    <message>
+        <source>9（最高压缩率）</source>
+        <translation>9 (best compression)</translation>
+    </message>
+    <message>
+        <source>保存 ZIP 工程</source>
+        <translation>Save Project as ZIP</translation>
+    </message>
+    <message>
+        <source>ZIP 工程 (*.zip)</source>
+        <translation>ZIP Project (*.zip)</translation>
+    </message>
+    <message>
         <source>可缩放大图（Deep Zoom）</source>
         <translation>Zoomable Image (Deep Zoom)</translation>
     </message>

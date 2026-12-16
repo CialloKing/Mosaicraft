@@ -457,7 +457,7 @@ void MainWindow::runJob(Job type, const QString &destination)
     const auto &document = documents[activeDocument];
     DesktopTasks::Work work;
     DesktopTaskRecord record;
-    const bool zip = type == Job::Export && ui->outputMode->currentData().toString() == "html-zip";
+    const auto zip = type == Job::Export ? htmlZipLevel() : std::nullopt;
     if (document.manifest.isEmpty())
     {
         auto request = buildMosaicRequest(document, destination);
@@ -468,7 +468,7 @@ void MainWindow::runJob(Job type, const QString &destination)
             runtime.requestOutputPreview();
             if (zip)
             {
-                return runDesktopHtmlArchive(request.outputPath, request.overwrite,
+                return runDesktopHtmlArchive(request.outputPath, request.overwrite, *zip,
                     {request.inputPath, QFileInfo(QString::fromStdString(request.dbPath)).absolutePath().toStdString()},
                     runtime, [&](const std::string &html)
                 {
@@ -502,7 +502,7 @@ void MainWindow::runJob(Job type, const QString &destination)
             runtime.requestOutputPreview();
             if (zip)
             {
-                return runDesktopHtmlArchive(request.outputPath, request.overwrite,
+                return runDesktopHtmlArchive(request.outputPath, request.overwrite, *zip,
                     {QFileInfo(QString::fromStdString(request.projectPath)).absolutePath().toStdString()},
                     runtime, [&](const std::string &html)
                 {

@@ -21,6 +21,7 @@
 
 class QAction;
 class QCloseEvent;
+class QComboBox;
 class QDialog;
 class QDragEnterEvent;
 class QDropEvent;
@@ -223,6 +224,8 @@ private:
     void updateOutputControls();
     void refreshExportPreview();
     void chooseOutput();
+    static void setupZipCompression(QComboBox *combo);
+    std::optional<int> htmlZipLevel() const;
     QString suggestedOutput() const;
     mosaicraft::MosaicRequest buildMosaicRequest(const Document &document, const QString &destination,
                                                  bool preview = false) const;

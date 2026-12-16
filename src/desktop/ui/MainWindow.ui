@@ -439,10 +439,13 @@ QProgressBar::chunk { background: #a0a0a0; }
                <property name="title"><string>输出与位置</string></property>
                <layout class="QFormLayout" name="exportLocationForm">
                 <item row="0" column="0"><widget class="QLabel" name="outputModeLabel"><property name="text"><string>输出类型</string></property><property name="buddy"><cstring>outputMode</cstring></property></widget></item>
-                <item row="0" column="1"><widget class="QComboBox" name="outputMode"><item><property name="text"><string>单张图片</string></property></item><item><property name="text"><string>HTML 便携工程</string></property></item><item><property name="text"><string>可缩放大图（Deep Zoom）</string></property></item><item><property name="text"><string>分块图片（每格一张）</string></property></item><item><property name="text"><string>HTML ZIP 工程</string></property></item></widget></item>
+                <item row="0" column="1"><widget class="QComboBox" name="outputMode"><item><property name="text"><string>单张图片</string></property></item><item><property name="text"><string>HTML 便携工程</string></property></item><item><property name="text"><string>可缩放大图（Deep Zoom）</string></property></item><item><property name="text"><string>分块图片（每格一张）</string></property></item></widget></item>
                 <item row="1" column="0"><widget class="QLabel" name="outputPathLabel"><property name="text"><string>保存位置</string></property><property name="buddy"><cstring>outputPath</cstring></property></widget></item>
                 <item row="1" column="1"><layout class="QHBoxLayout" name="outputPathRow"><item><widget class="QLineEdit" name="outputPath"><property name="placeholderText"><string>指定文件或输出目录</string></property></widget></item><item><widget class="QPushButton" name="chooseOutputButton"><property name="text"><string>浏览…</string></property></widget></item></layout></item>
-                <item row="3" column="0" colspan="2"><widget class="QCheckBox" name="allowOverwrite"><property name="text"><string>允许替换已有输出</string></property></widget></item>
+                <item row="2" column="0" colspan="2"><widget class="QCheckBox" name="packHtmlZip"><property name="text"><string>打包为 ZIP</string></property></widget></item>
+                <item row="3" column="0"><widget class="QLabel" name="zipCompressionLabel"><property name="text"><string>ZIP 压缩等级</string></property><property name="buddy"><cstring>zipCompressionLevel</cstring></property></widget></item>
+                <item row="3" column="1"><widget class="QComboBox" name="zipCompressionLevel"/></item>
+                <item row="4" column="0" colspan="2"><widget class="QCheckBox" name="allowOverwrite"><property name="text"><string>允许替换已有输出</string></property></widget></item>
                </layout>
               </widget>
              </item>

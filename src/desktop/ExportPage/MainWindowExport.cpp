@@ -30,8 +30,29 @@ void initializeCombo(QComboBox *control, const QStringList &values)
         control->setItemData(index, values[index]);
     }
 }
+}
 
+void MainWindow::setupZipCompression(QComboBox *combo)
+{
+    combo->addItem(tr("仅归档（不压缩）"), "0");
+    for (int level = 1; level <= 9; ++level)
+    {
+        const auto number = QString::number(level);
+        combo->addItem(number, number);
+    }
+    combo->setItemText(1, tr("1（最快）"));
+    combo->setItemText(6, tr("6（均衡）"));
+    combo->setItemText(9, tr("9（最高压缩率）"));
+}
 
+std::optional<int> MainWindow::htmlZipLevel() const
+{
+    // 未勾选时导出目录；等级 0 仍须生成 ZIP。
+    if (ui->outputMode->currentData() != "html" || !ui->packHtmlZip->isChecked())
+    {
+        return std::nullopt;
+    }
+    return ui->zipCompressionLevel->currentData().toInt();
 }
 
 void MainWindow::setupExport()
@@ -44,11 +65,12 @@ void MainWindow::setupExport()
         label->setTextFormat(Qt::PlainText);
     }
     ui->exportRightSplitter->setSizes({height(), ui->exportDetailsPanel->sizeHint().height()});
-    initializeCombo(ui->outputMode, {"image", "html", "deepzoom", "tiles", "html-zip"});
+    initializeCombo(ui->outputMode, {"image", "html", "deepzoom", "tiles"});
+    setupZipCompression(ui->zipCompressionLevel);
     initializeCombo(ui->outputFormat, {"png", "jpg", "webp", "tiff", "jxl", "avif"});
     initializeCombo(ui->writeMode, {"auto", "stream", "batch"});
 
-    fields += {ui->outputMode,
+    fields += {ui->outputMode, ui->packHtmlZip, ui->zipCompressionLevel,
                ui->outputPath, ui->outputFormat, ui->outputQuality, ui->outputPng, ui->outputJxlEffort,
                ui->writeMode, ui->exportThumbnail,
                ui->allowOverwrite, ui->targetBlend, ui->analyzeExport, ui->benchmarkExport,
@@ -64,6 +86,16 @@ void MainWindow::setupExport()
     });
     connect(ui->avifOptionsButton, &QPushButton::clicked, this, &MainWindow::showAvifOptions);
     connect(ui->outputPlanButton, &QPushButton::clicked, this, &MainWindow::showOutputPlan);
+    connect(ui->packHtmlZip, &QCheckBox::toggled, this, [this](bool zip)
+    {
+        const auto path = ui->outputPath->text().trimmed();
+        if (!path.isEmpty() && path.endsWith(".zip", Qt::CaseInsensitive) != zip)
+        {
+            // 由复选框的 formChanged 一次保存路径和打包选项。
+            const QSignalBlocker blocked(ui->outputPath);
+            ui->outputPath->setText(zip ? path + ".zip" : path.chopped(4));
+        }
+    });
     connect(ui->chooseOutputButton, &QPushButton::clicked, this, &MainWindow::chooseOutput);
     connect(ui->startExportButton, &QPushButton::clicked, this, &MainWindow::exportDocument);
     connect(ui->revealExportButton, &QPushButton::clicked, this, [this] {
@@ -94,7 +126,7 @@ QString MainWindow::suggestedOutput() const
     {
         base += "." + ui->outputFormat->currentData().toString();
     }
-    else if (mode == "html-zip")
+    else if (htmlZipLevel())
     {
         base += ".zip";
     }
@@ -109,9 +141,9 @@ void MainWindow::chooseOutput()
 {
     const auto initial = ui->outputPath->text().isEmpty() ? suggestedOutput() : ui->outputPath->text();
     const bool image = ui->outputMode->currentData().toString() == "image";
-    const bool archive = ui->outputMode->currentData().toString() == "html-zip";
+    const auto archive = htmlZipLevel();
     const auto destination = QFileDialog::getSaveFileName(this, image ? tr("保存成品图片")
-        : archive ? tr("保存 HTML ZIP 工程") : tr("指定输出目录名称"),
+        : archive ? tr("保存 ZIP 工程") : tr("指定输出目录名称"),
         initial, image ? tr("图片 (*.png *.jpg *.jpeg *.webp *.tif *.tiff *.jxl *.avif);;所有文件 (*)")
                        : archive ? tr("ZIP 工程 (*.zip)") : tr("所有文件 (*)"),
         nullptr, QFileDialog::DontConfirmOverwrite);
@@ -125,7 +157,9 @@ void MainWindow::updateOutputControls()
 {
     const auto mode = ui->outputMode->currentData().toString();
     const bool image = mode == "image";
-    const bool html = mode == "html" || mode == "html-zip";
+    const bool html = mode == "html";
+    ui->packHtmlZip->setVisible(html);
+    ui->exportLocationForm->setRowVisible(ui->zipCompressionLevel, htmlZipLevel().has_value());
     const auto document = activeDocument >= 0 ? &documents[activeDocument] : nullptr;
     const bool portable = document && !document->manifest.isEmpty();
     const auto format = ui->outputFormat->currentData().toString();
@@ -252,8 +286,7 @@ mosaicraft::MosaicRequest MainWindow::buildMosaicRequest(const Document &documen
     }
     auto &config = request.config;
     const auto mode = ui->outputMode->currentData().toString();
-    config.outputMode = preview ? OutputMode::Image
-        : mode == "html-zip" ? OutputMode::Html : parseOutputMode(mode.toStdString());
+    config.outputMode = preview ? OutputMode::Image : parseOutputMode(mode.toStdString());
     request.atomicOutput = true;
     request.directoryOutput = config.outputMode != OutputMode::Image;
     config.tileW = ui->matchWidth->value();
@@ -302,8 +335,7 @@ mosaicraft::ProjectRequest MainWindow::buildProjectRequest(const Document &docum
     request.outputPath = destination.toStdString();
     auto &config = request.config;
     const auto mode = ui->outputMode->currentData().toString();
-    config.outputMode = preview ? OutputMode::DeepZoom
-        : mode == "html-zip" ? OutputMode::Html : parseOutputMode(mode.toStdString());
+    config.outputMode = preview ? OutputMode::DeepZoom : parseOutputMode(mode.toStdString());
     applyExecutionOptions(config, false);
     config.nativeTileW = ui->tileWidth->value();
     config.nativeTileH = ui->tileHeight->value();
@@ -446,7 +478,7 @@ QString MainWindow::outputDestination() const
 {
     auto destination = ui->outputPath->text().trimmed();
     destination = QFileInfo(destination.isEmpty() ? suggestedOutput() : destination).absoluteFilePath();
-    if (ui->outputMode->currentData().toString() == "html-zip" && !destination.endsWith(".zip", Qt::CaseInsensitive))
+    if (htmlZipLevel() && !destination.endsWith(".zip", Qt::CaseInsensitive))
     {
         destination += ".zip";
     }
@@ -490,13 +522,12 @@ void MainWindow::runExport(const QString &destination)
     if (previewCurrent())
     {
         auto request = buildMosaicRequest(document, destination);
-        const bool zip = ui->outputMode->currentData().toString() == "html-zip";
-        startEditorTask("export", [request, zip](auto &session, auto &runtime)
+        startEditorTask("export", [request, zip = htmlZipLevel()](auto &session, auto &runtime)
         {
             runtime.requestOutputPreview();
             if (zip)
             {
-                return runDesktopHtmlArchive(request.outputPath, request.overwrite,
+                return runDesktopHtmlArchive(request.outputPath, request.overwrite, *zip,
                     {request.inputPath, QFileInfo(QString::fromStdString(request.dbPath)).absolutePath().toStdString()},
                     runtime, [&](const std::string &html)
                 {

@@ -283,7 +283,7 @@ void DesktopTasks::run()
     }
 }
 
-mosaicraft::ServiceResult runDesktopHtmlArchive(const std::string &destination, bool overwrite,
+mosaicraft::ServiceResult runDesktopHtmlArchive(const std::string &destination, bool overwrite, int compressionLevel,
     const std::vector<std::string> &inputs, mosaicraft::RuntimeContext &runtime,
     const std::function<mosaicraft::ServiceResult(const std::string &)> &render)
 {
@@ -306,6 +306,7 @@ mosaicraft::ServiceResult runDesktopHtmlArchive(const std::string &destination, 
     pack.projectPath = html;
     pack.outputPath = destination;
     pack.overwrite = overwrite;
+    pack.zipCompressionLevel = compressionLevel;
     // 素材使用记录随最终 ZIP 提交，压缩失败或取消时不计为导出成功。
     return ProjectService().pack(pack, runtime, [&]
     {
