@@ -926,6 +926,14 @@ TEST_CASE("portable HTML stays renderable after relocation and rejects corrupt m
         return (project.*method)(request, runtime).ok;
     };
     REQUIRE(run(&ProjectService::check));
+    SUBCASE("store entries by default")
+    {
+        CHECK(request.zipCompressionLevel == 0);
+    }
+    SUBCASE("deflate manifest and resources")
+    {
+        request.zipCompressionLevel = 9;
+    }
     RuntimeContext packRuntime(false);
     REQUIRE(project.pack(request, packRuntime).ok);
     const auto archive = readBytesUnicode(request.outputPath);
@@ -966,6 +974,7 @@ TEST_CASE("portable HTML stays renderable after relocation and rejects corrupt m
     {
         mz_zip_archive_file_stat file{};
         REQUIRE(mz_zip_reader_file_stat(&zip, index, &file));
+        CHECK(file.m_method == (request.zipCompressionLevel == 0 ? 0 : MZ_DEFLATED));
         const std::string name = file.m_filename;
         REQUIRE(name.rfind(top, 0) == 0);
         REQUIRE(name.find("..") == std::string::npos);

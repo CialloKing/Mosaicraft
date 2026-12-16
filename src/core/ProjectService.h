@@ -12,6 +12,7 @@ struct ProjectRequest
     MosaicEngine::Config config;
     bool deep = false, overwrite = false, resourceMonitor = false;
     bool outputTileExplicit = false, blendExplicit = false;
+    int zipCompressionLevel = 0;
 };
 
 class ProjectService

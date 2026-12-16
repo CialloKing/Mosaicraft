@@ -418,7 +418,7 @@ void savePng(const fs::path &path, const cv::Mat &image)
     }
 }
 
-void archiveManifest(mz_zip_archive &zip, const Project &project, const std::string &archiveName)
+void archiveManifest(mz_zip_archive &zip, const Project &project, const std::string &archiveName, mz_uint level)
 {
     const auto path = resourcePath(project.root, "project.json");
     const auto size = fs::file_size(path);
@@ -444,13 +444,14 @@ void archiveManifest(mz_zip_archive &zip, const Project &project, const std::str
         return source.copy(static_cast<char *>(buffer), count, static_cast<size_t>(offset));
     };
     if (!mz_zip_writer_add_read_buf_callback(&zip, archiveName.c_str(), read, &bytes, size, nullptr, nullptr, 0,
-                                             MZ_NO_COMPRESSION, nullptr, 0, nullptr, 0))
+                                             level, nullptr, 0, nullptr, 0))
     {
         throw std::runtime_error("cannot archive project resource: project.json");
     }
 }
 
-void archiveResource(mz_zip_archive &zip, const Project &project, const json &resource, const std::string &prefix)
+void archiveResource(mz_zip_archive &zip, const Project &project, const json &resource, const std::string &prefix,
+                     mz_uint level)
 {
     const auto &name = resource.at("path").get_ref<const std::string &>();
     const auto path = resourcePath(project.root, name);
@@ -502,7 +503,7 @@ void archiveResource(mz_zip_archive &zip, const Project &project, const json &re
         }
     };
     if (!mz_zip_writer_add_read_buf_callback(&zip, (prefix + name).c_str(), read, &input, size, nullptr, nullptr, 0,
-                                             MZ_NO_COMPRESSION, nullptr, 0, nullptr, 0))
+                                             level, nullptr, 0, nullptr, 0))
     {
         throw std::runtime_error("cannot archive project resource: " + name);
     }
@@ -863,6 +864,12 @@ ServiceResult ProjectService::pack(const ProjectRequest &request, RuntimeContext
 {
     try
     {
+        // miniz 用同一参数传递等级和标志位，只允许标准的 STORE / DEFLATE 等级。
+        if (request.zipCompressionLevel < MZ_NO_COMPRESSION || request.zipCompressionLevel > MZ_BEST_COMPRESSION)
+        {
+            throw std::invalid_argument("ZIP compression level must be between 0 and 9");
+        }
+        const auto level = static_cast<mz_uint>(request.zipCompressionLevel);
         const auto project = loadProject(request.projectPath, &runtime);
         try
         {
@@ -916,13 +923,13 @@ ServiceResult ProjectService::pack(const ProjectRequest &request, RuntimeContext
         const auto total = resources.size() + 1;
         runtime.stage("packing_project");
         runtime.checkCanceled();
-        archiveManifest(zip, project, prefix + "project.json");
+        archiveManifest(zip, project, prefix + "project.json", level);
         size_t completed = 1;
         runtime.advance("resources", completed, total, "files");
         for (const auto &resource : resources)
         {
             runtime.checkCanceled();
-            archiveResource(zip, project, resource, prefix);
+            archiveResource(zip, project, resource, prefix, level);
             ++completed;
             runtime.advance("resources", completed, total, "files", completed == total);
         }
