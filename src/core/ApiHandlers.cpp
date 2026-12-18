@@ -362,10 +362,24 @@ ApiResponse previewQuality(const std::string &body, JobManager &jobs)
         probes.push_back(probe);
     }
     std::vector<PreviewTileScore> scores;
-    const auto result = evaluatePreview(preview.request, selection, probes, explain, scores);
-    if (!result.ok)
+    // 同步评分没有独立作业，关闭预览也应停止正在进行的取格和解码。
+    RuntimeContext runtime(false, {}, {}, preview.canceled.get());
+    try
     {
-        return resultResponse(result.runtime.diagnostic.code == "preview_stale" ? 409 : 400, result);
+        const auto result = evaluatePreview(preview.request, selection, probes, explain, scores, &runtime);
+        runtime.checkCanceled();
+        if (!result.ok)
+        {
+            return resultResponse(result.runtime.diagnostic.code == "preview_stale" ? 409 : 400, result);
+        }
+    }
+    catch (const std::runtime_error &)
+    {
+        if (runtime.cancellationRequested())
+        {
+            return previewConflict("preview expired");
+        }
+        throw;
     }
     auto rows = nlohmann::json::array();
     for (const auto &score : scores)
@@ -841,16 +855,10 @@ ApiResponse referenceImage(const PreviewSnapshot &snapshot, const std::string &a
     }
     try
     {
-        ImageRead task;
-        task.check = [&snapshot]
-        {
-            if (snapshot.canceled && *snapshot.canceled)
-            {
-                throw std::runtime_error("preview closed");
-            }
-        };
+        RuntimeContext runtime(false, {}, {}, snapshot.canceled.get());
+        const auto task = imageRead(&runtime, snapshot.request.config.threads);
         const auto pixels = image->readScaledRegion(region, output, task);
-        task.check();
+        runtime.checkCanceled();
         if (quick && fileStamp(path) != selection.targetStamp)
         {
             return previewConflict("target changed; refresh the preview");
