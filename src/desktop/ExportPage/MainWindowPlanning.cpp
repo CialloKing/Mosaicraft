@@ -63,7 +63,7 @@ void MainWindow::showOutputPlan()
     runToolTask(false, tr("正在计算输出规划…"), [this, request, sample, zip](auto &session, auto &runtime)
     {
         MosaicPlan plan;
-        auto status = planMosaic(request, plan);
+        auto status = planMosaic(request, plan, sample ? &session.selection() : nullptr);
         if (!status.ok)
         {
             return DesktopToolResult{std::move(status), {}};
@@ -110,7 +110,7 @@ void MainWindow::showOutputPlan()
                          avif.payloadDedupEnabled ? tr("开启") : tr("关闭")));
                 lines.append(tr("查看器可能限制 Grid 解码尺寸或总像素数。"));
             }
-            if (request.config.avif.gridPolicy == mosaicraft::AvifGridPolicy::Auto)
+            if (!sample && request.config.avif.gridPolicy == mosaicraft::AvifGridPolicy::Auto)
             {
                 lines.append(tr("自动策略将在导出时根据实际素材重复情况确定。"));
             }

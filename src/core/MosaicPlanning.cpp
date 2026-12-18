@@ -5,6 +5,8 @@
 #include "DeepZoomLayout.h"
 #include "MatchingBatch.h"
 #include "MosaicOutput.h"
+#include "MosaicSelection.h"
+#include "DesktopPreviewMemory.h"
 #include "NumericParsing.h"
 #include "RequestValidation.h"
 #include "TileCompositor.h"
@@ -15,6 +17,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <unordered_set>
 
 namespace mosaicraft
 {
@@ -230,7 +233,7 @@ bool orientOutputTile(MosaicEngine::Config &config, int libraryWidth, int librar
     return false;
 }
 
-ServiceResult planMosaic(MosaicRequest request, MosaicPlan &plan)
+ServiceResult planMosaic(MosaicRequest request, MosaicPlan &plan, const MosaicSelection *selection)
 {
     plan = {};
     std::string error, field;
@@ -310,6 +313,11 @@ ServiceResult planMosaic(MosaicRequest request, MosaicPlan &plan)
     }
 
     const uint64_t count = uint64_t(plan.target.columns) * plan.target.rows;
+    if (selection && (selection->columns != plan.target.columns || selection->rows != plan.target.rows ||
+                      selection->imageIds.size() != count))
+    {
+        return ServiceResult::failure(1, "target grid changed", "preview_stale");
+    }
     const uint64_t targetBytes = uint64_t(plan.target.columns) * plan.target.rows * config.tileW * config.tileH * 3;
     const auto workingBytes = std::min(targetBytes, ImageRead{}.budget());
     const int candidates = std::min(config.candidates, plan.libraryCount);
@@ -368,9 +376,20 @@ ServiceResult planMosaic(MosaicRequest request, MosaicPlan &plan)
     OutputBudget budget{};
     try
     {
+        std::optional<bool> repeated;
+        if (selection && plan.output.format == "avif" && config.overlayStrength == 0)
+        {
+            // 手动替换后 assets 可能还保留旧素材。只看最终格位，空格也和写出时一样参与判重。
+            std::unordered_set<int> seen;
+            repeated = std::any_of(selection->imageIds.begin(), selection->imageIds.end(), [&](int id)
+            {
+                return !seen.insert(id).second;
+            });
+        }
+        const auto reusable = std::min<uint64_t>(plan.libraryCount,
+            detail::isSingleImageOnlyFormat(plan.output.format) ? count : count / 2);
         budget = outputBudget(config, plan.output, config.overlayStrength > 0 ? workingBytes : 0,
-                              overlay * workers, std::min<uint64_t>(plan.libraryCount,
-                                  detail::isSingleImageOnlyFormat(plan.output.format) ? count : count / 2));
+                              overlay * workers, reusable, outputHostMemory(), 0, repeated);
     }
     catch (const std::invalid_argument &error)
     {

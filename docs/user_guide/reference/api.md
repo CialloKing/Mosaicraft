@@ -390,7 +390,7 @@ Cancels a queued job or requests cancellation during AVIF Grid encoding. Other r
 
 规划接受标准生成参数。读取文件头后，`plan.sourceWidth`、`plan.sourceHeight` 和 `plan.sourceFormat` 分别给出原图宽高和按签名识别的格式（如 `jxl` 或 `avif`）。`plan` 还包含工作图、网格、成品尺寸、有效 Tile、实际格式、路径、文件数量上界及警告。`rawBytes` 为未压缩 RGB 体积，`matchingRam`、`matchingVram`、`writingRam`、`fileBytes` 为 `{low, high}` 字节估算。CPU 构建或强制 CPU 时显存项为空。JXL、AVIF 的 `fileBytes` 为 `null`，可通过选图抽样估算实际体积。规划不执行匹配或写入输出。AVIF 规划另返回 `plan.avif`，包含 `grid`、`columns`、`rows`、`tileCount`、`tileWidth`、`tileHeight`、`chroma`、`workers`、`threadsPerWorker` 和 `codecBytes`。运行中的 Grid 写出以 `avif_tiles` 上报进度，可通过 `DELETE /api/jobs/{id}` 请求取消。
 
-采样额外接受 `previewId` 和可选 `previewEdits`，返回 202。通过现有预览 GET/DELETE 接口查询或取消。成功状态含 `preview.fileSample`，记录 `bytes`、`pixels` 和 `regions`。最多抽取 16 个区域、编码 400 万像素。分块按 JPEG 文件数外推，DeepZoom 按各层的像素和 JPEG 文件数外推。采样成功后返回估算区间。
+采样额外接受 `previewId` 和可选 `previewEdits`，返回 202。通过现有预览 GET/DELETE 接口查询或取消。成功状态含 `preview.fileSample`，记录 `bytes`、`pixels` 和 `regions`。最多抽取 16 个区域、编码 400 万像素。分块按 JPEG 文件数外推，DeepZoom 按各层的像素和 JPEG 文件数外推。AVIF 采样根据当前选图重新规划，方案见 `preview.runtime.avif`。Grid 按独立编码块抽样，另计所有格位的封装开销；启用叠加时不按素材复用。超大编码块只取局部样本，未采样部分的实际压缩率和码流去重仍可能使成品超出估算区间。
 
 预估区间以平色、渐变和随机纹理样本的编码结果校准。独立的 Windows CPU 验收使用 37×65 目标图、5×5 网格、18×32 输出 Tile 和固定选图。JPG、WebP、PNG、TIFF 的实际体积均落在模型和采样区间内。采样区间中点误差分别为 0.0%、0.2%、0.1%、33.0%，样本仅覆盖这一组参数。
 

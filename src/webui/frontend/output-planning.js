@@ -75,7 +75,7 @@ const outputPlanning = (() => {
       plan.warnings.map(code => `<p class="hint">${escapeHtml(warningLabels[code] || code)}</p>`).join('');
     status.textContent = 'RAM、显存和文件体积为估算范围。' +
       (plan.avif && !['material', 'large'].includes(formModel.payload?.avifGridPolicy)
-        ? '自动策略将在导出时根据实际素材重复情况确定。' : '');
+        ? '自动策略会在采样和导出时根据当前选图重新确定。' : '');
   }
 
   function updatePreview() {
@@ -145,7 +145,9 @@ const outputPlanning = (() => {
     const sample = preview.fileSample;
     showProgress(progressBox, null);
     activeSample = false;
-    sampleStatus.textContent = `采样估算 ${range(sample.bytes)} · ${sample.regions} 个区域`;
+    const avif = preview.runtime?.avif;
+    sampleStatus.textContent = `采样估算 ${range(sample.bytes)} · ${sample.regions} 个区域` +
+      (avif ? ` · ${avifGridPolicyLabel(avif)} · YUV ${avif.chroma}` : '');
     void deleteJson(previewPath(sampleId));
     sampleId = '';
     updatePreview();

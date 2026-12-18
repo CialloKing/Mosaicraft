@@ -6,6 +6,7 @@
 #include "UnicodeIO.h"
 #include <algorithm>
 #include <condition_variable>
+#include <cmath>
 #include <fstream>
 #include <memory>
 #include <mutex>
@@ -78,19 +79,24 @@ private:
     std::filesystem::path destination, work;
 };
 
+// 逻辑格位即使共享码流也各占一个 Item。抽样和正式封装共用同一个 mdat 起点。
+uint64_t gridDataStart(size_t items)
+{
+    // 固定头、共享属性和 free 共预留 256 字节。逐项按最宽 iloc、infe、dimg、常规 ipma 计费。
+    const bool wide = items > UINT16_MAX;
+    const unsigned idWidth = wide ? 4 : 2;
+    const unsigned location = idWidth + (wide ? 4 : 2) + 2 + 8 + 8;
+    const unsigned perItem = location + (19 + idWidth) + idWidth + (idWidth + 1 + 4);
+    return 32 + 256 + items * perItem + 16;
+}
+
 class Muxer
 {
 public:
     Muxer(std::fstream &file, const AvifGridPlan &plan) : file_(file), plan_(plan), items_(plan.count() + 1)
     {
-        // 固定头、共享属性和 free 共预留 256 字节。逐项按最宽 iloc、infe、dimg、常规 ipma 计费。
         // 可变长的额外 av1C 无法预知；超出预留时只将 meta 后置，不移动已经写入的 AV1 数据。
-        const bool wide = items_.size() > UINT16_MAX;
-        const unsigned idWidth = wide ? 4 : 2;
-        const unsigned location = idWidth + (wide ? 4 : 2) + 2 + 8 + 8;
-        const unsigned perItem = location + (19 + idWidth) + idWidth + (idWidth + 1 + 4);
-        // ftyp 最多 32 字节；等全部码流验证完毕再声明 Profile。
-        seek(32 + 256 + items_.size() * perItem + 16);
+        seek(gridDataStart(items_.size()));
         locate(0, avifContainer::gridPayload(plan));
         if (plan.payloadDedupEnabled)
         {
@@ -688,6 +694,78 @@ void encodeGrid(std::fstream &file, const AvifGridPlan &plan, const AvifEncoding
     join();
 }
 } // namespace
+
+AvifGridSample measureAvifGrid(const AvifGridPlan &plan, const AvifEncodingOptions &options, int quality,
+                               const AvifRender &render, RuntimeContext *runtime, const AvifMaterialId &materialAt,
+                               unsigned maxPixels)
+{
+    const auto tasks = groupMaterials(plan, materialAt, runtime);
+    const unsigned total = unsigned(tasks.encode.size());
+    auto size = plan.tile;
+    // 超大编码块只取局部纹理。局部相同不能证明整块相同，不能据此扣减码流。
+    if (unsigned(size.area()) > maxPixels)
+    {
+        const int side = int(std::sqrt(maxPixels / 4)) & ~1;
+        size = {std::min(side, size.width), std::min(side, size.height)};
+    }
+    if (size.empty() || !total)
+    {
+        throw std::invalid_argument("invalid AVIF Grid sample size");
+    }
+    const unsigned count = std::min({total, 16U, maxPixels / size.area()});
+    if (runtime)
+    {
+        runtime->advance("sample_regions", 0, count, "regions", true);
+    }
+    std::vector<EncodedAvifTile> payloads;
+    uint64_t bytes = 0, saved = 0;
+    for (unsigned i = 0; i < count; ++i)
+    {
+        if (runtime)
+        {
+            runtime->checkCanceled();
+        }
+        // 在独立编码任务上分层抽样，边缘块按正式输出的方式补齐。
+        const auto index = tasks.encode[(uint64_t(2 * i + 1) * total) / (2 * count)];
+        auto region = plan.region(index);
+        if (size != plan.tile)
+        {
+            region.x += std::max(0, region.width - size.width) / 2;
+            region.y += std::max(0, region.height - size.height) / 2;
+            region.width = std::min(region.width, size.width);
+            region.height = std::min(region.height, size.height);
+        }
+        cv::Mat rgb;
+        render(region, size, rgb);
+        auto tile = size == plan.tile ? encodeItem(rgb, plan, options, quality)
+                                      : extractAvifTile(encodeAvif(rgb, plan, options, quality));
+        bytes += tile.payload.size();
+        if (plan.payloadDedupEnabled && size == plan.tile)
+        {
+            const auto duplicate = std::any_of(payloads.begin(), payloads.end(), [&](const auto &prior)
+            {
+                return std::equal(tile.payload.begin(), tile.payload.end(), prior.payload.begin(), prior.payload.end());
+            });
+            if (duplicate)
+            {
+                saved += tile.payload.size();
+            }
+            else
+            {
+                payloads.push_back(std::move(tile));
+            }
+        }
+        if (runtime)
+        {
+            runtime->advance("sample_regions", i + 1, count, "regions", i + 1 == count);
+        }
+    }
+    const auto pixels = uint64_t(count) * size.area();
+    const auto payload = uint64_t(static_cast<long double>(bytes) * total * plan.tile.area() / pixels);
+    // 仅减去已按字节确认相同的 AV1 数据，不把偶然重复率外推给未抽中的块。
+    const auto metadata = gridDataStart(plan.count() + 1) + avifContainer::gridPayload(plan).size();
+    return {metadata + payload - saved, pixels, count, count == total && size == plan.tile};
+}
 
 AvifOutputStats writeAvif(const std::string &path, const AvifGridPlan &plan, const AvifEncodingOptions &options,
                           int legacyQuality, const AvifRender &render, RuntimeContext *runtime,

@@ -18,6 +18,17 @@ struct AvifOutputStats
     double encodingMs = 0, muxingMs = 0, dedupMs = 0;
 };
 
+struct AvifGridSample
+{
+    uint64_t bytes = 0, pixels = 0;
+    unsigned regions = 0;
+    bool complete = false;
+};
+
+AvifGridSample measureAvifGrid(const AvifGridPlan &plan, const AvifEncodingOptions &options, int quality,
+                               const AvifRender &render, RuntimeContext *runtime, const AvifMaterialId &materialAt,
+                               unsigned maxPixels);
+
 AvifOutputStats writeAvif(const std::string &path, const AvifGridPlan &plan, const AvifEncodingOptions &options,
                           int legacyQuality, const AvifRender &render, RuntimeContext *runtime,
                           const AvifMaterialId &materialAt = {}, const AvifReuseFailures &reuseFailures = {});

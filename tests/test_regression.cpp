@@ -3150,6 +3150,37 @@ TEST_CASE("AVIF material Grid respects geometry, position effects and memory")
     CHECK(planAvif({256, 256}, {64, 64}, options, "auto", 8, budget, {true, true}).singleMaterialGrid);
 }
 
+TEST_CASE("AVIF sampling plans from the selection and counts shared payloads only once")
+{
+    TempWorkspace workspace;
+    writeTargetImage(workspace.inputDir() / "only.png");
+    writeTargetImage(workspace.targetPath());
+    REQUIRE(BuildService().run(makeBuildRequest(workspace)).ok);
+    auto request = makeMosaicRequest(workspace);
+    request.outputPath = utf8(workspace.outputDir() / "sample.avif");
+    request.config.outputFormat = "avif";
+    request.config.outW = 72;
+    request.config.outH = 128;
+    request.config.nativeTileW = 72;
+    request.config.nativeTileH = 128;
+    request.config.lRange = 255;
+    request.config.avif.speed = 9;
+    PreviewWorkspace cache;
+    MosaicSelection selection;
+    std::atomic_bool canceled{false};
+    REQUIRE(MosaicService().preview(request, 77, cache, canceled, selection).ok);
+    FileSizeSample sample;
+    REQUIRE(sampleMosaicSize(request, selection, sample).ok);
+    CHECK(sample.regions == 1);
+    CHECK(sample.pixels == 72 * 128);
+    CHECK_FALSE(fs::exists(u8path(request.outputPath)));
+    RuntimeContext runtime(false);
+    REQUIRE(MosaicService().run(request, runtime, &selection).ok);
+    const auto bytes = fs::file_size(u8path(request.outputPath));
+    CHECK(sample.bytes.low <= bytes);
+    CHECK(sample.bytes.high >= bytes);
+}
+
 TEST_CASE("AVIF shares material and exact payload extents without changing pixels")
 {
     TempWorkspace workspace;
@@ -3179,6 +3210,9 @@ TEST_CASE("AVIF shares material and exact payload extents without changing pixel
         options.lossless = lossless;
         options.deduplicate = true;
         const auto compact = writeAvif(utf8(compactPath), plan(), options, 75, render, nullptr, materialAt);
+        const auto sample = measureAvifGrid(plan(), options, 75, render, nullptr, materialAt, 4000000);
+        CHECK(sample.regions == compact.uniqueEncodeTasks);
+        CHECK(sample.bytes == fs::file_size(compactPath));
         options.deduplicate = false;
         const auto separate = writeAvif(utf8(separatePath), plan(), options, 75, render, nullptr, materialAt);
         CHECK(compact.gridCells == 6);

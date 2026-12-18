@@ -41,7 +41,7 @@ struct MosaicPlan
     std::vector<std::string> warnings;
 };
 
-ServiceResult planMosaic(MosaicRequest request, MosaicPlan &plan);
+ServiceResult planMosaic(MosaicRequest request, MosaicPlan &plan, const MosaicSelection *selection = nullptr);
 
 struct FileSizeSample
 {

@@ -1,5 +1,7 @@
 #include "MosaicPlanning.h"
 #include "AvifTileEncoder.h"
+#include "AvifWriter.h"
+#include "MosaicRegionRenderer.h"
 #include "DeepZoomLayout.h"
 #include "ImageCache.h"
 #include "JxlWriter.h"
@@ -27,8 +29,9 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
     {
         return ServiceResult::failure(1, "another task is running", "library_busy");
     }
+    sample = {};
     MosaicPlan plan;
-    if (auto result = planMosaic(request, plan); !result.ok)
+    if (auto result = planMosaic(request, plan, &selection); !result.ok)
     {
         return result;
     }
@@ -37,6 +40,14 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
     {
         return ServiceResult::failure(1, "preview has changed", "preview_stale");
     }
+    const auto finish = [&](long double estimate, bool complete)
+    {
+        estimate = std::min<long double>(estimate, std::numeric_limits<uint64_t>::max() / 4);
+        const uint64_t previewBudget = cfg.generatePreview ? 8ULL * 1024 * 1024 : 0;
+        sample.bytes = {static_cast<uint64_t>(estimate * (complete ? 0.97 : 0.65)),
+                        static_cast<uint64_t>(estimate * (complete ? 1.03 : 1.50)) + previewBudget};
+        return runtime ? runtimeResult(ServiceResult::success(), *runtime) : ServiceResult::success();
+    };
     const auto &out = plan.output;
     const int64_t tilePixels = int64_t(out.tileWidth) * out.tileHeight;
     const bool pyramid = plan.mode == "deepzoom";
@@ -46,15 +57,6 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
     {
         return ServiceResult::failure(1, "one output tile exceeds the sample budget", "sample_unavailable");
     }
-    const bool full = (plan.mode != "tiled" || selection.imageIds.size() == 1) &&
-                      int64_t(out.width) * out.height <= maxPixels;
-    const int strata = std::min<int64_t>(4, std::sqrt(maxPixels / tilePixels));
-    const int side = std::max(1, static_cast<int>(std::sqrt(maxPixels / (strata * strata * tilePixels))));
-    const int regionW = full ? selection.columns : plan.mode == "tiled" ? 1 : std::min(side, selection.columns);
-    const int regionH = full ? selection.rows : plan.mode == "tiled" ? 1 : std::min(side, selection.rows);
-    const int strataX = full ? 1 : std::min(strata, (selection.columns + regionW - 1) / regionW);
-    const int strataY = full ? 1 : std::min(strata, (selection.rows + regionH - 1) / regionH);
-
     const auto task = imageRead(runtime, cfg.threads);
     std::unique_ptr<TileCompositor> compositor;
     if (cfg.overlayStrength > 0)
@@ -69,6 +71,82 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
                                                      cv::Size(out.tileWidth, out.tileHeight));
     }
     const int quality = cfg.qualityFor(out.format);
+    ImageCache cache(32 * 1024 * 1024);
+    uint64_t placedTiles = 0;
+    const auto load = [&](size_t position) -> ImageCache::Image
+    {
+        const int id = selection.imageIds[position];
+        const auto found = selection.assets.find(id);
+        if (found == selection.assets.end())
+        {
+            return {};
+        }
+        auto image = cache.getShared(id, found->second.path, out.tileWidth, out.tileHeight);
+        if (image)
+        {
+            ++placedTiles;
+            if (compositor)
+            {
+                cv::Mat reference, adjusted;
+                compositor->sample(position, reference, task);
+                cv::addWeighted(*image, 1.0 - cfg.overlayStrength, reference, cfg.overlayStrength, 0.0, adjusted);
+                return std::make_shared<const cv::Mat>(std::move(adjusted));
+            }
+        }
+        return image;
+    };
+    if (runtime)
+    {
+        runtime->stage("sampling_size");
+        if (plan.avif)
+        {
+            runtime->planAvifOutput(*plan.avif);
+        }
+    }
+    if (plan.avif && plan.avif->grid)
+    {
+        try
+        {
+            MosaicRegionRenderer renderer({out.tileWidth, out.tileHeight}, selection.columns, selection.imageIds.size(),
+                [&](size_t position)
+                {
+                    if (runtime)
+                    {
+                        runtime->checkCanceled();
+                    }
+                    return load(position);
+                });
+            const auto grid = measureAvifGrid(*plan.avif, cfg.avif, quality,
+                [&](cv::Rect region, cv::Size padded, cv::Mat &rgb)
+                {
+                    renderer.renderPadded(region, padded, rgb, 1);
+                }, runtime, [&](size_t position) { return selection.imageIds[position]; }, maxPixels);
+            if (!placedTiles)
+            {
+                return ServiceResult::failure(1, "not enough sample regions", "sample_unavailable");
+            }
+            sample.regions = int(grid.regions);
+            sample.pixels = grid.pixels;
+            return finish(grid.bytes, grid.complete);
+        }
+        catch (const std::exception &error)
+        {
+            if (runtime && runtime->cancellationRequested())
+            {
+                return ServiceResult::failure(1, "sampling canceled", "preview_canceled");
+            }
+            return ServiceResult::failure(1, error.what(), "sample_unavailable");
+        }
+    }
+    const bool full = (plan.mode != "tiled" || selection.imageIds.size() == 1) &&
+                      int64_t(out.width) * out.height <= maxPixels;
+    const int strata = std::min<int64_t>(4, std::sqrt(maxPixels / tilePixels));
+    const int side = std::max(1, static_cast<int>(std::sqrt(maxPixels / (strata * strata * tilePixels))));
+    const int regionW = full ? selection.columns : plan.mode == "tiled" ? 1 : std::min(side, selection.columns);
+    const int regionH = full ? selection.rows : plan.mode == "tiled" ? 1 : std::min(side, selection.rows);
+    const int strataX = full ? 1 : std::min(strata, (selection.columns + regionW - 1) / regionW);
+    const int strataY = full ? 1 : std::min(strata, (selection.rows + regionH - 1) / regionH);
+
     std::vector<int> codec;
     if (out.format == "png")
     {
@@ -82,10 +160,8 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
     {
         codec = {out.format == "webp" ? cv::IMWRITE_WEBP_QUALITY : cv::IMWRITE_JPEG_QUALITY, quality};
     }
-    ImageCache cache(32 * 1024 * 1024);
     uint64_t encodedBytes = 0;
     uint64_t primaryPixels = 0;
-    uint64_t placedTiles = 0;
     const auto levels = pyramid ? deepZoomLevels(out.width, out.height) : std::vector<DeepZoomLevel>{};
     std::vector<uint64_t> levelPayload(levels.size()), levelPixels(levels.size());
     std::vector<unsigned char> encoded;
@@ -98,7 +174,6 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
     const int regionCount = strataX * strataY;
     if (runtime)
     {
-        runtime->stage("sampling_size");
         runtime->advance("sample_regions", 0, regionCount, "regions", true);
     }
     for (int ry = 0; ry < strataY; ++ry)
@@ -117,25 +192,9 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
                         return ServiceResult::failure(1, "sampling canceled", "preview_canceled");
                     }
                     const size_t position = size_t(top + y) * selection.columns + left + x;
-                    const int id = selection.imageIds[position];
-                    const auto found = selection.assets.find(id);
-                    if (found == selection.assets.end())
+                    if (auto image = load(position))
                     {
-                        continue;
-                    }
-                    auto image = cache.getShared(id, found->second.path, out.tileWidth, out.tileHeight);
-                    if (!image)
-                    {
-                        continue;
-                    }
-                    ++placedTiles;
-                    cv::Mat tile = pixels(cv::Rect(x * out.tileWidth, y * out.tileHeight, out.tileWidth, out.tileHeight));
-                    image->copyTo(tile);
-                    if (compositor)
-                    {
-                        cv::Mat reference;
-                        compositor->sample(position, reference, task);
-                        cv::addWeighted(tile, 1.0 - cfg.overlayStrength, reference, cfg.overlayStrength, 0.0, tile);
+                        image->copyTo(pixels(cv::Rect(x * out.tileWidth, y * out.tileHeight, out.tileWidth, out.tileHeight)));
                     }
                 }
             }
@@ -160,10 +219,7 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
                 {
                     cv::Mat rgb;
                     cv::cvtColor(pixels, rgb, cv::COLOR_BGR2RGB);
-                    const auto &codecPlan = *plan.avif;
-                    auto encoded = encodeAvif(rgb, codecPlan, cfg.avif, quality);
-                    encodedBytes += codecPlan.grid ? extractAvifTile(std::move(encoded)).payload.size()
-                                                   : encoded->data.size;
+                    encodedBytes += encodeAvif(rgb, *plan.avif, cfg.avif, quality)->data.size;
                 }
                 catch (const std::exception &error)
                 {
@@ -227,11 +283,6 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
                         static_cast<long double>(jpegOverhead) * level.files();
         }
     }
-    estimate = std::min<long double>(estimate, std::numeric_limits<uint64_t>::max() / 4);
-    const uint64_t previewBudget = cfg.generatePreview ? 8ULL * 1024 * 1024 : 0;
-    const bool exactSample = full && out.format != "tiff" && out.format != "jxl" && plan.writeMode == "batch";
-    sample.bytes = {static_cast<uint64_t>(estimate * (exactSample ? 0.97 : 0.65)),
-                    static_cast<uint64_t>(estimate * (exactSample ? 1.03 : 1.50)) + previewBudget};
-    return ServiceResult::success();
+    return finish(estimate, full && out.format != "tiff" && out.format != "jxl" && plan.writeMode == "batch");
 }
 } // namespace mosaicraft
