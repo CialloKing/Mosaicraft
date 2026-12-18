@@ -308,6 +308,21 @@ cv::Mat ImageSource::readThumbnail(cv::Size limit, const ImageRead &task)
     return readScaledRegion({{}, info.size()}, info.thumbnailSize(limit), task);
 }
 
+cv::Mat ImageSource::readOverview(cv::Size limit, const ImageRead &task)
+{
+    // 快速总览可能直接命中缓存，既不经过 readRegion，也不产生解码进度。
+    if (task.check)
+    {
+        task.check();
+    }
+    auto pixels = overview(limit, task);
+    if (task.check)
+    {
+        task.check();
+    }
+    return pixels;
+}
+
 cv::Mat ImageSource::scale(cv::Rect input, cv::Size full, cv::Rect window, const ImageRead &task)
 {
     checked(window, full);

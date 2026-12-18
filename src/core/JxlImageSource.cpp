@@ -511,7 +511,7 @@ class JxlSource final : public ImageSource
         return decoded(task).region(rect);
     }
 
-    cv::Mat readOverview(cv::Size limit, const ImageRead &task) override
+    cv::Mat overview(cv::Size limit, const ImageRead &task) override
     {
         return decoded(task).overview(info.thumbnailSize(limit));
     }

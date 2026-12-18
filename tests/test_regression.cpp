@@ -3156,6 +3156,12 @@ TEST_CASE("AVIF shares material and exact payload extents without changing pixel
         CHECK(std::filesystem::file_size(separatePath) - std::filesystem::file_size(compactPath) == compact.dedupSavedBytes);
         auto source = openImageSource(utf8(compactPath));
         REQUIRE(source->metadata().supportsEfficientRegionRead);
+        ImageRead stopped;
+        stopped.check = []
+        {
+            throw std::runtime_error("canceled");
+        };
+        CHECK_THROWS_WITH(source->readOverview(rgb.size(), stopped), "canceled");
         CHECK(source->decodeCount() == 0);
         const auto edge = source->readRegion({320, 2, 32, 60});
         CHECK(source->decodeCount() == 1);
@@ -3316,6 +3322,12 @@ TEST_CASE("JXL and AVIF lossless output preserves mosaic pixels")
         auto right = std::async(std::launch::async, [&] { return source->readRegion(edge, task); });
         const auto left = source->readRegion(region, task);
         const auto pixels = right.get();
+        task.check = []
+        {
+            throw std::runtime_error("canceled");
+        };
+        CHECK_THROWS_WITH(source->readOverview(expected.size(), task), "canceled");
+        task.check = {};
         CHECK(cv::norm(source->readOverview(expected.size(), task), expected, cv::NORM_INF) == 0);
         CHECK(source->decodeCount() == 2); // 一次取消，两次并发读取共享下一次成功解码。
         CHECK(source->diskBytes() == expected.total() * 3);

@@ -58,10 +58,7 @@ public:
     cv::Mat readScaledRegion(ImageRect64 region, cv::Size output, const ImageRead &task = {});
     cv::Mat readThumbnail(cv::Size limit, const ImageRead &task = {});
     // 仅用于交互时的低清底图。允许稀疏采样，不改变归一化和成品缩放的精度。
-    virtual cv::Mat readOverview(cv::Size limit, const ImageRead &task = {})
-    {
-        return readThumbnail(limit, task);
-    }
+    cv::Mat readOverview(cv::Size limit, const ImageRead &task = {});
     void readRows(uint64_t first, uint32_t count, const RowConsumer &consume, const ImageRead &task = {});
     // 以全图为基准计算缩放权重，保证任意相邻工作区的像素连续。
     cv::Mat scaledWindow(cv::Size full, cv::Rect window, const ImageRead &task = {});
@@ -87,6 +84,10 @@ protected:
     virtual cv::Mat read(cv::Rect rect, const ImageRead &task) = 0;
 
 private:
+    virtual cv::Mat overview(cv::Size limit, const ImageRead &task)
+    {
+        return readThumbnail(limit, task);
+    }
     cv::Mat scale(cv::Rect input, cv::Size full, cv::Rect window, const ImageRead &task);
 };
 

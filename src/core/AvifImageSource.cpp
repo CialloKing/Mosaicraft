@@ -312,7 +312,7 @@ class AvifSource final : public ImageSource
         }
     }
 
-    cv::Mat readOverview(cv::Size limit, const ImageRead &task) override
+    cv::Mat overview(cv::Size limit, const ImageRead &task) override
     {
         if (!info.supportsEfficientRegionRead)
         {
