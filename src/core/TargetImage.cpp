@@ -62,6 +62,17 @@ void TargetImage::pad(cv::Size padded)
     info.height = rows;
 }
 
+cv::Mat TargetImage::readTile(size_t position, cv::Size grid, const ImageRead &task)
+{
+    if (grid.empty() || empty() || cols % grid.width || rows % grid.height ||
+        position / grid.width >= size_t(grid.height))
+    {
+        throw std::out_of_range("invalid target tile or grid");
+    }
+    const int w = cols / grid.width, h = rows / grid.height;
+    return readRegion({int(position % grid.width) * w, int(position / grid.width) * h, w, h}, task);
+}
+
 cv::Mat TargetImage::region(cv::Rect r, const ImageRead &task) const
 {
     if (!image.empty())

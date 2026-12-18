@@ -11,10 +11,8 @@ public:
     TargetImage(cv::Mat pixels);
     TargetImage(std::shared_ptr<ImageSource> source, cv::Size work, const ImageRead &task = {});
     void pad(cv::Size padded);
-    cv::Mat operator()(cv::Rect r) const
-    {
-        return region(r, {});
-    }
+    // 任务只属于这一次读取，不能随像素缓存到下一次预览。
+    cv::Mat readTile(size_t position, cv::Size grid, const ImageRead &task);
     const cv::Mat &resident() const
     {
         return image;

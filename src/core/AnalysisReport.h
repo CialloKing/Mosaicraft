@@ -13,7 +13,7 @@ struct AnalysisReportContext
 {
     const MosaicEngine::Config &cfg;
     const std::string &outputPath;
-    const TargetImage &target;
+    TargetImage &target;
     int totalTiles = 0;
     int tilesX = 0;
     int tilesY = 0;

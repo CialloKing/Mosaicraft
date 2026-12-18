@@ -1703,10 +1703,8 @@ EditorCandidatesResult EditorSession::candidates(size_t position, RuntimeContext
     // 延迟工作图的裁块也由后台任务读取，避免在界面线程等待磁盘或 AV1 解码。
     if (const auto &target = selection.referencePixels; target && target->resident().empty())
     {
-        const int w = target->cols / selection.columns, h = target->rows / selection.rows;
-        const cv::Rect area(int(position % selection.columns) * w, int(position / selection.columns) * h, w, h);
         const auto task = imageRead(&runtime, state.request.config.threads);
-        result.targetTile = std::make_shared<const cv::Mat>(target->readRegion(area, task));
+        result.targetTile = std::make_shared<const cv::Mat>(target->readTile(position, selection.gridSize(), task));
     }
     runtime.stage("loading_candidates");
     const auto count = row.candidates.size();

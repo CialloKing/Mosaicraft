@@ -254,6 +254,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         const bool pngImage = isPngImage(config, plan);
         const unsigned outputThreads = outputThreadLimit(config, plan);
         const unsigned workers = static_cast<unsigned>(std::min<size_t>(count, outputThreads));
+        const auto overlayTask = imageRead(runtime, config.threads);
         std::unique_ptr<TileCompositor> compositor;
         if (config.overlayStrength > 0)
         {
@@ -425,7 +426,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
             {
                 cv::Mat reference, adjusted;
                 const auto sampleStart = now();
-                compositor->sample(i, reference);
+                compositor->sample(i, reference, overlayTask);
                 const auto blendStart = now();
                 // 每个位置的参考图块不同，合成结果使用独立内存，缓存素材可继续共享。
                 cv::addWeighted(*image, 1.0 - config.overlayStrength, reference, config.overlayStrength, 0.0, adjusted);

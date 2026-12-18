@@ -89,7 +89,8 @@ void loadFeatures(const cv::Mat &tile, cv::Size size, bool fast, MatchingBuffers
 }
 
 bool prepareFeatures(const MosaicRequest &request, const MosaicSelection &selection,
-                     const PreviewWorkspace &workspace, size_t position, MatchingBuffers &buffers)
+                     const PreviewWorkspace &workspace, size_t position, MatchingBuffers &buffers,
+                     RuntimeContext *runtime)
 {
     if (workspace.tileFeatures && position < workspace.tileFeatures->data.size())
     {
@@ -104,30 +105,14 @@ bool prepareFeatures(const MosaicRequest &request, const MosaicSelection &select
         return true;
     }
 
-    TargetImage target = selection.referencePixels ? *selection.referencePixels : workspace.target;
     const auto &config = request.config;
-    const auto task = imageRead(nullptr, config.threads);
-    if (workspace.target.empty() && previewPathVersion(request.inputPath) != selection.targetVersion)
+    const auto task = imageRead(runtime, config.threads);
+    auto target = selection.restoreTarget(request, task, !workspace.target.empty(), workspace.target);
+    if (target.empty())
     {
         return false;
     }
-    if (target.empty())
-    {
-        auto source = openImageSource(request.inputPath, task);
-        const auto size = source->metadata().size();
-        TargetGeometry geometry;
-        std::string error;
-        if (!resolveTargetGeometry(size.width, size.height, config, geometry, error) ||
-            geometry.columns != selection.columns || geometry.rows != selection.rows)
-        {
-            return false;
-        }
-        target = TargetImage(source, {geometry.width, geometry.height}, task);
-    }
-    target.pad({config.tileW * selection.columns, config.tileH * selection.rows});
-    const cv::Rect region(static_cast<int>(position % selection.columns) * config.tileW,
-                          static_cast<int>(position / selection.columns) * config.tileH, config.tileW, config.tileH);
-    loadFeatures(target.readRegion(region, task), {selection.featureWidth, selection.featureHeight},
+    loadFeatures(target.readTile(position, selection.gridSize(), task), {selection.featureWidth, selection.featureHeight},
                  config.scoreMode == ScoreMode::Fast, buffers);
     return true;
 }
@@ -212,7 +197,7 @@ try
     }
     MatchingBuffers buffers;
     buffers.resize(1, 0, config.candidates, false, false);
-    if (!prepareFeatures(request, selection, workspace, position, buffers))
+    if (!prepareFeatures(request, selection, workspace, position, buffers, runtime))
     {
         return ServiceResult::failure(1, "the preview target changed", "preview_stale");
     }

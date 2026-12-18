@@ -55,19 +55,15 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
     const int strataX = full ? 1 : std::min(strata, (selection.columns + regionW - 1) / regionW);
     const int strataY = full ? 1 : std::min(strata, (selection.rows + regionH - 1) / regionH);
 
-    TargetImage target;
+    const auto task = imageRead(runtime, cfg.threads);
     std::unique_ptr<TileCompositor> compositor;
     if (cfg.overlayStrength > 0)
     {
-        if (selection.referencePixels)
+        // selectionCurrent 已核对目标版本。
+        const auto target = selection.restoreTarget(request, task, true);
+        if (target.empty())
         {
-            target = *selection.referencePixels;
-        }
-        else
-        {
-            const auto task = imageRead(runtime, cfg.threads);
-            target = TargetImage(openImageSource(request.inputPath, task), {plan.target.width, plan.target.height}, task);
-            target.pad({cfg.tileW * selection.columns, cfg.tileH * selection.rows});
+            return ServiceResult::failure(1, "target grid changed", "preview_stale");
         }
         compositor = std::make_unique<TileCompositor>(target, selection.columns, selection.rows,
                                                      cv::Size(out.tileWidth, out.tileHeight));
@@ -138,7 +134,7 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
                     if (compositor)
                     {
                         cv::Mat reference;
-                        compositor->sample(position, reference);
+                        compositor->sample(position, reference, task);
                         cv::addWeighted(tile, 1.0 - cfg.overlayStrength, reference, cfg.overlayStrength, 0.0, tile);
                     }
                 }

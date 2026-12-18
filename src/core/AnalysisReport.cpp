@@ -70,7 +70,8 @@ std::unordered_map<int, int> writeAnalysisReport(const AnalysisReportContext &ct
 {
     const auto &cfg = ctx.cfg;
     const auto &outputPath = ctx.outputPath;
-    const auto &target = ctx.target;
+    auto &target = ctx.target;
+    const auto task = imageRead(runtime, ctx.cfg.threads);
     const int totalTiles = ctx.totalTiles;
     const int tilesX = ctx.tilesX;
     const int tilesY = ctx.tilesY;
@@ -448,7 +449,7 @@ std::unordered_map<int, int> writeAnalysisReport(const AnalysisReportContext &ct
         int ti = worstTiles.at(sample).tile;
         int tx = ti % tilesX, ty = ti / tilesX;
         char fname[256];
-        cv::Mat tileROI = target(cv::Rect(tx * cfg.tileW, ty * cfg.tileH, cfg.tileW, cfg.tileH));
+        cv::Mat tileROI = target.readTile(ti, {tilesX, tilesY}, task);
         cv::Mat tileBig;
         cv::resize(tileROI, tileBig, cv::Size(featW, featH), 0, 0, cv::INTER_NEAREST);
         const char *cn = (sample < static_cast<int>(analyzeCat.size()) && analyzeCat[sample] == 0)   ? "S"

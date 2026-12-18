@@ -35,7 +35,7 @@ class TileCompositor
                static_cast<uint64_t>(tileSize.width) * (sizeof(Sample) + 2 * sizeof(cv::Vec3d));
     }
 
-    void sample(size_t index, cv::Mat &reference) const
+    void sample(size_t index, cv::Mat &reference, const ImageRead &task = {})
     {
         const auto column = index % m_tilesX;
         const auto row = index / m_tilesX;
@@ -46,9 +46,7 @@ class TileCompositor
         if (m_scaleX == 1 && m_scaleY == 1)
         {
             // 输入与输出同尺寸时，采样点恰好落在原像素上。
-            m_target(cv::Rect(static_cast<int>(column) * m_tileSize.width,
-                              static_cast<int>(row) * m_tileSize.height,
-                              m_tileSize.width, m_tileSize.height)).copyTo(reference);
+            m_target.readTile(index, {m_tilesX, m_tilesY}, task).copyTo(reference);
             return;
         }
         reference.create(m_tileSize, CV_8UC3);
@@ -63,7 +61,7 @@ class TileCompositor
         const int x0 = horizontal.front().first;
         const int y0 = axis((top + 0.5) * m_scaleY - 0.5, m_target.rows).first;
         const int y1 = axis((top + m_tileSize.height - 0.5) * m_scaleY - 0.5, m_target.rows).second;
-        const auto pixels = m_target({x0, y0, horizontal.back().second - x0 + 1, y1 - y0 + 1});
+        const auto pixels = m_target.readRegion({x0, y0, horizontal.back().second - x0 + 1, y1 - y0 + 1}, task);
         for (auto &h : horizontal)
         {
             h.first -= x0;

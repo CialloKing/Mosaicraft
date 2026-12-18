@@ -99,8 +99,8 @@ std::string targetUsageHash(ImageSource &source, const ImageRead &task)
     return "pixels-v2:" + picosha2::get_hash_hex_string(hash);
 }
 
-SelectionAnalysis analyzeEditedTiles(const TargetImage &target, const MosaicEngine::Config &cfg,
-                                     cv::Size featureSize, int columns, Database &db,
+SelectionAnalysis analyzeEditedTiles(TargetImage &target, const MosaicEngine::Config &cfg,
+                                     cv::Size featureSize, cv::Size gridSize, Database &db,
                                      const std::vector<ImageRecord> &records, const std::vector<int> &indices,
                                      RuntimeContext &runtime)
 {
@@ -117,6 +117,7 @@ SelectionAnalysis analyzeEditedTiles(const TargetImage &target, const MosaicEngi
         double edge = 0;
     };
     // 报告评估实际输出的选图。特征按批提取，手动选择没有自动候选名次。
+    const auto task = imageRead(&runtime, cfg.threads);
     std::array<Sample, 64> samples;
     WorkerPool workers(cpuWorkers(std::min(samples.size(), indices.size()), cfg.threads));
     for (size_t first = 0; first < indices.size(); first += samples.size())
@@ -129,10 +130,8 @@ SelectionAnalysis analyzeEditedTiles(const TargetImage &target, const MosaicEngi
             {
                 return;
             }
-            const cv::Rect rect((position % columns) * cfg.tileW, (position / columns) * cfg.tileH,
-                                cfg.tileW, cfg.tileH);
             cv::Mat tile, lab, gray;
-            cv::resize(target(rect), tile, featureSize, 0, 0, cv::INTER_LINEAR);
+            cv::resize(target.readTile(position, gridSize, task), tile, featureSize, 0, 0, cv::INTER_LINEAR);
             cv::cvtColor(tile, lab, cv::COLOR_BGR2Lab);
             cv::cvtColor(tile, gray, cv::COLOR_BGR2GRAY);
             auto &sample = samples[local];
@@ -1028,7 +1027,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
             runtime.stage("analyzing");
             if (m_renderSelection && m_renderSelection->manualEdits)
             {
-                diagnostics = analyzeEditedTiles(target, cfg, {featW, featH}, tilesX, db,
+                diagnostics = analyzeEditedTiles(target, cfg, {featW, featH}, {tilesX, tilesY}, db,
                                                  allRecords, bestLibIdx, runtime);
             }
         }
@@ -1839,8 +1838,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                             [&](size_t local)
                             {
                                 const int ti = first + piece + static_cast<int>(local);
-                                cv::Mat roi = target(
-                                    cv::Rect((ti % tilesX) * cfg.tileW, (ti / tilesX) * cfg.tileH, cfg.tileW, cfg.tileH));
+                                cv::Mat roi = target.readTile(ti, {tilesX, tilesY}, task);
                                 cv::Mat resized(featH, featW, CV_8UC3, input + local * featBytes);
                                 cv::resize(roi, resized, cv::Size(featW, featH), 0, 0, cv::INTER_LINEAR);
                             });
@@ -1878,8 +1876,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                 featureWorkers.run(count, [&](size_t local)
                 {
                     const int ti = first + static_cast<int>(local);
-                    const auto roi = target(cv::Rect((ti % tilesX) * cfg.tileW, (ti / tilesX) * cfg.tileH,
-                                                    cfg.tileW, cfg.tileH));
+                    const auto roi = target.readTile(ti, {tilesX, tilesY}, task);
                     cv::resize(roi, compatibleImages[local], cv::Size(featW, featH), 0, 0, cv::INTER_LINEAR);
                 });
                 if (portableFeatureReady)
@@ -1914,9 +1911,7 @@ bool MosaicEngine::generateAttempt(const std::string &targetPath, const std::str
                                        }
                                        using Ns = std::chrono::nanoseconds;
                                        const int ti = first + static_cast<int>(local);
-                                       int ty = ti / tilesX, tx = ti % tilesX;
-                                       cv::Mat roi =
-                                           target(cv::Rect(tx * cfg.tileW, ty * cfg.tileH, cfg.tileW, cfg.tileH));
+                                       cv::Mat roi = target.readTile(ti, {tilesX, tilesY}, task);
                                        const bool trial = MOSAICRAFT_TRIAL_CPU_TILES && fastScore;
                                        // 线程随本次任务收束；复用暂存但不缓存任何目标像素的计算结果。
                                        thread_local cv::Mat nativeScratch, labScratch, grayScratch, edgeScratch;

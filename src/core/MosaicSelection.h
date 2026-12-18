@@ -21,6 +21,7 @@ FileStamp fileStamp(const std::string &path);
 
 class FeatureIndex;
 struct ImageRecord;
+struct MosaicRequest;
 class PreviewRecommendationCache;
 
 struct PreviewScores
@@ -120,6 +121,12 @@ struct MosaicSelection
     cv::Size referenceSize;
     SelectionAnalysis analysis;
 
+    cv::Size gridSize() const
+    {
+        return {columns, rows};
+    }
+    TargetImage restoreTarget(const MosaicRequest &request, const ImageRead &task, bool versionChecked,
+                              const TargetImage &working = {}) const;
     PreviewEditResult replaceAsset(size_t position, int imageId, std::string_view version);
     void deferRecommendations(std::shared_ptr<const PreviewScores> scores);
     std::array<int, recommendationLimit> recommendationsAt(size_t position) const;

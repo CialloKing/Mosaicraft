@@ -29,13 +29,10 @@ struct EvaluationCache
     std::unordered_map<int, int> index;
     LibraryFeatureStore::Reader::Session session;
 
-    TargetFeatures features(const TargetImage &target, size_t position, int columns, cv::Size size,
-                            const MosaicEngine::Config &config) const
+    TargetFeatures features(const cv::Mat &pixels, cv::Size size) const
     {
-        const cv::Rect region(static_cast<int>(position % columns) * config.tileW,
-                             static_cast<int>(position / columns) * config.tileH, config.tileW, config.tileH);
         cv::Mat tile, lab, gray;
-        cv::resize(target(region), tile, size, 0, 0, cv::INTER_LINEAR);
+        cv::resize(pixels, tile, size, 0, 0, cv::INTER_LINEAR);
         cv::cvtColor(tile, lab, cv::COLOR_BGR2Lab);
         cv::cvtColor(tile, gray, cv::COLOR_BGR2GRAY);
         TargetFeatures result;
@@ -77,35 +74,17 @@ std::mutex evaluationMutex;
 std::unique_ptr<EvaluationCache> evaluation;
 
 ServiceResult prepareEvaluation(Database &database, const MosaicRequest &request, const MosaicSelection &selection,
-                                TargetImage &target, RuntimeContext *runtime)
+                                TargetImage &target, const ImageRead &task)
 {
     const auto input = fileStamp(request.inputPath);
     const auto libraryKey = database.assetKey();
     // 全局评分缓存只留图库数据。像素由会话持有，关闭最后一个视口即可释放 JXL 临时文件。
     const bool current = evaluation && evaluation->key == selection.editKey && evaluation->targetStamp == input &&
                          evaluation->libraryKey == libraryKey;
-    const auto task = imageRead(runtime, request.config.threads);
-    if (!current && previewPathVersion(request.inputPath, task) != selection.targetVersion)
+    target = selection.restoreTarget(request, task, current);
+    if (target.empty())
     {
         return ServiceResult::failure(1, "target changed", "preview_stale");
-    }
-    if (selection.referencePixels)
-    {
-        target = *selection.referencePixels;
-    }
-    else
-    {
-        auto source = openImageSource(request.inputPath, task);
-        const auto size = source->metadata().size();
-        TargetGeometry geometry;
-        std::string error;
-        if (!resolveTargetGeometry(size.width, size.height, request.config, geometry, error) ||
-            geometry.columns != selection.columns || geometry.rows != selection.rows)
-        {
-            return ServiceResult::failure(1, "target grid changed", "preview_stale");
-        }
-        target = TargetImage(source, {geometry.width, geometry.height}, task);
-        target.pad({request.config.tileW * selection.columns, request.config.tileH * selection.rows});
     }
     if (current)
     {
@@ -148,8 +127,9 @@ try
     {
         return ServiceResult::failure(2, library.error(), library.errorCode(), "dbPath");
     }
+    const auto task = imageRead(runtime, request.config.threads);
     TargetImage target;
-    if (auto status = prepareEvaluation(library, request, selection, target, runtime); !status.ok)
+    if (auto status = prepareEvaluation(library, request, selection, target, task); !status.ok)
     {
         return status;
     }
@@ -170,7 +150,8 @@ try
         PreviewTileScore result{probe.position, id, {}, {}, {}};
         if (id > 0 || explain)
         {
-            const auto features = evaluation->features(target, probe.position, selection.columns, size, config);
+            const auto pixels = target.readTile(probe.position, selection.gridSize(), task);
+            const auto features = evaluation->features(pixels, size);
             if (auto selected = evaluation->score(reader, features, id, config))
             {
                 result.score = selected->score;
@@ -195,10 +176,7 @@ try
                         break;
                     }
                 }
-                const cv::Rect rect(static_cast<int>(probe.position % selection.columns) * config.tileW,
-                                    static_cast<int>(probe.position / selection.columns) * config.tileH,
-                                    config.tileW, config.tileH);
-                cv::imencode(".png", target(rect), result.targetPng, {cv::IMWRITE_PNG_COMPRESSION, 1});
+                cv::imencode(".png", pixels, result.targetPng, {cv::IMWRITE_PNG_COMPRESSION, 1});
             }
         }
         scores.push_back(std::move(result));
@@ -236,13 +214,13 @@ try
     {
         return ServiceResult::failure(1, "comparison assets changed", "preview_stale");
     }
+    const auto task = imageRead(runtime, request.config.threads);
     TargetImage target;
-    if (auto status = prepareEvaluation(library, request, a, target, runtime); !status.ok)
+    if (auto status = prepareEvaluation(library, request, a, target, task); !status.ok)
     {
         return status;
     }
     LibraryFeatureStore::Reader reader(library, evaluation->records, 32ULL * 1024 * 1024, nullptr, &evaluation->session);
-    const auto &config = request.config;
     const MosaicEngine::Config fixed;
     const cv::Size featureSize(a.featureWidth, a.featureHeight);
     std::vector<float> scoresA, scoresB;
@@ -282,7 +260,7 @@ try
         }
         if (idA > 0 && idB > 0)
         {
-            const auto features = evaluation->features(target, position, a.columns, featureSize, config);
+            const auto features = evaluation->features(target.readTile(position, a.gridSize(), task), featureSize);
             const auto scoreA = evaluation->score(reader, features, idA, fixed);
             const auto scoreB = idA == idB ? scoreA : evaluation->score(reader, features, idB, fixed);
             if (scoreA && scoreB)
@@ -318,7 +296,7 @@ try
     }
 
     // 缩略对照每个分桶取中心素材，差异图层则统计该区域内的所有格子。
-    auto display = config;
+    auto display = request.config;
     orientOutputTile(display, a.featureWidth, a.featureHeight);
     const double bucketWidth = double(display.nativeTileW) * a.columns / result.mapColumns;
     const double bucketHeight = double(display.nativeTileH) * a.rows / result.mapRows;

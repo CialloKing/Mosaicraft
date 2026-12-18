@@ -1,5 +1,6 @@
 #include "MosaicSelection.h"
 #include "Database.h"
+#include "MosaicPlanning.h"
 #include "PreviewCandidates.h"
 #include "UnicodeIO.h"
 
@@ -335,6 +336,37 @@ bool PreviewAsset::current() const
 {
     const auto latest = assetStamp(path);
     return available == latest.available && (!available || (bytes == latest.bytes && modified == latest.modified));
+}
+
+TargetImage MosaicSelection::restoreTarget(const MosaicRequest &request, const ImageRead &task, bool versionChecked,
+                                           const TargetImage &working) const
+{
+    if (!versionChecked && previewPathVersion(request.inputPath, task) != targetVersion)
+    {
+        return {};
+    }
+    // 已发布的快照含镜像补边；工作区缓存的是补边前的缩放结果，只能在副本上补边。
+    if (referencePixels)
+    {
+        return *referencePixels;
+    }
+    const auto &cfg = request.config;
+    auto target = working;
+    if (target.empty())
+    {
+        auto source = openImageSource(request.inputPath, task);
+        const auto size = source->metadata().size();
+        TargetGeometry geometry;
+        std::string error;
+        if (!resolveTargetGeometry(size.width, size.height, cfg, geometry, error) ||
+            geometry.columns != columns || geometry.rows != rows)
+        {
+            return {};
+        }
+        target = TargetImage(std::move(source), {geometry.width, geometry.height}, task);
+    }
+    target.pad({cfg.tileW * columns, cfg.tileH * rows});
+    return target;
 }
 
 bool previewAssetsCurrent(const MosaicSelection &selection)

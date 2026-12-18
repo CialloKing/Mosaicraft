@@ -23,6 +23,7 @@
 #include "core/PngStreamWriter.h"
 #include "core/PreviewAccumulator.h"
 #include "core/PreviewCandidates.h"
+#include "core/PreviewEvaluation.h"
 #include "core/TileCompositor.h"
 #include "core/WorkerPool.h"
 #include "core/CudaCropCache.h"
@@ -2266,6 +2267,39 @@ TEST_CASE("interactive selection is read-only and pins the exported tiles and an
         CHECK(actual.matchScore == doctest::Approx(expected.matchScore).epsilon(1e-6));
     }
 
+    // 延迟取格必须使用本次任务。解释图与评分共享一次读取，不能再以空任务取第二次。
+    struct ProbeSource : ImageSource
+    {
+        explicit ProbeSource(const cv::Mat &image) : pixels(image)
+        {
+            info.width = image.cols;
+            info.height = image.rows;
+            info.supportsEfficientRegionRead = true;
+        }
+        cv::Mat read(cv::Rect area, const ImageRead &task) override
+        {
+            CHECK(task.threads == 2);
+            REQUIRE(task.check);
+            ++reads;
+            return pixels(area);
+        }
+        cv::Mat pixels;
+        int reads = 0;
+    };
+    auto probe = std::make_shared<ProbeSource>(cache.target.resident());
+    auto lazy = cached;
+    lazy.referencePixels = std::make_shared<TargetImage>(probe, cache.target.size());
+    lazy.referencePixels->pad({cached.columns * different.config.tileW, cached.rows * different.config.tileH});
+    auto query = different;
+    query.config.threads = 2;
+    RuntimeContext readTask(false);
+    REQUIRE(previewCandidates(query, lazy, coldCandidates, 1, 3, recomputed, &readTask).ok);
+    CHECK(probe->reads == 1);
+    std::vector<PreviewTileScore> scores;
+    REQUIRE(evaluatePreview(query, lazy, {{1}}, true, scores, &readTask).ok);
+    CHECK(probe->reads == 2);
+    CHECK_FALSE(scores.front().targetPng.empty());
+
     // 改变下一格的首选是否在上一格出现，推荐顺序仍应相同。
     const auto originalRank = cached.recommendationsAt(1);
     const int replacement = originalRank[originalRank[0] == cached.imageIds[0] ? 1 : 0];
@@ -3270,6 +3304,13 @@ TEST_CASE("JXL and AVIF lossless output preserves mosaic pixels")
     cv::Mat reflected;
     cv::copyMakeBorder(expected, reflected, 0, 2, 0, 3, cv::BORDER_REFLECT);
     cv::Mat window, baseline;
+    ImageRead stop;
+    stop.check = []
+    {
+        throw std::runtime_error("canceled");
+    };
+    CHECK_THROWS_AS(lazy.readTile(19, {10, 2}, stop), std::runtime_error);
+    CHECK(cv::norm(lazy.readTile(19, {10, 2}, {}), reflected(cv::Rect(1953, 32, 217, 32)), cv::NORM_INF) == 0);
     TileCompositor(lazy, 10, 2, {300, 75}).sample(19, window);
     TileCompositor(reflected, 10, 2, {300, 75}).sample(19, baseline);
     CHECK(cv::norm(window, baseline, cv::NORM_INF) == 0);
