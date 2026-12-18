@@ -1531,6 +1531,28 @@ TEST_CASE("library encoding request keeps defaults and explicit zero compression
     }
 }
 
+TEST_CASE("AVIF options follow the resolved image format for create and render")
+{
+    for (const auto *body : {R"({"inputPath":"in.png","outputPath":"out.png","avifSpeed":6})",
+                             R"({"inputPath":"in.avif","format":"png","avifSpeed":6})"})
+    {
+        MosaicRequest request;
+        RequestError error;
+        CHECK_FALSE(parseMosaicRequestJson(body, request, error));
+        CHECK(error.field == "avifSpeed");
+    }
+    ProjectRequest project;
+    RequestError error;
+    CHECK_FALSE(parseProjectRequestJson(R"({"projectPath":"p","outputPath":"out.jpg","avifDedup":"on"})",
+                                        ApiOperation::SubmitRenderJob, project, error));
+    CHECK(error.field == "avifDedup");
+    MosaicRequest request;
+    RequestError valid;
+    REQUIRE(parseMosaicRequestJson(R"({"inputPath":"in.png","outputPath":"out.AVIF","avifSpeed":7})", request, valid));
+    CHECK_FALSE(request.config.formatExplicit);
+    CHECK(request.config.avif.speed == 7);
+}
+
 TEST_CASE("API request parser reports invalid fields")
 {
     MosaicRequest request;

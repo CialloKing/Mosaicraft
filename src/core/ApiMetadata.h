@@ -12,6 +12,14 @@
 namespace mosaicraft
 {
 
+// 端点声明和按实际输出格式检查用户显式传入的字段必须使用同一份清单。
+inline constexpr const char *avifOptionFields[] =
+{
+    "avifQuality", "avifSpeed", "avifDepth", "avifLossless", "avifChroma", "avifGrid", "avifGridPolicy",
+    "avifDedup", "avifCodec", "avifRange", "avifMatrix", "avifTileWidth", "avifTileHeight", "avifWorkers",
+    "avifThreadsPerWorker", "avifTileRowsLog2", "avifTileColsLog2", "avifMemoryMiB"
+};
+
 enum class ApiOperation
 {
     Endpoints,

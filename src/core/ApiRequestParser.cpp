@@ -436,16 +436,6 @@ bool parseProjectRequestJson(const std::string &body, ApiOperation operation, Pr
             throw std::invalid_argument("nativeTileW and nativeTileH must be provided together");
         }
         request.blendExplicit = fields.contains("overlayStrength");
-        if (request.config.outputMode == OutputMode::Html)
-        {
-            for (const auto &key : {"quality", "jxlEffort", "pngLevel", "format", "writeMode", "generatePreview"})
-            {
-                if (fields.contains(key))
-                {
-                    throw std::invalid_argument(std::string(key) + " is incompatible with HTML");
-                }
-            }
-        }
         return true;
     }
     catch (const std::exception &exception)
@@ -911,17 +901,24 @@ bool parseMosaicRequestJson(const std::string &body, MosaicRequest &request, Req
             return false;
         }
     }
-    for (const auto *key : {"avifQuality", "avifSpeed", "avifDepth", "avifLossless", "avifChroma", "avifGrid", "avifGridPolicy", "avifDedup", "avifCodec", "avifRange", "avifMatrix", "avifTileWidth", "avifTileHeight", "avifWorkers", "avifThreadsPerWorker", "avifTileRowsLog2", "avifTileColsLog2", "avifMemoryMiB"})
+    if (!error.empty() || !validateMosaicRequest(request, error.message, &error.field))
     {
-        if (values.contains(key) && (cfg.outputMode != OutputMode::Image ||
-            (cfg.formatExplicit && detail::normalizeOutputFormat(cfg.outputFormat) != "avif")))
+        return false;
+    }
+    // 先解析显式格式或后缀，再检查原请求。即使显式值等于默认值，也不能静默忽略。
+    if (cfg.outputMode != OutputMode::Image || cfg.outputFormat != "avif")
+    {
+        for (const auto *key : avifOptionFields)
         {
-            error.field = key;
-            error = "AVIF options require AVIF image output";
-            return false;
+            if (values.contains(key))
+            {
+                error.field = key;
+                error = "AVIF options require AVIF image output";
+                return false;
+            }
         }
     }
-    return error.empty() && validateMosaicRequest(request, error.message, &error.field);
+    return true;
 }
 
 bool parseBuildRequestJson(const std::string &body, BuildRequest &request, RequestError &error)

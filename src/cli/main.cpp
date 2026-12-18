@@ -299,29 +299,6 @@ OutputMode modeFor(const Arguments &args)
     throw std::invalid_argument("--mode is required when output has no recognized image suffix");
 }
 
-void validateEncodingOptions(const Arguments &args, OutputMode mode)
-{
-    if (mode == OutputMode::Html)
-    {
-        for (const auto &name : {"format", "quality", "jxl-effort", "png-compression", "write-mode", "thumbnail"})
-        {
-            if (args.has(name))
-            {
-                throw std::invalid_argument("HTML is incompatible with --" + std::string(name));
-            }
-        }
-    }
-    if (mode == OutputMode::Tiles || mode == OutputMode::DeepZoom)
-    {
-        if ((args.has("format") && detail::normalizeOutputFormat(args.get("format")) != "jpg") ||
-            args.has("jxl-effort") || args.has("png-compression") || args.has("write-mode") || args.has("thumbnail"))
-        {
-            throw std::invalid_argument(
-                "tiles/deepzoom currently encode JPEG and do not support the selected encoding options");
-        }
-    }
-}
-
 // 核心旧输出仍有回车式进度；命令入口统一为无控制字符的诊断流。
 class DiagnosticBuffer : public std::streambuf
 {
@@ -372,7 +349,6 @@ ServiceResult execute(const Arguments &args, json &data, RuntimeContext &runtime
             throw std::invalid_argument("--output is required");
         }
         const auto mode = modeFor(args);
-        validateEncodingOptions(args, mode);
         auto fields = requestFields(args);
         fields["inputPath"] = cmd == "render" ? "target.png" : args.input;
         fields["outputMode"] = outputModeName(mode);
@@ -380,7 +356,7 @@ ServiceResult execute(const Arguments &args, json &data, RuntimeContext &runtime
         RequestError error;
         if (!parseMosaicRequestJson(fields.dump(), request, error))
         {
-            throw std::invalid_argument(error.message);
+            return ServiceResult::failure(1, error.message, "invalid_argument", error.field);
         }
         if (cmd == "create")
         {

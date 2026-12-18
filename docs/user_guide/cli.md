@@ -119,7 +119,7 @@ CLI、Qt 和 Web UI 可打开 JPEG XL（含 Level 10）、普通 AVIF 和 AVIF G
 
 旧 `--target-upscale` 已移除。以前只用 `--target-upscale 2` 的命令可改为 `--target-size 200%` 以获得同样的工作图尺寸，但缩放后的像素或选图可能不同。如果旧命令还指定了中间尺寸，请改用最终工作图的像素尺寸，或重新选择百分比；不再模拟先缩放再放大的效果。
 
-单图 `--format` 优先于后缀。JPG/WebP 超限时，推导格式转等尺寸 PNG，显式格式缩小输出图块。JXL 按编码器请求直接合成矩形，保留原尺寸。AVIF 保留原尺寸。自动模式优先对普通尺寸使用原生单图编码，较大输出使用 AVIF Grid。
+单图 `--format` 优先于后缀。`--avif-*` 只适用于解析为 AVIF 的单图；例如 `-o result.png --avif-speed 7` 会报错，不会忽略该选项。JPG/WebP 超限时，推导格式转等尺寸 PNG，显式格式缩小输出图块。JXL 按编码器请求直接合成矩形，保留原尺寸。AVIF 保留原尺寸。自动模式优先对普通尺寸使用原生单图编码，较大输出使用 AVIF Grid。
 
 `--quality` 范围为 1～100。JXL 和 AVIF 默认 70，JPEG 和 WebP 默认 100。JXL 的 100 为逐像素无损。普通 AVIF 的旧配置仍可用通用质量 100 获得无损，大幅面和自定义选项请显式使用 `--avif-lossless`。`--thumbnail` 可另外保存 JPEG 预览。`--png-compression` 默认 6、范围 1～9。`--overwrite` 允许替换已有文件，目录只允许覆盖可识别且没有额外文件的 Mosaicraft 输出。工程与 ZIP 先暂存后发布，失败保留旧输出。
 

@@ -4,6 +4,8 @@
 #include <algorithm>
 #include "Version.h"
 #include <initializer_list>
+#include <iterator>
+#include <utility>
 #include <set>
 #include <unordered_map>
 
@@ -376,7 +378,7 @@ ApiEndpointMetadata endpoint(const std::string& method,
                              const std::string& category,
                              ApiOperation operation,
                              ApiRequestShape requestShape,
-                             std::initializer_list<const char*> requestFields = {},
+                             std::vector<std::string> requestFields = {},
                              std::initializer_list<const char*> requiredFields = {},
                              bool sideEffects = false,
                              bool longRunning = false,
@@ -397,9 +399,7 @@ ApiEndpointMetadata endpoint(const std::string& method,
     info.sideEffects = sideEffects;
     info.longRunning = longRunning;
     info.queryKeys = endpointQueryKeys(operation);
-    for (const char* field : requestFields) {
-        info.requestFields.emplace_back(field);
-    }
+    info.requestFields = std::move(requestFields);
     for (const char* field : requiredFields) {
         info.requiredFields.emplace_back(field);
     }
@@ -505,60 +505,31 @@ bool apiContractStable()
 
 std::vector<ApiEndpointMetadata> apiEndpointMetadata()
 {
-    const std::initializer_list<const char *> mosaicFields = {"inputPath",
-                                                              "dbPath",
-                                                              "outputPath",
-                                                              "tileW",
-                                                              "tileH",
-                                                              "outW",
-                                                              "outH",
-                                                              "nativeTileW",
-                                                              "nativeTileH",
-                                                              "candidates",
-                                                              "topNRandom",
-                                                              "neighborWindow",
-                                                              "targetSize",
-                                                              "quality",
-                                                              "jxlEffort",
-                                                              "avifQuality", "avifSpeed", "avifDepth", "avifLossless", "avifChroma", "avifGrid", "avifGridPolicy", "avifDedup", "avifCodec", "avifRange", "avifMatrix", "avifTileWidth", "avifTileHeight", "avifWorkers", "avifThreadsPerWorker", "avifTileRowsLog2", "avifTileColsLog2", "avifMemoryMiB",
-                                                              "pngLevel",
-                                                              "lRange",
-                                                              "usePenalty",
-                                                              "labWeight",
-                                                              "gridWeight",
-                                                              "tinyWeight",
-                                                              "edgeWeight",
-                                                              "lbpWeight",
-                                                              "neighborPenalty",
-                                                              "outputMode",
-                                                              "backend", "device", "scoreMode",
-                                                              "threads",
-                                                              "seed",
-                                                              "overwrite",
-                                                              "overlayStrength",
-                                                              "format",
-                                                              "writeMode",
-                                                              "useGpu",
-                                                              "tiled",
-                                                              "deepZoom",
-                                                              "adaptiveWeights",
-                                                              "analyze",
-                                                              "benchmark",
-                                                              "generatePreview",
-                                                              "resourceMonitor"};
+    const auto withAvif = [](std::vector<std::string> fields)
+    {
+        fields.insert(fields.end(), std::begin(avifOptionFields), std::end(avifOptionFields));
+        return fields;
+    };
+    const auto mosaicFields = withAvif({
+        "inputPath", "dbPath", "outputPath", "tileW", "tileH", "outW", "outH", "nativeTileW", "nativeTileH",
+        "candidates", "topNRandom", "neighborWindow", "targetSize", "quality", "jxlEffort", "pngLevel", "lRange",
+        "usePenalty", "labWeight", "gridWeight", "tinyWeight", "edgeWeight", "lbpWeight", "neighborPenalty",
+        "outputMode", "backend", "device", "scoreMode", "threads", "seed", "overwrite", "overlayStrength", "format",
+        "writeMode", "useGpu", "tiled", "deepZoom", "adaptiveWeights", "analyze", "benchmark", "generatePreview",
+        "resourceMonitor"});
+    auto previewFields = mosaicFields;
+    previewFields.push_back("previewId");
+    previewFields.push_back("previewEdits");
     auto sample = endpoint("POST", "/api/mosaic/sample-size", "sample output using a completed preview", "preview",
                            ApiOperation::SubmitMosaicSample, ApiRequestShape::Body,
-                           mosaicFields, {"inputPath", "previewId"}, true, true);
-    sample.requestFields.push_back("previewId");
-    sample.requestFields.push_back("previewEdits");
+                           previewFields, {"inputPath", "previewId"}, true, true);
     return {endpoint("POST", "/api/project/info", "read portable project metadata", "project",
                      ApiOperation::ProjectInfo, ApiRequestShape::Body, {"projectPath"}, {"projectPath"}),
             endpoint("POST", "/api/jobs/render", "render a project without matching", "jobs",
                      ApiOperation::SubmitRenderJob, ApiRequestShape::Body,
-                     {"projectPath", "outputPath", "outputMode", "format", "nativeTileW", "nativeTileH", "quality", "jxlEffort",
-                      "avifQuality", "avifSpeed", "avifDepth", "avifLossless", "avifChroma", "avifGrid", "avifGridPolicy", "avifDedup", "avifCodec", "avifRange", "avifMatrix", "avifTileWidth", "avifTileHeight", "avifWorkers", "avifThreadsPerWorker", "avifTileRowsLog2", "avifTileColsLog2", "avifMemoryMiB",
-                      "pngLevel", "writeMode", "generatePreview", "overlayStrength",
-                      "threads", "benchmark", "overwrite", "resourceMonitor"},
+                     withAvif({"projectPath", "outputPath", "outputMode", "format", "nativeTileW", "nativeTileH",
+                               "quality", "jxlEffort", "pngLevel", "writeMode", "generatePreview", "overlayStrength",
+                               "threads", "benchmark", "overwrite", "resourceMonitor"}),
                      {"projectPath", "outputPath"}, true, true),
             endpoint("POST", "/api/jobs/project-check", "verify portable project integrity", "jobs",
                      ApiOperation::SubmitProjectCheckJob, ApiRequestShape::Body, {"projectPath", "deep"},
@@ -617,51 +588,7 @@ std::vector<ApiEndpointMetadata> apiEndpointMetadata()
             endpoint("GET", "/api/mosaic/preview/{id}/library", "browse the preview library by name or ID", "preview",
                      ApiOperation::BrowsePreviewLibrary, ApiRequestShape::JobQuery, {"id", "q", "offset"}, {"id"}),
             endpoint("POST", "/api/jobs/mosaic", "start mosaic job", "jobs", ApiOperation::SubmitMosaicJob,
-                     ApiRequestShape::Body,
-                     {"inputPath",
-                      "dbPath",
-                      "outputPath",
-                      "tileW",
-                      "tileH",
-                      "outW",
-                      "outH",
-                      "nativeTileW",
-                      "nativeTileH",
-                      "candidates",
-                      "topNRandom",
-                      "neighborWindow",
-                      "targetSize",
-                      "quality",
-                      "jxlEffort",
-                      "avifQuality", "avifSpeed", "avifDepth", "avifLossless", "avifChroma", "avifGrid", "avifGridPolicy", "avifDedup", "avifCodec", "avifRange", "avifMatrix", "avifTileWidth", "avifTileHeight", "avifWorkers", "avifThreadsPerWorker", "avifTileRowsLog2", "avifTileColsLog2", "avifMemoryMiB",
-                      "pngLevel",
-                      "lRange",
-                      "usePenalty",
-                      "labWeight",
-                      "gridWeight",
-                      "tinyWeight",
-                      "edgeWeight",
-                      "lbpWeight",
-                      "neighborPenalty",
-                      "overlayStrength",
-                      "format",
-                      "writeMode",
-                      "useGpu",
-                      "tiled",
-                      "deepZoom",
-                      "adaptiveWeights",
-                      "analyze",
-                      "benchmark",
-                      "generatePreview",
-                      "previewId",
-                      "previewEdits",
-                      "resourceMonitor",
-                      "outputMode",
-                      "backend", "device", "scoreMode",
-                      "threads",
-                      "seed",
-                      "overwrite"},
-                     {"inputPath"}, true, true),
+                     ApiRequestShape::Body, previewFields, {"inputPath"}, true, true),
             endpoint("POST", "/api/jobs/build", "start library build job", "jobs", ApiOperation::SubmitBuildJob,
                      ApiRequestShape::Body,
                      {"inputDir", "outputDir", "dbPath", "threads", "normalizeWidth", "normalizeHeight", "appendMode",
