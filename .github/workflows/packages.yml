@@ -155,7 +155,7 @@ jobs:
             libxrender-dev libxi-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb-cursor-dev \
             libxcb-icccm4-dev libxcb-keysyms1-dev libxcb-shape0-dev libxcb-randr0-dev libxcb-xkb-dev \
             libxcb-image0-dev libxcb-render-util0-dev libxcb-xinerama0-dev libxcb-xinput-dev libxcb-sync-dev \
-            libxcb-xfixes0-dev libxcb-glx0-dev libsm-dev libwayland-dev wayland-protocols \
+            libxcb-xfixes0-dev libxcb-glx0-dev libxcb-util-dev libsm-dev libwayland-dev wayland-protocols \
             libfontconfig1-dev libxext-dev libxfixes-dev libxrandr-dev libxcursor-dev \
             autoconf autoconf-archive automake libtool nasm \
             gperf
