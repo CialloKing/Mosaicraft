@@ -198,9 +198,11 @@ if(MOSAICRAFT_DEPLOY_QT)
         list(APPEND deploy_options INCLUDE_PLUGINS ${included_plugins})
     endif()
     if(WIN32)
+        # Keep the installer and qt.conf on the same layout for both vcpkg and SDK builds.
         qt6_generate_deploy_script(TARGET MosaicraftDesktop OUTPUT_SCRIPT deploy_script CONTENT "
             set(QT_DEPLOY_BIN_DIR \"${CMAKE_INSTALL_BINDIR}\")
             set(QT_DEPLOY_LIB_DIR \"${CMAKE_INSTALL_BINDIR}\")
+            set(QT_DEPLOY_PLUGINS_DIR \"plugins\")
             qt6_deploy_runtime_dependencies(EXECUTABLE \"$<TARGET_FILE:MosaicraftDesktop>\"
                 GENERATE_QT_CONF NO_COMPILER_RUNTIME INCLUDE_PLUGINS qwebp qtiff)")
     elseif(APPLE)
