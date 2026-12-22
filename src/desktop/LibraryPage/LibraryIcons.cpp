@@ -181,13 +181,13 @@ QIcon collapseSidebar(const QColor &color)
 {
     return renderIcon([color](QPainter &p)
     {
-        QPen pen(color, 1.85, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+        QPen pen(color, 2.1, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
         p.setPen(pen);
         p.setBrush(Qt::NoBrush);
-        p.drawRoundedRect(QRectF(3.5, 4.0, 17.0, 16.0), 2.2, 2.2);
-        p.drawLine(QPointF(9.5, 4.0), QPointF(9.5, 20.0));
-        p.drawLine(QPointF(16.2, 9.5), QPointF(13.2, 12.0));
-        p.drawLine(QPointF(13.2, 12.0), QPointF(16.2, 14.5));
+        const QPointF first[] = {{11.4, 6.4}, {6.0, 12.0}, {11.4, 17.6}};
+        const QPointF second[] = {{18.4, 6.4}, {13.0, 12.0}, {18.4, 17.6}};
+        p.drawPolyline(first, 3);
+        p.drawPolyline(second, 3);
     });
 }
 
@@ -195,13 +195,13 @@ QIcon expandSidebar(const QColor &color)
 {
     return renderIcon([color](QPainter &p)
     {
-        QPen pen(color, 1.85, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+        QPen pen(color, 2.1, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
         p.setPen(pen);
         p.setBrush(Qt::NoBrush);
-        p.drawRoundedRect(QRectF(3.5, 4.0, 17.0, 16.0), 2.2, 2.2);
-        p.drawLine(QPointF(9.5, 4.0), QPointF(9.5, 20.0));
-        p.drawLine(QPointF(13.5, 9.5), QPointF(16.5, 12.0));
-        p.drawLine(QPointF(16.5, 12.0), QPointF(13.5, 14.5));
+        const QPointF first[] = {{5.6, 6.4}, {11.0, 12.0}, {5.6, 17.6}};
+        const QPointF second[] = {{12.6, 6.4}, {18.0, 12.0}, {12.6, 17.6}};
+        p.drawPolyline(first, 3);
+        p.drawPolyline(second, 3);
     });
 }
 
