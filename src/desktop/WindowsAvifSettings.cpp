@@ -42,16 +42,11 @@ WindowsAvifSettings::WindowsAvifSettings(QWidget *parent)
     auto *card = new QFrame(this);
     card->setObjectName("avifHandlerCard");
     auto *content = new QVBoxLayout(card);
-    content->setContentsMargins(12, 10, 12, 10);
-    content->setSpacing(8);
+    content->setContentsMargins(10, 8, 10, 8);
+    content->setSpacing(5);
     auto *title = new QLabel(tr("Windows 兼容性 · AVIF 属性处理器"), card);
     title->setObjectName("avifHeading");
     content->addWidget(title);
-    auto *description = new QLabel(tr("右键单击包含大量 Grid 图块的 AVIF 图片时，资源管理器可能长时间无响应。"
-                                      "禁用 Windows 的 AVIF 属性处理器可缓解此问题。"), card);
-    description->setProperty("muted", true);
-    description->setWordWrap(true);
-    content->addWidget(description);
 
     auto *row = new QHBoxLayout;
     row->setSpacing(8);
@@ -66,7 +61,7 @@ WindowsAvifSettings::WindowsAvifSettings(QWidget *parent)
     action->setObjectName("avifHandlerButton");
     action->setAutoDefault(false);
     action->setIcon(QIcon(":/icons/shield.png"));
-    action->setIconSize(QSize(14, 14));
+    action->setIconSize(QSize(13, 13));
     connect(action, &QPushButton::clicked, this, &WindowsAvifSettings::apply);
     row->addWidget(action);
     content->addLayout(row);
@@ -74,8 +69,7 @@ WindowsAvifSettings::WindowsAvifSettings(QWidget *parent)
     feedback->setTextFormat(Qt::PlainText);
     feedback->setWordWrap(true);
     content->addWidget(feedback);
-    auto *hint = new QLabel(tr("管理员授权后立即对本机所有用户生效，无需保存。此操作不会修改图片文件，"
-                               "禁用后资源管理器和搜索可能无法读取图片尺寸等属性。"), card);
+    auto *hint = new QLabel(tr("禁用可缓解大 Grid 图块 AVIF 右键卡顿；管理员授权后立即全局生效，不修改文件（禁用后资源管理器可能不显示尺寸等属性）。"), card);
     hint->setWordWrap(true);
     hint->setProperty("muted", true);
     content->addWidget(hint);
