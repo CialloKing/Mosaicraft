@@ -138,6 +138,13 @@ if(DESKTOP)
     foreach(directory IN ITEMS work installed buildtrees packages)
         string(APPEND ${directory} "/desktop")
     endforeach()
+    if(CMAKE_HOST_WIN32 AND NOT "$ENV{RUNNER_TEMP}" STREQUAL "")
+        # Meson resolves subst drives, so HarfBuzz cannot compute a relative path
+        # between its real source directory and the mapped build directory.
+        string(SHA256 build_id "${buildtrees}")
+        string(SUBSTRING "${build_id}" 0 10 build_id)
+        file(TO_CMAKE_PATH "$ENV{RUNNER_TEMP}/qt-${build_id}" buildtrees)
+    endif()
     list(APPEND manifest_args --x-feature=desktop)
 endif()
 mosaicraft_triplets(triplets "${repo}" "${triplet}")
