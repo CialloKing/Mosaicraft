@@ -1,5 +1,5 @@
 # Included by PrepareRelease.cmake for the locked vcpkg modes.
-file(READ "${repo}/vcpkg.json" manifest)
+mosaicraft_read_manifest("${repo}" "${DESKTOP}")
 mosaicraft_vcpkg_baseline(baseline "${repo}" "${manifest}")
 if(MODE STREQUAL "Lock")
     if(NOT "$ENV{GITHUB_OUTPUT}" STREQUAL "")
@@ -192,7 +192,7 @@ set(vcpkg "${VCPKG_ROOT}/vcpkg${suffix}")
 if(MODE STREQUAL "Prepare" AND NOT bundled_vcpkg)
     set(tool_lock "${repo}/build/dependency-state/vcpkg-tool.lock")
     file(LOCK "${tool_lock}" GUARD PROCESS TIMEOUT 120)
-    file(READ "${repo}/cmake/vcpkg-tool.json" tool)
+    file(READ "${lock_root}/cmake/vcpkg-tool.json" tool)
     string(JSON version GET "${tool}" version)
     file(STRINGS "${VCPKG_ROOT}/scripts/vcpkg-tool-metadata.txt" tool_tag REGEX "^VCPKG_TOOL_RELEASE_TAG=")
     if(NOT tool_tag STREQUAL "VCPKG_TOOL_RELEASE_TAG=${version}")
@@ -285,6 +285,15 @@ file(WRITE "${CMAKE_BINARY_DIR}/compiler.txt" "${CMAKE_CXX_COMPILER_ID}|${CMAKE_
     message(STATUS "Dependency cache key: ${key}; CMake: ${cmake}")
 else()
     release_file("${vcpkg}")
+    set(manifest_root "${repo}")
+    if(NOT lock_root STREQUAL repo)
+        set(manifest_root "${work}/manifest")
+        file(MAKE_DIRECTORY "${manifest_root}")
+        file(WRITE "${manifest_root}/vcpkg.json" "${manifest}")
+        if(IS_DIRECTORY "${repo}/cmake/ports")
+            list(APPEND manifest_args "--overlay-ports=${repo}/cmake/ports")
+        endif()
+    endif()
     set(install_command "${vcpkg}")
     if(CMAKE_HOST_WIN32 AND "$ENV{GITHUB_ACTIONS}" STREQUAL "")
         find_program(powershell NAMES pwsh powershell NO_CACHE)
@@ -301,7 +310,7 @@ else()
         file(WRITE "${log}" "")
         set(output "")
         message(STATUS "Installing vcpkg dependencies for ${triplet} (attempt ${attempt}/3)")
-        execute_process(COMMAND ${install_command} install "--x-manifest-root=${repo}" "--triplet=${triplet}" "--host-triplet=${host_triplet}"
+        execute_process(COMMAND ${install_command} install "--x-manifest-root=${manifest_root}" "--triplet=${triplet}" "--host-triplet=${host_triplet}"
             "--x-install-root=${installed}" "--overlay-triplets=${triplets}"
             "--x-buildtrees-root=${buildtrees}" "--x-packages-root=${packages}"
             ${manifest_args} --disable-metrics RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE output

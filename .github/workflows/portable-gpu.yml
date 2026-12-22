@@ -9,7 +9,7 @@ on:
       - 'CMakeUserPresets.example.json'
       - 'cmake/**'
       - '!cmake/*Desktop*'
-      - '!cmake/qt-sdk.json'
+      - '!cmake/qt-ifw.json'
       - 'src/CMakeLists.txt'
       - 'src/compute/**'
       - 'src/core/**'

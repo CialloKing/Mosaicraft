@@ -133,17 +133,14 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/native-dependencies
-        if: needs.changes.outputs.desktop == 'true'
         with:
+          desktop: 'ON'
           cache-namespace: ${{ inputs.cache-namespace || 'deps-v1' }}
-      - name: Prepare locked Qt SDK
-        shell: bash
-        run: cmake -DMODE=Qt -P cmake/PrepareRelease.cmake
       - name: Build the desktop client
         if: needs.changes.outputs.desktop == 'true'
         shell: bash
         run: |
-          cmake --preset windows-x64 -B build/windows-desktop-ci -DMOSAICRAFT_BUILD_DESKTOP=ON "-DCMAKE_PREFIX_PATH=$MOSAICRAFT_QT_ROOT"
+          cmake --preset windows-x64 -B build/windows-desktop-ci -DMOSAICRAFT_BUILD_DESKTOP=ON "-DVCPKG_INSTALLED_DIR=$MOSAICRAFT_VCPKG_INSTALLED_DIR"
           cmake --build build/windows-desktop-ci --config Release --parallel
           test ! -e build/windows-desktop-ci/Release/bin/MosaicraftDesktopSmoke.exe
           test ! -e build/windows-desktop-ci/Release/bin/MosaicraftWebUI.exe
@@ -161,6 +158,6 @@ jobs:
         shell: bash
         run: |
           cmake -S src/desktop/installer -B build/setup-wizard-ci -G 'Visual Studio 18 2026' -A x64 \
-            "-DQt6_DIR=$MOSAICRAFT_QT_ROOT/lib/cmake/Qt6" -DTESTS=ON
+            "-DCMAKE_PREFIX_PATH=$MOSAICRAFT_VCPKG_INSTALLED_DIR/$VCPKG_DEFAULT_TRIPLET" -DTESTS=ON
           cmake --build build/setup-wizard-ci --config Release --target SetupWizardTests --parallel
           ctest --test-dir build/setup-wizard-ci -C Release --no-tests=error --output-on-failure --timeout 30

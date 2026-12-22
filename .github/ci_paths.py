@@ -24,10 +24,10 @@ shared = all_jobs or changed(
     "cmake/smart-crop-models.json", "cmake/smart-crop-vulkan.json", "cmake/vcpkg-tool.json",
 )
 desktop_files = [p for p in paths if p.startswith("src/desktop/") and not p.startswith("src/desktop/installer/")]
-desktop = shared or bool(desktop_files) or changed("tests/desktop/*", "tests/test_desktop.cpp", "cmake/qt-sdk.json")
+desktop = shared or bool(desktop_files) or changed("tests/desktop/*", "tests/test_desktop.cpp")
 installer = all_jobs or changed(
     "src/desktop/installer/*", "tests/test_setup_wizard.cpp", "src/desktop/resources/mosaicraft-icon.*",
-    "cmake/qt-sdk.json", "cmake/PrepareRelease.cmake", "cmake/ReleaseChecks.cmake", "cmake/MakeDesktopInstaller.cmake",
+    "cmake/qt-ifw.json", "vcpkg.json", "cmake/PrepareRelease.cmake", "cmake/ReleaseChecks.cmake", "cmake/MakeDesktopInstaller.cmake",
     "contracts.json", "LICENSE", "third_party/miniz/*",
 )
 cpu = shared or changed("src/cli/*", "src/webui/*")
