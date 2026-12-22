@@ -18,34 +18,44 @@ QMenuBar::item:selected, QMenu::item:selected { background: #464646; }
 QMenu::separator { height: 1px; background: #444444; margin: 3px 7px; }
 QMenu#settingsMenu::item { padding: 5px 12px; }
 QMenu#settingsMenu::separator { margin: 3px 12px; }
-QFrame#workspaceBar, QFrame#libraryToolbar, QFrame#canvasFooter { background: #2c2c2c; border: 1px solid #424242; }
-QFrame#editorCanvasPanel, QFrame#exportPreviewPanel, QFrame#exportDetailsPanel {
+QFrame#workspaceBar { background: #2c2c2c; border: 0; border-bottom: 1px solid #1c1c1c; }
+QFrame#workspaceDivider { background: #444444; border: 0; }
+QFrame#libraryToolbar { background: #2c2c2c; border: 1px solid #424242; }
+QFrame#tabsWell { background: #242424; border: 0; border-bottom: 1px solid #191919; }
+QFrame#canvasFooter { background: #2a2a2a; border: 0; border-top: 1px solid #3f3f3f; }
+QFrame#editorCanvasPanel { background: #1d1d1d; border: 0; border-radius: 0; }
+QFrame#exportPreviewPanel, QFrame#exportDetailsPanel {
  background: #2c2c2c; border: 1px solid #444444; border-radius: 3px;
 }
-QFrame#modeRail { background: #303030; border: 0; border-right: 1px solid #464646; }
+QFrame#modeRail { background: #2e2e2e; border: 0; border-right: 1px solid #1d1d1d; }
 QFrame#libraryRailSeparator { background: #626262; border: 0; }
 QWidget#canvasEmpty, QGraphicsView { background: #171717; border: none; }
-QLabel#brandName { font-size: 18px; font-weight: bold; letter-spacing: 0.5px; }
+QLabel#brandName { font-size: 13px; font-weight: bold; color: #d6d6d6; }
 QLabel[sectionTitle="true"] { color: #eeeeee; font-size: 15px; font-weight: bold; }
 QLabel[muted="true"] { color: #b0b0b0; }
 QLabel[badge="true"] { color: #dedede; background: #3b3b3b; border: 1px solid #555555; border-radius: 2px; padding: 3px 8px; }
-QToolButton[workspaceButton="true"] { min-width: 72px; min-height: 30px; border: 1px solid transparent; }
-QToolButton[workspaceButton="true"]:checked { background: #474747; color: #f5f5f5; border-color: #696969; }
-QPushButton, QToolButton { background: #383838; border: 1px solid #535353; border-radius: 3px; padding: 5px 10px; }
-QPushButton:hover, QToolButton:hover { background: #484848; border-color: #737373; }
-QPushButton:focus, QToolButton:focus { border-color: #919191; }
+QToolButton[workspaceButton="true"] {
+ min-width: 58px; min-height: 32px; background: transparent; border: 0; border-bottom: 2px solid transparent;
+ border-radius: 0; color: #a6a6a6; padding: 0 10px; font-weight: 500;
+}
+QToolButton[workspaceButton="true"]:hover { color: #e6e6e6; background: transparent; border-color: transparent; }
+QToolButton[workspaceButton="true"]:checked { background: transparent; color: #ffffff; border: 0; border-bottom: 2px solid #2680eb; font-weight: bold; }
+QPushButton, QToolButton { background: #3a3a3a; border: 1px solid #525252; border-radius: 3px; padding: 4px 10px; }
+QPushButton:hover, QToolButton:hover { background: #484848; border-color: #6a6a6a; }
+QPushButton:focus, QToolButton:focus { border-color: #2680eb; }
 QPushButton:disabled, QToolButton:disabled { color: #818181; background: #303030; border-color: #424242; }
-QPushButton[primary="true"] { color: #f6f6f6; background: #575757; border-color: #727272; font-weight: bold; }
-QPushButton[primary="true"]:hover { background: #666666; }
-QPushButton[primary="true"]:disabled { background: #404040; color: #929292; border-color: #4b4b4b; }
+QPushButton[primary="true"] { color: #ffffff; background: #2680eb; border-color: #2680eb; font-weight: bold; }
+QPushButton[primary="true"]:hover { background: #378ef0; border-color: #378ef0; }
+QPushButton[primary="true"]:disabled { background: #1f4668; color: #8faec9; border-color: #1f4668; }
 QToolButton:checked { background: #4e4e4e; color: #f6f6f6; border-color: #777777; }
 QToolButton:checked:disabled { background: #353535; color: #818181; border-color: #474747; }
-QFrame#modeRail QToolButton { min-width: 32px; min-height: 32px; padding: 0; background: transparent; border: 0; border-radius: 3px; }
-QFrame#modeRail QToolButton:hover:enabled, QFrame#modeRail QToolButton:focus:enabled { background: #414141; }
-QFrame#modeRail QToolButton:checked { background: #484848; }
-QFrame#modeRail QToolButton:checked:hover:enabled, QFrame#modeRail QToolButton:checked:focus:enabled { background: #525252; }
-QFrame#modeRail QToolButton:checked:disabled { background: #373737; }
-QToolButton#newTabButton { padding: 0; min-width: 26px; max-width: 26px; min-height: 26px; max-height: 26px; }
+QFrame#modeRail QToolButton { min-width: 30px; min-height: 30px; padding: 0; background: transparent; border: 1px solid transparent; border-radius: 2px; }
+QFrame#modeRail QToolButton:hover:enabled, QFrame#modeRail QToolButton:focus:enabled { background: #3c3c3c; }
+QFrame#modeRail QToolButton:checked { background: #1f1f1f; border: 1px solid #464646; }
+QFrame#modeRail QToolButton:checked:hover:enabled, QFrame#modeRail QToolButton:checked:focus:enabled { background: #252525; border: 1px solid #525252; }
+QFrame#modeRail QToolButton:checked:disabled { background: #2a2a2a; border-color: #3a3a3a; }
+QToolButton#newTabButton { padding: 0; min-width: 24px; max-width: 24px; min-height: 24px; max-height: 24px; background: transparent; border: 1px solid transparent; border-radius: 2px; }
+QToolButton#newTabButton:hover { background: #3c3c3c; border-color: #4e4e4e; }
 QWidget#inspectorPanel { background: #303030; }
 QFrame#inspectorHeader { background: #2a2a2a; border: 1px solid #474747; border-bottom: 1px solid #222222; }
 QToolButton#toggleInspectorButton { background: transparent; border: 0; border-radius: 2px; padding: 0; min-width: 22px; max-width: 22px; min-height: 18px; max-height: 18px; }
@@ -55,28 +65,44 @@ QWidget#captionControls QToolButton { font: 10px "Segoe MDL2 Assets"; background
 QWidget#captionControls QToolButton:hover { background: #464646; }
 QWidget#captionControls QToolButton#captionClose:hover { background: #c42b1c; }
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {
- padding: 5px 7px; background: #242424; border: 1px solid #515151; border-radius: 3px; selection-background-color: #606060;
+ padding: 3px 6px; background: #232323; border: 1px solid #4e4e4e; border-radius: 2px; selection-background-color: #2680eb; selection-color: #ffffff;
 }
 QSpinBox QLineEdit, QDoubleSpinBox QLineEdit { background: transparent; border: 0; margin: 0; padding: 0; }
-QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus { border-color: #9b9b9b; }
-QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled { color: #848484; background: #303030; }
+QComboBox, QSpinBox, QDoubleSpinBox { padding-right: 20px; }
+QComboBox::drop-down, QSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {
+ subcontrol-origin: padding; width: 18px; border: 0; background: transparent;
+}
+QSpinBox::up-button, QDoubleSpinBox::up-button { subcontrol-position: top right; margin-top: 1px; }
+QSpinBox::down-button, QDoubleSpinBox::down-button { subcontrol-position: bottom right; margin-bottom: 1px; }
+QComboBox::down-arrow, QSpinBox::down-arrow, QDoubleSpinBox::down-arrow { image: url(:/icons/chevron-down.png); width: 9px; height: 9px; }
+QSpinBox::up-arrow, QDoubleSpinBox::up-arrow { image: url(:/icons/chevron-up.png); width: 9px; height: 9px; }
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus { border-color: #2680eb; }
+QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled { color: #848484; background: #2c2c2c; border-color: #404040; }
+QCheckBox { spacing: 6px; }
+QCheckBox::indicator { width: 13px; height: 13px; border-radius: 2px; border: 1px solid #727272; background: #232323; }
+QCheckBox::indicator:checked { image: url(:/icons/checkmark.png); background: #484848; border-color: #8a8a8a; }
+QCheckBox::indicator:checked:disabled { background: #303030; border-color: #505050; }
+QCheckBox::indicator:focus, QCheckBox::indicator:hover:enabled { border-color: #2680eb; }
 QLabel:disabled, QLabel[muted="true"]:disabled, QCheckBox:disabled { color: #858585; }
-QComboBox QAbstractItemView { background: #303030; border: 1px solid #515151; selection-background-color: #5b5b5b; }
+QComboBox QAbstractItemView { background: #2c2c2c; border: 1px solid #4e4e4e; selection-background-color: #2680eb; selection-color: #ffffff; outline: 0; }
 QGroupBox { background: #323232; border: 1px solid #454545; border-radius: 3px; margin-top: 13px; padding: 9px 8px 7px; }
 QGroupBox::title { subcontrol-origin: margin; left: 9px; padding: 0 5px; color: #d6d6d6; font-weight: bold; }
 QTabWidget::pane { border: 1px solid #474747; background: #303030; }
-QTabBar::tab { background: #303030; color: #bfbfbf; padding: 7px 13px; border: 1px solid #474747; }
-QTabBar::tab:selected { background: #444444; color: #f3f3f3; border-bottom: 2px solid #a0a0a0; }
-QTabBar::tab:hover:!selected { background: #3b3b3b; }
-QTabBar::tab:disabled { color: #878787; border-bottom-color: #474747; }
+QTabBar::tab { background: #2a2a2a; color: #a5a5a5; padding: 6px 13px; border: 0; border-right: 1px solid #1c1c1c; border-top: 2px solid transparent; }
+QTabBar::tab:selected { background: #363636; color: #f2f2f2; border-top: 2px solid #2680eb; }
+QTabBar::tab:hover:!selected { background: #303030; color: #dedede; }
+QTabBar::tab:disabled { color: #7a7a7a; border-top-color: transparent; }
+QTabBar#projectTabs::tab { background: #2a2a2a; color: #a5a5a5; padding: 5px 12px; border: 0; border-right: 1px solid #1c1c1c; border-top: 2px solid transparent; }
+QTabBar#projectTabs::tab:selected { background: #363636; color: #f2f2f2; border-top: 2px solid #2680eb; }
+QTabBar#projectTabs::tab:hover:!selected { background: #303030; color: #dedede; }
 QListWidget { background: #252525; border: 1px solid #484848; border-radius: 3px; outline: 0; }
 QListWidget::item { padding: 5px; }
 QListWidget::item:selected { background: #515151; color: #f4f4f4; }
 QListWidget::item:hover:!selected { background: #373737; }
 QScrollArea { border: 0; }
-QScrollBar:vertical { width: 11px; background: #2d2d2d; }
-QScrollBar::handle:vertical { min-height: 28px; background: #626262; border-radius: 4px; margin: 2px; }
-QScrollBar::handle:vertical:hover { background: #7c7c7c; }
+QScrollBar:vertical { width: 8px; background: transparent; margin: 0; }
+QScrollBar::handle:vertical { min-height: 28px; background: #4c4c4c; border-radius: 4px; margin: 2px; }
+QScrollBar::handle:vertical:hover { background: #666666; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
 QWidget#parameterTab, QWidget#parameterContent, QScrollArea#parameterScroll { background: #3b3b3b; }
@@ -99,25 +125,29 @@ QSplitter#compareSplitter::handle { background: #515151; }
 QSplitter#compareSplitter::handle:hover { background: #909090; }
 QLabel#canvasInfo { padding: 1px 8px; }
 QListWidget#candidateList::item:selected { border: 2px solid #d8d8d8; background: #515151; }
-QProgressBar { min-height: 5px; max-height: 5px; border: 0; background: #414141; }
-QProgressBar::chunk { background: #a0a0a0; }
+QProgressBar { min-height: 4px; max-height: 4px; border: 0; background: #1e1e1e; border-radius: 2px; }
+QProgressBar::chunk { background: #2680eb; border-radius: 2px; }
   ]]></string></property>
   <widget class="QWidget" name="workspaceRoot">
    <layout class="QVBoxLayout" name="rootLayout">
-    <property name="spacing"><number>7</number></property>
-    <property name="leftMargin"><number>7</number></property>
-    <property name="topMargin"><number>7</number></property>
-    <property name="rightMargin"><number>7</number></property>
-    <property name="bottomMargin"><number>7</number></property>
+    <property name="spacing"><number>0</number></property>
+    <property name="leftMargin"><number>0</number></property>
+    <property name="topMargin"><number>0</number></property>
+    <property name="rightMargin"><number>0</number></property>
+    <property name="bottomMargin"><number>0</number></property>
     <item>
      <widget class="QFrame" name="workspaceBar">
+      <property name="minimumSize"><size><width>0</width><height>34</height></size></property>
+      <property name="maximumSize"><size><width>16777215</width><height>34</height></size></property>
       <layout class="QHBoxLayout" name="workspaceBarLayout">
        <property name="spacing"><number>8</number></property>
-       <property name="topMargin"><number>6</number></property>
-       <property name="bottomMargin"><number>6</number></property>
-       <item><widget class="QLabel" name="brandMark"><property name="minimumSize"><size><width>30</width><height>30</height></size></property><property name="maximumSize"><size><width>30</width><height>30</height></size></property><property name="alignment"><set>Qt::AlignmentFlag::AlignCenter</set></property></widget></item>
+       <property name="leftMargin"><number>12</number></property>
+       <property name="topMargin"><number>0</number></property>
+       <property name="rightMargin"><number>12</number></property>
+       <property name="bottomMargin"><number>0</number></property>
+       <item><widget class="QLabel" name="brandMark"><property name="minimumSize"><size><width>18</width><height>18</height></size></property><property name="maximumSize"><size><width>18</width><height>18</height></size></property><property name="alignment"><set>Qt::AlignmentFlag::AlignCenter</set></property></widget></item>
        <item><widget class="QLabel" name="brandName"><property name="text"><string notr="true">Mosaicraft</string></property></widget></item>
-       <item><spacer name="brandSpacing"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeType"><enum>QSizePolicy::Policy::Fixed</enum></property><property name="sizeHint" stdset="0"><size><width>24</width><height>0</height></size></property></spacer></item>
+       <item><widget class="QFrame" name="workspaceDivider"><property name="minimumSize"><size><width>1</width><height>14</height></size></property><property name="maximumSize"><size><width>1</width><height>14</height></size></property></widget></item>
        <item><widget class="QToolButton" name="editWorkspaceButton"><property name="text"><string>编辑</string></property><property name="checkable"><bool>true</bool></property><property name="checked"><bool>true</bool></property><property name="autoExclusive"><bool>true</bool></property><property name="workspaceButton" stdset="0"><bool>true</bool></property></widget></item>
        <item><widget class="QToolButton" name="exportWorkspaceButton"><property name="text"><string>导出</string></property><property name="checkable"><bool>true</bool></property><property name="autoExclusive"><bool>true</bool></property><property name="workspaceButton" stdset="0"><bool>true</bool></property></widget></item>
        <item><spacer name="workspaceSpacer"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>40</width><height>0</height></size></property></spacer></item>
@@ -135,28 +165,33 @@ QProgressBar::chunk { background: #a0a0a0; }
           <property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="childrenCollapsible"><bool>false</bool></property>
           <widget class="QFrame" name="editorCanvasPanel">
            <layout class="QVBoxLayout" name="editorLayout">
-            <property name="spacing"><number>6</number></property>
-            <property name="leftMargin"><number>6</number></property><property name="topMargin"><number>6</number></property><property name="rightMargin"><number>6</number></property><property name="bottomMargin"><number>6</number></property>
+            <property name="spacing"><number>0</number></property>
+            <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
             <item>
-             <layout class="QHBoxLayout" name="tabsRow" stretch="0,0,1">
-              <property name="spacing"><number>4</number></property>
-              <item>
-               <widget class="QTabBar" name="projectTabs">
-                <property name="sizePolicy"><sizepolicy hsizetype="Maximum" vsizetype="Fixed"><horstretch>0</horstretch><verstretch>0</verstretch></sizepolicy></property>
-                <property name="drawBase"><bool>false</bool></property>
-                <property name="expanding"><bool>false</bool></property>
-                <property name="usesScrollButtons"><bool>true</bool></property>
-                <property name="tabsClosable"><bool>true</bool></property>
-                <property name="elideMode"><enum>Qt::TextElideMode::ElideMiddle</enum></property>
-               </widget>
-              </item>
-              <item><widget class="QToolButton" name="newTabButton"><property name="text"><string notr="true">+</string></property><property name="toolTip"><string>新建工程</string></property><property name="accessibleName"><string>新建工程</string></property></widget></item>
-              <item><spacer name="tabsSpacer"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>0</width><height>0</height></size></property></spacer></item>
-             </layout>
+             <widget class="QFrame" name="tabsWell">
+              <property name="minimumSize"><size><width>0</width><height>30</height></size></property>
+              <property name="maximumSize"><size><width>16777215</width><height>30</height></size></property>
+              <layout class="QHBoxLayout" name="tabsRow" stretch="0,0,1">
+               <property name="spacing"><number>4</number></property>
+               <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>4</number></property><property name="bottomMargin"><number>0</number></property>
+               <item>
+                <widget class="QTabBar" name="projectTabs">
+                 <property name="sizePolicy"><sizepolicy hsizetype="Maximum" vsizetype="Fixed"><horstretch>0</horstretch><verstretch>0</verstretch></sizepolicy></property>
+                 <property name="drawBase"><bool>false</bool></property>
+                 <property name="expanding"><bool>false</bool></property>
+                 <property name="usesScrollButtons"><bool>true</bool></property>
+                 <property name="tabsClosable"><bool>true</bool></property>
+                 <property name="elideMode"><enum>Qt::TextElideMode::ElideMiddle</enum></property>
+                </widget>
+               </item>
+               <item><widget class="QToolButton" name="newTabButton"><property name="text"><string notr="true">+</string></property><property name="toolTip"><string>新建工程</string></property><property name="accessibleName"><string>新建工程</string></property></widget></item>
+               <item><spacer name="tabsSpacer"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>0</width><height>0</height></size></property></spacer></item>
+              </layout>
+             </widget>
             </item>
             <item>
              <layout class="QHBoxLayout" name="canvasRow" stretch="0,1">
-              <property name="spacing"><number>4</number></property>
+              <property name="spacing"><number>0</number></property>
               <item>
                <widget class="QFrame" name="modeRail">
                 <property name="sizePolicy">
