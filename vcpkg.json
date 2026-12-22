@@ -1,7 +1,7 @@
 {
   "name": "mosaicraft-build-dependencies",
   "version-string": "1",
-  "builtin-baseline": "c555ddb088e4d4f0c8769ad606e54946a71f49de",
+  "builtin-baseline": "cede35342e24c05917232d8090db7485a882008c",
   "dependencies": [
     "opencv5",
     { "name": "libavif", "default-features": false, "features": ["aom"] },
@@ -13,6 +13,33 @@
     "sqlite3", "tiff", "libpng", "libjpeg-turbo", "libjxl", "zlib"
   ],
   "features": {
+    "desktop": {
+      "description": "Build the Qt Widgets desktop application",
+      "dependencies": [
+        {
+          "name": "qtbase",
+          "default-features": false,
+          "features": [
+            "async-io", "concurrent", "dnslookup", "freetype", "harfbuzz", "jpeg", "network",
+            "opengl", "pcre2", "png", "sessionmanager", "testlib", "thread", "widgets",
+            { "name": "windeployqt", "platform": "windows" },
+            { "name": "securetransport", "platform": "osx" },
+            { "name": "framework", "platform": "osx" },
+            { "name": "openssl", "platform": "linux" },
+            { "name": "egl", "platform": "linux" },
+            { "name": "fontconfig", "platform": "linux" },
+            { "name": "xcb", "platform": "linux" },
+            { "name": "xcb-sm", "platform": "linux" },
+            { "name": "xcb-xlib", "platform": "linux" },
+            { "name": "wayland", "platform": "linux" }
+          ]
+        },
+        { "name": "qtimageformats", "default-features": false, "features": ["webp", "tiff"] },
+        "qtsvg",
+        { "name": "qttools", "features": ["linguist"] },
+        "qttranslations"
+      ]
+    },
     "smart-crop-cutlass": {
       "description": "CUTLASS CUDA smart crop dependency set",
       "supports": "(windows | linux) & x64",

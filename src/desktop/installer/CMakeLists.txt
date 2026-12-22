@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 project(MosaicraftSetup LANGUAGES C CXX RC)
 
-find_package(Qt6 6.10 REQUIRED COMPONENTS Widgets Network Svg Xml)
+find_package(Qt6 6.12.1 EXACT REQUIRED COMPONENTS Widgets Network Svg Xml)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
@@ -52,13 +52,10 @@ if(TESTS)
     file(WRITE "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/repository/Updates.xml" "${updates}</Updates>\n")
     configure_file(../../../LICENSE "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/LICENSE" COPYONLY)
     configure_file(../resources/mosaicraft-icon.png "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/icon.png" COPYONLY)
-    get_target_property(qmake Qt6::qmake IMPORTED_LOCATION)
-    cmake_path(GET qmake PARENT_PATH qt_bin)
-    cmake_path(GET qt_bin PARENT_PATH qt_root)
     foreach(scale IN ITEMS 1 1.25 1.5 2)
         add_test(NAME setup_wizard_${scale} COMMAND SetupWizardTests)
         set_tests_properties(setup_wizard_${scale} PROPERTIES
-            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_PLUGIN_PATH=${qt_root}/plugins;QT_SCALE_FACTOR=${scale};QT_QPA_FONTDIR=$ENV{WINDIR}/Fonts"
-            ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${qt_bin}")
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::QOffscreenIntegrationPlugin>/..;QT_SCALE_FACTOR=${scale};QT_QPA_FONTDIR=$ENV{WINDIR}/Fonts"
+            ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
     endforeach()
 endif()

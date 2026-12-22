@@ -1,4 +1,3 @@
-option(MOSAICRAFT_BUILD_DESKTOP "Build the Qt Widgets desktop application" OFF)
 option(MOSAICRAFT_DESKTOP_WEBUI "Include the optional Web UI in a desktop build" OFF)
 option(MOSAICRAFT_METAL "Build candidate Metal backend on macOS" OFF)
 option(MOSAICRAFT_LTO "Experiment with link-time optimization for the Release shared libraries" OFF)

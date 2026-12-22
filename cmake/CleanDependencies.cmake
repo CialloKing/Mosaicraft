@@ -47,7 +47,7 @@ endif()
 
 set(state "${build}/dependency-state")
 file(GLOB prepare_locks LIST_DIRECTORIES FALSE
-    "${state}/*.lock" "${state}/*/prepare.lock" "${state}/*/*/prepare.lock")
+    "${state}/*.lock" "${state}/*/prepare.lock" "${state}/*/*/prepare.lock" "${state}/*/*/desktop/prepare.lock")
 foreach(lock IN LISTS prepare_locks)
     require_direct_path("${lock}")
     file(LOCK "${lock}" GUARD PROCESS TIMEOUT 0 RESULT_VARIABLE status)

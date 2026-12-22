@@ -89,12 +89,22 @@ function(mosaicraft_verify_vcpkg root git baseline)
     endif()
 endfunction()
 
+function(mosaicraft_triplets out repo target)
+    set(dir "${repo}/cmake/triplets")
+    # Only CUDA OpenCV needs the SDK paths in its ABI. CPU builds share the stock triplet.
+    if(CMAKE_HOST_WIN32 AND (SMART_CROP_CUDA OR SMART_CROP_CUTLASS) AND EXISTS "${dir}/cuda/${target}.cmake")
+        string(APPEND dir "/cuda")
+    endif()
+    set(${out} "${dir}" PARENT_SCOPE)
+endfunction()
+
 function(mosaicraft_vcpkg_configure_args out repo root installed target host build)
     set(toolchain "${root}/scripts/buildsystems/vcpkg.cmake")
     set(args)
+    mosaicraft_triplets(triplets "${repo}" "${target}")
     if(CMAKE_HOST_WIN32 AND EXISTS "${build}/CMakeCache.txt")
-        load_cache("${build}" READ_WITH_PREFIX previous_ CMAKE_TOOLCHAIN_FILE)
-        if(NOT "${previous_CMAKE_TOOLCHAIN_FILE}" STREQUAL toolchain)
+        load_cache("${build}" READ_WITH_PREFIX previous_ CMAKE_TOOLCHAIN_FILE VCPKG_INSTALLED_DIR)
+        if(NOT "${previous_CMAKE_TOOLCHAIN_FILE}" STREQUAL toolchain OR NOT "${previous_VCPKG_INSTALLED_DIR}" STREQUAL installed)
             # CMake otherwise keeps loading the toolchain recorded in CMakeSystem.cmake.
             list(APPEND args --fresh)
             message(STATUS "Refreshing the CMake cache for the vcpkg toolchain at ${root}")
@@ -103,7 +113,7 @@ function(mosaicraft_vcpkg_configure_args out repo root installed target host bui
     list(APPEND args
         "-DCMAKE_TOOLCHAIN_FILE=${toolchain}"
         "-DVCPKG_INSTALLED_DIR=${installed}"
-        "-DVCPKG_OVERLAY_TRIPLETS=${repo}/cmake/triplets"
+        "-DVCPKG_OVERLAY_TRIPLETS=${triplets}"
         "-DVCPKG_TARGET_TRIPLET=${target}" "-DVCPKG_HOST_TRIPLET=${host}"
         -DVCPKG_MANIFEST_INSTALL=OFF)
     set(${out} "${args}" PARENT_SCOPE)

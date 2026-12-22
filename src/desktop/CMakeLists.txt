@@ -1,7 +1,9 @@
 cmake_minimum_required(VERSION 3.21)
 project(MosaicraftDesktop LANGUAGES CXX)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Network LinguistTools)
+set(qt_prefix "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}")
+find_package(Qt6 6.12.1 EXACT CONFIG REQUIRED COMPONENTS Widgets Network LinguistTools
+    PATHS "${qt_prefix}/share/Qt6" NO_DEFAULT_PATH)
 
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
@@ -104,32 +106,17 @@ elseif(APPLE)
     target_sources(MosaicraftDesktop PRIVATE "${bundle_icon}")
     set_target_properties(MosaicraftDesktop PROPERTIES MACOSX_BUNDLE_ICON_FILE mosaicraft-icon.icns)
 endif()
-if(Qt6_VERSION VERSION_GREATER_EQUAL 6.7)
-    # Avoid deferred target discovery splitting build paths that contain spaces.
-    set(translation_source_targets SOURCE_TARGETS MosaicraftDesktopLogic)
-endif()
-qt_add_translations(MosaicraftDesktopLogic ${translation_source_targets}
+qt_add_translations(MosaicraftDesktopLogic SOURCE_TARGETS MosaicraftDesktopLogic
     TS_FILES i18n/mosaicraft_en.ts
     RESOURCE_PREFIX "/i18n"
 )
 # Keep the Qt dialog translations available when the executable is deployed without the SDK.
-if(TARGET Qt6::qmake)
-    get_target_property(qt_qmake Qt6::qmake LOCATION)
-    if(qt_qmake)
-        execute_process(COMMAND "${qt_qmake}" -query QT_INSTALL_TRANSLATIONS
-            OUTPUT_VARIABLE qt_translations_dir
-            OUTPUT_STRIP_TRAILING_WHITESPACE
-        )
-        set(qt_chinese_catalog "${qt_translations_dir}/qtbase_zh_CN.qm")
-        if(EXISTS "${qt_chinese_catalog}")
-            qt_add_resources(MosaicraftDesktopLogic qt_dialog_translations
-                PREFIX "/i18n"
-                BASE "${qt_translations_dir}"
-                FILES "${qt_chinese_catalog}"
-            )
-        endif()
-    endif()
-endif()
+set(qt_translations_dir "${qt_prefix}/translations/Qt6")
+qt_add_resources(MosaicraftDesktopLogic qt_dialog_translations
+    PREFIX "/i18n"
+    BASE "${qt_translations_dir}"
+    FILES "${qt_translations_dir}/qtbase_zh_CN.qm"
+)
 
 if(WIN32 AND QT6_IS_SHARED_LIBS_BUILD)
     qt6_generate_deploy_script(TARGET MosaicraftDesktop OUTPUT_SCRIPT build_deploy_script
@@ -155,11 +142,8 @@ if(MOSAICRAFT_DEPLOY_QT)
     if(DEFINED MOSAICRAFT_QT_RELEASE_VERSION AND NOT Qt6_VERSION VERSION_EQUAL MOSAICRAFT_QT_RELEASE_VERSION)
         message(FATAL_ERROR "Desktop release requires Qt ${MOSAICRAFT_QT_RELEASE_VERSION}, found ${Qt6_VERSION}")
     endif()
-    if(Qt6_VERSION VERSION_LESS 6.10)
-        message(FATAL_ERROR "Desktop redistribution needs Qt 6.10+ for plugin selection")
-    endif()
     if(WIN32 AND (NOT TARGET Qt6::QWebpPlugin OR NOT TARGET Qt6::QTiffPlugin))
-        message(FATAL_ERROR "MOSAICRAFT_DEPLOY_QT requires the Qt Image Formats component (WebP and TIFF). Install it in the selected Qt SDK or prepare the pinned SDK with cmake -DMODE=Qt -P cmake/PrepareRelease.cmake.")
+        message(FATAL_ERROR "MOSAICRAFT_DEPLOY_QT requires the Qt Image Formats component (WebP and TIFF). Install the vcpkg desktop feature.")
     endif()
     include(GNUInstallDirs)
     if(WIN32 AND NOT MOSAICRAFT_DESKTOP_ARCHIVE_LAYOUT)
