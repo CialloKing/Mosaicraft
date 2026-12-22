@@ -46,7 +46,11 @@ QFrame#modeRail QToolButton:checked { background: #484848; }
 QFrame#modeRail QToolButton:checked:hover:enabled, QFrame#modeRail QToolButton:checked:focus:enabled { background: #525252; }
 QFrame#modeRail QToolButton:checked:disabled { background: #373737; }
 QToolButton#newTabButton { padding: 3px; min-width: 24px; max-width: 28px; }
-QToolButton#toggleInspectorButton { padding: 3px 7px; }
+QWidget#inspectorPanel { background: #303030; }
+QFrame#inspectorHeader { background: #2a2a2a; border: 1px solid #474747; border-bottom: 1px solid #222222; }
+QToolButton#toggleInspectorButton { background: transparent; border: 0; border-radius: 2px; padding: 0; min-width: 22px; max-width: 22px; min-height: 18px; max-height: 18px; }
+QToolButton#toggleInspectorButton:hover { background: #464646; }
+QToolButton#toggleInspectorButton:pressed { background: #555555; }
 QWidget#captionControls QToolButton { font: 10px "Segoe MDL2 Assets"; background: transparent; border: 0; border-radius: 0; padding: 0; }
 QWidget#captionControls QToolButton:hover { background: #464646; }
 QWidget#captionControls QToolButton#captionClose:hover { background: #c42b1c; }
@@ -134,16 +138,9 @@ QProgressBar::chunk { background: #a0a0a0; }
             <property name="spacing"><number>6</number></property>
             <property name="leftMargin"><number>6</number></property><property name="topMargin"><number>6</number></property><property name="rightMargin"><number>6</number></property><property name="bottomMargin"><number>6</number></property>
             <item>
-             <layout class="QHBoxLayout" name="tabsRow" stretch="1,0,0">
+             <layout class="QHBoxLayout" name="tabsRow" stretch="1,0">
               <item><widget class="QTabBar" name="projectTabs"><property name="drawBase"><bool>false</bool></property><property name="expanding"><bool>false</bool></property><property name="tabsClosable"><bool>true</bool></property><property name="elideMode"><enum>Qt::TextElideMode::ElideMiddle</enum></property></widget></item>
               <item><widget class="QToolButton" name="newTabButton"><property name="text"><string notr="true">+</string></property><property name="toolTip"><string>新建工程</string></property><property name="accessibleName"><string>新建工程</string></property></widget></item>
-              <item>
-               <widget class="QToolButton" name="toggleInspectorButton">
-                <property name="text"><string>收起面板</string></property>
-                <property name="arrowType"><enum>Qt::ArrowType::RightArrow</enum></property>
-                <property name="toolButtonStyle"><enum>Qt::ToolButtonStyle::ToolButtonTextBesideIcon</enum></property>
-               </widget>
-              </item>
              </layout>
             </item>
             <item>
@@ -262,7 +259,32 @@ QProgressBar::chunk { background: #a0a0a0; }
             </item>
            </layout>
           </widget>
-          <widget class="QTabWidget" name="inspectorTabs">
+          <widget class="QWidget" name="inspectorPanel">
+           <layout class="QVBoxLayout" name="inspectorPanelLayout">
+            <property name="spacing"><number>0</number></property>
+            <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
+            <item>
+             <widget class="QFrame" name="inspectorHeader">
+              <property name="minimumSize"><size><width>0</width><height>20</height></size></property>
+              <property name="maximumSize"><size><width>16777215</width><height>20</height></size></property>
+              <layout class="QHBoxLayout" name="inspectorHeaderLayout">
+               <property name="spacing"><number>0</number></property>
+               <property name="leftMargin"><number>4</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>2</number></property><property name="bottomMargin"><number>0</number></property>
+               <item><spacer name="inspectorHeaderSpacer"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>20</width><height>0</height></size></property></spacer></item>
+               <item>
+                <widget class="QToolButton" name="toggleInspectorButton">
+                 <property name="toolTip"><string>收起面板</string></property>
+                 <property name="accessibleName"><string>收起面板</string></property>
+                 <property name="iconSize"><size><width>12</width><height>12</height></size></property>
+                 <property name="toolButtonStyle"><enum>Qt::ToolButtonStyle::ToolButtonIconOnly</enum></property>
+                 <property name="autoRaise"><bool>true</bool></property>
+                </widget>
+               </item>
+              </layout>
+             </widget>
+            </item>
+            <item>
+             <widget class="QTabWidget" name="inspectorTabs">
            <property name="minimumSize"><size><width>334</width><height>0</height></size></property>
            <property name="currentIndex"><number>0</number></property>
            <widget class="QWidget" name="parameterTab">
@@ -417,6 +439,9 @@ QProgressBar::chunk { background: #a0a0a0; }
              <item><widget class="QListWidget" name="candidateList"><property name="iconSize"><size><width>84</width><height>66</height></size></property><property name="gridSize"><size><width>96</width><height>94</height></size></property><property name="movement"><enum>QListView::Movement::Static</enum></property><property name="viewMode"><enum>QListView::ViewMode::IconMode</enum></property><property name="resizeMode"><enum>QListView::ResizeMode::Adjust</enum></property><property name="dragEnabled"><bool>false</bool></property></widget></item>
             </layout>
            </widget>
+             </widget>
+            </item>
+           </layout>
           </widget>
          </widget>
         </item>

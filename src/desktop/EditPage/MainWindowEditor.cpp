@@ -14,6 +14,7 @@
 #include <QCache>
 #include <QFileInfo>
 #include <QGraphicsScene>
+#include <QIcon>
 #include <QInputDialog>
 #include <QJsonDocument>
 #include <QLocale>
@@ -22,6 +23,7 @@
 #include <QMouseEvent>
 #include <QImage>
 #include <QPainter>
+#include <QPen>
 #include <QStyleOptionGraphicsItem>
 #include "core/UnicodeIO.h"
 #include <QRegularExpressionValidator>
@@ -41,6 +43,45 @@ namespace
 const auto previewName = QStringLiteral("preview.png");
 
 enum CandidateRole { ImageId = Qt::UserRole, AssetVersion, CurrentImage, AssetPath };
+
+QIcon panelChevronIcon(bool collapse)
+{
+    QIcon icon;
+    const auto render = [&](const QColor &color, QIcon::Mode mode)
+    {
+        for (const int scale : {1, 2})
+        {
+            constexpr int size = 12;
+            QPixmap pixmap(size * scale, size * scale);
+            pixmap.setDevicePixelRatio(scale);
+            pixmap.fill(Qt::transparent);
+            QPainter painter(&pixmap);
+            painter.setRenderHint(QPainter::Antialiasing, true);
+            painter.setPen(QPen(color, 1.35, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            const auto drawChevron = [&](qreal x)
+            {
+                const qreal dx = collapse ? 2.6 : -2.6;
+                const QPointF points[] = {{x, 3.2}, {x + dx, 6.0}, {x, 8.8}};
+                painter.drawPolyline(points, 3);
+            };
+            if (collapse)
+            {
+                drawChevron(2.6);
+                drawChevron(6.4);
+            }
+            else
+            {
+                drawChevron(9.4);
+                drawChevron(5.6);
+            }
+            icon.addPixmap(pixmap, mode);
+        }
+    };
+    render(QColor(QStringLiteral("#b8b8b8")), QIcon::Normal);
+    render(QColor(QStringLiteral("#f0f0f0")), QIcon::Active);
+    render(QColor(QStringLiteral("#6e6e6e")), QIcon::Disabled);
+    return icon;
+}
 
 class PreviewMarkers final : public QGraphicsObject
 {
@@ -247,13 +288,33 @@ void MainWindow::setupEditor()
     connect(ui->projectTabs, &QTabBar::currentChanged, this, &MainWindow::showDocument);
     connect(ui->projectTabs, &QTabBar::tabCloseRequested, this, &MainWindow::closeDocument);
     connect(ui->newTabButton, &QToolButton::clicked, this, &MainWindow::newDocument);
-    connect(ui->toggleInspectorButton, &QToolButton::clicked, this, [this]
+    const auto updateInspectorToggle = [this](bool expanded)
+    {
+        const auto label = expanded ? tr("收起面板") : tr("展开面板");
+        ui->toggleInspectorButton->setIcon(panelChevronIcon(expanded));
+        ui->toggleInspectorButton->setToolTip(label);
+        ui->toggleInspectorButton->setAccessibleName(label);
+    };
+    updateInspectorToggle(true);
+    connect(ui->toggleInspectorButton, &QToolButton::clicked, this, [this, updateInspectorToggle]
     {
         // 只隐藏分栏，让 QSplitter 保留用户拖出的宽度，画布沿用原有的缩放和定位逻辑。
         const bool expand = ui->inspectorTabs->isHidden();
-        ui->inspectorTabs->setVisible(expand);
-        ui->toggleInspectorButton->setText(expand ? tr("收起面板") : tr("展开面板"));
-        ui->toggleInspectorButton->setArrowType(expand ? Qt::RightArrow : Qt::LeftArrow);
+        if (expand)
+        {
+            ui->inspectorTabs->setVisible(true);
+            ui->inspectorPanel->setVisible(true);
+            ui->inspectorHeaderLayout->addWidget(ui->toggleInspectorButton);
+            ui->toggleInspectorButton->show();
+        }
+        else
+        {
+            ui->tabsRow->addWidget(ui->toggleInspectorButton, 0, Qt::AlignVCenter);
+            ui->inspectorTabs->setVisible(false);
+            ui->inspectorPanel->setVisible(false);
+            ui->toggleInspectorButton->show();
+        }
+        updateInspectorToggle(expand);
         if (ui->inspectorTabs->currentWidget() == ui->candidatesTab && activeDocument >= 0 &&
             documents[activeDocument].selectedTile >= 0)
         {
