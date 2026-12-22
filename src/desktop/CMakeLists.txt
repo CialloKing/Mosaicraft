@@ -81,6 +81,11 @@ if(MSVC)
     target_compile_options(MosaicraftDesktopLogic PUBLIC /utf-8)
 endif()
 
+if(APPLE AND MOSAICRAFT_DEPLOY_QT)
+    # vcpkg's app-local step copies bare framework binaries into the bundle.
+    # Let macdeployqt install complete frameworks before the app is signed.
+    set(VCPKG_APPLOCAL_DEPS OFF)
+endif()
 qt_add_executable(MosaicraftDesktop WIN32 MACOSX_BUNDLE main.cpp)
 target_link_libraries(MosaicraftDesktop PRIVATE MosaicraftDesktopLogic)
 
