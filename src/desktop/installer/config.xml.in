@@ -15,4 +15,5 @@
     <AllowNonAsciiCharacters>true</AllowNonAsciiCharacters>
     <SupportsModify>false</SupportsModify>
     <RemoveTargetDir>false</RemoveTargetDir>
+    <ControlScript>controlscript.qs</ControlScript>
 </Installer>
