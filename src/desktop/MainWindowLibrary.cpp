@@ -67,7 +67,10 @@ void MainWindow::refreshDocumentLibrarySelector()
     if (!document.manifest.isEmpty())
     {
         ui->documentLibraryCombo->addItem(tr("包内素材"), QString{});
-        ui->documentLibraryPath->setText(QDir::toNativeSeparators(QFileInfo(document.manifest).absolutePath()));
+        const auto displayPath = QDir::toNativeSeparators(QFileInfo(document.manifest).absolutePath());
+        ui->documentLibraryPath->setToolTip(displayPath);
+        ui->documentLibraryPath->setText(ui->documentLibraryPath->fontMetrics().elidedText(
+            displayPath, Qt::ElideMiddle, qMax(240, ui->documentLibraryPath->width())));
         return;
     }
     auto *model = qobject_cast<QStandardItemModel *>(ui->documentLibraryCombo->model());
@@ -112,7 +115,12 @@ void MainWindow::refreshDocumentLibrarySelector()
         }
     }
     ui->documentLibraryCombo->setCurrentIndex(selectedIndex);
-    ui->documentLibraryPath->setText(root.isEmpty() ? tr("未绑定图库") : QDir::toNativeSeparators(root));
+    const auto displayPath = root.isEmpty() ? tr("未绑定图库") : QDir::toNativeSeparators(root);
+    ui->documentLibraryPath->setToolTip(displayPath);
+    ui->documentLibraryPath->setText(root.isEmpty()
+        ? displayPath
+        : ui->documentLibraryPath->fontMetrics().elidedText(
+              displayPath, Qt::ElideMiddle, qMax(240, ui->documentLibraryPath->width())));
 }
 
 void MainWindow::applyDocumentLibrary(const LibraryEntry &entry)

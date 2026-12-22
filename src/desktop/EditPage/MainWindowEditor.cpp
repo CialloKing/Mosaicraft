@@ -48,7 +48,7 @@ enum CandidateRole { ImageId = Qt::UserRole, AssetVersion, CurrentImage, AssetPa
 QIcon aspectLockIcon(bool locked)
 {
     QIcon icon;
-    const QColor color = locked ? QColor(QStringLiteral("#f0f0f0")) : QColor(QStringLiteral("#8d8d8d"));
+    const QColor color = locked ? QColor(QStringLiteral("#f0f0f0")) : QColor(QStringLiteral("#858585"));
     for (const int scale : {1, 2})
     {
         constexpr int size = 14;
@@ -58,15 +58,20 @@ QIcon aspectLockIcon(bool locked)
         QPainter painter(&pixmap);
         painter.setRenderHint(QPainter::Antialiasing, true);
         painter.scale(size / 24.0, size / 24.0);
-        painter.setPen(QPen(color, 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter.setPen(QPen(color, 2.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         painter.setBrush(Qt::NoBrush);
         painter.save();
         painter.translate(12, 12);
         painter.rotate(-45);
         painter.translate(-12, -12);
-        painter.drawRoundedRect(QRectF(4.0, 9.0, 8.8, 6.0), 3.0, 3.0);
-        painter.drawRoundedRect(QRectF(11.2, 9.0, 8.8, 6.0), 3.0, 3.0);
+        painter.drawRoundedRect(QRectF(2.5, 8.2, 9.8, 7.6), 3.8, 3.8);
+        painter.drawRoundedRect(QRectF(11.7, 8.2, 9.8, 7.6), 3.8, 3.8);
         painter.restore();
+        if (!locked)
+        {
+            painter.setPen(QPen(QColor(QStringLiteral("#858585")), 2.0, Qt::SolidLine, Qt::RoundCap));
+            painter.drawLine(QPointF(4.5, 4.5), QPointF(19.5, 19.5));
+        }
         icon.addPixmap(pixmap);
     }
     return icon;
@@ -284,7 +289,7 @@ void connectRatio(DimensionEdit *width, DimensionEdit *height, QAbstractButton *
 void MainWindow::setupEditor()
 {
     ui->editorSplitter->setStretchFactor(0, 1);
-    ui->editorSplitter->setSizes({1060, 370});
+    ui->editorSplitter->setSizes({1120, 320});
     ui->editorImageView->setScene(canvasScene);
     ui->compareImageView->setScene(compareScene);
     ui->compareSplitter->setStretchFactor(0, 1);
