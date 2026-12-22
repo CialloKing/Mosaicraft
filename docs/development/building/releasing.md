@@ -43,7 +43,7 @@ git push origin "refs/tags/$tag"
 
 ## 第 3 步：在 Windows x64 实机生成正式 GPU 产物
 
-在有 NVIDIA CUDA 与 Vulkan 驱动的 Windows x64 实机检出同一 `$tag` 提交，按 [2. 构建、打包和安装流程](packaging.md#cmake-release-entry) 准备 `CUDA`、`Vulkan`、`SmartCropVulkan`、`Models`、`SmartCropVulkanModels`、`Qt`、`QtIfw`（并导出 `MOSAICRAFT_NCNN_DIR` / `MOSAICRAFT_NCNN_LICENSE` 等 SDK 路径）及 `smart-crop-cutlass` 依赖树后，依次生成正式包：
+在有 NVIDIA CUDA 与 Vulkan 驱动的 Windows x64 实机检出同一 `$tag` 提交，按 [2. 构建、打包和安装流程](packaging.md#cmake-release-entry) 准备 `CUDA`、`Vulkan`、`SmartCropVulkan`、`Models`、`SmartCropVulkanModels`、`QtIfw`（并导出 `MOSAICRAFT_NCNN_DIR` / `MOSAICRAFT_NCNN_LICENSE` 等 SDK 路径）并分别准备 `smart-crop-cutlass` 和 `smart-crop-cutlass/desktop` 依赖树后，依次生成正式包：
 
 ```powershell
 # 1. 正式 CLI / Web UI 归档（输出至 build/archives/）

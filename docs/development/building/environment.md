@@ -4,7 +4,7 @@
 
 根据本机情况选择一条搭建路线：
 
-- **路线 A：[自行安装编译器、Qt 和 CUDA](#route-a-manual-install)** — 适合已安装或希望自行管理 IDE、Qt 与 CUDA 的开发者。
+- **路线 A：[自行安装编译器和 CUDA](#route-a-manual-install)** — 适合已安装或希望自行管理 IDE 与 CUDA 的开发者。
 - **路线 B：[从零开始自动搭建](#route-b-auto-setup)** — 适合干净机器。只安装最小系统工具链，由 `cmake/PrepareDevelopment.cmake` 自动下载并校验仓库锁定的 vcpkg、Qt、CUDA、Vulkan、ncnn 与智能裁剪模型。
 
 **附录**：[后端参数组合与选项速查](#backend-options) 、[进阶配置](#advanced-config)
@@ -13,7 +13,7 @@
 
 | 平台 | 编译器与构建工具 | 最低 CMake 版本 | 自动环境支持 |
 | --- | --- | --- | --- |
-| Windows x64 / ARM64 | Visual Studio 2026（MSVC + Windows SDK） | 4.2+ | 自动脚本仅支持 Windows x64。arm仅能下载安装vcpkg |
+| Windows x64 / ARM64 | Visual Studio 2026（MSVC + Windows SDK） | 4.2+ | 桌面端通过 vcpkg 编译，安装器仅支持 x64 |
 | Linux x64 | GCC 或 Clang + Ninja | 3.21+ | vcpkg、Qt、CUDA、Vulkan、GPU 智能裁剪 |
 | macOS ARM64 | Apple Clang + macOS SDK + Ninja | 3.21+ | vcpkg、Qt、CPU 智能裁剪（Metal 需完整 Xcode 及 Metal Toolchain） |
 
@@ -30,7 +30,7 @@ cd Mosaicraft
 
 <a id="route-a-manual-install"></a>
 
-## 路线 A：自行安装编译器、Qt 和 CUDA
+## 路线 A：自行安装编译器和 CUDA
 
 ### 第 1 步：安装系统编译器与构建组件
 
@@ -50,19 +50,20 @@ cd Mosaicraft
 
   # 可选：构建或运行 Qt 桌面端时
   sudo apt-get install -y --no-install-recommends \
-    libgl-dev libegl-dev libopengl-dev libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 \
-    libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xkb1 libxcb-xinerama0 \
-    libxcb-xinput0 libx11-xcb1 libxcb-randr0 libxcb-shape0 libxcb-shm0 libxcb-sync1 \
-    libxcb-xfixes0 libwayland-client0 libwayland-cursor0 libwayland-egl1
+    libgl-dev libegl-dev libopengl-dev libglu1-mesa-dev libx11-xcb-dev \
+    libxrender-dev libxi-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb-cursor-dev \
+    libxcb-icccm4-dev libxcb-keysyms1-dev libxcb-shape0-dev libxcb-randr0-dev libxcb-xkb-dev \
+    libxcb-image0-dev libxcb-render-util0-dev libxcb-xinerama0-dev libxcb-xinput-dev libxcb-sync-dev \
+    libxcb-xfixes0-dev libxcb-glx0-dev libsm-dev libwayland-dev wayland-protocols \
+    libfontconfig1-dev libxext-dev libxfixes-dev libxrandr-dev libxcursor-dev \
+    autoconf autoconf-archive automake libtool nasm \
+    gperf
   ```
-- **macOS（Apple Silicon）**：执行 `xcode-select --install`（需 Metal 时安装完整 Xcode 及 Metal Toolchain），安装 [Homebrew](https://brew.sh/) 后运行 `brew install cmake ninja`。
+- **macOS（Apple Silicon）**：执行 `xcode-select --install`（需 Metal 时安装完整 Xcode 及 Metal Toolchain），安装 [Homebrew](https://brew.sh/) 后运行 `brew install cmake ninja autoconf autoconf-archive automake libtool`。
 
-### 第 2 步：按需安装 Qt（用于构建桌面端）
+### 第 2 步 选择桌面构建
 
-打开 [Qt 安装程序](https://doc.qt.io/qt-6/get-and-install-qt.html)，选择与目标架构和编译器匹配的套件（Windows x64 选 MSVC 64-bit，ARM64 选 MSVC ARM64，Linux 选 Desktop gcc 64-bit，macOS 选桌面套件），按需勾选以下组件：
-- **基础开发（Qt 6.5+）**：**Qt Base**、**Qt Tools（Linguist Tools）**；
-- **部署或本地安装（Qt 6.10+）**：加选 **Qt Image Formats**（WebP、TIFF）；
-- **Windows 离线安装器**：加选 **Qt SVG** 及 Tools 下的 **[Qt Installer Framework](https://doc.qt.io/qtinstallerframework/) 4.11+**。
+在下方命令中传入 `-DDESKTOP=ON` 即可。vcpkg 的 `desktop` 特性从源码构建 Qt 6.12.1，包括 Widgets、Network、SVG、WebP、TIFF、翻译工具和语言包。首次构建需要下载并编译这些端口。相同编译器、triplet 和依赖配置可以复用本机 vcpkg 二进制缓存。仅构建 CLI 和 Web UI 时省略此选项。
 
 ### 第 3 步：按需安装 CUDA（仅构建 NVIDIA GPU）
 
@@ -77,7 +78,6 @@ cd Mosaicraft
 # 如需构建本地离线安装器，将 -DDESKTOP=ON 换为 -DINSTALLER=ON（详见下方「Windows 离线安装器配置」）
 cmake -DDESKTOP=ON -DCUDA=ON -DVULKAN=ON `
   -DSMART_CROP_CUDA=ON -DSMART_CROP_VULKAN=ON `
-  "-DQT_ROOT=C:/Qt/6.12.0/msvc2022_64" `
   "-DCUDAToolkit_ROOT=C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.5" `
   "-DBUILD_DIR=build/dev-desktop" -P cmake/PrepareDevelopment.cmake
 ```
@@ -86,16 +86,15 @@ cmake -DDESKTOP=ON -DCUDA=ON -DVULKAN=ON `
 # Linux（POSIX Shell）：桌面端 + CUDA + Vulkan + 双后端 GPU 智能裁剪
 cmake -DDESKTOP=ON -DCUDA=ON -DVULKAN=ON \
   -DSMART_CROP_CUDA=ON -DSMART_CROP_VULKAN=ON \
-  -DQT_ROOT="$HOME/Qt/6.12.0/gcc_64" \
   -DCUDAToolkit_ROOT=/usr/local/cuda-13.5 \
   -DBUILD_DIR=build/dev-desktop -P cmake/PrepareDevelopment.cmake
 
-# macOS（Apple Silicon 本机 ARM64 终端）：桌面端（加 -DSMART_CROP=ON 可启用 CPU 智能裁剪；仅 CPU CLI / Web UI 可省略 -DDESKTOP 与 -DQT_ROOT）
-cmake -DDESKTOP=ON -DQT_ROOT="$HOME/Qt/6.12.0/macos" \
+# macOS（Apple Silicon 本机 ARM64 终端）：桌面端（加 -DSMART_CROP=ON 可启用 CPU 智能裁剪；仅 CPU CLI / Web UI 可省略 -DDESKTOP）
+cmake -DDESKTOP=ON \
   -DBUILD_DIR=build/dev-desktop -P cmake/PrepareDevelopment.cmake
 ```
 
-> **Windows vcpkg 与 ARM64**：脚本按 `-DVCPKG_ROOT` → `VCPKG_ROOT` 环境变量 → Visual Studio 2026 集成的 `VC/vcpkg` → 自动在 `build/tools/vcpkg` 准备锁定版本的顺序解析 vcpkg；同一构建目录切换 vcpkg 来源时自动刷新缓存。构建 ARM64 时追加 `-DTARGET_ARCH=arm64` 并将 `-DQT_ROOT` 指向 ARM64 套件。
+> **Windows vcpkg 与 ARM64**：脚本按 `-DVCPKG_ROOT` → `VCPKG_ROOT` 环境变量 → Visual Studio 2026 集成的 `VC/vcpkg` → 自动在 `build/tools/vcpkg` 准备锁定版本的顺序解析 vcpkg；同一构建目录切换 vcpkg 来源时自动刷新缓存。构建 ARM64 时追加 `-DTARGET_ARCH=arm64` 。
 
 GitHub Actions 的 **Dependency updates** 每周一北京时间 09:17 比对 vcpkg 依赖、仓库内第三方库和 Vulkan 工具版本。Qt 和 CUDA 相关依赖不参加周检。结果在运行摘要中，也可手动运行该工作流。
 
@@ -105,7 +104,7 @@ GitHub Actions 的 **Dependency updates** 每周一北京时间 09:17 比对 vcp
 
 ## 路线 B：从零开始自动搭建
 
-仅需安装操作系统最小编译工具链，其余锁定 SDK（Qt 6.12.0、Qt IFW 4.11.1、CUDA 13.5.0、Vulkan、ncnn、模型）与 vcpkg 依赖（OpenCV 5.1.0 等）均由 `PrepareDevelopment.cmake` 自动下载校验。
+仅需安装操作系统最小编译工具链，其余锁定 SDK（Qt IFW 4.11.1、CUDA 13.5.0、Vulkan、ncnn、模型）与 vcpkg 依赖（Qt 6.12.1、OpenCV 5.1.0 等）均由 `PrepareDevelopment.cmake` 自动下载校验。
 
 ### Windows
 
@@ -148,7 +147,7 @@ cmake -DDESKTOP=ON -DCUDA=ON -DVULKAN=ON \
 
 ### macOS
 
-执行 `xcode-select --install`（需 Metal 时装完整 Xcode 与 Metal Toolchain）和 `brew install cmake ninja`，再在 Apple Silicon ARM64 终端的仓库根目录配置：
+执行 `xcode-select --install`（需 Metal 时装完整 Xcode 与 Metal Toolchain）和 `brew install cmake ninja autoconf autoconf-archive automake libtool`，再在 Apple Silicon ARM64 终端的仓库根目录配置：
 
 ```sh
 cmake -DBUILD_DIR=build/dev-cpu -P cmake/PrepareDevelopment.cmake
@@ -164,14 +163,12 @@ cmake -DDESKTOP=ON -DBUILD_DIR=build/dev-desktop -P cmake/PrepareDevelopment.cma
 如需本地构建 Windows 离线安装器（`.exe`），构建目录需满足以下配置条件：
 
 - 仅支持原生 **Windows x64**；
-- Qt 套件须包含 **Qt Image Formats** 与 **Qt SVG**（自装 Qt 缺少这两个模块时，可省略 `-DQT_ROOT` 由脚本自动下载锁定 Qt）；
-- 需要 **Qt Installer Framework 4.11+**。默认使用自动下载组件，如果需要使用自行安装的Qt套件，添加Qt IFW目录 `-DQT_IFW_BIN_DIR="C:/Qt/Tools/QtInstallerFramework/4.11/bin"`，将跳过下载ifw组件。
+- 需要 **Qt Installer Framework 4.11+**。默认使用自动下载组件，已有安装器工具时可指定目录 `-DQT_IFW_BIN_DIR="C:/Qt/Tools/QtInstallerFramework/4.11/bin"`，跳过下载 IFW 组件。
 - 配置时传 `-DINSTALLER=ON`（自动启用 `DESKTOP` 与 `DEPLOY_QT`，无需重复传入）；开启 `-DDESKTOP_WEBUI=ON` 或智能裁剪开关后，安装向导会提供对应可选组件。
 
 ```powershell
 cmake -DINSTALLER=ON -DDESKTOP_WEBUI=ON -DCUDA=ON -DVULKAN=ON `
   -DSMART_CROP_CUDA=ON -DSMART_CROP_VULKAN=ON `
-  "-DQT_ROOT=C:/Qt/6.12.0/msvc2022_64" `
   "-DCUDAToolkit_ROOT=C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.5" `
   "-DBUILD_DIR=build/dev-desktop" -P cmake/PrepareDevelopment.cmake
 ```
@@ -188,7 +185,7 @@ cmake -DINSTALLER=ON -DDESKTOP_WEBUI=ON -DCUDA=ON -DVULKAN=ON `
 
 | 需求 | `PrepareDevelopment.cmake` 参数 | 自动联动与说明 |
 | --- | --- | --- |
-| Qt 桌面端 | `-DDESKTOP=ON`（自装加 `-DQT_ROOT=...`） | 对应 `MOSAICRAFT_BUILD_DESKTOP=ON` |
+| Qt 桌面端 | `-DDESKTOP=ON` | 对应 `MOSAICRAFT_BUILD_DESKTOP=ON` |
 | 桌面端附带 Web UI / 部署 Qt | `-DDESKTOP_WEBUI=ON` / `-DDEPLOY_QT=ON` | 需同时启用 `DESKTOP` |
 | Windows 离线安装器 | `-DINSTALLER=ON`（自装加 `-DQT_IFW_BIN_DIR=...`） | 启用后会自动启用 `DESKTOP` 与 `DEPLOY_QT` |
 | NVIDIA CUDA 计算 | `-DCUDA=ON`（自装加 `-DCUDAToolkit_ROOT=...`） | 对应 `MOSAICRAFT_CUDA=ON` |
@@ -199,8 +196,8 @@ cmake -DINSTALLER=ON -DDESKTOP_WEBUI=ON -DCUDA=ON -DVULKAN=ON `
 | Vulkan 智能裁剪 | `-DSMART_CROP_VULKAN=ON` | 自动启用 `SMART_CROP`，准备锁定 ncnn SDK 与 Vulkan `.param`/`.bin` 模型；可独立开启或与 `SMART_CROP_CUDA` 并存 |
 | 复用已有 vcpkg 依赖树 | `-DVCPKG_INSTALLED_DIR=<目录>` | 跳过 `vcpkg install`，直接复用匹配的 triplet |
 
-- **缓存与目录**：锁定 SDK 解包在 `build/tools/`，vcpkg 安装树位于 `third_party/vcpkg_installed/`（普通、`/smart-crop`、`/smart-crop-cutlass` 相互隔离）。未指定 `-DBUILD_DIR` 时默认输出至 `build/development/<平台预设>-<启用特性>`。切换编译器、架构或后端组合时请使用独立构建目录。
-- **并发与日志**：本地和 GitHub Actions 默认由 vcpkg 和构建工具自动选择并发数。需要限制资源时，安装依赖可设置 `VCPKG_MAX_CONCURRENCY`，构建项目可指定 `cmake --build … --parallel N`。详细依赖构建日志位于 `build/vcpkg-buildtrees/`。
+- **缓存与目录**：锁定 SDK 解包在 `build/tools/`，vcpkg 安装树位于 `third_party/vcpkg_installed/`。各后端的桌面依赖使用独立的 `desktop/` 子目录，避免 CLI 构建切换特性时移除 Qt。未指定 `-DBUILD_DIR` 时默认输出至 `build/development/<平台预设>-<启用特性>`。切换编译器、架构或后端组合时请使用独立构建目录。
+- **并发与日志**：本地和 GitHub Actions 默认由 vcpkg 和构建工具自动选择并发数。需要限制资源时，安装依赖可设置 `VCPKG_MAX_CONCURRENCY`，构建项目可指定 `cmake --build … --parallel N`。详细依赖构建日志位于 `build/vcpkg-buildtrees/`。Windows 项目路径含加号时，Qt 构建临时文件改用 `%LOCALAPPDATA%/vcpkg/blds/<目录标识>/`，避免 Qt 处理源码路径时出现正则错误。
 
 ---
 

@@ -3,7 +3,8 @@
 # ============================================================
 
 # 原生依赖由 vcpkg.json 固定，三个自定义 triplet 仅构建 Release 动态库。
-vcpkg        c555ddb088e4d4f0c8769ad606e54946a71f49de  https://github.com/microsoft/vcpkg
+vcpkg        cede35342e24c05917232d8090db7485a882008c  https://github.com/microsoft/vcpkg
+Qt           6.12.1    qtbase, qtimageformats, qtsvg, qttools, qttranslations (desktop)
 vcpkg-tool   2026-11-30  https://github.com/microsoft/vcpkg-tool
 OpenCV       5.1.0     https://github.com/opencv/opencv; commit and SHA-512 in cmake/ports/opencv5
                        core/imgproc/imgcodecs; optional dnn/objdetect for smart crop

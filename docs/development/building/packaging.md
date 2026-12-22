@@ -161,6 +161,8 @@ cmake -DRUNTIME=cuda-vulkan -DSMART_CROP=ON -DSMART_CROP_CUDA=ON \
 
 ### Qt 桌面发布包
 
+准备和安装依赖时都要加 `-DDESKTOP=ON`。vcpkg 会一并编译 Qt 6.12.1。仅 Windows 离线安装器需要单独准备 Qt Installer Framework。
+
 | 平台 | 正式归档后缀 | 解压后启动路径 |
 | --- | --- | --- |
 | Windows x64 | `_windows-x64_qt_cuda-vulkan.zip` | `bin/MosaicraftDesktop.exe`（同前缀离线安装器 `_setup.exe`） |
@@ -173,10 +175,9 @@ cmake -DRUNTIME=cuda-vulkan -DSMART_CROP=ON -DSMART_CROP_CUDA=ON \
 #### 1. CPU 桌面归档（macOS ARM64，默认启用 CPU 智能裁剪）
 
 ```sh
-cmake -DMODE=Qt -P cmake/PrepareRelease.cmake
 cmake -DMODE=Models -P cmake/PrepareRelease.cmake
-cmake -DMODE=Prepare -DSMART_CROP=ON -P cmake/PrepareRelease.cmake
-cmake -DMODE=Install -DSMART_CROP=ON -P cmake/PrepareRelease.cmake
+cmake -DMODE=Prepare -DDESKTOP=ON -DSMART_CROP=ON -P cmake/PrepareRelease.cmake
+cmake -DMODE=Install -DDESKTOP=ON -DSMART_CROP=ON -P cmake/PrepareRelease.cmake
 cmake -DRUNTIME=cpu-only -P cmake/ReleaseDesktop.cmake
 ```
 
@@ -184,12 +185,12 @@ cmake -DRUNTIME=cpu-only -P cmake/ReleaseDesktop.cmake
 
 #### 2. Windows x64 / Linux x64 GPU 桌面归档与正式离线安装器
 
-Windows/Linux GPU 桌面归档默认同时启用 CUDA（CUTLASS）与 Vulkan（ncnn）智能裁剪，需先准备 `CUDA`、`Vulkan`、`SmartCropVulkan`、`Models`、`SmartCropVulkanModels` 与 `Qt`（Windows 生成正式离线安装器另加 `QtIfw`，Web UI 与智能裁剪模型作为安装向导可选组件）。定制单后端（`-DRUNTIME=cuda` 或 `-DRUNTIME=vulkan`）或显式关闭某项智能裁剪时，省略不需要的准备步骤与环境变量即可。
+Windows/Linux GPU 桌面归档默认同时启用 CUDA（CUTLASS）与 Vulkan（ncnn）智能裁剪，需先准备 `CUDA`、`Vulkan`、`SmartCropVulkan`、`Models` 与 `SmartCropVulkanModels`（Windows 生成正式离线安装器另加 `QtIfw`，Web UI 与智能裁剪模型作为安装向导可选组件）。定制单后端（`-DRUNTIME=cuda` 或 `-DRUNTIME=vulkan`）或显式关闭某项智能裁剪时，省略不需要的准备步骤与环境变量即可。
 
 **Windows x64（PowerShell，实机验收）**：
 
 ```powershell
-foreach ($mode in 'CUDA', 'Vulkan', 'SmartCropVulkan', 'Models', 'SmartCropVulkanModels', 'Qt', 'QtIfw') {
+foreach ($mode in 'CUDA', 'Vulkan', 'SmartCropVulkan', 'Models', 'SmartCropVulkanModels', 'QtIfw') {
     cmake "-DMODE=$mode" -P cmake/PrepareRelease.cmake
     if ($LASTEXITCODE -ne 0) { throw "Preparation failed: $mode" }
 }
@@ -203,8 +204,8 @@ $env:MOSAICRAFT_NCNN_DIR = $ncnnConfig.DirectoryName
 $env:MOSAICRAFT_NCNN_LICENSE = (Resolve-Path build/tools/smart-crop-vulkan/ncnn-LICENSE.txt).Path
 $qtIfwBin = (Get-ChildItem build/tools -Recurse -Filter binarycreator.exe | Select-Object -First 1).DirectoryName
 
-cmake -DMODE=Prepare -DSMART_CROP=ON -DSMART_CROP_CUTLASS=ON -P cmake/PrepareRelease.cmake
-cmake -DMODE=Install -DSMART_CROP=ON -DSMART_CROP_CUTLASS=ON -P cmake/PrepareRelease.cmake
+cmake -DMODE=Prepare -DDESKTOP=ON -DSMART_CROP=ON -DSMART_CROP_CUTLASS=ON -P cmake/PrepareRelease.cmake
+cmake -DMODE=Install -DDESKTOP=ON -DSMART_CROP=ON -DSMART_CROP_CUTLASS=ON -P cmake/PrepareRelease.cmake
 cmake -DRUNTIME=cuda-vulkan -DGPU_VALIDATION=Required `
   "-DQT_IFW_BIN_DIR=$qtIfwBin" -P cmake/ReleaseDesktop.cmake
 ```
@@ -213,7 +214,7 @@ cmake -DRUNTIME=cuda-vulkan -DGPU_VALIDATION=Required `
 
 ```sh
 set -e
-for mode in CUDA Vulkan SmartCropVulkan Models SmartCropVulkanModels Qt; do
+for mode in CUDA Vulkan SmartCropVulkan Models SmartCropVulkanModels; do
   cmake "-DMODE=$mode" -P cmake/PrepareRelease.cmake
 done
 export MOSAICRAFT_CUDA_SDK="$(pwd)/build/tools/cuda-13.5"
@@ -223,8 +224,8 @@ export MOSAICRAFT_GLSLANG="$(command -v glslangValidator)"
 export MOSAICRAFT_NCNN_DIR="$(dirname "$(find build/tools/smart-crop-vulkan/sdk-linux -name ncnnConfig.cmake | head -n 1)")"
 export MOSAICRAFT_NCNN_LICENSE="$(pwd)/build/tools/smart-crop-vulkan/ncnn-LICENSE.txt"
 
-cmake -DMODE=Prepare -DSMART_CROP=ON -DSMART_CROP_CUTLASS=ON -P cmake/PrepareRelease.cmake
-cmake -DMODE=Install -DSMART_CROP=ON -DSMART_CROP_CUTLASS=ON -P cmake/PrepareRelease.cmake
+cmake -DMODE=Prepare -DDESKTOP=ON -DSMART_CROP=ON -DSMART_CROP_CUTLASS=ON -P cmake/PrepareRelease.cmake
+cmake -DMODE=Install -DDESKTOP=ON -DSMART_CROP=ON -DSMART_CROP_CUTLASS=ON -P cmake/PrepareRelease.cmake
 # 无 GPU 环境改为 -DGPU_VALIDATION=BuildOnly
 cmake -DRUNTIME=cuda-vulkan -DGPU_VALIDATION=Required -P cmake/ReleaseDesktop.cmake
 ```
