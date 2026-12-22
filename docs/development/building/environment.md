@@ -61,9 +61,13 @@ cd Mosaicraft
   ```
 - **macOS（Apple Silicon）**：执行 `xcode-select --install`（需 Metal 时安装完整 Xcode 及 Metal Toolchain），安装 [Homebrew](https://brew.sh/) 后运行 `brew install cmake ninja autoconf autoconf-archive automake libtool`。
 
-### 第 2 步 选择桌面构建
+### 第 2 步：选择 Qt 来源（自装 Qt 或 vcpkg 源码构建）
 
-在下方命令中传入 `-DDESKTOP=ON` 即可。vcpkg 的 `desktop` 特性从源码构建 Qt 6.12.1，包括 Widgets、Network、SVG、WebP、TIFF、翻译工具和语言包。首次构建需要下载并编译这些端口。相同编译器、triplet 和依赖配置可以复用本机 vcpkg 二进制缓存。仅构建 CLI 和 Web UI 时省略此选项。
+- **路线 A（推荐本地开发）：自行安装 Qt**，可自由选择满足最低版本要求的任意 Qt 版本，跳过 vcpkg 从源码编译 Qt：
+  - **桌面端开发**：**Qt 6.5+**，需包含 `Widgets`、`Network` 与翻译工具（`LinguistTools`）。
+  - **Qt 运行库部署 / Windows 离线安装器 / 安装向导**：**Qt 6.10+**，另需 `Qt Image Formats`（WebP、TIFF）与 `Qt SVG`（向导使用）。
+  - 在第 4 步传入 `-DQT_PREFIX=<Qt 安装目录>`（或直接传 `-DQt6_DIR=<含 Qt6Config.cmake 的目录>`），脚本会自动关闭 `MOSAICRAFT_USE_VCPKG_QT` 并复用非 Qt 的 vcpkg 依赖树。
+- **路线 B / 省略 `-DQT_PREFIX` 与 `-DQt6_DIR`**：传入 `-DDESKTOP=ON` 时，默认由 vcpkg 的 `desktop` 特性从源码构建锁定的 Qt 6.12.1（含 Widgets、Network、SVG、WebP、TIFF、翻译工具和语言包），适合干净机器与 CI 打包。首次构建耗时较长，相同编译器、triplet 和依赖配置可复用本机 vcpkg 二进制缓存。仅构建 CLI 和 Web UI 时省略 `-DDESKTOP=ON`。
 
 ### 第 3 步：按需安装 CUDA（仅构建 NVIDIA GPU）
 
@@ -74,23 +78,26 @@ cd Mosaicraft
 在仓库根目录执行配置命令，将 SDK 路径替换为本机路径。计算后端（`CUDA`、`VULKAN`）与智能裁剪后端（`SMART_CROP`（仅CPU）、`SMART_CROP_CUDA`、`SMART_CROP_VULKAN`）可按需自由组合，注意启用对应组件后需要填写组件的路径依赖：
 
 ```powershell
-# Windows（PowerShell）：桌面端 + CUDA + Vulkan + 双后端 GPU 智能裁剪
+# Windows（PowerShell）：桌面端（使用自装 Qt 6.x）+ CUDA + Vulkan + 双后端 GPU 智能裁剪
 # 如需构建本地离线安装器，将 -DDESKTOP=ON 换为 -DINSTALLER=ON（详见下方「Windows 离线安装器配置」）
-cmake -DDESKTOP=ON -DCUDA=ON -DVULKAN=ON `
+# 省略 -DQT_PREFIX 则改为由 vcpkg 从源码构建 Qt 6.12.1
+cmake -DDESKTOP=ON -DQT_PREFIX="C:/Qt/6.12.0/msvc2022_64" `
+  -DCUDA=ON -DVULKAN=ON `
   -DSMART_CROP_CUDA=ON -DSMART_CROP_VULKAN=ON `
   "-DCUDAToolkit_ROOT=C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.5" `
   "-DBUILD_DIR=build/dev-desktop" -P cmake/PrepareDevelopment.cmake
 ```
 
 ```sh
-# Linux（POSIX Shell）：桌面端 + CUDA + Vulkan + 双后端 GPU 智能裁剪
-cmake -DDESKTOP=ON -DCUDA=ON -DVULKAN=ON \
+# Linux（POSIX Shell）：桌面端（自装 Qt 6.x 时追加 -DQT_PREFIX=/path/to/qt/6.x.y/gcc_64）+ CUDA + Vulkan + 双后端 GPU 智能裁剪
+cmake -DDESKTOP=ON -DQT_PREFIX=/path/to/qt/6.12.0/gcc_64 \
+  -DCUDA=ON -DVULKAN=ON \
   -DSMART_CROP_CUDA=ON -DSMART_CROP_VULKAN=ON \
   -DCUDAToolkit_ROOT=/usr/local/cuda-13.5 \
   -DBUILD_DIR=build/dev-desktop -P cmake/PrepareDevelopment.cmake
 
-# macOS（Apple Silicon 本机 ARM64 终端）：桌面端（加 -DSMART_CROP=ON 可启用 CPU 智能裁剪；仅 CPU CLI / Web UI 可省略 -DDESKTOP）
-cmake -DDESKTOP=ON \
+# macOS（Apple Silicon 本机 ARM64 终端）：桌面端（Homebrew Qt 示例；加 -DSMART_CROP=ON 可启用 CPU 智能裁剪；仅 CPU CLI / Web UI 可省略 -DDESKTOP）
+cmake -DDESKTOP=ON -DQT_PREFIX="$(brew --prefix qt)" \
   -DBUILD_DIR=build/dev-desktop -P cmake/PrepareDevelopment.cmake
 ```
 
@@ -164,10 +171,11 @@ cmake -DDESKTOP=ON -DBUILD_DIR=build/dev-desktop -P cmake/PrepareDevelopment.cma
 
 - 仅支持原生 **Windows x64**；
 - 需要 **Qt Installer Framework 4.11+**。默认使用自动下载组件，已有安装器工具时可指定目录 `-DQT_IFW_BIN_DIR="C:/Qt/Tools/QtInstallerFramework/4.11/bin"`，跳过下载 IFW 组件。
-- 配置时传 `-DINSTALLER=ON`（自动启用 `DESKTOP` 与 `DEPLOY_QT`，无需重复传入）；开启 `-DDESKTOP_WEBUI=ON` 或智能裁剪开关后，安装向导会提供对应可选组件。
+- 配置时传 `-DINSTALLER=ON`（自动启用 `DESKTOP` 与 `DEPLOY_QT`，无需重复传入）；可同时传入 `-DQT_PREFIX="C:/Qt/6.x.y/msvc2022_64"` 使用自装 Qt（需 **6.10+** 及 `Qt Image Formats`、`Qt SVG`）。开启 `-DDESKTOP_WEBUI=ON` 或智能裁剪开关后，安装向导会提供对应可选组件。
 
 ```powershell
-cmake -DINSTALLER=ON -DDESKTOP_WEBUI=ON -DCUDA=ON -DVULKAN=ON `
+cmake -DINSTALLER=ON -DQT_PREFIX="C:/Qt/6.12.0/msvc2022_64" `
+  -DDESKTOP_WEBUI=ON -DCUDA=ON -DVULKAN=ON `
   -DSMART_CROP_CUDA=ON -DSMART_CROP_VULKAN=ON `
   "-DCUDAToolkit_ROOT=C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.5" `
   "-DBUILD_DIR=build/dev-desktop" -P cmake/PrepareDevelopment.cmake
@@ -185,7 +193,8 @@ cmake -DINSTALLER=ON -DDESKTOP_WEBUI=ON -DCUDA=ON -DVULKAN=ON `
 
 | 需求 | `PrepareDevelopment.cmake` 参数 | 自动联动与说明 |
 | --- | --- | --- |
-| Qt 桌面端 | `-DDESKTOP=ON` | 对应 `MOSAICRAFT_BUILD_DESKTOP=ON` |
+| Qt 桌面端 | `-DDESKTOP=ON` | 对应 `MOSAICRAFT_BUILD_DESKTOP=ON`；未传 `QT_PREFIX` / `Qt6_DIR` 时启用 `MOSAICRAFT_USE_VCPKG_QT=ON` |
+| 使用自装 Qt（跳过 vcpkg 编译 Qt） | `-DQT_PREFIX=<目录>` 或 `-DQt6_DIR=<目录>` | 需搭配 `-DDESKTOP=ON` / `-DINSTALLER=ON`；开发需 Qt 6.5+，部署与安装器需 Qt 6.10+ |
 | 桌面端附带 Web UI / 部署 Qt | `-DDESKTOP_WEBUI=ON` / `-DDEPLOY_QT=ON` | 需同时启用 `DESKTOP` |
 | Windows 离线安装器 | `-DINSTALLER=ON`（自装加 `-DQT_IFW_BIN_DIR=...`） | 启用后会自动启用 `DESKTOP` 与 `DEPLOY_QT` |
 | NVIDIA CUDA 计算 | `-DCUDA=ON`（自装加 `-DCUDAToolkit_ROOT=...`） | 对应 `MOSAICRAFT_CUDA=ON` |
