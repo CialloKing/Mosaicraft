@@ -225,6 +225,13 @@ cmake_minimum_required(VERSION 3.21)
 project(MosaicraftToolchainProbe LANGUAGES CXX)
 file(WRITE "${CMAKE_BINARY_DIR}/compiler.txt" "${CMAKE_CXX_COMPILER_ID}|${CMAKE_CXX_COMPILER_VERSION}|${CMAKE_CXX_COMPILER}|${CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION}|${CMAKE_OSX_SYSROOT}")
 ]=])
+    # The probe runs before the main build can refresh its cache after a checkout moves.
+    if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.24 AND EXISTS "${probe}/build/CMakeCache.txt")
+        load_cache("${probe}/build" READ_WITH_PREFIX previous_ CMAKE_HOME_DIRECTORY)
+        if(NOT "${previous_CMAKE_HOME_DIRECTORY}" STREQUAL probe)
+            list(APPEND probe_args --fresh)
+        endif()
+    endif()
     execute_process(COMMAND "${cmake}" -S "${probe}" -B "${probe}/build" -G "${generator}" ${probe_args}
         COMMAND_ERROR_IS_FATAL ANY)
     file(READ "${probe}/build/compiler.txt" compiler)
