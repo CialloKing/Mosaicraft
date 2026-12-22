@@ -24,9 +24,9 @@ QFrame#libraryToolbar { background: #2c2c2c; border: 1px solid #424242; }
 QFrame#tabsWell { background: #242424; border: 0; border-bottom: 1px solid #191919; }
 QFrame#canvasFooter { background: #2a2a2a; border: 0; border-top: 1px solid #3f3f3f; }
 QFrame#editorCanvasPanel { background: #1d1d1d; border: 0; border-radius: 0; }
-QFrame#exportPreviewPanel, QFrame#exportDetailsPanel {
- background: #2c2c2c; border: 1px solid #444444; border-radius: 3px;
-}
+QFrame#exportPreviewPanel { background: #1b1b1b; border: 0; border-radius: 0; }
+QFrame#exportPreviewBar { background: #2a2a2a; border: 0; border-bottom: 1px solid #3e3e3e; }
+QFrame#exportDetailsPanel { background: #2a2a2a; border: 0; border-top: 1px solid #424242; border-radius: 0; }
 QFrame#modeRail { background: #2e2e2e; border: 0; border-right: 1px solid #1d1d1d; }
 QFrame#libraryRailSeparator { background: #626262; border: 0; }
 QWidget#canvasEmpty, QGraphicsView { background: #171717; border: none; }
@@ -119,7 +119,10 @@ QLineEdit[dimensionField="true"] { min-width: 48px; min-height: 17px; }
 QToolButton[ratioButton="true"] { min-width: 24px; max-width: 24px; min-height: 24px; max-height: 24px; padding: 0; border-radius: 2px; background: #303030; border: 1px solid #4d4d4d; }
 QToolButton[ratioButton="true"]:checked { background: #4a4a4a; border-color: #5a5a5a; }
 QToolButton#chooseLibraryButton { min-width: 24px; max-width: 24px; min-height: 24px; max-height: 24px; padding: 0; border-radius: 2px; }
-QWidget#exportControls { background: #292929; }
+QWidget#exportControls, QScrollArea#exportScroll, QWidget#exportScrollContent { background: #323232; }
+QWidget#exportControls { border-right: 1px solid #444444; }
+QFrame#exportLocationSeparator, QFrame#encodingCardSeparator { background: #454545; border: 0; }
+QFrame#exportActionsFooter { background: #2a2a2a; border: 0; border-top: 1px solid #424242; }
 QSplitter::handle { background: #242424; }
 QSplitter::handle:hover { background: #727272; }
 QComboBox#zoomPicker { padding: 1px 4px; border-radius: 0; }
@@ -540,81 +543,149 @@ QProgressBar::chunk { background: #2680eb; border-radius: 2px; }
         <item>
          <widget class="QSplitter" name="exportSplitter">
           <property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="childrenCollapsible"><bool>false</bool></property>
-          <widget class="QScrollArea" name="exportScroll">
-           <property name="minimumSize"><size><width>320</width><height>0</height></size></property><property name="widgetResizable"><bool>true</bool></property>
-           <widget class="QWidget" name="exportControls">
-            <property name="geometry"><rect><x>0</x><y>0</y><width>350</width><height>682</height></rect></property>
-            <layout class="QVBoxLayout" name="exportCards">
-             <item><widget class="QLabel" name="exportTitle"><property name="text"><string>导出参数设置</string></property><property name="sectionTitle" stdset="0"><bool>true</bool></property></widget></item>
-             <item>
-              <widget class="QGroupBox" name="exportLocationCard">
-               <property name="title"><string>输出与位置</string></property>
-               <layout class="QFormLayout" name="exportLocationForm">
-                <item row="0" column="0"><widget class="QLabel" name="outputModeLabel"><property name="text"><string>输出类型</string></property><property name="buddy"><cstring>outputMode</cstring></property></widget></item>
-                <item row="0" column="1"><widget class="QComboBox" name="outputMode"><item><property name="text"><string>单张图片</string></property></item><item><property name="text"><string>HTML 便携工程</string></property></item><item><property name="text"><string>可缩放大图（Deep Zoom）</string></property></item><item><property name="text"><string>分块图片（每格一张）</string></property></item></widget></item>
-                <item row="1" column="0"><widget class="QLabel" name="outputPathLabel"><property name="text"><string>保存位置</string></property><property name="buddy"><cstring>outputPath</cstring></property></widget></item>
-                <item row="1" column="1"><layout class="QHBoxLayout" name="outputPathRow"><item><widget class="QLineEdit" name="outputPath"><property name="placeholderText"><string>指定文件或输出目录</string></property></widget></item><item><widget class="QPushButton" name="chooseOutputButton"><property name="text"><string>浏览…</string></property></widget></item></layout></item>
-                <item row="2" column="0" colspan="2"><widget class="QCheckBox" name="packHtmlZip"><property name="text"><string>打包为 ZIP</string></property></widget></item>
-                <item row="3" column="0"><widget class="QLabel" name="zipCompressionLabel"><property name="text"><string>ZIP 压缩等级</string></property><property name="buddy"><cstring>zipCompressionLevel</cstring></property></widget></item>
-                <item row="3" column="1"><widget class="QComboBox" name="zipCompressionLevel"/></item>
-                <item row="4" column="0" colspan="2"><widget class="QCheckBox" name="allowOverwrite"><property name="text"><string>允许替换已有输出</string></property></widget></item>
+          <widget class="QWidget" name="exportControls">
+           <property name="minimumSize"><size><width>330</width><height>0</height></size></property>
+           <layout class="QVBoxLayout" name="exportControlsLayout" stretch="1,0">
+            <property name="spacing"><number>0</number></property>
+            <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
+            <item>
+             <widget class="QScrollArea" name="exportScroll">
+              <property name="widgetResizable"><bool>true</bool></property>
+              <property name="horizontalScrollBarPolicy"><enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum></property>
+              <widget class="QWidget" name="exportScrollContent">
+               <property name="geometry"><rect><x>0</x><y>0</y><width>345</width><height>600</height></rect></property>
+               <layout class="QVBoxLayout" name="exportCards">
+                <property name="spacing"><number>0</number></property>
+                <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
+                <item>
+                 <widget class="QFrame" name="exportLocationCard">
+                  <layout class="QVBoxLayout" name="exportLocationCardLayout">
+                   <property name="spacing"><number>8</number></property>
+                   <property name="leftMargin"><number>14</number></property><property name="topMargin"><number>12</number></property><property name="rightMargin"><number>14</number></property><property name="bottomMargin"><number>12</number></property>
+                   <item><widget class="QLabel" name="exportLocationTitle"><property name="text"><string>输出与位置</string></property><property name="parameterHeading" stdset="0"><bool>true</bool></property></widget></item>
+                   <item>
+                    <layout class="QFormLayout" name="exportLocationForm">
+                     <property name="fieldGrowthPolicy"><enum>QFormLayout::FieldGrowthPolicy::AllNonFixedFieldsGrow</enum></property>
+                     <property name="labelAlignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property>
+                     <property name="horizontalSpacing"><number>10</number></property><property name="verticalSpacing"><number>7</number></property>
+                     <item row="0" column="0"><widget class="QLabel" name="outputModeLabel"><property name="text"><string>输出类型</string></property><property name="buddy"><cstring>outputMode</cstring></property></widget></item>
+                     <item row="0" column="1"><widget class="QComboBox" name="outputMode"><item><property name="text"><string>单张图片</string></property></item><item><property name="text"><string>HTML 便携工程</string></property></item><item><property name="text"><string>可缩放大图（Deep Zoom）</string></property></item><item><property name="text"><string>分块图片（每格一张）</string></property></item></widget></item>
+                     <item row="1" column="0"><widget class="QLabel" name="outputPathLabel"><property name="text"><string>保存位置</string></property><property name="buddy"><cstring>outputPath</cstring></property></widget></item>
+                     <item row="1" column="1"><layout class="QHBoxLayout" name="outputPathRow"><property name="spacing"><number>4</number></property><item><widget class="QLineEdit" name="outputPath"><property name="placeholderText"><string>指定文件或输出目录</string></property></widget></item><item><widget class="QPushButton" name="chooseOutputButton"><property name="text"><string>浏览…</string></property></widget></item></layout></item>
+                     <item row="2" column="1"><widget class="QCheckBox" name="packHtmlZip"><property name="text"><string>打包为 ZIP</string></property></widget></item>
+                     <item row="3" column="0"><widget class="QLabel" name="zipCompressionLabel"><property name="text"><string>ZIP 压缩等级</string></property><property name="buddy"><cstring>zipCompressionLevel</cstring></property></widget></item>
+                     <item row="3" column="1"><widget class="QComboBox" name="zipCompressionLevel"/></item>
+                     <item row="4" column="1"><widget class="QCheckBox" name="allowOverwrite"><property name="text"><string>允许替换已有输出</string></property></widget></item>
+                    </layout>
+                   </item>
+                  </layout>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QFrame" name="exportLocationSeparator">
+                  <property name="minimumSize"><size><width>0</width><height>1</height></size></property>
+                  <property name="maximumSize"><size><width>16777215</width><height>1</height></size></property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QFrame" name="encodingCard">
+                  <layout class="QVBoxLayout" name="encodingCardLayout">
+                   <property name="spacing"><number>8</number></property>
+                   <property name="leftMargin"><number>14</number></property><property name="topMargin"><number>12</number></property><property name="rightMargin"><number>14</number></property><property name="bottomMargin"><number>12</number></property>
+                   <item><widget class="QLabel" name="encodingCardTitle"><property name="text"><string>图片编码</string></property><property name="parameterHeading" stdset="0"><bool>true</bool></property></widget></item>
+                   <item>
+                    <layout class="QFormLayout" name="encodingForm">
+                     <property name="fieldGrowthPolicy"><enum>QFormLayout::FieldGrowthPolicy::AllNonFixedFieldsGrow</enum></property>
+                     <property name="labelAlignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property>
+                     <property name="horizontalSpacing"><number>10</number></property><property name="verticalSpacing"><number>7</number></property>
+                     <item row="0" column="0"><widget class="QLabel" name="formatLabel"><property name="text"><string>格式</string></property><property name="buddy"><cstring>outputFormat</cstring></property></widget></item>
+                     <item row="0" column="1"><widget class="QComboBox" name="outputFormat"><item><property name="text"><string notr="true">PNG</string></property></item><item><property name="text"><string notr="true">JPEG</string></property></item><item><property name="text"><string notr="true">WebP</string></property></item><item><property name="text"><string notr="true">TIFF</string></property></item><item><property name="text"><string notr="true">JPEG XL</string></property></item><item><property name="text"><string notr="true">AVIF</string></property></item></widget></item>
+                     <item row="1" column="0"><widget class="QLabel" name="qualityLabel"><property name="text"><string>JPEG / WebP 质量</string></property><property name="buddy"><cstring>outputQuality</cstring></property></widget></item>
+                     <item row="1" column="1"><widget class="QSpinBox" name="outputQuality"><property name="minimum"><number>1</number></property><property name="maximum"><number>100</number></property><property name="value"><number>100</number></property></widget></item>
+                     <item row="2" column="0"><widget class="QLabel" name="pngLabel"><property name="text"><string>PNG 压缩</string></property><property name="buddy"><cstring>outputPng</cstring></property></widget></item>
+                     <item row="2" column="1"><widget class="QSpinBox" name="outputPng"><property name="minimum"><number>1</number></property><property name="maximum"><number>9</number></property><property name="value"><number>6</number></property></widget></item>
+                     <item row="3" column="0"><widget class="QLabel" name="writeModeLabel"><property name="text"><string>写出策略</string></property><property name="buddy"><cstring>writeMode</cstring></property></widget></item>
+                     <item row="3" column="1"><widget class="QComboBox" name="writeMode"><item><property name="text"><string>自动</string></property></item><item><property name="text"><string>流式</string></property></item><item><property name="text"><string>全量缓冲</string></property></item></widget></item>
+                     <item row="4" column="0"><widget class="QLabel" name="jxlEffortLabel"><property name="text"><string>JPEG XL 编码力度</string></property><property name="buddy"><cstring>outputJxlEffort</cstring></property></widget></item>
+                     <item row="4" column="1"><widget class="QSpinBox" name="outputJxlEffort"><property name="minimum"><number>1</number></property><property name="maximum"><number>10</number></property><property name="value"><number>3</number></property></widget></item>
+                     <item row="5" column="1"><widget class="QCheckBox" name="exportThumbnail"><property name="text"><string>额外保存 JPEG 缩略图</string></property></widget></item>
+                     <item row="6" column="1"><widget class="QPushButton" name="avifOptionsButton"><property name="text"><string>AVIF 编码设置…</string></property></widget></item>
+                    </layout>
+                   </item>
+                  </layout>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QFrame" name="encodingCardSeparator">
+                  <property name="minimumSize"><size><width>0</width><height>1</height></size></property>
+                  <property name="maximumSize"><size><width>16777215</width><height>1</height></size></property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QFrame" name="appearanceCard">
+                  <layout class="QVBoxLayout" name="appearanceCardLayout">
+                   <property name="spacing"><number>8</number></property>
+                   <property name="leftMargin"><number>14</number></property><property name="topMargin"><number>12</number></property><property name="rightMargin"><number>14</number></property><property name="bottomMargin"><number>12</number></property>
+                   <item><widget class="QLabel" name="appearanceCardTitle"><property name="text"><string>报告与诊断</string></property><property name="parameterHeading" stdset="0"><bool>true</bool></property></widget></item>
+                   <item>
+                    <layout class="QFormLayout" name="appearanceForm">
+                     <property name="labelAlignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property>
+                     <item row="0" column="0" colspan="2"><widget class="QCheckBox" name="analyzeExport"><property name="text"><string>生成匹配质量报告</string></property></widget></item>
+                     <item row="1" column="0" colspan="2"><widget class="QCheckBox" name="benchmarkExport"><property name="text"><string>记录阶段耗时</string></property></widget></item>
+                     <item row="2" column="0" colspan="2"><widget class="QCheckBox" name="monitorExport"><property name="text"><string>采集资源用量</string></property></widget></item>
+                    </layout>
+                   </item>
+                  </layout>
+                 </widget>
+                </item>
+                <item><spacer name="exportCardSpacer"><property name="orientation"><enum>Qt::Orientation::Vertical</enum></property><property name="sizeHint" stdset="0"><size><width>0</width><height>8</height></size></property></spacer></item>
                </layout>
               </widget>
-             </item>
-             <item>
-              <widget class="QGroupBox" name="encodingCard">
-               <property name="title"><string>图片编码</string></property>
-               <layout class="QFormLayout" name="encodingForm">
-                <item row="0" column="0"><widget class="QLabel" name="formatLabel"><property name="text"><string>格式</string></property><property name="buddy"><cstring>outputFormat</cstring></property></widget></item>
-                <item row="0" column="1"><widget class="QComboBox" name="outputFormat"><item><property name="text"><string notr="true">PNG</string></property></item><item><property name="text"><string notr="true">JPEG</string></property></item><item><property name="text"><string notr="true">WebP</string></property></item><item><property name="text"><string notr="true">TIFF</string></property></item><item><property name="text"><string notr="true">JPEG XL</string></property></item><item><property name="text"><string notr="true">AVIF</string></property></item></widget></item>
-                <item row="1" column="0"><widget class="QLabel" name="qualityLabel"><property name="text"><string>JPEG / WebP 质量</string></property><property name="buddy"><cstring>outputQuality</cstring></property></widget></item>
-                <item row="1" column="1"><widget class="QSpinBox" name="outputQuality"><property name="minimum"><number>1</number></property><property name="maximum"><number>100</number></property><property name="value"><number>100</number></property></widget></item>
-                <item row="2" column="0"><widget class="QLabel" name="pngLabel"><property name="text"><string>PNG 压缩</string></property><property name="buddy"><cstring>outputPng</cstring></property></widget></item>
-                <item row="2" column="1"><widget class="QSpinBox" name="outputPng"><property name="minimum"><number>1</number></property><property name="maximum"><number>9</number></property><property name="value"><number>6</number></property></widget></item>
-                <item row="3" column="0"><widget class="QLabel" name="writeModeLabel"><property name="text"><string>写出策略</string></property><property name="buddy"><cstring>writeMode</cstring></property></widget></item>
-                <item row="3" column="1"><widget class="QComboBox" name="writeMode"><item><property name="text"><string>自动</string></property></item><item><property name="text"><string>流式</string></property></item><item><property name="text"><string>全量缓冲</string></property></item></widget></item>
-                <item row="4" column="0"><widget class="QLabel" name="jxlEffortLabel"><property name="text"><string>JPEG XL 编码力度</string></property><property name="buddy"><cstring>outputJxlEffort</cstring></property></widget></item>
-                <item row="4" column="1"><widget class="QSpinBox" name="outputJxlEffort"><property name="minimum"><number>1</number></property><property name="maximum"><number>10</number></property><property name="value"><number>3</number></property></widget></item>
-                <item row="6" column="0" colspan="2"><widget class="QPushButton" name="avifOptionsButton"><property name="text"><string>AVIF 编码设置…</string></property></widget></item>
-                <item row="5" column="0" colspan="2"><widget class="QCheckBox" name="exportThumbnail"><property name="text"><string>额外保存 JPEG 缩略图</string></property></widget></item>
-               </layout>
-              </widget>
-             </item>
-             <item>
-              <widget class="QGroupBox" name="appearanceCard">
-               <property name="title"><string>报告与诊断</string></property>
-               <layout class="QFormLayout" name="appearanceForm">
-                <item row="2" column="0" colspan="2"><widget class="QCheckBox" name="analyzeExport"><property name="text"><string>生成匹配质量报告</string></property></widget></item>
-                <item row="3" column="0" colspan="2"><widget class="QCheckBox" name="benchmarkExport"><property name="text"><string>记录阶段耗时</string></property></widget></item>
-                <item row="4" column="0" colspan="2"><widget class="QCheckBox" name="monitorExport"><property name="text"><string>采集资源用量</string></property></widget></item>
-               </layout>
-              </widget>
-             </item>
-             <item><widget class="QPushButton" name="outputPlanButton"><property name="text"><string>输出规划详情…</string></property></widget></item>
-             <item><widget class="QPushButton" name="startExportButton"><property name="minimumSize"><size><width>0</width><height>36</height></size></property><property name="text"><string>开始导出</string></property><property name="primary" stdset="0"><bool>true</bool></property></widget></item>
-             <item><spacer name="exportCardSpacer"><property name="orientation"><enum>Qt::Orientation::Vertical</enum></property><property name="sizeHint" stdset="0"><size><width>0</width><height>4</height></size></property></spacer></item>
-            </layout>
-           </widget>
+             </widget>
+            </item>
+            <item>
+             <widget class="QFrame" name="exportActionsFooter">
+              <layout class="QVBoxLayout" name="exportActionsFooterLayout">
+               <property name="spacing"><number>8</number></property>
+               <property name="leftMargin"><number>12</number></property><property name="topMargin"><number>10</number></property><property name="rightMargin"><number>12</number></property><property name="bottomMargin"><number>10</number></property>
+               <item><widget class="QPushButton" name="outputPlanButton"><property name="text"><string>输出规划详情…</string></property></widget></item>
+               <item><widget class="QPushButton" name="startExportButton"><property name="minimumSize"><size><width>0</width><height>32</height></size></property><property name="text"><string>开始导出</string></property><property name="primary" stdset="0"><bool>true</bool></property></widget></item>
+              </layout>
+             </widget>
+            </item>
+           </layout>
           </widget>
           <widget class="QSplitter" name="exportRightSplitter">
            <property name="orientation"><enum>Qt::Orientation::Vertical</enum></property><property name="childrenCollapsible"><bool>false</bool></property>
            <widget class="QFrame" name="exportPreviewPanel">
             <layout class="QVBoxLayout" name="exportPreviewLayout" stretch="0,1">
-             <item><layout class="QHBoxLayout" name="exportPreviewHeader">
-              <item><widget class="QLabel" name="exportPreviewTitle"><property name="text"><string>预览图</string></property><property name="sectionTitle" stdset="0"><bool>true</bool></property></widget></item>
-              <item><spacer name="exportPreviewSpacer"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>40</width><height>0</height></size></property></spacer></item>
-              <item><widget class="QToolButton" name="exportZoomOut"><property name="text"><string notr="true">−</string></property><property name="toolTip"><string>缩小</string></property><property name="accessibleName"><string>缩小</string></property></widget></item>
-              <item><widget class="QLabel" name="exportZoomLevel"/></item>
-              <item><widget class="QToolButton" name="exportZoomIn"><property name="text"><string notr="true">+</string></property><property name="toolTip"><string>放大</string></property><property name="accessibleName"><string>放大</string></property></widget></item>
-              <item><widget class="QToolButton" name="exportZoomFit"><property name="text"><string>适合窗口</string></property></widget></item>
-              <item><widget class="QToolButton" name="exportZoomActual"><property name="text"><string notr="true">100%</string></property></widget></item>
-             </layout></item>
+             <property name="spacing"><number>0</number></property>
+             <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
+             <item>
+              <widget class="QFrame" name="exportPreviewBar">
+               <property name="minimumSize"><size><width>0</width><height>30</height></size></property>
+               <property name="maximumSize"><size><width>16777215</width><height>30</height></size></property>
+               <layout class="QHBoxLayout" name="exportPreviewHeader">
+                <property name="spacing"><number>4</number></property>
+                <property name="leftMargin"><number>10</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>10</number></property><property name="bottomMargin"><number>0</number></property>
+                <item><widget class="QLabel" name="exportPreviewTitle"><property name="text"><string>预览图</string></property><property name="parameterHeading" stdset="0"><bool>true</bool></property></widget></item>
+                <item><spacer name="exportPreviewSpacer"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>40</width><height>0</height></size></property></spacer></item>
+                <item><widget class="QToolButton" name="exportZoomOut"><property name="text"><string notr="true">−</string></property><property name="toolTip"><string>缩小</string></property><property name="accessibleName"><string>缩小</string></property></widget></item>
+                <item><widget class="QLabel" name="exportZoomLevel"/></item>
+                <item><widget class="QToolButton" name="exportZoomIn"><property name="text"><string notr="true">+</string></property><property name="toolTip"><string>放大</string></property><property name="accessibleName"><string>放大</string></property></widget></item>
+                <item><widget class="QToolButton" name="exportZoomFit"><property name="text"><string>适合窗口</string></property></widget></item>
+                <item><widget class="QToolButton" name="exportZoomActual"><property name="text"><string notr="true">100%</string></property></widget></item>
+               </layout>
+              </widget>
+             </item>
              <item><widget class="ImagePreviewView" name="exportPreview"><property name="minimumSize"><size><width>0</width><height>165</height></size></property><property name="accessibleName"><string>预览图</string></property></widget></item>
             </layout>
            </widget>
            <widget class="QFrame" name="exportDetailsPanel">
             <layout class="QVBoxLayout" name="exportDetailsLayout">
-             <item><layout class="QHBoxLayout" name="exportDetailsHeader"><item><widget class="QLabel" name="exportDetailsTitle"><property name="text"><string>导出摘要 · 素材信息</string></property><property name="sectionTitle" stdset="0"><bool>true</bool></property></widget></item><item><spacer name="exportDetailsSpacer"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>30</width><height>0</height></size></property></spacer></item><item><widget class="QPushButton" name="revealExportButton"><property name="text"><string>打开输出位置</string></property><property name="enabled"><bool>false</bool></property></widget></item></layout></item>
+             <property name="spacing"><number>6</number></property>
+             <property name="leftMargin"><number>14</number></property><property name="topMargin"><number>10</number></property><property name="rightMargin"><number>14</number></property><property name="bottomMargin"><number>10</number></property>
+             <item><layout class="QHBoxLayout" name="exportDetailsHeader"><item><widget class="QLabel" name="exportDetailsTitle"><property name="text"><string>导出摘要 · 素材信息</string></property><property name="parameterHeading" stdset="0"><bool>true</bool></property></widget></item><item><spacer name="exportDetailsSpacer"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>30</width><height>0</height></size></property></spacer></item><item><widget class="QPushButton" name="revealExportButton"><property name="text"><string>打开输出位置</string></property><property name="enabled"><bool>false</bool></property></widget></item></layout></item>
              <item><layout class="QFormLayout" name="exportSummaryForm">
               <item row="0" column="0"><widget class="QLabel" name="summaryCanvasLabel"><property name="text"><string>成品尺寸</string></property><property name="muted" stdset="0"><bool>true</bool></property></widget></item>
               <item row="0" column="1"><widget class="QLabel" name="summaryCanvas"><property name="text"><string notr="true">—</string></property></widget></item>

@@ -168,6 +168,7 @@ void MainWindow::updateOutputControls()
     const bool png = image && format == "png";
     const bool jxl = image && format == "jxl";
     ui->encodingCard->setVisible(!html);
+    ui->encodingCardSeparator->setVisible(!html);
     ui->formatLabel->setVisible(image);
     ui->outputFormat->setVisible(image);
     ui->qualityLabel->setVisible(quality);
