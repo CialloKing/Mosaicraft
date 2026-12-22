@@ -162,6 +162,16 @@ jobs:
           if [[ '${{ matrix.runtime }}' == 'cuda-vulkan' ]]; then
             sudo apt-get install -y --no-install-recommends glslang-tools xvfb xauth
           fi
+      - name: Preload the locked FreeType source for Linux Qt
+        if: runner.os == 'Linux'
+        run: |
+          # The pinned port's double slash can return 404. vcpkg also checks the cached archive.
+          mkdir -p "$PACKAGE_SOURCE/build/vcpkg-downloads"
+          cd "$PACKAGE_SOURCE/build/vcpkg-downloads"
+          archive=freetype-freetype-VER-2-15-0.tar.gz
+          curl -fsSL --retry 3 --retry-all-errors --max-time 130 -o "$archive" \
+            https://gitlab.freedesktop.org/freetype/freetype/-/archive/VER-2-15-0/freetype-VER-2-15-0.tar.gz
+          echo "ee8e234a8cf13b89698480e4805516ace966d94ffa8054825ba3bc3f28069fba51a7939b7ec3e99ec6cbb18519be5b74840f16faefcf58eff24911f777866905  $archive" | sha512sum --check -
       - name: Install macOS desktop build tools
         if: runner.os == 'macOS'
         run: |
