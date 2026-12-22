@@ -789,10 +789,11 @@ void MainWindow::formChanged()
 void MainWindow::showAbout()
 {
     QMessageBox::about(this, tr("关于 Mosaicraft"),
-        QStringLiteral("<p>Mosaicraft Desktop %1</p><p>%2</p>"
-                       "<p><a href=\"%3\">%4</a></p><p>%5</p>")
+        QStringLiteral("<p>Mosaicraft Desktop %1</p><p>%2<br>%3</p>"
+                       "<p><a href=\"%4\">%5</a></p><p>%6</p>")
             .arg(QCoreApplication::applicationVersion().toHtmlEscaped(),
-                 tr("Qt Widgets 本地桌面工作区。").toHtmlEscaped(),
+                 tr("作者：CialloKing、SteveYu000").toHtmlEscaped(),
+                 tr("许可证：GNU GPL v3（GPL-3.0-only）").toHtmlEscaped(),
                  repositoryUrl, tr("GitHub 仓库").toHtmlEscaped(),
                  tr("Mosaicraft 对图标与品牌标识保留所有权利，独立使用须经书面许可。").toHtmlEscaped()));
 }

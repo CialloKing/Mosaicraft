@@ -1392,8 +1392,12 @@
         <translation>%1 × %2 px (actual)</translation>
     </message>
     <message>
-        <source>Qt Widgets 本地桌面工作区。</source>
-        <translation>A local Qt Widgets workspace.</translation>
+        <source>作者：CialloKing、SteveYu000</source>
+        <translation>Author: CialloKing, SteveYu000</translation>
+    </message>
+    <message>
+        <source>许可证：GNU GPL v3（GPL-3.0-only）</source>
+        <translation>License: GNU GPL v3 (GPL-3.0-only)</translation>
     </message>
     <message>
         <source>GitHub 仓库</source>
