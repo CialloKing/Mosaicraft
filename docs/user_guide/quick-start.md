@@ -24,6 +24,8 @@ Windows/Linux 的双后端包自动优先 CUDA，准备阶段无法使用时走 
 
 Windows 启动 `bin/MosaicraftDesktop.exe`，Linux 运行 `./bin/MosaicraftDesktop`，macOS 打开 `MosaicraftDesktop.app`。
 
+需要完整图文、动图与视频操作讲解，请参阅[桌面客户端使用教程](desktop.md)。
+
 Windows 便携 ZIP 首次启动会导入已有的用户设置和图库列表。之后配置保存在可执行文件旁的 `mosaicraft.ini` 和 `libraries.json`。升级或移动便携版时，随程序保留这两个文件。安装版继续使用 Windows 用户目录。
 
 1. 打开「图库」，导入已有图库或从原始素材新建图库。可将常用图库设为默认，新建工程时仍可另选图库。

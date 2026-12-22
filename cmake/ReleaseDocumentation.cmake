@@ -1,6 +1,7 @@
 set(release_documentation_layout user-v1)
 set(release_documents
     docs/user_guide/cli.md
+    docs/user_guide/desktop.md
     docs/user_guide/gpu-backends.md
     docs/user_guide/portable-libraries.md
     docs/user_guide/portable-projects.md
@@ -28,6 +29,7 @@ function(release_stage_documentation repo stage commit)
     )
     # Keep offline navigation and retain source-only links at the packaged revision.
     set(online "https://github.com/CialloKing/Mosaicraft/blob/${commit}")
+    set(raw_media "https://raw.githubusercontent.com/CialloKing/Mosaicraft/${commit}/docs/user_guide/assets/desktop/")
     foreach(document IN ITEMS README.md README.en.md ${release_documents})
         get_filename_component(directory "${repo}/${document}" DIRECTORY)
         file(READ "${repo}/${document}" content)
@@ -36,6 +38,11 @@ function(release_stage_documentation repo stage commit)
             string(REPLACE "](${relative})" "](${online}/${target})" content "${content}")
             string(REPLACE "](${relative}#" "](${online}/${target}#" content "${content}")
         endforeach()
+        if(document STREQUAL "docs/user_guide/desktop.md")
+            string(REPLACE "](assets/desktop/" "](${raw_media}" content "${content}")
+            string(REPLACE "src=\"assets/desktop/" "src=\"${raw_media}" content "${content}")
+            string(REPLACE "href=\"assets/desktop/" "href=\"${raw_media}" content "${content}")
+        endif()
         file(WRITE "${stage}/${document}" "${content}")
     endforeach()
 endfunction()

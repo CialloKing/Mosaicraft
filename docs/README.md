@@ -7,6 +7,7 @@
 | 任务 | 文档 |
 | --- | --- |
 | 下载、启动、首次生成 | [快速开始](user_guide/quick-start.md) |
+| 使用 Qt 桌面客户端建库、调参、逐格换图和导出（图文 + 动图 + 视频） | [桌面客户端](user_guide/desktop.md) |
 | 使用浏览器建库、预览和生成 | [Web UI](user_guide/web-ui.md) |
 | 使用 CLI 管理图库、生成和导出 | [命令行指南](user_guide/cli.md) |
 | 配置真人或动漫裁剪 | [智能裁剪](user_guide/smart-crop.md) |

@@ -50,6 +50,7 @@ Windows PowerShell 使用 ./mosaicraft.exe。完整步骤见[快速开始](docs/
 
 | 需要做什么 | 文档 |
 | --- | --- |
+| 使用桌面端建库、调参、逐格换图与导出（图文 + 动图 + 视频） | [桌面客户端教程](docs/user_guide/desktop.md) |
 | 操作界面、预览、复制多种 Shell 命令 | [Web UI 指南](docs/user_guide/web-ui.md) |
 | 管理图库、调整尺寸、选择输出格式 | [命令行指南](docs/user_guide/cli.md) |
 | 选择显卡、后端与精度模式 | [GPU 后端](docs/user_guide/gpu-backends.md) |

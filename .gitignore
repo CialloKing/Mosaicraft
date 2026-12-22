@@ -37,6 +37,7 @@ compile_commands.json
 !/src/desktop/resources/mosaicraft-project-icon.png
 !/src/desktop/resources/view-modes/*.png
 !/tests/data/desktop-smoke.png
+!/docs/user_guide/assets/desktop/*.png
 *.webp
 *.bmp
 *.tiff

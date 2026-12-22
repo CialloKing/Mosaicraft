@@ -52,6 +52,7 @@ The guides below are in Chinese.
 
 | Task | Documentation |
 | --- | --- |
+| Use the Qt desktop app with screenshots, GIFs, and video walkthrough | [Desktop app guide](docs/user_guide/desktop.md) |
 | Use the interface, preview mosaics, and copy commands for different shells | [Web UI guide](docs/user_guide/web-ui.md) |
 | Manage libraries, adjust dimensions, and choose output formats | [CLI guide](docs/user_guide/cli.md) |
 | Choose a GPU, backend, and precision mode | [GPU backends](docs/user_guide/gpu-backends.md) |
