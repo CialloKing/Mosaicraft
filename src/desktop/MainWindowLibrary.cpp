@@ -13,6 +13,8 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSettings>
+#include <QSignalBlocker>
+#include <QStandardItemModel>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QVBoxLayout>
@@ -49,6 +51,101 @@ void MainWindow::bindLibrary(Document &document, const LibraryEntry &entry) cons
     document.libraryRoot = entry.root;
     document.libraryManaged = entry.managed;
     document.library = libraryDatabaseAt(entry.root, entry.managed);
+}
+
+void MainWindow::refreshDocumentLibrarySelector()
+{
+    const QSignalBlocker blocker(ui->documentLibraryCombo);
+    ui->documentLibraryCombo->clear();
+    if (activeDocument < 0)
+    {
+        ui->documentLibraryCombo->addItem(QStringLiteral("—"), QString{});
+        ui->documentLibraryPath->clear();
+        return;
+    }
+    const auto &document = documents[activeDocument];
+    if (!document.manifest.isEmpty())
+    {
+        ui->documentLibraryCombo->addItem(tr("包内素材"), QString{});
+        ui->documentLibraryPath->setText(QDir::toNativeSeparators(QFileInfo(document.manifest).absolutePath()));
+        return;
+    }
+    auto *model = qobject_cast<QStandardItemModel *>(ui->documentLibraryCombo->model());
+    int selectedIndex = -1;
+    const auto root = documentLibraryRoot(document);
+    for (const auto &entry : libraries.entries())
+    {
+        const bool available = !libraryDatabaseAt(entry.root, entry.managed).isEmpty();
+        auto label = entry.id == libraries.defaultId() ? tr("%1（默认）").arg(entry.name) : entry.name;
+        if (!available)
+        {
+            label = tr("%1（不可用）").arg(label);
+        }
+        const int row = ui->documentLibraryCombo->count();
+        ui->documentLibraryCombo->addItem(label, entry.id);
+        if (model && !available)
+        {
+            if (auto *item = model->item(row))
+            {
+                item->setEnabled(false);
+            }
+        }
+        if ((!document.libraryId.isEmpty() && entry.id == document.libraryId) ||
+            (selectedIndex < 0 && !root.isEmpty() && sameLibraryPath(entry.root, root)))
+        {
+            selectedIndex = row;
+        }
+    }
+    if (selectedIndex < 0)
+    {
+        if (root.isEmpty())
+        {
+            ui->documentLibraryCombo->insertItem(0, tr("未绑定图库"), QString{});
+            selectedIndex = 0;
+        }
+        else
+        {
+            const auto name = QFileInfo(root).fileName();
+            const auto label = name.isEmpty() ? QDir::toNativeSeparators(root) : name;
+            selectedIndex = ui->documentLibraryCombo->count();
+            ui->documentLibraryCombo->addItem(label, QString{});
+        }
+    }
+    ui->documentLibraryCombo->setCurrentIndex(selectedIndex);
+    ui->documentLibraryPath->setText(root.isEmpty() ? tr("未绑定图库") : QDir::toNativeSeparators(root));
+}
+
+void MainWindow::applyDocumentLibrary(const LibraryEntry &entry)
+{
+    if (busy() || activeDocument < 0)
+    {
+        return;
+    }
+    auto &document = documents[activeDocument];
+    if (!document.manifest.isEmpty())
+    {
+        return;
+    }
+    if (document.libraryId == entry.id && sameLibraryPath(documentLibraryRoot(document), entry.root) &&
+        document.libraryManaged == entry.managed)
+    {
+        refreshDocumentLibrarySelector();
+        return;
+    }
+    bindLibrary(document, entry);
+    document.previewRequest = {};
+    document.selectedTile = -1;
+    ui->candidateList->clear();
+    if (document.id == editorOwner)
+    {
+        closePreviewSession();
+    }
+    document.dirty = true;
+    updateTab();
+    updateEditorControls();
+    updateOutputControls();
+    updateSummaries();
+    refreshCanvas(true);
 }
 
 bool MainWindow::chooseProjectLibrary(LibraryEntry &entry, bool allowEmpty, const QString &selected)
@@ -143,6 +240,7 @@ bool MainWindow::ensureDocumentLibrary(Document &document)
     bindLibrary(document, entry);
     document.dirty = true;
     updateTab();
+    refreshDocumentLibrarySelector();
     updateSummaries();
     return true;
 }

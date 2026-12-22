@@ -611,6 +611,7 @@ void MainWindow::refreshLibraryPage(const QString &select)
 
     refreshLibraryDetail();
     updateLibraryActions();
+    refreshDocumentLibrarySelector();
     if (libraryWindow->isVisible())
     {
         loadLibraryThumbnails();

@@ -56,8 +56,8 @@ QFrame#modeRail QToolButton:checked:hover:enabled, QFrame#modeRail QToolButton:c
 QFrame#modeRail QToolButton:checked:disabled { background: #2a2a2a; border-color: #3a3a3a; }
 QToolButton#newTabButton { padding: 0; min-width: 24px; max-width: 24px; min-height: 24px; max-height: 24px; background: transparent; border: 1px solid transparent; border-radius: 2px; }
 QToolButton#newTabButton:hover { background: #3c3c3c; border-color: #4e4e4e; }
-QWidget#inspectorPanel { background: #303030; }
-QFrame#inspectorHeader { background: #2a2a2a; border: 1px solid #474747; border-bottom: 1px solid #222222; }
+QWidget#inspectorPanel { background: #2c2c2c; border-left: 1px solid #424242; }
+QFrame#inspectorHeader { background: #292929; border: 0; border-bottom: 1px solid #1d1d1d; }
 QToolButton#toggleInspectorButton { background: transparent; border: 0; border-radius: 2px; padding: 0; min-width: 22px; max-width: 22px; min-height: 18px; max-height: 18px; }
 QToolButton#toggleInspectorButton:hover { background: #464646; }
 QToolButton#toggleInspectorButton:pressed { background: #555555; }
@@ -105,9 +105,10 @@ QScrollBar::handle:vertical { min-height: 28px; background: #4c4c4c; border-radi
 QScrollBar::handle:vertical:hover { background: #666666; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
-QWidget#parameterTab, QWidget#parameterContent, QScrollArea#parameterScroll { background: #3b3b3b; }
-QFrame#previewActions { background: #353535; border-bottom: 1px solid #6f6f6f; }
-QFrame#basicSettingsSeparator, QFrame#matchingSettingsSeparator { background: #6f6f6f; border: 0; }
+QTabWidget#inspectorTabs::pane { border: 0; border-top: 1px solid #202020; background: #363636; }
+QWidget#parameterTab, QWidget#parameterContent, QScrollArea#parameterScroll, QWidget#candidatesTab { background: #363636; }
+QFrame#previewActions { background: #323232; border-bottom: 1px solid #484848; }
+QFrame#librarySettingsSeparator, QFrame#basicSettingsSeparator, QFrame#matchingSettingsSeparator { background: #4a4a4a; border: 0; }
 QLabel[parameterHeading="true"] { color: #e2e2e2; font-weight: bold; }
 QLabel[parameterHeading="true"]:disabled { color: #959595; }
 QLabel[parameterLabel="true"] { min-width: 74px; }
@@ -115,7 +116,9 @@ QWidget#parameterContent QLineEdit, QWidget#parameterContent QComboBox,
 QWidget#parameterContent QSpinBox, QWidget#parameterContent QDoubleSpinBox { padding: 3px 6px; border-radius: 2px; }
 QWidget#parameterContent QSpinBox QLineEdit, QWidget#parameterContent QDoubleSpinBox QLineEdit { border: 0; padding: 0; }
 QLineEdit[dimensionField="true"] { min-width: 48px; min-height: 17px; }
-QToolButton[ratioButton="true"] { min-width: 32px; min-height: 17px; padding: 3px 4px; border-radius: 2px; }
+QToolButton[ratioButton="true"] { min-width: 24px; max-width: 24px; min-height: 24px; max-height: 24px; padding: 0; border-radius: 2px; background: #303030; border: 1px solid #4d4d4d; }
+QToolButton[ratioButton="true"]:checked { background: #4a4a4a; border-color: #5a5a5a; }
+QToolButton#chooseLibraryButton { min-width: 24px; max-width: 24px; min-height: 24px; max-height: 24px; padding: 0; border-radius: 2px; }
 QWidget#exportControls { background: #292929; }
 QSplitter::handle { background: #242424; }
 QSplitter::handle:hover { background: #727272; }
@@ -356,6 +359,41 @@ QProgressBar::chunk { background: #2680eb; border-radius: 2px; }
                  <property name="spacing"><number>0</number></property>
                  <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
                  <item>
+                  <widget class="QFrame" name="libraryCard">
+                   <layout class="QVBoxLayout" name="libraryCardLayout">
+                    <property name="spacing"><number>6</number></property>
+                    <property name="leftMargin"><number>12</number></property><property name="topMargin"><number>10</number></property><property name="rightMargin"><number>12</number></property><property name="bottomMargin"><number>11</number></property>
+                    <item><widget class="QLabel" name="libraryCardTitle"><property name="text"><string>素材图库</string></property><property name="parameterHeading" stdset="0"><bool>true</bool></property></widget></item>
+                    <item>
+                     <layout class="QHBoxLayout" name="documentLibraryRow" stretch="1,0">
+                      <property name="spacing"><number>4</number></property>
+                      <item>
+                       <widget class="QComboBox" name="documentLibraryCombo">
+                        <property name="sizeAdjustPolicy"><enum>QComboBox::SizeAdjustPolicy::AdjustToMinimumContentsLengthWithIcon</enum></property>
+                        <property name="minimumContentsLength"><number>8</number></property>
+                        <property name="accessibleName"><string>素材图库</string></property>
+                       </widget>
+                      </item>
+                      <item>
+                       <widget class="QToolButton" name="chooseLibraryButton">
+                        <property name="text"><string notr="true">…</string></property>
+                        <property name="toolTip"><string>选择或浏览工程图库…</string></property>
+                        <property name="accessibleName"><string>选择工程图库</string></property>
+                       </widget>
+                      </item>
+                     </layout>
+                    </item>
+                    <item><widget class="QLabel" name="documentLibraryPath"><property name="wordWrap"><bool>true</bool></property><property name="muted" stdset="0"><bool>true</bool></property><property name="textFormat"><enum>Qt::TextFormat::PlainText</enum></property></widget></item>
+                   </layout>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QFrame" name="librarySettingsSeparator">
+                   <property name="minimumSize"><size><width>0</width><height>1</height></size></property>
+                   <property name="maximumSize"><size><width>16777215</width><height>1</height></size></property>
+                  </widget>
+                 </item>
+                 <item>
                   <widget class="QFrame" name="gridCard">
                    <layout class="QVBoxLayout" name="gridCardLayout">
                     <property name="spacing"><number>7</number></property>
@@ -364,13 +402,14 @@ QProgressBar::chunk { background: #2680eb; border-radius: 2px; }
                     <item>
                      <layout class="QFormLayout" name="gridForm">
                       <property name="fieldGrowthPolicy"><enum>QFormLayout::FieldGrowthPolicy::AllNonFixedFieldsGrow</enum></property>
+                      <property name="labelAlignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property>
                       <property name="horizontalSpacing"><number>8</number></property><property name="verticalSpacing"><number>5</number></property>
                       <item row="0" column="0"><widget class="QLabel" name="targetSizeLabel"><property name="parameterLabel" stdset="0"><bool>true</bool></property><property name="text"><string>目标图尺寸</string></property><property name="buddy"><cstring>targetWidth</cstring></property></widget></item>
                       <item row="0" column="1"><layout class="QHBoxLayout" name="targetSizeRow" stretch="1,0,1,0,0"><property name="spacing"><number>3</number></property>
                        <item><widget class="DimensionEdit" name="targetWidth"><property name="dimensionField" stdset="0"><bool>true</bool></property><property name="alignment"><set>Qt::AlignmentFlag::AlignCenter</set></property><property name="text"><string notr="true">1</string></property><property name="accessibleName"><string>目标图尺寸宽</string></property></widget></item>
                        <item><widget class="QLabel" name="targetCross"><property name="text"><string notr="true">×</string></property></widget></item>
                        <item><widget class="DimensionEdit" name="targetHeight"><property name="dimensionField" stdset="0"><bool>true</bool></property><property name="alignment"><set>Qt::AlignmentFlag::AlignCenter</set></property><property name="text"><string notr="true">1</string></property><property name="accessibleName"><string>目标图尺寸高</string></property></widget></item>
-                       <item><widget class="QToolButton" name="targetLock"><property name="text"><string>锁定</string></property><property name="toolTip"><string>固定宽高比</string></property><property name="accessibleName"><string>固定宽高比</string></property><property name="checkable"><bool>true</bool></property><property name="checked"><bool>true</bool></property><property name="ratioButton" stdset="0"><bool>true</bool></property></widget></item>
+                       <item><widget class="QToolButton" name="targetLock"><property name="toolTip"><string>固定宽高比</string></property><property name="accessibleName"><string>固定宽高比</string></property><property name="checkable"><bool>true</bool></property><property name="checked"><bool>true</bool></property><property name="iconSize"><size><width>14</width><height>14</height></size></property><property name="toolButtonStyle"><enum>Qt::ToolButtonStyle::ToolButtonIconOnly</enum></property><property name="ratioButton" stdset="0"><bool>true</bool></property></widget></item>
                        <item><widget class="QToolButton" name="targetScale"><property name="text"><string notr="true">%</string></property><property name="toolTip"><string>调整目标图尺寸</string></property><property name="accessibleName"><string>调整目标图尺寸</string></property></widget></item>
                       </layout></item>
                       <item row="1" column="0"><widget class="QLabel" name="matchSizeLabel"><property name="parameterLabel" stdset="0"><bool>true</bool></property><property name="text"><string>切块大小</string></property><property name="buddy"><cstring>matchWidth</cstring></property></widget></item>
@@ -378,14 +417,14 @@ QProgressBar::chunk { background: #2680eb; border-radius: 2px; }
                        <item><widget class="DimensionEdit" name="matchWidth"><property name="dimensionField" stdset="0"><bool>true</bool></property><property name="alignment"><set>Qt::AlignmentFlag::AlignCenter</set></property><property name="text"><string notr="true">9</string></property><property name="accessibleName"><string>切块大小宽</string></property></widget></item>
                        <item><widget class="QLabel" name="matchCross"><property name="text"><string notr="true">×</string></property></widget></item>
                        <item><widget class="DimensionEdit" name="matchHeight"><property name="dimensionField" stdset="0"><bool>true</bool></property><property name="alignment"><set>Qt::AlignmentFlag::AlignCenter</set></property><property name="text"><string notr="true">16</string></property><property name="accessibleName"><string>切块大小高</string></property></widget></item>
-                       <item><widget class="QToolButton" name="matchLock"><property name="text"><string>锁定</string></property><property name="toolTip"><string>固定宽高比</string></property><property name="accessibleName"><string>固定宽高比</string></property><property name="checkable"><bool>true</bool></property><property name="checked"><bool>false</bool></property><property name="ratioButton" stdset="0"><bool>true</bool></property></widget></item>
+                       <item><widget class="QToolButton" name="matchLock"><property name="toolTip"><string>固定宽高比</string></property><property name="accessibleName"><string>固定宽高比</string></property><property name="checkable"><bool>true</bool></property><property name="checked"><bool>false</bool></property><property name="iconSize"><size><width>14</width><height>14</height></size></property><property name="toolButtonStyle"><enum>Qt::ToolButtonStyle::ToolButtonIconOnly</enum></property><property name="ratioButton" stdset="0"><bool>true</bool></property></widget></item>
                       </layout></item>
                       <item row="2" column="0"><widget class="QLabel" name="tileSizeLabel"><property name="parameterLabel" stdset="0"><bool>true</bool></property><property name="text"><string>子图大小</string></property><property name="buddy"><cstring>tileWidth</cstring></property></widget></item>
                       <item row="2" column="1"><layout class="QHBoxLayout" name="tileSizeRow" stretch="1,0,1,0"><property name="spacing"><number>3</number></property>
                        <item><widget class="DimensionEdit" name="tileWidth"><property name="dimensionField" stdset="0"><bool>true</bool></property><property name="alignment"><set>Qt::AlignmentFlag::AlignCenter</set></property><property name="text"><string notr="true">180</string></property><property name="accessibleName"><string>子图大小宽</string></property></widget></item>
                        <item><widget class="QLabel" name="tileCross"><property name="text"><string notr="true">×</string></property></widget></item>
                        <item><widget class="DimensionEdit" name="tileHeight"><property name="dimensionField" stdset="0"><bool>true</bool></property><property name="alignment"><set>Qt::AlignmentFlag::AlignCenter</set></property><property name="text"><string notr="true">320</string></property><property name="accessibleName"><string>子图大小高</string></property></widget></item>
-                       <item><widget class="QToolButton" name="tileLock"><property name="text"><string>锁定</string></property><property name="toolTip"><string>固定宽高比</string></property><property name="accessibleName"><string>固定宽高比</string></property><property name="checkable"><bool>true</bool></property><property name="checked"><bool>false</bool></property><property name="ratioButton" stdset="0"><bool>true</bool></property></widget></item>
+                       <item><widget class="QToolButton" name="tileLock"><property name="toolTip"><string>固定宽高比</string></property><property name="accessibleName"><string>固定宽高比</string></property><property name="checkable"><bool>true</bool></property><property name="checked"><bool>false</bool></property><property name="iconSize"><size><width>14</width><height>14</height></size></property><property name="toolButtonStyle"><enum>Qt::ToolButtonStyle::ToolButtonIconOnly</enum></property><property name="ratioButton" stdset="0"><bool>true</bool></property></widget></item>
                       </layout></item>
                       <item row="3" column="0"><widget class="QLabel" name="blendLabel"><property name="parameterLabel" stdset="0"><bool>true</bool></property><property name="text"><string>目标叠加</string></property><property name="buddy"><cstring>targetBlend</cstring></property></widget></item>
                       <item row="3" column="1"><widget class="QDoubleSpinBox" name="targetBlend"><property name="maximum"><double>1.000000</double></property><property name="singleStep"><double>0.050000</double></property></widget></item>
@@ -412,6 +451,7 @@ QProgressBar::chunk { background: #2680eb; border-radius: 2px; }
                     <item>
                      <layout class="QFormLayout" name="matchingForm">
                       <property name="fieldGrowthPolicy"><enum>QFormLayout::FieldGrowthPolicy::AllNonFixedFieldsGrow</enum></property>
+                      <property name="labelAlignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property>
                       <property name="horizontalSpacing"><number>8</number></property><property name="verticalSpacing"><number>5</number></property>
                       <item row="1" column="0"><widget class="QLabel" name="scoreModeLabel"><property name="parameterLabel" stdset="0"><bool>true</bool></property><property name="text"><string>评分精度</string></property><property name="buddy"><cstring>scoreMode</cstring></property></widget></item>
                       <item row="1" column="1"><widget class="QComboBox" name="scoreMode"><item><property name="text"><string notr="true">FP32</string></property></item><item><property name="text"><string notr="true">FP64</string></property></item></widget></item>
@@ -441,6 +481,7 @@ QProgressBar::chunk { background: #2680eb; border-radius: 2px; }
                     <item>
                      <layout class="QFormLayout" name="advancedMatchingForm">
                       <property name="fieldGrowthPolicy"><enum>QFormLayout::FieldGrowthPolicy::AllNonFixedFieldsGrow</enum></property>
+                      <property name="labelAlignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property>
                       <property name="horizontalSpacing"><number>8</number></property><property name="verticalSpacing"><number>5</number></property>
                       <item row="0" column="0" colspan="2"><widget class="QCheckBox" name="adaptiveWeights"><property name="text"><string>自适应权重</string></property></widget></item>
                       <item row="1" column="0"><widget class="QLabel" name="labLabel"><property name="parameterLabel" stdset="0"><bool>true</bool></property><property name="text"><string notr="true">LAB</string></property><property name="buddy"><cstring>labWeight</cstring></property></widget></item>

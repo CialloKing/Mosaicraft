@@ -1,6 +1,7 @@
 #include "CanvasImageItem.h"
 #include "Dialogs.h"
 #include "DimensionEdit.h"
+#include "LibraryLocation.h"
 #include "MainWindow.h"
 #include "core/ApiJson.h"
 #include "PreviewImage.h"
@@ -43,6 +44,33 @@ namespace
 const auto previewName = QStringLiteral("preview.png");
 
 enum CandidateRole { ImageId = Qt::UserRole, AssetVersion, CurrentImage, AssetPath };
+
+QIcon aspectLockIcon(bool locked)
+{
+    QIcon icon;
+    const QColor color = locked ? QColor(QStringLiteral("#f0f0f0")) : QColor(QStringLiteral("#8d8d8d"));
+    for (const int scale : {1, 2})
+    {
+        constexpr int size = 14;
+        QPixmap pixmap(size * scale, size * scale);
+        pixmap.setDevicePixelRatio(scale);
+        pixmap.fill(Qt::transparent);
+        QPainter painter(&pixmap);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        painter.scale(size / 24.0, size / 24.0);
+        painter.setPen(QPen(color, 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter.setBrush(Qt::NoBrush);
+        painter.save();
+        painter.translate(12, 12);
+        painter.rotate(-45);
+        painter.translate(-12, -12);
+        painter.drawRoundedRect(QRectF(4.0, 9.0, 8.8, 6.0), 3.0, 3.0);
+        painter.drawRoundedRect(QRectF(11.2, 9.0, 8.8, 6.0), 3.0, 3.0);
+        painter.restore();
+        icon.addPixmap(pixmap);
+    }
+    return icon;
+}
 
 QIcon panelChevronIcon(bool collapse)
 {
@@ -280,6 +308,43 @@ void MainWindow::setupEditor()
     connectRatio(ui->targetWidth, ui->targetHeight, ui->targetLock);
     connectRatio(ui->matchWidth, ui->matchHeight, ui->matchLock);
     connectRatio(ui->tileWidth, ui->tileHeight, ui->tileLock);
+    for (auto *lock : {ui->targetLock, ui->matchLock, ui->tileLock})
+    {
+        lock->setIcon(aspectLockIcon(lock->isChecked()));
+        connect(lock, &QToolButton::toggled, this, [lock](bool checked)
+        {
+            lock->setIcon(aspectLockIcon(checked));
+        });
+    }
+    connect(ui->documentLibraryCombo, &QComboBox::activated, this, [this](int index)
+    {
+        const auto id = ui->documentLibraryCombo->itemData(index).toString();
+        if (id.isEmpty())
+        {
+            refreshDocumentLibrarySelector();
+            return;
+        }
+        const auto *entry = libraries.find(id);
+        if (!entry || libraryDatabaseAt(entry->root, entry->managed).isEmpty())
+        {
+            refreshDocumentLibrarySelector();
+            return;
+        }
+        applyDocumentLibrary(*entry);
+    });
+    connect(ui->chooseLibraryButton, &QToolButton::clicked, this, [this]
+    {
+        if (busy() || activeDocument < 0 || !documents[activeDocument].manifest.isEmpty())
+        {
+            return;
+        }
+        const auto &doc = documents[activeDocument];
+        LibraryEntry chosen;
+        if (chooseProjectLibrary(chosen, false, doc.libraryId.isEmpty() ? libraries.defaultId() : doc.libraryId))
+        {
+            applyDocumentLibrary(chosen);
+        }
+    });
     fields = {ui->matchWidth, ui->matchHeight, ui->matchLock, ui->targetWidth, ui->targetHeight, ui->targetLock,
               ui->tileWidth, ui->tileHeight, ui->tileLock, ui->candidates, ui->randomTop, ui->lightnessRange,
               ui->scoreMode, ui->seedEdit, ui->labWeight, ui->gridWeight, ui->tinyWeight, ui->edgeWeight, ui->lbpWeight,
@@ -467,6 +532,8 @@ void MainWindow::updateEditorControls()
     ui->generatePreviewButton->setText(editorOperation == "preview" || job.type == Job::PortablePreview
                                           ? tr("正在生成预览图…") : tr("生成预览图"));
     ui->parameterContent->setEnabled(open && available);
+    ui->libraryCard->setEnabled(!portable);
+    refreshDocumentLibrarySelector();
     ui->matchingCard->setEnabled(!portable);
     ui->seedEdit->setReadOnly(portable);
     ui->seedEdit->setPlaceholderText(portable ? QString{} : tr("自动生成"));

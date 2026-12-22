@@ -288,6 +288,8 @@ private:
                         const LibraryEntry &entry = {}, bool makeDefault = false, mosaicraft::DatabaseRequest read = {});
     void finishLibraryTask(const JobState &task, const mosaicraft::DesktopLibraryResult &result, const QString &message);
     void bindLibrary(Document &document, const LibraryEntry &entry) const;
+    void refreshDocumentLibrarySelector();
+    void applyDocumentLibrary(const LibraryEntry &entry);
     QString documentLibraryRoot(const Document &document) const;
     bool chooseProjectLibrary(LibraryEntry &entry, bool allowEmpty, const QString &selected = {});
     bool ensureDocumentLibrary(Document &document);
