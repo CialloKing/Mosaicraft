@@ -18,10 +18,18 @@ if(NOT SETUP_QT_DIR AND BUILD_DIR)
     set(SETUP_QT_DIR "${desktop_Qt6_DIR}")
 endif()
 if(NOT EXISTS "${SETUP_QT_DIR}/Qt6Config.cmake")
-    message(FATAL_ERROR "Set SETUP_QT_DIR to the desktop build's vcpkg share/Qt6 directory")
+    message(FATAL_ERROR "Set SETUP_QT_DIR to the directory containing Qt6Config.cmake")
 endif()
-cmake_path(GET SETUP_QT_DIR PARENT_PATH qt_share)
-cmake_path(GET qt_share PARENT_PATH qt_prefix)
+cmake_path(GET SETUP_QT_DIR PARENT_PATH qt_parent)
+cmake_path(GET qt_parent FILENAME qt_parent_name)
+if(qt_parent_name STREQUAL "cmake")
+    # Standard Qt SDK layout: <prefix>/lib/cmake/Qt6
+    cmake_path(GET qt_parent PARENT_PATH qt_lib)
+    cmake_path(GET qt_lib PARENT_PATH qt_prefix)
+else()
+    # vcpkg layout: <prefix>/share/Qt6
+    cmake_path(GET qt_parent PARENT_PATH qt_prefix)
+endif()
 if(NOT QT_IFW_BIN_DIR OR NOT OUTPUT_FILE MATCHES "[.]exe$")
     message(FATAL_ERROR "Set QT_IFW_BIN_DIR to the Qt Installer Framework bin directory and OUTPUT_FILE to an .exe path")
 endif()
@@ -172,7 +180,9 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -S "${templates}" -B "${native}" ${ge
 execute_process(COMMAND "${CMAKE_COMMAND}" --build "${native}" --config Release --target SetupWizard --parallel
     COMMAND_ERROR_IS_FATAL ANY)
 file(COPY "${native}/bin/SetupWizard.exe" DESTINATION "${front}")
-execute_process(COMMAND "${qt_prefix}/tools/Qt6/bin/windeployqt.exe" --no-translations --no-compiler-runtime --no-opengl-sw
+find_program(windeployqt NAMES windeployqt.exe windeployqt
+    PATHS "${qt_prefix}/tools/Qt6/bin" "${qt_prefix}/bin" NO_DEFAULT_PATH REQUIRED)
+execute_process(COMMAND "${windeployqt}" --no-translations --no-compiler-runtime --no-opengl-sw
     --dir "${front}" --plugindir "${front}/plugins" "${front}/SetupWizard.exe" COMMAND_ERROR_IS_FATAL ANY)
 file(GLOB crt "${bin}/msvcp*.dll" "${bin}/vcruntime*.dll" "${bin}/concrt*.dll")
 if(crt)
