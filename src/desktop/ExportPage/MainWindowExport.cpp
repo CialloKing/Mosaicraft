@@ -58,7 +58,7 @@ std::optional<int> MainWindow::htmlZipLevel() const
 void MainWindow::setupExport()
 {
     ui->exportSplitter->setStretchFactor(1, 1);
-    ui->exportSplitter->setSizes({325, 1115});
+    ui->exportSplitter->setSizes({355, 1085});
     ui->exportRightSplitter->setStretchFactor(0, 1);
     for (auto label : {ui->summaryLibrary, ui->summaryState})
     {

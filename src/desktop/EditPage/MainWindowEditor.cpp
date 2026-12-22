@@ -48,10 +48,10 @@ enum CandidateRole { ImageId = Qt::UserRole, AssetVersion, CurrentImage, AssetPa
 QIcon aspectLockIcon(bool locked)
 {
     QIcon icon;
-    const QColor color = locked ? QColor(QStringLiteral("#f0f0f0")) : QColor(QStringLiteral("#858585"));
+    const QColor color = locked ? QColor(QStringLiteral("#f4f4f4")) : QColor(QStringLiteral("#b0b0b0"));
     for (const int scale : {1, 2})
     {
-        constexpr int size = 14;
+        constexpr int size = 15;
         QPixmap pixmap(size * scale, size * scale);
         pixmap.setDevicePixelRatio(scale);
         pixmap.fill(Qt::transparent);
@@ -69,7 +69,7 @@ QIcon aspectLockIcon(bool locked)
         painter.restore();
         if (!locked)
         {
-            painter.setPen(QPen(QColor(QStringLiteral("#858585")), 2.0, Qt::SolidLine, Qt::RoundCap));
+            painter.setPen(QPen(QColor(QStringLiteral("#b0b0b0")), 2.0, Qt::SolidLine, Qt::RoundCap));
             painter.drawLine(QPointF(4.5, 4.5), QPointF(19.5, 19.5));
         }
         icon.addPixmap(pixmap);
@@ -110,9 +110,9 @@ QIcon panelChevronIcon(bool collapse)
             icon.addPixmap(pixmap, mode);
         }
     };
-    render(QColor(QStringLiteral("#b8b8b8")), QIcon::Normal);
-    render(QColor(QStringLiteral("#f0f0f0")), QIcon::Active);
-    render(QColor(QStringLiteral("#6e6e6e")), QIcon::Disabled);
+    render(QColor(QStringLiteral("#d0d0d0")), QIcon::Normal);
+    render(QColor(QStringLiteral("#ffffff")), QIcon::Active);
+    render(QColor(QStringLiteral("#8c8c8c")), QIcon::Disabled);
     return icon;
 }
 
@@ -289,7 +289,7 @@ void connectRatio(DimensionEdit *width, DimensionEdit *height, QAbstractButton *
 void MainWindow::setupEditor()
 {
     ui->editorSplitter->setStretchFactor(0, 1);
-    ui->editorSplitter->setSizes({1120, 320});
+    ui->editorSplitter->setSizes({1080, 360});
     ui->editorImageView->setScene(canvasScene);
     ui->compareImageView->setScene(compareScene);
     ui->compareSplitter->setStretchFactor(0, 1);

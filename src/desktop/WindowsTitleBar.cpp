@@ -25,10 +25,10 @@ void MainWindow::setupWindowsTitleBar()
     SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 
     auto icon = new QLabel(menuBar());
-    icon->setFixedWidth(26);
+    icon->setFixedWidth(28);
     icon->setAlignment(Qt::AlignCenter);
     icon->setAttribute(Qt::WA_TransparentForMouseEvents);
-    icon->setPixmap(windowIcon().pixmap(QSize(16, 16), icon->devicePixelRatioF()));
+    icon->setPixmap(windowIcon().pixmap(QSize(18, 18), icon->devicePixelRatioF()));
     menuBar()->setCornerWidget(icon, Qt::TopLeftCorner);
     ui->brandMark->hide();
 
@@ -43,7 +43,7 @@ void MainWindow::setupWindowsTitleBar()
         button->setAccessibleName(label);
         button->setToolTip(label);
         button->setFocusPolicy(Qt::NoFocus);
-        button->setFixedSize(44, 26);
+        button->setFixedSize(46, 28);
         layout->addWidget(button);
         return button;
     };

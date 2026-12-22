@@ -19,23 +19,23 @@ void configureDesktopApplication(QApplication &app)
     app.setStyle("Fusion");
 
     QPalette palette;
-    palette.setColor(QPalette::Window, QColor("#2c2c2c"));
-    palette.setColor(QPalette::Base, QColor("#242424"));
-    palette.setColor(QPalette::AlternateBase, QColor("#333333"));
-    palette.setColor(QPalette::Button, QColor("#383838"));
-    palette.setColor(QPalette::WindowText, QColor("#e3e3e3"));
-    palette.setColor(QPalette::Text, QColor("#e3e3e3"));
-    palette.setColor(QPalette::ButtonText, QColor("#e3e3e3"));
-    palette.setColor(QPalette::Highlight, QColor("#595959"));
-    palette.setColor(QPalette::HighlightedText, QColor("#f6f6f6"));
-    palette.setColor(QPalette::ToolTipBase, QColor("#404040"));
-    palette.setColor(QPalette::ToolTipText, QColor("#e3e3e3"));
-    palette.setColor(QPalette::PlaceholderText, QColor("#a3a3a3"));
-    palette.setColor(QPalette::Link, QColor("#d0d0d0"));
-    palette.setColor(QPalette::LinkVisited, QColor("#b8b8b8"));
-    palette.setColor(QPalette::Disabled, QPalette::Text, QColor("#858585"));
-    palette.setColor(QPalette::Disabled, QPalette::ButtonText, QColor("#858585"));
-    palette.setColor(QPalette::Disabled, QPalette::WindowText, QColor("#858585"));
+    palette.setColor(QPalette::Window, QColor("#535353"));
+    palette.setColor(QPalette::Base, QColor("#454545"));
+    palette.setColor(QPalette::AlternateBase, QColor("#4c4c4c"));
+    palette.setColor(QPalette::Button, QColor("#535353"));
+    palette.setColor(QPalette::WindowText, QColor("#ededed"));
+    palette.setColor(QPalette::Text, QColor("#ededed"));
+    palette.setColor(QPalette::ButtonText, QColor("#ededed"));
+    palette.setColor(QPalette::Highlight, QColor("#1473e6"));
+    palette.setColor(QPalette::HighlightedText, QColor("#ffffff"));
+    palette.setColor(QPalette::ToolTipBase, QColor("#424242"));
+    palette.setColor(QPalette::ToolTipText, QColor("#f0f0f0"));
+    palette.setColor(QPalette::PlaceholderText, QColor("#a8a8a8"));
+    palette.setColor(QPalette::Link, QColor("#6cb4ff"));
+    palette.setColor(QPalette::LinkVisited, QColor("#549ce8"));
+    palette.setColor(QPalette::Disabled, QPalette::Text, QColor("#9a9a9a"));
+    palette.setColor(QPalette::Disabled, QPalette::ButtonText, QColor("#9a9a9a"));
+    palette.setColor(QPalette::Disabled, QPalette::WindowText, QColor("#9a9a9a"));
     app.setPalette(palette);
 }
 
