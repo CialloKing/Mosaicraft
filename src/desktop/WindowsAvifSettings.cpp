@@ -36,18 +36,15 @@ WindowsAvifSettings::WindowsAvifSettings(QWidget *parent)
     : QWidget(parent), status(new QLabel(this)), action(new QPushButton(this)), feedback(new QLabel(this))
 {
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 6);
-    layout->setSpacing(12);
-    auto *heading = new QLabel(tr("Windows 兼容性"), this);
-    heading->setProperty("sectionTitle", true);
-    layout->addWidget(heading);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
 
     auto *card = new QFrame(this);
     card->setObjectName("avifHandlerCard");
     auto *content = new QVBoxLayout(card);
-    content->setContentsMargins(16, 14, 16, 14);
-    content->setSpacing(12);
-    auto *title = new QLabel(tr("AVIF 右键卡顿修复"), card);
+    content->setContentsMargins(12, 10, 12, 10);
+    content->setSpacing(8);
+    auto *title = new QLabel(tr("Windows 兼容性 · AVIF 属性处理器"), card);
     title->setObjectName("avifHeading");
     content->addWidget(title);
     auto *description = new QLabel(tr("右键单击包含大量 Grid 图块的 AVIF 图片时，资源管理器可能长时间无响应。"
@@ -57,22 +54,22 @@ WindowsAvifSettings::WindowsAvifSettings(QWidget *parent)
     content->addWidget(description);
 
     auto *row = new QHBoxLayout;
+    row->setSpacing(8);
     auto *caption = new QLabel(tr("属性处理器状态"), card);
     caption->setProperty("muted", true);
     row->addWidget(caption);
     status->setObjectName("avifHandlerStatus");
-    status->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     status->setWordWrap(true);
     row->addWidget(status, 1);
-    content->addLayout(row);
 
     // The system change is immediate. Pressing Enter to save preferences must never trigger it.
     action->setObjectName("avifHandlerButton");
     action->setAutoDefault(false);
     action->setIcon(QIcon(":/icons/shield.png"));
-    action->setIconSize(QSize(17, 17));
+    action->setIconSize(QSize(14, 14));
     connect(action, &QPushButton::clicked, this, &WindowsAvifSettings::apply);
-    content->addWidget(action);
+    row->addWidget(action);
+    content->addLayout(row);
     feedback->setObjectName("avifHandlerFeedback");
     feedback->setTextFormat(Qt::PlainText);
     feedback->setWordWrap(true);

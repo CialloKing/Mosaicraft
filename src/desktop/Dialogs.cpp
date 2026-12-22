@@ -6,7 +6,6 @@
 
 #include <QCoreApplication>
 #include <QFileDialog>
-#include <QIcon>
 #include <QLocale>
 #include <QSettings>
 #include <QTimer>
@@ -104,9 +103,8 @@ bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const
     QDialog dialog(parent);
     Ui::SettingsDialog form;
     form.setupUi(&dialog);
-    form.settingsIcon->setPixmap(QIcon(":/icons/settings.png").pixmap(21, 21));
 #ifdef Q_OS_WIN
-    form.generalLayout->insertWidget(0, new WindowsAvifSettings(form.generalPage));
+    form.generalLayout->insertWidget(2, new WindowsAvifSettings(form.generalPage));
 #endif
     form.defaultOutputFolder->setText(settings.value("general/outputFolder").toString());
     form.recentLimit->setValue(settings.value("general/recentLimit", 10).toInt());
