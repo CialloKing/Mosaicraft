@@ -1392,12 +1392,12 @@
         <translation>%1 × %2 px (actual)</translation>
     </message>
     <message>
-        <source>Mosaicraft Desktop %1
-
-Qt Widgets 本地桌面工作区。</source>
-        <translation>Mosaicraft Desktop %1
-
-A local Qt Widgets workspace.</translation>
+        <source>Qt Widgets 本地桌面工作区。</source>
+        <translation>A local Qt Widgets workspace.</translation>
+    </message>
+    <message>
+        <source>GitHub 仓库</source>
+        <translation>GitHub repository</translation>
     </message>
     <message>
         <source>Mosaicraft 对图标与品牌标识保留所有权利，独立使用须经书面许可。</source>

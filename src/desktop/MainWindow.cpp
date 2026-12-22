@@ -42,7 +42,8 @@ namespace
 constexpr auto projectSuffix = ".mscproj";
 constexpr auto projectType = "mosaicraft-desktop-project";
 
-const QUrl releasePage("https://github.com/CialloKing/Mosaicraft/releases/latest");
+const QString repositoryUrl = QStringLiteral("https://github.com/CialloKing/Mosaicraft");
+const QUrl releasePage(repositoryUrl + QStringLiteral("/releases/latest"));
 
 QJsonObject readDocument(const QString &path, qint64 sizeLimit)
 {
@@ -788,9 +789,12 @@ void MainWindow::formChanged()
 void MainWindow::showAbout()
 {
     QMessageBox::about(this, tr("关于 Mosaicraft"),
-        tr("Mosaicraft Desktop %1\n\nQt Widgets 本地桌面工作区。")
-            .arg(QCoreApplication::applicationVersion())
-        + QStringLiteral("\n\n") + tr("Mosaicraft 对图标与品牌标识保留所有权利，独立使用须经书面许可。"));
+        QStringLiteral("<p>Mosaicraft Desktop %1</p><p>%2</p>"
+                       "<p><a href=\"%3\">%4</a></p><p>%5</p>")
+            .arg(QCoreApplication::applicationVersion().toHtmlEscaped(),
+                 tr("Qt Widgets 本地桌面工作区。").toHtmlEscaped(),
+                 repositoryUrl, tr("GitHub 仓库").toHtmlEscaped(),
+                 tr("Mosaicraft 对图标与品牌标识保留所有权利，独立使用须经书面许可。").toHtmlEscaped()));
 }
 
 void MainWindow::checkUpdates()
