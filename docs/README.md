@@ -31,6 +31,7 @@
 ### 产品架构
 
 - [架构与数据契约](development/architecture/overview.md)
+- [桌面端 GUI 设计规范](development/architecture/desktop-ui-guidelines.md)
 - [计算后端实现与验收](development/architecture/portable-gpu.md)
 - [智能裁剪实现](development/architecture/smart-crop.md)
 
