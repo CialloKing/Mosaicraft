@@ -42,8 +42,8 @@ WindowsAvifSettings::WindowsAvifSettings(QWidget *parent)
     auto *card = new QFrame(this);
     card->setObjectName("avifHandlerCard");
     auto *content = new QVBoxLayout(card);
-    content->setContentsMargins(10, 8, 10, 8);
-    content->setSpacing(5);
+    content->setContentsMargins(12, 10, 12, 10);
+    content->setSpacing(6);
     auto *title = new QLabel(tr("Windows 兼容性 · AVIF 属性处理器"), card);
     title->setObjectName("avifHeading");
     content->addWidget(title);
@@ -61,7 +61,7 @@ WindowsAvifSettings::WindowsAvifSettings(QWidget *parent)
     action->setObjectName("avifHandlerButton");
     action->setAutoDefault(false);
     action->setIcon(QIcon(":/icons/shield.png"));
-    action->setIconSize(QSize(13, 13));
+    action->setIconSize(QSize(15, 15));
     connect(action, &QPushButton::clicked, this, &WindowsAvifSettings::apply);
     row->addWidget(action);
     content->addLayout(row);
@@ -114,7 +114,7 @@ void WindowsAvifSettings::showState(State state)
     feedback->hide();
     action->setVisible(state == State::Enabled || state == State::Disabled);
     action->setEnabled(true);
-    status->setStyleSheet(state == State::Disabled ? QStringLiteral("color: #73d79a;") : QString());
+    status->setStyleSheet(state == State::Disabled ? QStringLiteral("color: #8ef0b2;") : QString());
     switch (state)
     {
     case State::Enabled:

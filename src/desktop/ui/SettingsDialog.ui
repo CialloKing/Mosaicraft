@@ -2,55 +2,55 @@
 <ui version="4.0">
  <class>SettingsDialog</class>
  <widget class="QDialog" name="SettingsDialog">
-  <property name="geometry"><rect><x>0</x><y>0</y><width>760</width><height>490</height></rect></property>
-  <property name="minimumSize"><size><width>680</width><height>420</height></size></property>
+  <property name="geometry"><rect><x>0</x><y>0</y><width>800</width><height>520</height></rect></property>
+  <property name="minimumSize"><size><width>720</width><height>440</height></size></property>
   <property name="windowTitle"><string>Mosaicraft 设置</string></property>
   <property name="styleSheet"><string notr="true"><![CDATA[
-QDialog, QStackedWidget#settingsPages, QScrollArea, QWidget#generalPage, QWidget#performancePage, QWidget#languagePage, QWidget#developerPage { background: #323232; border: none; }
-QWidget { color: #dedede; font-size: 12px; }
-QLabel[muted="true"] { color: #969696; font-size: 11px; }
-QLabel[sectionTitle="true"] { color: #ececec; font-size: 13px; font-weight: bold; border-bottom: 1px solid #444444; padding-bottom: 5px; }
-QLabel#avifHeading { color: #d6d6d6; font-size: 12px; font-weight: bold; }
-QLabel[metricValue="true"] { color: #ededed; font-weight: bold; }
-QLabel#totalMemoryLabel, QLabel#availableMemoryLabel, QLabel#residentMemoryLabel, QLabel#programMemoryLabel { color: #b8b8b8; }
-QListWidget#settingsNavigation { background: #272727; border: none; border-right: 1px solid #1c1c1c; outline: 0; font-size: 12px; padding-top: 4px; }
-QListWidget#settingsNavigation::item { padding: 6px 12px; margin: 0; border-radius: 0; border-left: 2px solid transparent; color: #cccccc; }
-QListWidget#settingsNavigation::item:hover { background: #333333; }
-QListWidget#settingsNavigation::item:selected { background: #454545; color: #f5f5f5; border-left: 2px solid #2680eb; font-weight: bold; }
-QFrame#settingsFooter { background: #292929; border: none; border-top: 1px solid #1c1c1c; }
-QLineEdit, QComboBox, QSpinBox { background: #232323; border: 1px solid #4e4e4e; border-radius: 2px; padding: 2px 6px; min-height: 16px; selection-background-color: #2680eb; selection-color: #ffffff; }
+QDialog, QStackedWidget#settingsPages, QScrollArea, QWidget#generalPage, QWidget#performancePage, QWidget#languagePage, QWidget#developerPage { background: #535353; border: none; }
+QWidget { color: #ececec; font-size: 13px; }
+QLabel[muted="true"] { color: #c0c0c0; font-size: 12px; }
+QLabel[sectionTitle="true"] { color: #f4f4f4; font-size: 14px; font-weight: bold; border-bottom: 1px solid #686868; padding-bottom: 6px; }
+QLabel#avifHeading { color: #ececec; font-size: 13px; font-weight: bold; }
+QLabel[metricValue="true"] { color: #ffffff; font-weight: bold; }
+QLabel#totalMemoryLabel, QLabel#availableMemoryLabel, QLabel#residentMemoryLabel, QLabel#programMemoryLabel { color: #d4d4d4; }
+QListWidget#settingsNavigation { background: #424242; border: none; border-right: 1px solid #363636; outline: 0; font-size: 13px; padding-top: 6px; }
+QListWidget#settingsNavigation::item { padding: 8px 14px; margin: 0; border-radius: 0; border-left: 2px solid transparent; color: #d2d2d2; }
+QListWidget#settingsNavigation::item:hover { background: #4d4d4d; }
+QListWidget#settingsNavigation::item:selected { background: #5c5c5c; color: #ffffff; border-left: 2px solid #2680eb; font-weight: bold; }
+QFrame#settingsFooter { background: #474747; border: none; border-top: 1px solid #383838; }
+QLineEdit, QComboBox, QSpinBox { background: #454545; border: 1px solid #686868; border-radius: 2px; padding: 3px 7px; min-height: 18px; selection-background-color: #1473e6; selection-color: #ffffff; }
 QSpinBox QLineEdit { background: transparent; border: none; padding: 0; min-height: 0; }
 QComboBox, QSpinBox { padding-right: 20px; }
 QComboBox::drop-down, QSpinBox::up-button, QSpinBox::down-button { subcontrol-origin: padding; width: 18px; border: none; background: transparent; }
 QSpinBox::up-button { subcontrol-position: top right; margin-top: 1px; }
 QSpinBox::down-button { subcontrol-position: bottom right; margin-bottom: 1px; }
-QComboBox::down-arrow, QSpinBox::down-arrow { image: url(:/icons/chevron-down.png); width: 8px; height: 8px; }
-QSpinBox::up-arrow { image: url(:/icons/chevron-up.png); width: 8px; height: 8px; }
-QComboBox QAbstractItemView { background: #2c2c2c; border: 1px solid #4e4e4e; selection-background-color: #2680eb; selection-color: #ffffff; outline: 0; }
+QComboBox::down-arrow, QSpinBox::down-arrow { image: url(:/icons/chevron-down.png); width: 9px; height: 9px; }
+QSpinBox::up-arrow { image: url(:/icons/chevron-up.png); width: 9px; height: 9px; }
+QComboBox QAbstractItemView { background: #424242; border: 1px solid #666666; selection-background-color: #1473e6; selection-color: #ffffff; outline: 0; }
 QCheckBox { spacing: 6px; }
-QCheckBox::indicator { width: 13px; height: 13px; border-radius: 2px; border: 1px solid #727272; background: #232323; }
-QCheckBox::indicator:checked { image: url(:/icons/checkmark.png); background: #484848; border-color: #8a8a8a; }
-QCheckBox::indicator:checked:disabled { background: #303030; border-color: #505050; }
+QCheckBox::indicator { width: 14px; height: 14px; border-radius: 2px; border: 1px solid #7e7e7e; background: #454545; }
+QCheckBox::indicator:checked { image: url(:/icons/checkmark.png); background: #5c5c5c; border-color: #9a9a9a; }
+QCheckBox::indicator:checked:disabled { background: #4b4b4b; border-color: #666666; }
 QCheckBox::indicator:focus, QCheckBox::indicator:hover:enabled { border-color: #2680eb; }
-QGroupBox, QFrame#avifHandlerCard { background: #2e2e2e; border: 1px solid #444444; border-radius: 2px; }
+QGroupBox, QFrame#avifHandlerCard { background: #4b4b4b; border: 1px solid #666666; border-radius: 3px; }
 QLabel#avifHandlerStatus, QLabel#avifHandlerFeedback { min-height: 1.2em; }
-QGroupBox { margin-top: 9px; padding: 10px 10px 8px; }
-QGroupBox::title { background: #323232; subcontrol-origin: margin; left: 8px; padding: 0 4px; color: #d0d0d0; font-size: 12px; font-weight: bold; }
-QSlider::groove:horizontal { height: 4px; border-radius: 2px; background: #202020; }
+QGroupBox { margin-top: 11px; padding: 12px 12px 10px; }
+QGroupBox::title { background: #535353; subcontrol-origin: margin; left: 10px; padding: 0 5px; color: #ececec; font-size: 13px; font-weight: bold; }
+QSlider::groove:horizontal { height: 4px; border-radius: 2px; background: #3a3a3a; }
 QSlider::sub-page:horizontal { border-radius: 2px; background: #2680eb; }
-QSlider::handle:horizontal { width: 10px; height: 10px; margin: -3px 0; border-radius: 5px; border: 1px solid #555555; background: #cfcfcf; }
+QSlider::handle:horizontal { width: 12px; height: 12px; margin: -4px 0; border-radius: 6px; border: 1px solid #7a7a7a; background: #e2e2e2; }
 QSlider::handle:horizontal:focus, QSlider::handle:horizontal:hover { border-color: #2680eb; background: #ffffff; }
-QPushButton { background: #3a3a3a; border: 1px solid #525252; border-radius: 2px; padding: 3px 12px; min-height: 18px; font-size: 12px; }
-QPushButton:hover { background: #484848; border-color: #6a6a6a; }
-QPushButton:pressed { background: #303030; }
-QDialogButtonBox QPushButton { min-width: 68px; }
-QDialogButtonBox QPushButton:default { background: #2680eb; border-color: #2680eb; color: #ffffff; font-weight: bold; }
-QDialogButtonBox QPushButton:default:hover { background: #378ef0; border-color: #378ef0; }
+QPushButton { background: #535353; border: 1px solid #737373; border-radius: 2px; padding: 4px 14px; min-height: 20px; font-size: 13px; }
+QPushButton:hover { background: #606060; border-color: #888888; }
+QPushButton:pressed { background: #454545; }
+QDialogButtonBox QPushButton { min-width: 76px; }
+QDialogButtonBox QPushButton:default { background: #1473e6; border-color: #1473e6; color: #ffffff; font-weight: bold; }
+QDialogButtonBox QPushButton:default:hover { background: #2680eb; border-color: #2680eb; }
 QPushButton:focus, QLineEdit:focus, QComboBox:focus, QSpinBox:focus { border-color: #2680eb; }
-QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QPushButton:disabled { color: #848484; background: #2a2a2a; border-color: #424242; }
+QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QPushButton:disabled { color: #9a9a9a; background: #4b4b4b; border-color: #5e5e5e; }
 QScrollBar:vertical { width: 8px; background: transparent; margin: 0; }
-QScrollBar::handle:vertical { min-height: 28px; background: #4c4c4c; border-radius: 4px; margin: 2px; }
-QScrollBar::handle:vertical:hover { background: #666666; }
+QScrollBar::handle:vertical { min-height: 28px; background: #6e6e6e; border-radius: 4px; margin: 2px; }
+QScrollBar::handle:vertical:hover { background: #858585; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
   ]]></string></property>
@@ -62,8 +62,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: trans
      <property name="spacing"><number>0</number></property>
      <item>
       <widget class="QListWidget" name="settingsNavigation">
-       <property name="minimumSize"><size><width>132</width><height>0</height></size></property>
-       <property name="maximumSize"><size><width>140</width><height>16777215</height></size></property>
+       <property name="minimumSize"><size><width>152</width><height>0</height></size></property>
+       <property name="maximumSize"><size><width>160</width><height>16777215</height></size></property>
        <item><property name="text"><string>通用设置</string></property></item>
        <item><property name="text"><string>性能</string></property></item>
        <item><property name="text"><string>语言</string></property></item>
@@ -78,8 +78,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: trans
         <property name="frameShape"><enum>QFrame::Shape::NoFrame</enum></property>
         <widget class="QWidget" name="generalPage">
          <layout class="QVBoxLayout" name="generalLayout">
-          <property name="spacing"><number>10</number></property>
-          <property name="leftMargin"><number>14</number></property><property name="topMargin"><number>14</number></property><property name="rightMargin"><number>14</number></property><property name="bottomMargin"><number>14</number></property>
+          <property name="spacing"><number>12</number></property>
+          <property name="leftMargin"><number>16</number></property><property name="topMargin"><number>16</number></property><property name="rightMargin"><number>16</number></property><property name="bottomMargin"><number>16</number></property>
           <item><widget class="QLabel" name="generalTitle"><property name="text"><string>通用设置</string></property><property name="sectionTitle" stdset="0"><bool>true</bool></property></widget></item>
           <item>
            <widget class="QGroupBox" name="fileExportGroup">
@@ -88,7 +88,7 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: trans
              <property name="fieldGrowthPolicy"><enum>QFormLayout::FieldGrowthPolicy::AllNonFixedFieldsGrow</enum></property>
              <property name="labelAlignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property>
              <property name="horizontalSpacing"><number>10</number></property>
-             <property name="verticalSpacing"><number>6</number></property>
+             <property name="verticalSpacing"><number>8</number></property>
              <item row="0" column="0"><widget class="QLabel" name="defaultOutputLabel"><property name="alignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property><property name="text"><string>默认导出目录</string></property><property name="buddy"><cstring>defaultOutputFolder</cstring></property></widget></item>
              <item row="0" column="1"><layout class="QHBoxLayout" name="defaultOutputRow"><property name="spacing"><number>6</number></property><item><widget class="QLineEdit" name="defaultOutputFolder"><property name="placeholderText"><string>留空使用目标图所在目录</string></property></widget></item><item><widget class="QPushButton" name="browseDefaultOutput"><property name="text"><string>浏览…</string></property></widget></item></layout></item>
              <item row="1" column="0"><widget class="QLabel" name="recentLimitLabel"><property name="alignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property><property name="text"><string>最近文件数量</string></property><property name="buddy"><cstring>recentLimit</cstring></property></widget></item>
@@ -106,8 +106,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: trans
         <property name="frameShape"><enum>QFrame::Shape::NoFrame</enum></property>
         <widget class="QWidget" name="performancePage">
          <layout class="QVBoxLayout" name="performanceLayout">
-          <property name="spacing"><number>10</number></property>
-          <property name="leftMargin"><number>14</number></property><property name="topMargin"><number>14</number></property><property name="rightMargin"><number>14</number></property><property name="bottomMargin"><number>14</number></property>
+          <property name="spacing"><number>12</number></property>
+          <property name="leftMargin"><number>16</number></property><property name="topMargin"><number>16</number></property><property name="rightMargin"><number>16</number></property><property name="bottomMargin"><number>16</number></property>
           <item><widget class="QLabel" name="performanceTitle"><property name="text"><string>性能</string></property><property name="sectionTitle" stdset="0"><bool>true</bool></property></widget></item>
           <item>
            <layout class="QHBoxLayout" name="performanceGroups" stretch="1,1">
@@ -169,7 +169,7 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: trans
                  <property name="fieldGrowthPolicy"><enum>QFormLayout::FieldGrowthPolicy::AllNonFixedFieldsGrow</enum></property>
                  <property name="labelAlignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property>
                  <property name="horizontalSpacing"><number>8</number></property>
-                 <property name="verticalSpacing"><number>6</number></property>
+                 <property name="verticalSpacing"><number>8</number></property>
                  <item row="0" column="0"><widget class="QLabel" name="backendLabel"><property name="alignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property><property name="text"><string>默认后端</string></property><property name="buddy"><cstring>defaultBackend</cstring></property></widget></item>
                  <item row="0" column="1"><widget class="QComboBox" name="defaultBackend"><item><property name="text"><string>自动</string></property></item><item><property name="text"><string notr="true">CUDA</string></property></item><item><property name="text"><string notr="true">Vulkan</string></property></item><item><property name="text"><string notr="true">Metal</string></property></item></widget></item>
                  <item row="1" column="0"><widget class="QLabel" name="defaultDeviceLabel"><property name="alignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property><property name="text"><string>GPU 设备</string></property><property name="buddy"><cstring>defaultDevice</cstring></property></widget></item>
@@ -203,8 +203,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: trans
        </widget>
        <widget class="QWidget" name="languagePage">
         <layout class="QVBoxLayout" name="languageLayout">
-         <property name="spacing"><number>10</number></property>
-         <property name="leftMargin"><number>14</number></property><property name="topMargin"><number>14</number></property><property name="rightMargin"><number>14</number></property><property name="bottomMargin"><number>14</number></property>
+         <property name="spacing"><number>12</number></property>
+         <property name="leftMargin"><number>16</number></property><property name="topMargin"><number>16</number></property><property name="rightMargin"><number>16</number></property><property name="bottomMargin"><number>16</number></property>
          <item><widget class="QLabel" name="languageTitle"><property name="text"><string>语言</string></property><property name="sectionTitle" stdset="0"><bool>true</bool></property></widget></item>
          <item>
           <widget class="QGroupBox" name="languageGroup">
@@ -224,8 +224,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: trans
        </widget>
        <widget class="QWidget" name="developerPage">
         <layout class="QVBoxLayout" name="developerLayout">
-         <property name="spacing"><number>10</number></property>
-         <property name="leftMargin"><number>14</number></property><property name="topMargin"><number>14</number></property><property name="rightMargin"><number>14</number></property><property name="bottomMargin"><number>14</number></property>
+         <property name="spacing"><number>12</number></property>
+         <property name="leftMargin"><number>16</number></property><property name="topMargin"><number>16</number></property><property name="rightMargin"><number>16</number></property><property name="bottomMargin"><number>16</number></property>
          <item><widget class="QLabel" name="developerTitle"><property name="text"><string>开发者选项</string></property><property name="sectionTitle" stdset="0"><bool>true</bool></property></widget></item>
          <item>
           <widget class="QGroupBox" name="developerGroup">
@@ -239,7 +239,7 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: trans
              <layout class="QFormLayout" name="cropDeveloperOptions">
               <property name="labelAlignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property>
               <property name="horizontalSpacing"><number>10</number></property>
-              <property name="verticalSpacing"><number>6</number></property>
+              <property name="verticalSpacing"><number>8</number></property>
               <item row="0" column="0"><widget class="QLabel" name="cropSessionsLabel"><property name="alignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property><property name="text"><string>智能裁剪 CUDA 会话数</string></property><property name="buddy"><cstring>cropSessions</cstring></property></widget></item>
               <item row="0" column="1"><widget class="QSpinBox" name="cropSessions"><property name="maximumSize"><size><width>100</width><height>16777215</height></size></property><property name="maximum"><number>8</number></property><property name="specialValueText"><string>自动</string></property></widget></item>
               <item row="1" column="1"><widget class="QCheckBox" name="cropRetune"><property name="text"><string>智能裁剪时重新调优 CUDA 会话</string></property></widget></item>
@@ -258,7 +258,7 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: trans
    <item>
     <widget class="QFrame" name="settingsFooter">
      <layout class="QHBoxLayout" name="settingsFooterLayout">
-      <property name="leftMargin"><number>14</number></property><property name="topMargin"><number>8</number></property><property name="rightMargin"><number>14</number></property><property name="bottomMargin"><number>8</number></property>
+      <property name="leftMargin"><number>16</number></property><property name="topMargin"><number>10</number></property><property name="rightMargin"><number>16</number></property><property name="bottomMargin"><number>10</number></property>
       <item><widget class="QDialogButtonBox" name="settingsButtons"><property name="standardButtons"><set>QDialogButtonBox::StandardButton::Cancel|QDialogButtonBox::StandardButton::Save</set></property></widget></item>
      </layout>
     </widget>
