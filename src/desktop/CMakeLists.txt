@@ -86,6 +86,8 @@ qt_add_resources(MosaicraftDesktopLogic mosaicraft_icons
         "${mosaicraft_icon_dir}/checkmark.png"
         "${mosaicraft_icon_dir}/chevron-down.png"
         "${mosaicraft_icon_dir}/chevron-up.png"
+        "${mosaicraft_icon_dir}/tab-close.png"
+        "${mosaicraft_icon_dir}/tab-close-hover.png"
         "${mosaicraft_icon_dir}/view-modes/target.png"
         "${mosaicraft_icon_dir}/view-modes/result.png"
         "${mosaicraft_icon_dir}/view-modes/compare.png"

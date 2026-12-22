@@ -1,5 +1,6 @@
 #include "MainWindow.h"
 #include "WindowsTitleBar.h"
+#include "ui_MainWindow.h"
 
 #include <QGuiApplication>
 #include <QHBoxLayout>
@@ -24,11 +25,12 @@ void MainWindow::setupWindowsTitleBar()
     SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 
     auto icon = new QLabel(menuBar());
-    icon->setFixedWidth(30);
+    icon->setFixedWidth(26);
     icon->setAlignment(Qt::AlignCenter);
     icon->setAttribute(Qt::WA_TransparentForMouseEvents);
-    icon->setPixmap(windowIcon().pixmap(QSize(20, 20), icon->devicePixelRatioF()));
+    icon->setPixmap(windowIcon().pixmap(QSize(16, 16), icon->devicePixelRatioF()));
     menuBar()->setCornerWidget(icon, Qt::TopLeftCorner);
+    ui->brandMark->hide();
 
     auto controls = new QWidget(menuBar());
     controls->setObjectName(QStringLiteral("captionControls"));
@@ -41,7 +43,7 @@ void MainWindow::setupWindowsTitleBar()
         button->setAccessibleName(label);
         button->setToolTip(label);
         button->setFocusPolicy(Qt::NoFocus);
-        button->setFixedSize(46, 26);
+        button->setFixedSize(44, 26);
         layout->addWidget(button);
         return button;
     };

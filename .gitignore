@@ -31,6 +31,8 @@ compile_commands.json
 !/src/desktop/resources/checkmark.png
 !/src/desktop/resources/chevron-down.png
 !/src/desktop/resources/chevron-up.png
+!/src/desktop/resources/tab-close.png
+!/src/desktop/resources/tab-close-hover.png
 !/src/desktop/resources/mosaicraft-icon.png
 !/src/desktop/resources/mosaicraft-project-icon.png
 !/src/desktop/resources/view-modes/*.png
