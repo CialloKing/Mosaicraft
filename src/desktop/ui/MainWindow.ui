@@ -41,8 +41,9 @@ QToolButton[workspaceButton="true"] {
  min-width: 56px; min-height: 34px; background: transparent; border: 0; border-bottom: 2px solid transparent;
  border-radius: 0; color: #c4c4c4; padding: 0 12px; font-size: 13px; font-weight: 500;
 }
-QToolButton[workspaceButton="true"]:hover { color: #ffffff; background: transparent; border-color: transparent; }
-QToolButton[workspaceButton="true"]:checked { background: transparent; color: #ffffff; border: 0; border-bottom: 2px solid #2680eb; font-weight: bold; }
+QToolButton[workspaceButton="true"]:hover { color: #ffffff; background: transparent; border: 0; border-bottom: 2px solid transparent; }
+QToolButton[workspaceButton="true"]:focus { background: transparent; border: 0; border-bottom: 2px solid transparent; color: #e8e8e8; }
+QToolButton[workspaceButton="true"]:checked, QToolButton[workspaceButton="true"]:checked:hover, QToolButton[workspaceButton="true"]:checked:focus { background: transparent; color: #ffffff; border: 0; border-bottom: 2px solid #2680eb; font-weight: bold; }
 QPushButton, QToolButton { min-height: 18px; background: #535353; border: 1px solid #737373; border-radius: 2px; padding: 3px 12px; }
 QPushButton:hover, QToolButton:hover { background: #606060; border-color: #888888; }
 QPushButton:pressed, QToolButton:pressed { background: #454545; }
