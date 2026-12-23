@@ -29,32 +29,29 @@ on:
       - 'tests/test_cuda_*.cmake'
       - '!**/*.md'
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Run Windows and Linux by default, or select one platform
+        type: choice
+        options: [default, windows-x64, linux-x64, macos-arm64]
+        default: default
 permissions:
   contents: read
 concurrency:
-  group: portable-gpu-${{ github.ref }}
+  group: portable-gpu-${{ github.ref }}-${{ inputs.platform || 'default' }}
   cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
 jobs:
-  candidate:
-    name: ${{ matrix.platform }} ${{ matrix.backend }} candidate
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: windows-x64
-            runner: windows-2025-vs2026
-            backend: vulkan
-          - platform: linux-x64
-            runner: ubuntu-22.04
-            backend: vulkan
-          - platform: macos-arm64
-            runner: macos-15
-            backend: metal
-    runs-on: ${{ matrix.runner }}
-    defaults:
-      run:
-        shell: bash
-    steps:
+  windows:
+    if: ${{ !inputs.platform || inputs.platform == 'default' || inputs.platform == 'windows-x64' }}
+    name: windows-x64 vulkan candidate
+    runs-on: windows-2025-vs2026
+    env:
+      PLATFORM: windows-x64
+      BACKEND: vulkan
+    steps: &candidate-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -65,25 +62,41 @@ jobs:
           sudo apt-get install -y --no-install-recommends ninja-build glslang-tools patchelf
       - uses: ./.github/actions/native-dependencies
       - name: Prepare pinned Vulkan headers and offline compiler
-        if: matrix.backend == 'vulkan'
+        if: env.BACKEND == 'vulkan'
         run: cmake -DMODE=Vulkan -P cmake/PrepareRelease.cmake
       - name: Prepare Apple offline shader compiler
-        if: matrix.backend == 'metal'
+        if: env.BACKEND == 'metal'
         run: |
           xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
       - name: Build, test and archive explicit-only candidate
-        run: cmake -DRUNTIME=${{ matrix.backend }} -DCHANNEL=candidate -DBUILD_DIR=build/package-portable -DSMART_CROP=OFF -DSMART_CROP_CUDA=OFF -P cmake/Release.cmake
+        run: cmake "-DRUNTIME=$BACKEND" -DCHANNEL=candidate -DBUILD_DIR=build/package-portable -DSMART_CROP=OFF -DSMART_CROP_CUDA=OFF -P cmake/Release.cmake
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: portable-${{ matrix.platform }}-${{ matrix.backend }}
+          name: portable-${{ env.PLATFORM }}-${{ env.BACKEND }}
           path: build/archives/*
           if-no-files-found: error
       - name: Upload compilation and test diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: portable-diagnostics-${{ matrix.platform }}
+          name: portable-diagnostics-${{ env.PLATFORM }}
           path: |
             build/dependency-state/
             build/package-portable/Testing/Temporary/
           if-no-files-found: ignore
+  linux:
+    if: ${{ !inputs.platform || inputs.platform == 'default' || inputs.platform == 'linux-x64' }}
+    name: linux-x64 vulkan candidate
+    runs-on: ubuntu-22.04
+    env:
+      PLATFORM: linux-x64
+      BACKEND: vulkan
+    steps: *candidate-steps
+  macos:
+    if: inputs.platform == 'macos-arm64'
+    name: macos-arm64 metal candidate
+    runs-on: macos-15
+    env:
+      PLATFORM: macos-arm64
+      BACKEND: metal
+    steps: *candidate-steps

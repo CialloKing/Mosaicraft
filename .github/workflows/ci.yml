@@ -5,13 +5,22 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      platform:
+        description: Run Windows and Linux by default, or select one platform
+        type: choice
+        options: [default, windows-x64, linux-x64, macos-arm64]
+        default: default
       cache-namespace:
         description: Cache namespace for a cold/warm validation pair
         default: deps-v1
 permissions:
   contents: read
+defaults:
+  run:
+    shell: bash
 jobs:
   changes:
+    if: inputs.platform != 'macos-arm64'
     runs-on: ubuntu-22.04
     outputs:
       docs: ${{ steps.paths.outputs.docs }}
@@ -36,7 +45,7 @@ jobs:
             push) range="$PUSH_BASE..$GITHUB_SHA" ;;
             *) range='' ;;
           esac
-          # Manual runs and unavailable push bases validate every job.
+          # Manual runs and unavailable push bases validate all selected jobs.
           if [[ -n "$range" ]] && git diff --name-only --no-renames -z "$range" > "$RUNNER_TEMP/ci-paths"; then
             python3 .github/ci_paths.py < "$RUNNER_TEMP/ci-paths" >> "$GITHUB_OUTPUT"
           else
@@ -44,7 +53,7 @@ jobs:
           fi
   command-shell:
     needs: changes
-    if: needs.changes.outputs.shell == 'true'
+    if: needs.changes.outputs.shell == 'true' && (!inputs.platform || inputs.platform == 'default')
     name: Web command formatting
     runs-on: ubuntu-22.04
     steps:
@@ -54,7 +63,7 @@ jobs:
       - run: node tests/test_command_shell.js
   documentation:
     needs: changes
-    if: needs.changes.outputs.docs == 'true'
+    if: needs.changes.outputs.docs == 'true' && (!inputs.platform || inputs.platform == 'default')
     name: Documentation links and index
     runs-on: ubuntu-22.04
     steps:
@@ -65,67 +74,70 @@ jobs:
           cmake -S tools/release-check -B build/check-docs -DCMAKE_BUILD_TYPE=Release
           cmake --build build/check-docs --config Release --parallel
           ./build/check-docs/mosaicraft_release_check --docs "$GITHUB_WORKSPACE"
-  cpu:
+  windows-cpu:
     needs: changes
-    if: needs.changes.outputs.cpu == 'true'
-    name: ${{ matrix.platform }} CPU-only
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: windows-x64
-            runner: windows-2025-vs2026
-          - platform: linux-x64
-            runner: ubuntu-22.04
-          - platform: macos-arm64
-            runner: macos-15
-    runs-on: ${{ matrix.runner }}
-    steps:
+    if: needs.changes.outputs.cpu == 'true' && inputs.platform != 'linux-x64'
+    name: windows-x64 CPU-only
+    runs-on: windows-2025-vs2026
+    env:
+      PLATFORM: windows-x64
+    steps: &cpu-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Install Ubuntu toolchain prerequisites
         if: runner.os == 'Linux'
-        shell: sh
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build
           echo /usr/bin >> "$GITHUB_PATH"
       - name: Install macOS toolchain prerequisites
         if: runner.os == 'macOS'
-        shell: sh
         run: brew install cmake ninja
       - uses: ./.github/actions/native-dependencies
         with:
           cache-namespace: ${{ inputs.cache-namespace || 'deps-v1' }}
       - name: Configure CPU Release
-        shell: bash
         run: |
-          cmake --preset '${{ matrix.platform }}' \
+          cmake --preset "$PLATFORM" \
             "-DCMAKE_TOOLCHAIN_FILE=$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
             "-DVCPKG_INSTALLED_DIR=$MOSAICRAFT_VCPKG_INSTALLED_DIR" \
             "-DVCPKG_OVERLAY_TRIPLETS=$VCPKG_OVERLAY_TRIPLETS" \
             "-DVCPKG_TARGET_TRIPLET=$VCPKG_DEFAULT_TRIPLET" \
             "-DVCPKG_HOST_TRIPLET=$VCPKG_DEFAULT_HOST_TRIPLET" -DVCPKG_MANIFEST_INSTALL=OFF
       - name: Build CLI and Web UI
-        shell: bash
-        run: cmake --build --preset '${{ matrix.platform }}' --target mosaicraft MosaicraftWebUI --parallel
+        run: cmake --build --preset "$PLATFORM" --target mosaicraft MosaicraftWebUI --parallel
       - name: Smoke-test the native build
         if: runner.os != 'Windows'
-        shell: sh
         run: |
-          ./build/${{ matrix.platform }}/Release/bin/mosaicraft --version
-          ./build/${{ matrix.platform }}/Release/bin/MosaicraftWebUI --help
+          "./build/$PLATFORM/Release/bin/mosaicraft" --version
+          "./build/$PLATFORM/Release/bin/MosaicraftWebUI" --help
       - name: Upload diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ci-${{ matrix.platform }}-${{ github.sha }}
+          name: ci-${{ env.PLATFORM }}-${{ github.sha }}
           path: build/dependency-state/
           if-no-files-found: ignore
+  linux-cpu:
+    needs: changes
+    if: needs.changes.outputs.cpu == 'true' && inputs.platform != 'windows-x64'
+    name: linux-x64 CPU-only
+    runs-on: ubuntu-22.04
+    env:
+      PLATFORM: linux-x64
+    steps: *cpu-steps
+  # Keep macOS opt-in while GitHub has limited ARM64 runner capacity.
+  macos-cpu:
+    if: inputs.platform == 'macos-arm64'
+    name: macos-arm64 CPU-only
+    runs-on: macos-15
+    env:
+      PLATFORM: macos-arm64
+    steps: *cpu-steps
   desktop:
     needs: changes
-    if: needs.changes.outputs.desktop == 'true' || needs.changes.outputs.installer == 'true'
+    if: inputs.platform != 'linux-x64' && (needs.changes.outputs.desktop == 'true' || needs.changes.outputs.installer == 'true')
     name: Windows CPU Qt Desktop
     runs-on: windows-2025-vs2026
     steps:
@@ -138,7 +150,6 @@ jobs:
           cache-namespace: ${{ inputs.cache-namespace || 'deps-v1' }}
       - name: Build the desktop client
         if: needs.changes.outputs.desktop == 'true'
-        shell: bash
         run: |
           cmake --preset windows-x64 -B build/windows-desktop-ci -DMOSAICRAFT_BUILD_DESKTOP=ON "-DVCPKG_INSTALLED_DIR=$MOSAICRAFT_VCPKG_INSTALLED_DIR"
           cmake --build build/windows-desktop-ci --config Release --parallel
@@ -147,7 +158,6 @@ jobs:
           test ! -e build/windows-desktop-ci/Release/bin/index.html
       - name: Run affected desktop groups
         if: needs.changes.outputs.suites != ''
-        shell: bash
         env:
           SUITES: ${{ needs.changes.outputs.suites }}
         run: |
@@ -155,7 +165,6 @@ jobs:
           ctest --test-dir build/windows-desktop-ci -C Release -R "^desktop_($SUITES)$" --no-tests=error --output-on-failure
       - name: Test installer component selection
         if: needs.changes.outputs.installer == 'true'
-        shell: bash
         run: |
           cmake -S src/desktop/installer -B build/setup-wizard-ci -G 'Visual Studio 18 2026' -A x64 \
             "-DCMAKE_PREFIX_PATH=$MOSAICRAFT_VCPKG_INSTALLED_DIR/$VCPKG_DEFAULT_TRIPLET" -DTESTS=ON
