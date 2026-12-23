@@ -298,6 +298,10 @@ else()
     if(CMAKE_HOST_WIN32 AND DESKTOP)
         mosaicraft_windows_qt_buildtrees(buildtrees "${repo}" "${buildtrees}")
         message(STATUS "Qt dependency build directory: ${buildtrees}")
+        # Cleanup must never claim a pre-existing directory just because its name matches.
+        if(NOT EXISTS "${buildtrees}")
+            file(WRITE "${buildtrees}/.mosaicraft-qt-build" "")
+        endif()
         # Give Qt's shader compiler a writable temp directory on the build volume.
         set(qt_temp "${buildtrees}/tmp")
         file(MAKE_DIRECTORY "${qt_temp}")

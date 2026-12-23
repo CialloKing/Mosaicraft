@@ -74,7 +74,7 @@ cmake --install build/dev-desktop --config Release --prefix "$installDir"
 cmake -P cmake/CleanDependencies.cmake
 ```
 
-清理 `build/` 下的 vcpkg 编译树、包暂存、下载目录、二进制缓存与构建状态；保留 `third_party/vcpkg_installed/` 中的已安装库、`build/tools/` 中的工具链与 SDK 及项目构建产物。
+脚本清理 `build/` 下的 vcpkg 编译树、包暂存、下载目录、二进制缓存与构建状态，以及仓库内 `.q/` 下带有项目标记的 Qt 编译目录。它会保留仓库外的临时目录、`third_party/vcpkg_installed/` 中的已安装库、`build/tools/` 中的工具链与 SDK 及项目构建产物。
 
 ---
 
