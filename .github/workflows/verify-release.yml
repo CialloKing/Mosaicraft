@@ -6,6 +6,11 @@ on:
         description: Release tag using the native and desktop package matrix
         required: true
         type: string
+      platform:
+        description: Verify Windows and Linux by default, or select one platform
+        type: choice
+        options: [default, windows-x64, linux-x64, macos-arm64]
+        default: default
       artifact_run:
         description: Optional Native packages run ID to verify its hosted artifacts before publication
         required: false
@@ -26,21 +31,32 @@ jobs:
       - id: matrix
         env:
           TAG: ${{ inputs.tag }}
+          PLATFORM: ${{ inputs.platform || 'default' }}
           ARTIFACT_RUN: ${{ inputs.artifact_run }}
           GH_TOKEN: ${{ github.token }}
         run: |
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           git fetch --depth=1 --no-tags origin "refs/tags/$TAG"
           echo "commit=$(git rev-parse 'FETCH_HEAD^{commit}')" >> "$GITHUB_OUTPUT"
-          if [[ -z "$ARTIFACT_RUN" ]]; then
-            gh release view "$TAG" --json assets > release-assets.json
-            cmake "-DTAG=$TAG" -DASSETS_FILE=release-assets.json -P cmake/VerifyReleaseSet.cmake
-          fi
-          echo "packages=$(jq -c --arg tag "$TAG" --arg run "$ARTIFACT_RUN" '
-            .include |= map(. + {asset: (
+          packages=$(jq -c -L .github --arg platform "$PLATFORM" --arg tag "$TAG" --arg run "$ARTIFACT_RUN" '
+            include "platforms";
+            packages_for($platform) | map(. + {asset: (
               "Mosaicraft_" + $tag + "_" + .platform + "_" + .suffix
               + (if $run != "" and .hostedCandidate then "_candidate" else "" end)
-              + "." + .extension)})' cmake/release-packages.json)" >> "$GITHUB_OUTPUT"
+              + "." + .extension)}) | {include: .}' cmake/release-packages.json)
+          if [[ -z "$ARTIFACT_RUN" ]]; then
+            gh release view "$TAG" --json assets > release-assets.json
+            if [[ "$PLATFORM" == default ]]; then
+              cmake "-DTAG=$TAG" -DASSETS_FILE=release-assets.json -P cmake/VerifyReleaseSet.cmake
+            else
+              # Reject missing packages before queuing a scarce platform runner.
+              jq -e --argjson plan "$packages" '
+                ($plan.include | map(.asset)) - (.assets | map(.name))
+                | if length == 0 then true else error("Missing archives: \(.)") end
+              ' release-assets.json
+            fi
+          fi
+          echo "packages=$packages" >> "$GITHUB_OUTPUT"
   verify:
     needs: plan
     name: Verify ${{ matrix.platform }} ${{ matrix.kind }} release

@@ -2,6 +2,11 @@ name: Audit CMake release packages
 on:
   workflow_dispatch:
     inputs:
+      platform:
+        description: Audit Windows and Linux by default, or select one platform (macOS supports cpu and portable)
+        type: choice
+        options: [default, windows-x64, linux-x64, macos-arm64]
+        default: default
       phase:
         description: Validate in order CPU, portable, then CUDA (Windows CUDA on hosted runners is a candidate).
         type: choice
@@ -22,9 +27,13 @@ jobs:
     outputs:
       packages: ${{ steps.matrix.outputs.packages }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - id: matrix
         env:
           PHASE: ${{ inputs.phase }}
+          PLATFORM: ${{ inputs.platform || 'default' }}
         shell: bash
         run: |
           case "$PHASE" in
@@ -44,7 +53,11 @@ jobs:
               {"id":"windows-cuda-vulkan", "runner":"windows-2025-vs2026", "platform":"windows-x64", "runtime":"cuda-vulkan", "channel":"candidate", "gpu":"not-run"}]';;
             *) exit 1;;
           esac
-          printf 'packages=%s\n' "$(jq -c . <<<"$packages")" >> "$GITHUB_OUTPUT"
+          selected=$(jq -c -L .github --arg platform "$PLATFORM" --argjson packages "$packages" '
+            include "platforms";
+            .include = $packages | packages_for($platform)
+          ' cmake/release-packages.json)
+          echo "packages=$selected" >> "$GITHUB_OUTPUT"
   package:
     name: ${{ matrix.package.id }}
     needs: select
