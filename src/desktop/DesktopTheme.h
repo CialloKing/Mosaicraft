@@ -24,6 +24,14 @@ public:
         {
             return window.lightness() > 127;
         }
+        QColor danger() const
+        {
+            return light() ? 0x8a1717 : 0xff9991;
+        }
+        QColor warning() const
+        {
+            return light() ? 0x683800 : 0xffce70;
+        }
     };
 
     struct Accent
@@ -42,6 +50,11 @@ public:
     const Accent &accent() const
     {
         return accents[accentIndex];
+    }
+
+    QColor outline() const
+    {
+        return scheme().light() ? accent().hover : accent().outline;
     }
 
     void restore(const QSettings &settings);

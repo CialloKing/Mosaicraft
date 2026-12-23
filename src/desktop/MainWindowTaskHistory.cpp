@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "DesktopTheme.h"
 
 #include "LibraryLocation.h"
 #include "LibraryPage/LibraryDialog.h"
@@ -64,8 +65,15 @@ protected:
     void paintEvent(QPaintEvent *) override
     {
         using mosaicraft::resourceNames;
-        static const std::array<QColor, resourceNames.size()> colors
-            {QColor("#55b5ff"), QColor("#45d2a1"), QColor("#f6a255"), QColor("#c59af6"), QColor("#fa7db7")};
+        static const std::array<QColor, resourceNames.size()> onDark =
+        {
+            0x55b5ff, 0x45d2a1, 0xf6a255, 0xc59af6, 0xfa7db7
+        };
+        static const std::array<QColor, resourceNames.size()> onLight =
+        {
+            0x064f91, 0x005b42, 0x853907, 0x5d2e93, 0x8e164b
+        };
+        const auto &colors = desktopTheme().scheme().light() ? onLight : onDark;
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
         const QRectF plot = rect().adjusted(12, 8, -12, -54);

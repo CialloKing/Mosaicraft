@@ -177,7 +177,7 @@ void MainWindow::setupLibraryWindow()
     libraryUi->setupUi(libraryWindow);
     desktopTheme().bindStyle(libraryWindow, QStringLiteral(":/styles/LibraryWindow.qss"));
 
-    // Custom dark Windows title bar: title only (no icon) + close button only.
+    // Custom Windows title bar: title only (no icon) + close button only.
     libraryUi->libraryTitleLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
     libraryUi->libraryCaptionClose->setText(QChar(0xe8bb));
     connect(libraryUi->libraryCaptionClose, &QToolButton::clicked, libraryWindow, &QWidget::close);
@@ -185,9 +185,13 @@ void MainWindow::setupLibraryWindow()
     libraryWindow->setCloseGuard([this] { return confirmLibrarySettingsLeave(); });
 
     // Left sidebar collapse/expand controls (owned inside left sidebar area).
-    libraryUi->collapseSidebarButton->setIcon(library_icons::collapseSidebar());
+    desktopTheme().bind(libraryWindow, [this]
+    {
+        libraryUi->collapseSidebarButton->setIcon(library_icons::collapseSidebar());
+        libraryUi->expandSidebarButton->setIcon(library_icons::expandSidebar());
+        libraryUi->detailOpenDirButton->setIcon(library_icons::folder());
+    });
     libraryUi->collapseSidebarButton->setIconSize(QSize(16, 16));
-    libraryUi->expandSidebarButton->setIcon(library_icons::expandSidebar());
     libraryUi->expandSidebarButton->setIconSize(QSize(16, 16));
     connect(libraryUi->collapseSidebarButton, &QToolButton::clicked, this, [this] { setLibrarySidebarCollapsed(true); });
     connect(libraryUi->expandSidebarButton, &QToolButton::clicked, this, [this] { setLibrarySidebarCollapsed(false); });
@@ -204,7 +208,6 @@ void MainWindow::setupLibraryWindow()
     libraryUi->detailDefaultBadge->setAttribute(Qt::WA_TransparentForMouseEvents);
     libraryUi->detailDefaultBadge->setIcon(library_icons::pinBadge());
     libraryUi->detailDefaultBadge->setIconSize(QSize(12, 12));
-    libraryUi->detailOpenDirButton->setIcon(library_icons::folder());
     libraryUi->detailOpenDirButton->setIconSize(QSize(16, 16));
     connect(libraryUi->detailOpenDirButton, &QToolButton::clicked, this, [this]
     {
@@ -792,15 +795,13 @@ void MainWindow::renderLibraryOverview(const LibraryEntry &entry, const QJsonObj
     {
         libraryUi->kpiCoverageValue->setText(QStringLiteral("%1 / 104").arg(coveredCells));
         libraryUi->kpiCoverageSub->setText(gapTexts.isEmpty() ? tr("均衡") : gapTexts.join(QStringLiteral(" · ")));
-        libraryUi->kpiCoverageSub->setStyleSheet(gapTexts.isEmpty()
-            ? QStringLiteral("color: #129E68; font-size: 12px;")
-            : QStringLiteral("color: #e3b341; font-size: 12px;"));
+        DesktopTheme::setTone(libraryUi->kpiCoverageSub, gapTexts.isEmpty() ? "success" : "warning");
     }
     else
     {
         libraryUi->kpiCoverageValue->setText(QStringLiteral("—"));
         libraryUi->kpiCoverageSub->setText(QStringLiteral("—"));
-        libraryUi->kpiCoverageSub->setStyleSheet(QString{});
+        DesktopTheme::setTone(libraryUi->kpiCoverageSub, QString());
     }
 
     // Lightness bar (from health if present, else from stats brightness)
@@ -860,9 +861,7 @@ void MainWindow::renderLibraryOverview(const LibraryEntry &entry, const QJsonObj
         const bool ok = check["ok"].toBool();
         const auto time = QDateTime::fromString(check["at"].toString(), Qt::ISODate).toLocalTime();
         libraryUi->kpiHealthValue->setText(ok ? tr("正常") : tr("有异常"));
-        libraryUi->kpiHealthValue->setStyleSheet(ok
-            ? QStringLiteral("color: #129E68; font-size: 18px; font-weight: 600;")
-            : QStringLiteral("color: #e3b341; font-size: 18px; font-weight: 600;"));
+        DesktopTheme::setTone(libraryUi->kpiHealthValue, ok ? "success" : "warning");
         libraryUi->kpiCheckedAtSub->setText(locale.toString(time, QLocale::ShortFormat));
 
         const qint64 missing = health["missingFiles"].toInteger();
@@ -876,18 +875,15 @@ void MainWindow::renderLibraryOverview(const LibraryEntry &entry, const QJsonObj
         libraryUi->healthIssueGrid->setVisible(hasIssues);
         if (!hasIssues)
         {
-            libraryUi->healthStatusStrip->setText(tr("<span style=\"color:#129E68;\">●</span> 0 缺失 · 0 不可读 · 0 损坏 · 0 无效特征"));
-            libraryUi->healthStatusStrip->setTextFormat(Qt::RichText);
-            libraryUi->healthStatusStrip->setStyleSheet(QStringLiteral("color: #9a9a9a; font-size: 12px;"));
+            libraryUi->healthStatusStrip->setText(tr("● 0 缺失 · 0 不可读 · 0 损坏 · 0 无效特征"));
+            DesktopTheme::setTone(libraryUi->healthStatusStrip, "success");
         }
         else
         {
             const auto setMetric = [&](QLabel *lbl, qint64 val)
             {
                 lbl->setText(locale.toString(val));
-                lbl->setStyleSheet(val > 0
-                    ? QStringLiteral("color: #f85149; font-size: 15px; font-weight: bold;")
-                    : QStringLiteral("color: #e3e3e3; font-size: 15px; font-weight: bold;"));
+                DesktopTheme::setTone(lbl, val > 0 ? "danger" : "normal");
             };
             setMetric(libraryUi->healthMissingCount, missing);
             setMetric(libraryUi->healthUnreadableCount, unreadable);
@@ -905,7 +901,7 @@ void MainWindow::renderLibraryOverview(const LibraryEntry &entry, const QJsonObj
             lbl->setWordWrap(true);
             lbl->setMinimumHeight(minRowH);
             lbl->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
-            lbl->setStyleSheet(QStringLiteral("color: #e3b341; font-size: 12px;"));
+            lbl->setProperty("tone", "warning");
             libraryUi->healthWarningsLayout->addWidget(lbl);
         }
         for (const auto &r : recs)
@@ -914,7 +910,7 @@ void MainWindow::renderLibraryOverview(const LibraryEntry &entry, const QJsonObj
             lbl->setWordWrap(true);
             lbl->setMinimumHeight(minRowH);
             lbl->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
-            lbl->setStyleSheet(QStringLiteral("color: #a4a4a4; font-size: 12px;"));
+            lbl->setProperty("tone", "muted");
             libraryUi->healthWarningsLayout->addWidget(lbl);
         }
         libraryUi->healthWarningsContainer->setVisible(!warnings.isEmpty() || !recs.isEmpty());
@@ -925,15 +921,14 @@ void MainWindow::renderLibraryOverview(const LibraryEntry &entry, const QJsonObj
     else
     {
         libraryUi->kpiHealthValue->setText(tr("未检查"));
-        libraryUi->kpiHealthValue->setStyleSheet(QStringLiteral("color: #a0a0a0; font-size: 18px; font-weight: bold;"));
+        DesktopTheme::setTone(libraryUi->kpiHealthValue, "muted");
         libraryUi->kpiCheckedAtSub->setText(QStringLiteral("—"));
         libraryUi->overviewPurgeButton->setVisible(false);
         libraryUi->healthIssueGrid->setVisible(false);
         libraryUi->healthWarningsContainer->setVisible(false);
         libraryUi->healthStatusStrip->setVisible(true);
-        libraryUi->healthStatusStrip->setTextFormat(Qt::PlainText);
+        DesktopTheme::setTone(libraryUi->healthStatusStrip, "muted");
         libraryUi->healthStatusStrip->setText(tr("尚未执行完整性检查"));
-        libraryUi->healthStatusStrip->setStyleSheet(QStringLiteral("color: #9a9a9a;"));
     }
 }
 

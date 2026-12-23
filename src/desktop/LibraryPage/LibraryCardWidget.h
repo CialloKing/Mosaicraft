@@ -77,7 +77,11 @@ protected:
     void contextMenuEvent(QContextMenuEvent *event) override;
 
 private:
+    void updateIcons();
+
     QString m_id;
+    bool m_default = false;
+    bool m_managed = false;
     StitchThumbCanvas *m_thumb = nullptr;
     QLabel *m_name = nullptr;
     QLabel *m_typeBadge = nullptr;

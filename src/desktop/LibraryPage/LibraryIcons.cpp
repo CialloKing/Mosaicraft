@@ -1,4 +1,5 @@
 #include "LibraryIcons.h"
+#include "DesktopTheme.h"
 
 #include <QPainter>
 #include <QPainterPath>
@@ -33,9 +34,14 @@ QIcon renderIcon(const std::function<void(QPainter &)> &draw)
 }
 } // namespace
 
+QColor iconColor()
+{
+    return desktopTheme().scheme().text;
+}
+
 QIcon pin(bool active)
 {
-    const QColor color = active ? QColor(QStringLiteral("#0078D4")) : QColor(QStringLiteral("#9e9e9e"));
+    const QColor color = active ? desktopTheme().outline() : desktopTheme().scheme().muted;
     return renderIcon([color, active](QPainter &p)
     {
         p.save();

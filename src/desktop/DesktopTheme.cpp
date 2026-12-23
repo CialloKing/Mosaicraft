@@ -129,8 +129,8 @@ void DesktopTheme::apply(int schemeId, int accentId)
     palette.setColor(QPalette::ToolTipBase, s.well);
     palette.setColor(QPalette::ToolTipText, s.text);
     palette.setColor(QPalette::PlaceholderText, s.muted);
-    palette.setColor(QPalette::Link, s.light() ? a.hover : a.outline);
-    palette.setColor(QPalette::LinkVisited, s.light() ? a.hover : a.outline);
+    palette.setColor(QPalette::Link, outline());
+    palette.setColor(QPalette::LinkVisited, outline());
     QApplication::setPalette(palette);
     Q_EMIT changed();
 }
@@ -183,10 +183,10 @@ void DesktopTheme::bindStyle(QWidget *widget, const QString &resource)
         style.replace("@disabled", s.disabled.name());
         style.replace("@accent", a.fill.name());
         style.replace("@pressed", a.hover.name());
-        style.replace("@outline", (s.light() ? a.hover : a.outline).name());
+        style.replace("@outline", outline().name());
         style.replace("@success", s.light() ? "#005638" : "#86edb2");
-        style.replace("@warning", s.light() ? "#683800" : "#ffce70");
-        style.replace("@danger", s.light() ? "#8a1717" : "#ff9991");
+        style.replace("@warning", s.warning().name());
+        style.replace("@danger", s.danger().name());
         style.replace("@icons", s.light() ? ":/icons/light" : ":/icons");
         Q_ASSERT(!style.contains('@'));
         widget->setStyleSheet(style);

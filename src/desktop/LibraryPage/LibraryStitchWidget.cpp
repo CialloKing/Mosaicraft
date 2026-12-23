@@ -1,4 +1,5 @@
 #include "LibraryStitchWidget.h"
+#include "DesktopTheme.h"
 #include "ExportPage/ImagePreviewView.h"
 #include "LibraryIcons.h"
 #include "core/UnicodeIO.h"
@@ -75,14 +76,13 @@ public:
         setObjectName(QStringLiteral("libraryStitchPopoutDialog"));
         setWindowTitle(tr("%1 · 拼接预览").arg(title));
         resize(1120, 740);
-        setStyleSheet(QStringLiteral("QDialog { background: #1e1e1e; }"));
 
         auto *root = new QVBoxLayout(this);
         root->setContentsMargins(0, 0, 0, 0);
         root->setSpacing(0);
 
         auto *bar = new QFrame(this);
-        bar->setStyleSheet(QStringLiteral("QFrame { background: #232323; border-bottom: 1px solid #383838; }"));
+        bar->setObjectName("stitchTopBar");
         auto *barLayout = new QHBoxLayout(bar);
         barLayout->setContentsMargins(12, 6, 12, 6);
         barLayout->setSpacing(8);
@@ -90,9 +90,9 @@ public:
         auto *meta = new QLabel(tr("%L1 张 · %L2 × %L3 · %L4 × %L5 px")
             .arg(m_layout->ordered.size()).arg(m_layout->columns).arg(m_layout->rows)
             .arg(m_layout->width()).arg(m_layout->height()), bar);
-        meta->setStyleSheet(QStringLiteral("color: #9a9a9a; border: 0;"));
+        meta->setProperty("muted", true);
         m_zoom = new QLabel(QStringLiteral("—"), bar);
-        m_zoom->setStyleSheet(QStringLiteral("color: #9a9a9a; font-family: Consolas, \"Cascadia Mono\", monospace; padding: 3px 8px; background: #1e1e1e; border: 1px solid #383838; border-radius: 5px;"));
+        m_zoom->setObjectName("stitchZoom");
         auto *fit = new QPushButton(tr("适合"), bar);
         auto *actual = new QPushButton(QStringLiteral("1:1"), bar);
         barLayout->addWidget(meta, 1);
@@ -102,7 +102,6 @@ public:
         root->addWidget(bar);
 
         m_view = new ImagePreviewView(this);
-        m_view->setStyleSheet(QStringLiteral("QGraphicsView { background: #232323; border: 0; }"));
         root->addWidget(m_view, 1);
 
         m_canvas = new StitchCanvasItem(m_layout->width(), m_layout->height());
@@ -221,15 +220,14 @@ LibraryStitchWidget::LibraryStitchWidget(DesktopTasks &tasks, QWidget *parent)
 
     auto *topBar = new QFrame(canvasPane);
     topBar->setObjectName(QStringLiteral("stitchTopBar"));
-    topBar->setStyleSheet(QStringLiteral("QFrame#stitchTopBar { background: #282828; border: 0; border-bottom: 1px solid #383838; }"));
     auto *topBarLayout = new QHBoxLayout(topBar);
     topBarLayout->setContentsMargins(12, 6, 12, 6);
     topBarLayout->setSpacing(6);
 
     m_info = new QLabel(topBar);
-    m_info->setStyleSheet(QStringLiteral("color: #9a9a9a; font-size: 12px; border: 0;"));
+    m_info->setProperty("muted", true);
     m_zoomLabel = new QLabel(QStringLiteral("—"), topBar);
-    m_zoomLabel->setStyleSheet(QStringLiteral("color: #9a9a9a; font-family: Consolas, \"Cascadia Mono\", monospace; font-size: 12px; padding: 3px 8px; background: #1e1e1e; border: 1px solid #383838; border-radius: 5px;"));
+    m_zoomLabel->setObjectName("stitchZoom");
     auto *fitBtn = new QPushButton(tr("适合"), topBar);
     fitBtn->setAutoDefault(false);
     auto *actualBtn = new QPushButton(QStringLiteral("1:1"), topBar);
@@ -237,7 +235,10 @@ LibraryStitchWidget::LibraryStitchWidget(DesktopTasks &tasks, QWidget *parent)
     actualBtn->setToolTip(tr("按实际像素显示"));
     m_popoutButton = new QToolButton(topBar);
     m_popoutButton->setObjectName(QStringLiteral("libraryStitchPopout"));
-    m_popoutButton->setIcon(library_icons::popout());
+    desktopTheme().bind(this, [this]
+    {
+        m_popoutButton->setIcon(library_icons::popout());
+    });
     m_popoutButton->setIconSize(QSize(15, 15));
     m_popoutButton->setToolTip(tr("独立窗口查看"));
     m_popoutButton->setAccessibleName(tr("独立窗口查看"));
@@ -252,14 +253,12 @@ LibraryStitchWidget::LibraryStitchWidget(DesktopTasks &tasks, QWidget *parent)
 
     m_view = new ImagePreviewView(canvasPane);
     m_view->setObjectName(QStringLiteral("libraryStitchPreview"));
-    m_view->setStyleSheet(QStringLiteral("QGraphicsView { background: #232323; border: 0; }"));
     canvasLayout->addWidget(m_view, 1);
     root->addWidget(canvasPane, 1);
 
     // Right: Compact 232px Inspector
     auto *inspector = new QFrame(this);
     inspector->setFixedWidth(232);
-    inspector->setStyleSheet(QStringLiteral("QFrame#stitchInspector { background: #282828; border: 0; border-left: 1px solid #383838; }"));
     inspector->setObjectName(QStringLiteral("stitchInspector"));
     auto *inspLayout = new QVBoxLayout(inspector);
     inspLayout->setContentsMargins(14, 14, 14, 14);
@@ -298,7 +297,7 @@ LibraryStitchWidget::LibraryStitchWidget(DesktopTasks &tasks, QWidget *parent)
 
     auto *divider = new QFrame(inspector);
     divider->setFixedHeight(1);
-    divider->setStyleSheet(QStringLiteral("background: #383838; border: 0;"));
+    divider->setObjectName("stitchDivider");
     inspLayout->addWidget(divider);
 
     // Output section

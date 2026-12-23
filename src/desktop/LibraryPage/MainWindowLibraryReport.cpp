@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "DesktopTheme.h"
 #include "LibraryColorWidgets.h"
 #include "core/ColorDistribution.h"
 #include "ui_LibraryWindow.h"
@@ -37,7 +38,7 @@ public:
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing, true);
 
-        painter->setPen(QColor(QStringLiteral("#2e2e2e")));
+        painter->setPen(desktopTheme().scheme().divider);
         painter->drawLine(option.rect.bottomLeft(), option.rect.bottomRight());
 
         const QRectF pill = QRectF(option.rect).adjusted(2.0, 2.5, -2.0, -3.5);
@@ -79,12 +80,12 @@ protected:
             {
                 QPainter p(btn);
                 p.fillRect(btn->rect(), Qt::transparent);
-                p.setPen(QColor(QStringLiteral("#383838")));
+                p.setPen(desktopTheme().scheme().divider);
                 p.drawLine(btn->rect().bottomLeft(), btn->rect().bottomRight());
                 QFont f = btn->font();
                 f.setPixelSize(11);
                 p.setFont(f);
-                p.setPen(QColor(QStringLiteral("#9a9a9a")));
+                p.setPen(desktopTheme().scheme().muted);
                 p.drawText(btn->rect().adjusted(2, 0, -4, -1), Qt::AlignLeft | Qt::AlignVCenter,
                            QCoreApplication::translate("MainWindow", "色系 \\ L*"));
                 return true;
@@ -197,9 +198,7 @@ void MainWindow::renderLibraryReport(const LibraryEntry &, const QJsonObject &st
             const auto &group = kLibraryHueGroups[row];
             const auto name = groupNames[row];
             reportCoverage->insertRow(row);
-            auto *vh = new QTableWidgetItem(name);
-            vh->setForeground(QColor(QStringLiteral("#d8d8d8")));
-            reportCoverage->setVerticalHeaderItem(row, vh);
+            reportCoverage->setVerticalHeaderItem(row, new QTableWidgetItem(name));
 
             qint64 population = group.bins ? 0 : colors["gray"].toInteger();
             for (int bin = 0; bin < group.bins; ++bin)

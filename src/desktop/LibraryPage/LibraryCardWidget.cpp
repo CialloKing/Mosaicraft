@@ -1,4 +1,5 @@
 #include "LibraryCardWidget.h"
+#include "DesktopTheme.h"
 #include "LibraryIcons.h"
 
 #include <QContextMenuEvent>
@@ -59,7 +60,8 @@ void StitchThumbCanvas::paintEvent(QPaintEvent *)
         clip.closeSubpath();
         p.setClipPath(clip);
     }
-    p.fillRect(r, QColor(QStringLiteral("#1e1e1e")));
+    const auto &scheme = desktopTheme().scheme();
+    p.fillRect(r, scheme.well);
     if (!m_pixmap.isNull())
     {
         const QSizeF src = m_pixmap.deviceIndependentSize();
@@ -75,14 +77,14 @@ void StitchThumbCanvas::paintEvent(QPaintEvent *)
     }
     else if (m_unavailable)
     {
-        QPen dashPen(QColor(QStringLiteral("#464646")), 1.0, Qt::DashLine);
+        QPen dashPen(scheme.border, 1.0, Qt::DashLine);
         dashPen.setDashPattern({4.0, 3.0});
         p.setPen(dashPen);
         p.setBrush(Qt::NoBrush);
         p.drawRoundedRect(r.adjusted(5.5, 5.5, -5.5, -5.5), 4, 4);
         if (r.width() >= 60.0)
         {
-            p.setPen(QColor(QStringLiteral("#8e8e8e")));
+            p.setPen(scheme.muted);
             QFont f = font();
             f.setPixelSize(12);
             p.setFont(f);
@@ -99,7 +101,7 @@ void StitchThumbCanvas::paintEvent(QPaintEvent *)
         {
             for (int col = 0; col < cols; ++col)
             {
-                const int v = 34 + ((row * 7 + col * 11) % 16);
+                const int v = scheme.well.lightness() + ((row * 7 + col * 11) % 16);
                 p.fillRect(QRectF(col * cw, row * ch, cw - 0.5, ch - 0.5), QColor(v, v, v));
             }
         }
@@ -222,9 +224,8 @@ LibraryCardWidget::LibraryCardWidget(QWidget *parent)
     m_folderButton = makeActionBtn(QStringLiteral("cardFolderButton"));
     m_settingsButton = makeActionBtn(QStringLiteral("cardSettingsButton"));
 
-    m_folderButton->setIcon(library_icons::folder());
+    connect(&desktopTheme(), &DesktopTheme::changed, this, &LibraryCardWidget::updateIcons);
     m_folderButton->setToolTip(tr("打开目录"));
-    m_settingsButton->setIcon(library_icons::gear());
     m_settingsButton->setToolTip(tr("图库设置"));
 
     bodyLayout->addLayout(row3);
@@ -234,6 +235,14 @@ LibraryCardWidget::LibraryCardWidget(QWidget *parent)
     connect(m_primaryButton, &QToolButton::clicked, this, [this] { Q_EMIT primaryActionRequested(m_id); });
     connect(m_folderButton, &QToolButton::clicked, this, [this] { Q_EMIT openDirRequested(m_id); });
     connect(m_settingsButton, &QToolButton::clicked, this, [this] { Q_EMIT settingsRequested(m_id); });
+}
+
+void LibraryCardWidget::updateIcons()
+{
+    m_folderButton->setIcon(library_icons::folder());
+    m_settingsButton->setIcon(library_icons::gear());
+    m_pinButton->setIcon(library_icons::pin(m_default));
+    m_primaryButton->setIcon(m_managed ? library_icons::sync() : library_icons::append());
 }
 
 void LibraryCardWidget::setData(const LibraryCardData &data)
@@ -252,30 +261,20 @@ void LibraryCardWidget::setData(const LibraryCardData &data)
     m_meta->setText(data.metaText);
     m_meta->setToolTip(data.metaText);
 
-    QString dotGlyph = QStringLiteral("●");
-    QString dotColor = QStringLiteral("#8d8d8d");
-    if (data.statusTone == 1)
-    {
-        dotColor = QStringLiteral("#129E68");
-    }
-    else if (data.statusTone == 2)
-    {
-        dotGlyph = QStringLiteral("▲");
-        dotColor = QStringLiteral("#d29922");
-    }
-    else if (data.statusTone == 3)
-    {
-        dotColor = QStringLiteral("#e5534b");
-    }
-    m_statusDot->setText(dotGlyph);
-    m_statusDot->setStyleSheet(QStringLiteral("color: %1; font-size: 10px;").arg(dotColor));
+    m_statusDot->setText(data.statusTone == 2 ? QStringLiteral("▲") : QStringLiteral("●"));
+    DesktopTheme::setTone(m_statusDot, data.statusTone == 1 ? "success" :
+                          data.statusTone == 2 ? "warning" : data.statusTone == 3 ? "danger" : "muted");
     m_statusText->setText(data.statusText);
 
-    m_pinButton->setIcon(library_icons::pin(data.isDefault));
+    if (m_pinButton->icon().isNull() || m_default != data.isDefault || m_managed != data.managed)
+    {
+        m_default = data.isDefault;
+        m_managed = data.managed;
+        updateIcons();
+    }
     m_pinButton->setToolTip(data.isDefault ? tr("默认图库") : tr("设为默认"));
     m_pinButton->setEnabled(!data.busy && (data.isDefault || data.canSetDefault));
 
-    m_primaryButton->setIcon(data.managed ? library_icons::sync() : library_icons::append());
     m_primaryButton->setToolTip(data.managed ? tr("同步来源") : tr("追加素材…"));
     m_primaryButton->setEnabled(!data.busy && data.canPrimaryOp);
 
@@ -344,7 +343,8 @@ void MiniLibraryButton::paintEvent(QPaintEvent *)
     clip.addRoundedRect(r, 5, 5);
     p.save();
     p.setClipPath(clip);
-    p.fillRect(r, QColor(QStringLiteral("#232323")));
+    const auto &scheme = desktopTheme().scheme();
+    p.fillRect(r, scheme.well);
     if (!m_pixmap.isNull())
     {
         const QSizeF src = m_pixmap.deviceIndependentSize();
@@ -357,7 +357,7 @@ void MiniLibraryButton::paintEvent(QPaintEvent *)
     }
     else if (m_unavailable)
     {
-        p.setPen(QColor(QStringLiteral("#f85149")));
+        p.setPen(scheme.danger());
         p.drawLine(r.topLeft() + QPointF(7, 7), r.bottomRight() - QPointF(7, 7));
         p.drawLine(r.topRight() + QPointF(-7, 7), r.bottomLeft() + QPointF(7, -7));
     }
@@ -370,24 +370,24 @@ void MiniLibraryButton::paintEvent(QPaintEvent *)
         {
             for (int col = 0; col < n; ++col)
             {
-                const int v = 42 + ((row * 9 + col * 13) % 24);
+                const int v = scheme.well.lightness() + ((row * 9 + col * 13) % 24);
                 p.fillRect(QRectF(r.left() + col * cw, r.top() + row * ch, cw, ch), QColor(v, v, v));
             }
         }
     }
     p.restore();
 
-    const QColor border = m_selected ? QColor(QStringLiteral("#0078D4"))
-        : underMouse() ? QColor(QStringLiteral("#7a7a7a"))
-        : QColor(QStringLiteral("#3e3e3e"));
+    const QColor border = m_selected ? desktopTheme().outline()
+        : underMouse() ? scheme.muted
+        : scheme.border;
     p.setPen(QPen(border, m_selected ? 2.0 : 1.0));
     p.setBrush(Qt::NoBrush);
     p.drawRoundedRect(r, 5, 5);
 
     if (m_statusTone == 2 || m_statusTone == 3)
     {
-        p.setPen(QPen(QColor(QStringLiteral("#242424")), 1.2));
-        p.setBrush(m_statusTone == 3 ? QColor(QStringLiteral("#f85149")) : QColor(QStringLiteral("#d29922")));
+        p.setPen(QPen(scheme.well, 1.2));
+        p.setBrush(m_statusTone == 3 ? scheme.danger() : scheme.warning());
         p.drawEllipse(QPointF(r.right() - 4, r.bottom() - 4), 3.5, 3.5);
     }
 }

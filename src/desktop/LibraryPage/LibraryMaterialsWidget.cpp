@@ -1,4 +1,5 @@
 #include "LibraryMaterialsWidget.h"
+#include "DesktopTheme.h"
 #include "LibraryIcons.h"
 #include "MainWindow.h"
 #include "core/DatabaseService.h"
@@ -147,9 +148,10 @@ public:
         const bool selected = option.state.testFlag(QStyle::State_Selected);
         const bool anchor = index.data(RoleIsAnchor).toBool();
 
+        const auto &scheme = desktopTheme().scheme();
         QPainterPath cardPath;
         cardPath.addRoundedRect(QRectF(r), 7, 7);
-        painter->fillPath(cardPath, QColor(QStringLiteral("#282828")));
+        painter->fillPath(cardPath, scheme.window);
 
         const QRect thumbRect(r.left() + 1, r.top() + 1, r.width() - 2, r.height() - 29);
         painter->save();
@@ -163,7 +165,7 @@ public:
         thumbClip.lineTo(thumbRect.right() + 1, thumbRect.bottom() + 1);
         thumbClip.closeSubpath();
         painter->setClipPath(thumbClip);
-        painter->fillRect(thumbRect, QColor(QStringLiteral("#202020")));
+        painter->fillRect(thumbRect, scheme.well);
 
         const int id = index.data(RoleId).toInt();
         const QString path = index.data(RolePath).toString();
@@ -211,7 +213,7 @@ public:
         QFont monoFont(QStringLiteral("Consolas"));
         monoFont.setPixelSize(12);
         painter->setFont(monoFont);
-        painter->setPen(QColor(QStringLiteral("#e2e2e2")));
+        painter->setPen(scheme.text);
         painter->drawText(footerRect, Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("#%1").arg(id));
 
         QFont f = option.font;
@@ -219,20 +221,20 @@ public:
         painter->setFont(f);
 
         QString rightText;
-        QColor rightColor(QStringLiteral("#9a9a9a"));
+        QColor rightColor = scheme.muted;
         if (index.data(RoleHasDistance).toBool())
         {
             const double dist = index.data(RoleDistance).toDouble();
             rightText = anchor ? LibraryMaterialsWidget::tr("参考") : QStringLiteral("%1").arg(dist, 0, 'f', 3);
             if (anchor)
             {
-                rightColor = QColor(QStringLiteral("#0078D4"));
+                rightColor = desktopTheme().outline();
             }
         }
         else if (!exists)
         {
             rightText = LibraryMaterialsWidget::tr("缺失");
-            rightColor = QColor(QStringLiteral("#f85149"));
+            rightColor = scheme.danger();
         }
         else
         {
@@ -255,10 +257,10 @@ public:
             m_searchIcon.paint(painter, btn.adjusted(3, 3, -3, -3));
         }
 
-        const QColor border = anchor ? QColor(QStringLiteral("#0078D4"))
-            : selected ? QColor(QStringLiteral("#3b96e8"))
-            : hovered ? QColor(QStringLiteral("#626262"))
-            : QColor(QStringLiteral("#383838"));
+        const QColor border = anchor ? desktopTheme().outline()
+            : selected ? desktopTheme().accent().fill
+            : hovered ? scheme.muted
+            : scheme.border;
         painter->setPen(QPen(border, anchor ? 2.0 : 1.0));
         painter->setBrush(Qt::NoBrush);
         painter->drawRoundedRect(QRectF(r), 7, 7);
@@ -331,7 +333,6 @@ LibraryMaterialsWidget::LibraryMaterialsWidget(DesktopTasks &tasks, QWidget *par
     // Top bar with bottom border matching HTML
     auto *toolbarFrame = new QFrame(this);
     toolbarFrame->setObjectName(QStringLiteral("materialsToolbar"));
-    toolbarFrame->setStyleSheet(QStringLiteral("QFrame#materialsToolbar { background: transparent; border: 0; border-bottom: 1px solid #383838; }"));
     auto *toolbar = new QHBoxLayout(toolbarFrame);
     toolbar->setContentsMargins(16, 10, 16, 10);
     toolbar->setSpacing(10);
@@ -371,15 +372,13 @@ LibraryMaterialsWidget::LibraryMaterialsWidget(DesktopTasks &tasks, QWidget *par
     gridCtrlLayout->addWidget(m_sortCombo);
 
     m_anchorPill = new QWidget(m_gridControls);
-    m_anchorPill->setStyleSheet(QStringLiteral("QWidget { background: #323232; border: 1px solid #3e3e3e; border-radius: 5px; }"));
+    m_anchorPill->setObjectName(QStringLiteral("materialsAnchor"));
     auto *pillLayout = new QHBoxLayout(m_anchorPill);
     pillLayout->setContentsMargins(8, 2, 4, 2);
     pillLayout->setSpacing(4);
     m_anchorLabel = new QLabel(m_anchorPill);
-    m_anchorLabel->setStyleSheet(QStringLiteral("border: 0; background: transparent; color: #e6e6e6; font-size: 12px;"));
     m_clearAnchorButton = new QToolButton(m_anchorPill);
     m_clearAnchorButton->setText(QStringLiteral("×"));
-    m_clearAnchorButton->setStyleSheet(QStringLiteral("border: 0; background: transparent; padding: 0 3px; color: #b0b0b0;"));
     pillLayout->addWidget(m_anchorLabel);
     pillLayout->addWidget(m_clearAnchorButton);
     m_anchorPill->hide();
@@ -451,7 +450,6 @@ LibraryMaterialsWidget::LibraryMaterialsWidget(DesktopTasks &tasks, QWidget *par
     m_gridView->setSpacing(8);
     m_gridView->setMouseTracking(true);
     m_gridView->setContextMenuPolicy(Qt::CustomContextMenu);
-    m_gridView->setStyleSheet(QStringLiteral("QListView { background: transparent; border: 0; padding: 0; outline: 0; }"));
     m_gridModel = new MaterialGridModel(m_gridView);
     m_gridDelegate = new MaterialTileDelegate(m_gridView);
     m_gridView->setModel(m_gridModel);
@@ -468,10 +466,6 @@ LibraryMaterialsWidget::LibraryMaterialsWidget(DesktopTasks &tasks, QWidget *par
     m_tableView->setAlternatingRowColors(true);
     m_tableView->setContextMenuPolicy(Qt::CustomContextMenu);
     m_tableView->verticalHeader()->setVisible(false);
-    m_tableView->setStyleSheet(QStringLiteral(
-        "QTableView { background: #282828; alternate-background-color: #252525; border: 1px solid #383838; border-radius: 8px; gridline-color: #333333; outline: 0; }"
-        "QTableView::item:selected { background: #1e3f5c; color: #ffffff; }"
-        "QHeaderView::section { background: #232323; color: #9a9a9a; border: 0; border-bottom: 1px solid #383838; padding: 6px 10px; font-weight: 500; }"));
     m_usageModel = new QStandardItemModel(m_tableView);
     m_usageModel->setHorizontalHeaderLabels({tr("ID"), tr("素材"), tr("独立目标数"), tr("累计格数")});
     m_usageProxy = new MaterialUsageProxy(m_tableView);

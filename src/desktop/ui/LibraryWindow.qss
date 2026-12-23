@@ -12,7 +12,7 @@ QDialog#libraryWindow QWidget#libraryTitleBar QWidget#libraryCaptionControls QTo
  background: #c42b1c; color: #ffffff; border: 0;
 }
 
-/* Generic buttons & inputs isolated from MainWindow.ui */
+/* Generic buttons & inputs isolated from MainWindow.qss */
 QDialog#libraryWindow QPushButton, QDialog#libraryWindow QToolButton {
  background: @selected; color: @text; border: 1px solid @border; border-radius: 3px; padding: 5px 11px; font-size: 12px;
 }
@@ -298,3 +298,25 @@ QTableWidget#reportCoverage QTableCornerButton::section {
 
 QFrame#libraryFeedbackBar { background: @panel; border: 0; border-top: 1px solid @divider; }
 QLabel#libraryFeedback { color: @muted; font-size: 12px; }
+
+/* Status labels change independently of the current color scheme. */
+QDialog#libraryWindow QLabel#cardStatusDot { font-size: 10px; }
+QDialog#libraryWindow QWidget#healthIssueGrid QLabel[tone] { font-size: 15px; font-weight: bold; }
+QDialog#libraryWindow QLabel[tone="muted"] { color: @muted; }
+QDialog#libraryWindow QLabel[tone="success"] { color: @success; }
+QDialog#libraryWindow QLabel[tone="warning"] { color: @warning; }
+QDialog#libraryWindow QLabel[tone="danger"] { color: @danger; }
+
+QFrame#materialsToolbar { background: transparent; border: 0; border-bottom: 1px solid @divider; }
+QWidget#materialsAnchor { background: @selected; border: 1px solid @border; border-radius: 5px; }
+QDialog#libraryWindow QWidget#materialsAnchor QToolButton { border: 0; background: transparent; padding: 0 3px; color: @muted; }
+QListView#materialsGridView { background: transparent; border: 0; padding: 0; outline: 0; }
+QTableView#materialsUsageTable { background: @window; alternate-background-color: @panel; border: 1px solid @border; border-radius: 8px; gridline-color: @divider; outline: 0; }
+QTableView#materialsUsageTable::item:selected { background: @accent; color: white; }
+QTableView#materialsUsageTable QHeaderView::section { background: @well; color: @muted; border: 0; border-bottom: 1px solid @divider; padding: 6px 10px; font-weight: 500; }
+
+QDialog#libraryStitchPopoutDialog, QDialog#libraryWindow QGraphicsView { background: @canvas; border: 0; }
+QFrame#stitchTopBar { background: @window; border: 0; border-bottom: 1px solid @divider; }
+QDialog#libraryWindow QLabel#stitchZoom { color: @muted; font-family: Consolas, "Cascadia Mono", monospace; padding: 3px 8px; background: @well; border: 1px solid @divider; border-radius: 5px; }
+QFrame#stitchInspector { background: @window; border: 0; border-left: 1px solid @divider; }
+QFrame#stitchDivider { background: @divider; border: 0; }

@@ -1,4 +1,5 @@
 #include "LibraryColorWidgets.h"
+#include "DesktopTheme.h"
 #include "core/ColorDistribution.h"
 
 #include <QHelpEvent>
@@ -95,7 +96,7 @@ void HueRibbonWidget::paintEvent(QPaintEvent *)
     clip.addRoundedRect(r, 4, 4);
     p.save();
     p.setClipPath(clip);
-    p.fillRect(r, QColor(QStringLiteral("#1e1e1e")));
+    p.fillRect(r, desktopTheme().scheme().well);
     if (m_total > 0)
     {
         qreal x = r.left();
@@ -111,7 +112,7 @@ void HueRibbonWidget::paintEvent(QPaintEvent *)
         }
     }
     p.restore();
-    p.setPen(QColor(QStringLiteral("#383838")));
+    p.setPen(desktopTheme().scheme().divider);
     p.drawRoundedRect(r, 4, 4);
 }
 
@@ -173,7 +174,7 @@ void ToneBarWidget::paintEvent(QPaintEvent *)
     clip.addRoundedRect(r, 3, 3);
     p.save();
     p.setClipPath(clip);
-    p.fillRect(r, QColor(QStringLiteral("#1e1e1e")));
+    p.fillRect(r, desktopTheme().scheme().well);
     const double sum = m_dark + m_mid + m_bright;
     if (sum > 0.0)
     {
@@ -185,7 +186,7 @@ void ToneBarWidget::paintEvent(QPaintEvent *)
         p.fillRect(QRectF(r.left() + wDark + wMid, r.top(), wBright, r.height()), QColor(QStringLiteral("#cfd6e2")));
     }
     p.restore();
-    p.setPen(QColor(QStringLiteral("#383838")));
+    p.setPen(desktopTheme().scheme().divider);
     p.drawRoundedRect(r, 3, 3);
 }
 
@@ -232,14 +233,14 @@ void HueBarListWidget::paintEvent(QPaintEvent *)
         p.setPen(Qt::NoPen);
         p.setBrush(color);
         p.drawRoundedRect(QRectF(0, y + (rowH - 9) * 0.5, 9, 9), 2, 2);
-        p.setPen(QColor(QStringLiteral("#e2e2e2")));
+        p.setPen(desktopTheme().scheme().text);
         const QString name = i < m_names.size() ? m_names.at(i) : QString{};
         p.drawText(QRectF(14, y, nameW - 14, rowH), Qt::AlignVCenter | Qt::AlignLeft, name);
 
         // Background track + filled bar
         const QRectF track(barX, y + (rowH - 8) * 0.5, barW, 8);
         p.setPen(Qt::NoPen);
-        p.setBrush(QColor(QStringLiteral("#1e1e1e")));
+        p.setBrush(desktopTheme().scheme().well);
         p.drawRoundedRect(track, 3, 3);
         if (m_counts[i] > 0)
         {
@@ -250,10 +251,10 @@ void HueBarListWidget::paintEvent(QPaintEvent *)
 
         // Separate count & pct columns matching HTML grid
         const double pct = m_total > 0 ? 100.0 * m_counts[i] / m_total : 0.0;
-        p.setPen(QColor(QStringLiteral("#e2e2e2")));
+        p.setPen(desktopTheme().scheme().text);
         p.drawText(QRectF(barX + barW + 6, y, countW, rowH), Qt::AlignVCenter | Qt::AlignRight,
                    locale.toString(m_counts[i]));
-        p.setPen(QColor(QStringLiteral("#9a9a9a")));
+        p.setPen(desktopTheme().scheme().muted);
         p.drawText(QRectF(barX + barW + 6 + countW + 4, y, pctW, rowH), Qt::AlignVCenter | Qt::AlignRight,
                    QStringLiteral("%1%").arg(locale.toString(pct, 'f', 1)));
     }
@@ -302,7 +303,7 @@ void LightnessHistWidget::paintEvent(QPaintEvent *)
         p.setBrush(QColor(tone, tone, tone));
         p.drawRoundedRect(QRectF(x, y, bw, h), 3, 3);
 
-        p.setPen(QColor(QStringLiteral("#9a9a9a")));
+        p.setPen(desktopTheme().scheme().muted);
         p.drawText(QRectF(i * slotW, y - 16, slotW, 14), Qt::AlignCenter, locale.toString(m_counts[i]));
         p.drawText(QRectF(i * slotW, topPad + chartH + 4, slotW, 16), Qt::AlignCenter, QLatin1String(labels[i]));
     }
@@ -479,14 +480,14 @@ void LabGamutPlotWidget::paintEvent(QPaintEvent *)
         }
     }
 
-    p.setPen(QColor(QStringLiteral("#464646")));
+    p.setPen(desktopTheme().scheme().border);
     p.setBrush(Qt::NoBrush);
     p.drawRect(area);
 
     QFont f = font();
     f.setPointSizeF(qMax(8.0, f.pointSizeF() - 1.0));
     p.setFont(f);
-    p.setPen(QColor(QStringLiteral("#9c9c9c")));
+    p.setPen(desktopTheme().scheme().muted);
     p.drawText(QRectF(0, area.top(), 32, 16), Qt::AlignRight | Qt::AlignVCenter, QString::number(int(bMax)));
     p.drawText(QRectF(0, area.center().y() - 8, 32, 16), Qt::AlignRight | Qt::AlignVCenter, QStringLiteral("b*"));
     p.drawText(QRectF(0, area.bottom() - 16, 32, 16), Qt::AlignRight | Qt::AlignVCenter, QString::number(int(bMin)));
@@ -563,13 +564,13 @@ void ChromaBreakdownWidget::paintEvent(QPaintEvent *)
         p.setPen(Qt::NoPen);
         p.setBrush(base);
         p.drawRoundedRect(QRectF(0, y + (rowH - 8) * 0.5, 8, 8), 2, 2);
-        p.setPen(QColor(QStringLiteral("#c8c8c8")));
+        p.setPen(desktopTheme().scheme().text);
         const QString name = i < m_names.size() ? m_names.at(i) : QString{};
         p.drawText(QRectF(12, y, nameW - 12, rowH), Qt::AlignVCenter | Qt::AlignLeft, name);
 
         const QRectF track(barX, y + (rowH - 10) * 0.5, barW, 10);
         p.setPen(Qt::NoPen);
-        p.setBrush(QColor(QStringLiteral("#1e1e1e")));
+        p.setBrush(desktopTheme().scheme().well);
         p.drawRoundedRect(track, 3, 3);
 
         if (i < 12)
@@ -594,7 +595,7 @@ void ChromaBreakdownWidget::paintEvent(QPaintEvent *)
                 p.fillRect(QRectF(track.left() + w0 + w1, track.top(), w2, track.height()), high);
                 p.restore();
             }
-            p.setPen(QColor(QStringLiteral("#9c9c9c")));
+            p.setPen(desktopTheme().scheme().muted);
             p.drawText(QRectF(barX + barW + 6, y, valW, rowH), Qt::AlignVCenter | Qt::AlignRight,
                        QStringLiteral("%1 / %2 / %3").arg(locale.toString(c0), locale.toString(c1), locale.toString(c2)));
         }
@@ -607,7 +608,7 @@ void ChromaBreakdownWidget::paintEvent(QPaintEvent *)
                 p.drawRoundedRect(QRectF(track.left(), track.top(), w, track.height()), 3, 3);
             }
             const double pct = m_total > 0 ? 100.0 * m_gray / m_total : 0.0;
-            p.setPen(QColor(QStringLiteral("#9c9c9c")));
+            p.setPen(desktopTheme().scheme().muted);
             p.drawText(QRectF(barX + barW + 6, y, valW, rowH), Qt::AlignVCenter | Qt::AlignRight,
                        QStringLiteral("%1 · %2%").arg(locale.toString(m_gray), locale.toString(pct, 'f', 1)));
         }

@@ -230,7 +230,7 @@ LibrarySettingsWidget::LibrarySettingsWidget(QWidget *parent)
     m_error = new QLabel(content);
     m_error->setTextFormat(Qt::PlainText);
     m_error->setWordWrap(true);
-    m_error->setStyleSheet(QStringLiteral("color: #f85149;"));
+    m_error->setProperty("tone", "danger");
     m_error->hide();
     layout->addWidget(m_error);
 

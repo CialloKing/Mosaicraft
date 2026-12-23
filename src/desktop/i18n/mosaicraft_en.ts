@@ -2028,10 +2028,6 @@
         <translation>Inspect recorded usage counts in the Materials tab</translation>
     </message>
     <message>
-        <source>&lt;span style="color:#129E68;"&gt;●&lt;/span&gt; 0 缺失 · 0 不可读 · 0 损坏 · 0 无效特征</source>
-        <translation>&lt;span style="color:#129E68;"&gt;●&lt;/span&gt; 0 missing · 0 unreadable · 0 corrupt · 0 invalid features</translation>
-    </message>
-    <message>
         <source>覆盖 %1 / 104 · 空白 %2 · 稀疏 %3</source>
         <translation>Covered %1 / 104 · Empty %2 · Sparse %3</translation>
     </message>
