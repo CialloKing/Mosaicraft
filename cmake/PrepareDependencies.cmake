@@ -177,8 +177,13 @@ export_variable(VCPKG_DEFAULT_HOST_TRIPLET "${host_triplet}")
 if(NOT "$ENV{GITHUB_ACTIONS}" STREQUAL "")
     export_variable(VCPKG_BINARY_SOURCES "clear;files,${cache},${access}")
 elseif("$ENV{VCPKG_BINARY_SOURCES}" STREQUAL "")
-    # Keep existing local packages readable alongside vcpkg's default read/write cache.
-    set(ENV{VCPKG_BINARY_SOURCES} "files,${cache},read")
+    if(CMAKE_HOST_WIN32 AND DESKTOP)
+        # A new build path does not change vcpkg's ABI. Prefer locally rebuilt
+        # Qt packages over shared copies that still refer to a mapped drive.
+        set(ENV{VCPKG_BINARY_SOURCES} "clear;files,${cache},read;default,readwrite")
+    else()
+        set(ENV{VCPKG_BINARY_SOURCES} "files,${cache},read")
+    endif()
 endif()
 export_variable(VCPKG_DOWNLOADS "${downloads}")
 export_variable(MOSAICRAFT_VCPKG_INSTALLED_DIR "${installed}")
