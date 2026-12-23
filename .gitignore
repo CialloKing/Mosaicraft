@@ -1,4 +1,5 @@
 # Build
+/.q/
 build/
 build_cuda_test/
 build_check/
