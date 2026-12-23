@@ -37,19 +37,21 @@ node tests/test_command_shell.js
 
 ## GitHub Actions
 
+GitHub Actions 的 macOS ARM64 运行器容量不足，排队会拖延整次 CI 和发布。项目暂时停用 macOS 自动构建。下列工作流的 `platform` 默认为 `default`，只运行 Windows 和 Linux。手动选择 `windows-x64`、`linux-x64` 或 `macos-arm64` 可单独运行一个平台，Mac 作业排队不影响其他平台。需要最新 Mac 版可[自行编译](environment.md#route-b-macos)。
+
 | 工作流 | 触发方式 | 检查与产物 |
 | --- | --- | --- |
-| `CI`（`ci.yml`） | PR、推送 `main` 按路径筛选作业；手动运行全部 | 通过 `.github/ci_paths.py` 按改动路径选择作业：纯文档改动只跑文档检查；按需运行三平台 CPU CLI/Web UI 构建、命令转义、Windows Qt 客户端与受影响的桌面冒烟分组及安装向导测试 |
-| `Portable GPU candidates`（`portable-gpu.yml`） | 改动原生源码、构建输入或相关测试的 PR；手动运行 | Windows/Linux Vulkan 与 macOS Metal 候选包，执行 CTest、冒烟、归档与解包验收 |
-| `Native packages`（`packages.yml`） | 推送 `v*` 标签、手动 | 按 `cmake/release-packages.json` 并行生成原生与 Qt 归档并校验摘要（Windows/Linux GPU 桌面包默认启用 CUDA + Vulkan 智能裁剪，macOS 桌面包默认启用 CPU 智能裁剪），上传 `release-native-*`、`release-qt-*` 与 `verified-release-set` |
-| `Audit CMake release packages`（`release-migration.yml`） | 手动 | 用 `phase=cpu|portable|cuda` 审计包；`cold` 跳过缓存；`published-tag` 对照已发布附件 |
-| `Verify published release`（`verify-release.yml`） | 手动 | 按 `tag` 复核已发布文件；传 `artifact_run` 则下载指定工作流产物重新验包 |
+| `CI`（`ci.yml`） | PR、推送 `main`、手动 | `.github/ci_paths.py` 按路径选择作业。纯文档改动只检查文档。各平台独立构建 CPU CLI/Web UI，Windows 另有 Qt、桌面冒烟及安装向导测试。手动选择 `default` 还会运行文档和命令转义检查 |
+| `Portable GPU candidates`（`portable-gpu.yml`） | 改动原生源码、构建输入或相关测试的 PR、手动 | Windows/Linux 构建 Vulkan 候选包，手动选 macOS 构建 Metal 候选包。各自执行 CTest、冒烟、归档与解包验收 |
+| `Native packages`（`packages.yml`） | 推送 `v*` 标签、手动 | 并行生成 `release-native-*`、`release-qt-*`。只有默认平台组合的完整构建会校验汇总清单并上传 `verified-release-set` |
+| `Audit CMake release packages`（`release-migration.yml`） | 手动 | `phase` 可选 `cpu`、`portable` 或 `cuda`（macOS 仅支持前两项）。`cold` 跳过缓存，`published-tag` 对照已发布附件 |
+| `Verify published release`（`verify-release.yml`） | 手动 | 按 `tag` 复核已发布文件，传 `artifact_run` 则下载指定构建产物重新验包。单平台复核只检查所选平台 |
 
-> `Native packages` 的 `desktop_release_tag` 输入用于为既有标签补发双后端 Qt 归档（会自动检测原标签的 `ReleaseDesktop.cmake` 是否支持 CUDA / Vulkan 智能裁剪并按需开启）；分发 Windows GPU 正式包前仍需在同标签完成实机验收（见 [4. 发布流程](releasing.md)）。
+打包、审计和复核共用 `cmake/release-packages.json` 的平台策略。原 `unix_only` 参数已由 `platform` 取代。`desktop_release_tag` 仅用于补发 Windows/Linux 双后端 Qt 归档，脚本按原标签支持的智能裁剪后端构建。Windows GPU 正式包仍需在同标签完成实机验收。Mac 补包步骤见[发布流程](releasing.md#optional-macos)。
 
 ## CI 运行环境与依赖缓存
 
-- **Runner 基线**：日常 CPU 作业使用 Windows（VS 2026）、Ubuntu 22.04 与 macOS ARM64。发布归档中，Linux 原生包用 Ubuntu 22.04（glibc 2.35），Qt 桌面包用 Ubuntu 24.04。本地复现 Linux Qt 无头冒烟时，在 [1. 开发环境搭建](environment.md#route-b-linux) 依赖基础上补装：
+- **Runner 基线**：日常 CPU 作业使用 Windows（VS 2026）和 Ubuntu 22.04。发布归档中，Linux 原生包用 Ubuntu 22.04（glibc 2.35），Qt 桌面包用 Ubuntu 24.04。本地复现 Linux Qt 无头冒烟时，在 [1. 开发环境搭建](environment.md#route-b-linux) 依赖基础上补装：
   ```sh
   sudo apt-get install -y --no-install-recommends xvfb xauth
   ```

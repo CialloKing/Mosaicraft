@@ -6,6 +6,8 @@
 
 打包底层复用 [2. 构建、打包和安装流程](packaging.md#cmake-release-entry) 的 CMake 入口，GitHub Actions 负责多平台构建、验包与上传产物，维护者负责实机验收与正式发布。
 
+GitHub Actions 的 macOS ARM64 运行器容量不足，排队时间较长。暂时停用 macOS 自动 CI 和自动打包，常规发布只等待 Windows 和 Linux。Mac 版可[按需补发](#optional-macos)，不保证每次 Release 都提供。需要最新版本的用户可[自行编译](environment.md#route-b-macos)。
+
 ## 第 1 步：更新版本并推送标签
 
 1. 更新 `contracts.json` 中的 `softwareVersion`，并在 [版本记录](../../archive/history/releases.md) 中新增 `## vX.Y.Z` 标题与变更摘要（涉及接口或格式变更时同步契约、用户指南与 API 参考）。
@@ -31,13 +33,13 @@ git push origin "refs/tags/$tag"
 
 ### 发布附件
 
-`cmake/release-packages.json` 定义了正式发布所需的 **6 个归档 + 1 个 Windows 离线安装器**：
+`cmake/release-packages.json` 将 Windows 和 Linux 标为 `required`，常规发布需要 **4 个归档和 1 个 Windows 离线安装器**。macOS 标为 `optional`，提供时需同时包含原生和 Qt 两个归档。
 
 | 平台 | CLI / Web UI 归档 | Qt 桌面归档与安装器 | 云端产物状态 |
 | --- | --- | --- | --- |
 | Windows x64 | `_windows-x64_cuda-vulkan-smart-crop.zip` | `_windows-x64_qt_cuda-vulkan.zip`、`_windows-x64_qt_cuda-vulkan_setup.exe` | 带 `_candidate`，**需在第 3 步用实机正式包替换** |
 | Linux x64 | `_linux-x64_cuda-vulkan-smart-crop.tar.gz` | `_linux-x64_qt_cuda-vulkan.tar.gz` | 直接采用；云端无 GPU，记录 `GpuValidation: not-run` |
-| macOS ARM64 | `_macos-arm64_cpu-only-smart-crop.tar.gz` | `_macos-arm64_qt.tar.gz`（含 CPU 智能裁剪） | 直接采用；原生 GPU 状态为 `not-applicable` |
+| macOS ARM64（可选） | `_macos-arm64_cpu-only-smart-crop.tar.gz` | `_macos-arm64_qt.tar.gz`（含 CPU 智能裁剪） | 在同一标签上单独构建，原生 GPU 状态为 `not-applicable` |
 
 > **GPU 验证状态口径**（同步写入 Release 说明）：Linux 原生包使用 `CUDA_VALIDATION=BuildOnly` + `ALLOW_UNVALIDATED_LINUX_CUDA=ON`，桌面包使用 `GPU_VALIDATION=BuildOnly`，均完成构建、解包与 CPU 路径验证并在 `BUILD_INFO.txt` 记为 `GpuValidation: not-run`；Windows 实机正式包记为 `passed` 及实际设备/驱动/运行时字段（详见 [CUDA 配置与验收](cuda.md)）；macOS 记为 `not-applicable`。
 
@@ -62,14 +64,15 @@ cmake -DRUNTIME=cuda-vulkan -DGPU_VALIDATION=Required `
 
 ### 4.1 汇总目录并生成 `SHA256SUMS.txt`
 
-将全部 6 个正式归档、Windows 安装器及各自 `.sha256` 放入同一目录（如 `build/final-release`，确认不含 `_candidate`），核对版本、提交与设备验收字段后运行集合校验并生成 `SHA256SUMS.txt`：
+将 Windows 和 Linux 的 4 个正式归档、Windows 安装器及各自 `.sha256` 放入同一目录（如 `build/final-release`，确认不含 `_candidate`）。若本次提供 Mac 版，同时放入两个 macOS 归档及其 `.sha256`。核对版本、提交与设备验收字段后运行集合校验并生成 `SHA256SUMS.txt`。
 
 ```powershell
 cmake "-DTAG=$tag" -DREQUIRE_DESKTOP_INSTALLER=ON "-DARCHIVE_DIR=build/final-release" `
   -P cmake/VerifyReleaseSet.cmake
 ```
 
-- 安装器推出前的历史标签可省略 `-DREQUIRE_DESKTOP_INSTALLER=ON`；核对云端候选集合加 `-DHOSTED=ON`。
+- 校验器根据实际附件识别 macOS 归档，只有一个时会报错。摘要清单只包含本次发布的文件。
+- 安装器推出前的历史标签可省略 `-DREQUIRE_DESKTOP_INSTALLER=ON`。核对云端候选集合加 `-DHOSTED=ON`。
 - 发布后仅复查附件名称时，执行 `gh release view "$tag" --json assets > build/release-assets.json`，再以 `-DASSETS_FILE=build/release-assets.json` 替代 `ARCHIVE_DIR`。
 
 <a id="native-package-verifier"></a>
@@ -105,7 +108,19 @@ cmake "-DARCHIVE=$desktopArchive" "-DEXPECTED_SHA256=$desktopSha256" "-DEXPECTED
 
 在 GitHub 为已推送的 `$tag` 创建 Release 草稿：填写变更摘要、平台与 GPU 实测状态，上传全部正式附件与 `SHA256SUMS.txt`，确认 Qt 归档与 Windows 安装器内的许可证及 Qt 源码获取说明完整后发布。
 
-## 第 6 步：发布后复核与桌面包补发
+本次没有 Mac 版时，在 Release 说明中加入以下提示。
 
-- **在线复核**：手动运行 `Verify published release` 并填写 `tag`，核对公网下载的归档、安装器与摘要；发布前可传 `artifact_run`（`Native packages` 运行 ID）提前复核云端候选集合。[工作流说明](automation.md#ci-workflows)
-- **补发双后端桌面归档**：手动运行 `Native packages` 并填写 `desktop_release_tag`（源码与依赖锁取自原标签），Windows 正式包仍在同标签实机验收；核对提交哈希后追加附件并更新 `SHA256SUMS.txt` 与发布说明，保持原标签指向及 [版本记录](../../archive/history/releases.md) 不变。
+> 本次 Release 未提供 Mac 版。由于 GitHub Actions 的 macOS ARM64 运行器容量不足，构建排队时间较长，我们暂时停用 macOS 自动 CI 和自动打包，无法保证每次发布都提供 Mac 版。需要最新版本的用户可[从源码编译](https://github.com/CialloKing/Mosaicraft/blob/main/docs/development/building/environment.md#route-b-macos)。
+
+## 第 6 步：发布后复核与补发
+
+- **在线复核**时手动运行 `Verify published release` 并填写 `tag`。默认核对完整附件名称，下载并验收 Windows 和 Linux 的包。即使附带 Mac 版，默认也不调度 Mac 运行器。发布前可传 `artifact_run`（`Native packages` 运行 ID）复核云端产物。[工作流说明](automation.md#ci-workflows)
+- **补发双后端桌面归档**时手动运行 `Native packages` 并填写 `desktop_release_tag`。源码与依赖锁取自原标签，Windows 正式包仍在同标签实机验收。核对提交哈希后追加附件并更新 `SHA256SUMS.txt` 与发布说明，保持原标签指向及[版本记录](../../archive/history/releases.md)不变。
+
+<a id="optional-macos"></a>
+
+### 按需构建或补发 macOS ARM64
+
+1. 对已采用新工作流的标签，运行 `gh workflow run packages.yml --ref "$tag" -f platform=macos-arm64`。留空 `desktop_release_tag`。也可以在 Apple Silicon 上检出同一标签，按[原生包](packaging.md#macos-native-package)和 [Qt 桌面包](packaging.md#macos-desktop-package)说明本地打包。
+2. 云端构建完成后取 `release-native-macos-arm64` 和 `release-qt-macos-arm64`。单平台构建不生成 `verified-release-set`。核对两个包的提交与原标签一致，按第 4 步验包并合并至原正式附件目录，重新生成覆盖全部附件的 `SHA256SUMS.txt`。
+3. 如果已经发布，保留原标签及 Windows/Linux 附件，追加两个 Mac 归档，替换校验清单并更新 Release 说明。运行 `gh workflow run verify-release.yml -f tag="$tag" -f platform=macos-arm64` 单独复核 Mac 版。

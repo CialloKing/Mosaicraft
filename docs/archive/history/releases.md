@@ -1,6 +1,6 @@
 # 版本状态
 
-自 v1.15.19 起采用[六个归档的发布矩阵](../../development/building/releasing.md#发布附件)。下列版本保留各自发布时的附件范围。
+当前[发布流程](../../development/building/releasing.md#release-assets)默认提供 Windows 和 Linux 包。GitHub Actions 的 macOS ARM64 运行器容量不足，Mac 版按需提供，需要最新版本可[自行编译](../../development/building/environment.md#route-b-macos)。历史版本保留各自发布时的附件范围。
 
 本页区分当前源码与公开安装包，详细历史记录见[历史档案](../README.md)。软件与数据版本的唯一来源是根目录 contracts.json；安装后的实际能力以该包 BUILD_INFO.txt、contracts.json 和 --help-all 为准。
 
