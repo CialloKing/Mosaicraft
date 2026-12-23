@@ -1,4 +1,5 @@
 #include "WindowsAvifSettings.h"
+#include "DesktopTheme.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -60,7 +61,7 @@ WindowsAvifSettings::WindowsAvifSettings(QWidget *parent)
     // The system change is immediate. Pressing Enter to save preferences must never trigger it.
     action->setObjectName("avifHandlerButton");
     action->setAutoDefault(false);
-    action->setIcon(QIcon(":/icons/shield.png"));
+    desktopTheme().bindIcon(action, QStringLiteral(":/icons/shield.png"));
     action->setIconSize(QSize(15, 15));
     connect(action, &QPushButton::clicked, this, &WindowsAvifSettings::apply);
     row->addWidget(action);

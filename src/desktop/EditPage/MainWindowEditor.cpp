@@ -3,6 +3,7 @@
 #include "DimensionEdit.h"
 #include "LibraryLocation.h"
 #include "MainWindow.h"
+#include "DesktopTheme.h"
 #include "core/ApiJson.h"
 #include "PreviewImage.h"
 #include "core/DesktopPreviewMemory.h"
@@ -48,7 +49,8 @@ enum CandidateRole { ImageId = Qt::UserRole, AssetVersion, CurrentImage, AssetPa
 QIcon aspectLockIcon(bool locked)
 {
     QIcon icon;
-    const QColor color = locked ? QColor(QStringLiteral("#f4f4f4")) : QColor(QStringLiteral("#b0b0b0"));
+    const auto &scheme = desktopTheme().scheme();
+    const QColor color = locked ? scheme.heading : scheme.muted;
     for (const int scale : {1, 2})
     {
         constexpr int size = 15;
@@ -69,7 +71,7 @@ QIcon aspectLockIcon(bool locked)
         painter.restore();
         if (!locked)
         {
-            painter.setPen(QPen(QColor(QStringLiteral("#b0b0b0")), 2.0, Qt::SolidLine, Qt::RoundCap));
+            painter.setPen(QPen(color, 2.0, Qt::SolidLine, Qt::RoundCap));
             painter.drawLine(QPointF(4.5, 4.5), QPointF(19.5, 19.5));
         }
         icon.addPixmap(pixmap);
@@ -110,9 +112,10 @@ QIcon panelChevronIcon(bool collapse)
             icon.addPixmap(pixmap, mode);
         }
     };
-    render(QColor(QStringLiteral("#d0d0d0")), QIcon::Normal);
-    render(QColor(QStringLiteral("#ffffff")), QIcon::Active);
-    render(QColor(QStringLiteral("#8c8c8c")), QIcon::Disabled);
+    const auto &scheme = desktopTheme().scheme();
+    render(scheme.muted, QIcon::Normal);
+    render(scheme.heading, QIcon::Active);
+    render(scheme.disabled, QIcon::Disabled);
     return icon;
 }
 
@@ -288,6 +291,12 @@ void connectRatio(DimensionEdit *width, DimensionEdit *height, QAbstractButton *
 
 void MainWindow::setupEditor()
 {
+    auto &theme = desktopTheme();
+    theme.bindIcon(ui->targetModeButton, QStringLiteral(":/icons/view-modes/target.png"));
+    theme.bindIcon(ui->resultModeButton, QStringLiteral(":/icons/view-modes/result.png"));
+    theme.bindIcon(ui->compareModeButton, QStringLiteral(":/icons/view-modes/compare.png"));
+    theme.bindIcon(ui->libraryManagementButton, QStringLiteral(":/icons/library.png"));
+    theme.bindIcon(ui->normalizeImagesButton, QStringLiteral(":/icons/normalize.png"));
     ui->editorSplitter->setStretchFactor(0, 1);
     ui->editorSplitter->setSizes({1080, 360});
     ui->editorImageView->setScene(canvasScene);
@@ -315,11 +324,12 @@ void MainWindow::setupEditor()
     connectRatio(ui->tileWidth, ui->tileHeight, ui->tileLock);
     for (auto *lock : {ui->targetLock, ui->matchLock, ui->tileLock})
     {
-        lock->setIcon(aspectLockIcon(lock->isChecked()));
-        connect(lock, &QToolButton::toggled, this, [lock](bool checked)
+        const auto updateIcon = [lock]
         {
-            lock->setIcon(aspectLockIcon(checked));
-        });
+            lock->setIcon(aspectLockIcon(lock->isChecked()));
+        };
+        theme.bind(lock, updateIcon);
+        connect(lock, &QToolButton::toggled, lock, updateIcon);
     }
     connect(ui->documentLibraryCombo, &QComboBox::activated, this, [this](int index)
     {
@@ -365,7 +375,10 @@ void MainWindow::setupEditor()
         ui->toggleInspectorButton->setToolTip(label);
         ui->toggleInspectorButton->setAccessibleName(label);
     };
-    updateInspectorToggle(true);
+    theme.bind(this, [this, updateInspectorToggle]
+    {
+        updateInspectorToggle(!ui->inspectorTabs->isHidden());
+    });
     connect(ui->toggleInspectorButton, &QToolButton::clicked, this, [this, updateInspectorToggle]
     {
         // 只隐藏分栏，让 QSplitter 保留用户拖出的宽度，画布沿用原有的缩放和定位逻辑。

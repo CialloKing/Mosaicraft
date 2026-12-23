@@ -1,4 +1,5 @@
 #include "Dialogs.h"
+#include "DesktopTheme.h"
 #include "DesktopTasks.h"
 #include "core/DesktopPreviewMemory.h"
 #include "core/TaskResources.h"
@@ -103,6 +104,7 @@ bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const
     QDialog dialog(parent);
     Ui::SettingsDialog form;
     form.setupUi(&dialog);
+    desktopTheme().bindStyle(&dialog, QStringLiteral(":/styles/SettingsDialog.qss"));
 #ifdef Q_OS_WIN
     form.generalLayout->insertWidget(2, new WindowsAvifSettings(form.generalPage));
 #endif

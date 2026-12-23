@@ -27,6 +27,8 @@ set(mosaicraft_version "${Mosaicraft_VERSION}")
 # Share the desktop implementation while keeping the smoke harness out of the shipped executable.
 qt_add_library(MosaicraftDesktopLogic OBJECT
     DesktopApplication.cpp
+    DesktopTheme.cpp
+    DesktopTheme.h
     DesktopTasks.cpp
     CanvasImageItem.cpp
     CanvasImageItem.h
@@ -89,6 +91,12 @@ endif()
 qt_add_executable(MosaicraftDesktop WIN32 MACOSX_BUNDLE main.cpp)
 target_link_libraries(MosaicraftDesktop PRIVATE MosaicraftDesktopLogic)
 
+qt_add_resources(MosaicraftDesktopLogic mosaicraft_styles
+    PREFIX "/styles"
+    BASE ui
+    FILES ui/MainWindow.qss ui/SettingsDialog.qss ui/LibraryWindow.qss
+)
+
 set(mosaicraft_icon_dir "${CMAKE_CURRENT_SOURCE_DIR}/resources")
 # The toolbar PNGs are 4x exports of the SVG sources and load with Qt's built-in PNG support.
 qt_add_resources(MosaicraftDesktopLogic mosaicraft_icons
@@ -101,6 +109,9 @@ qt_add_resources(MosaicraftDesktopLogic mosaicraft_icons
         "${mosaicraft_icon_dir}/settings.png"
         "${mosaicraft_icon_dir}/shield.png"
         "${mosaicraft_icon_dir}/checkmark.png"
+        "${mosaicraft_icon_dir}/light/chevron-down.png"
+        "${mosaicraft_icon_dir}/light/chevron-up.png"
+        "${mosaicraft_icon_dir}/light/tab-close.png"
         "${mosaicraft_icon_dir}/chevron-down.png"
         "${mosaicraft_icon_dir}/chevron-up.png"
         "${mosaicraft_icon_dir}/tab-close.png"

@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "DesktopTheme.h"
 #include "LibraryCardWidget.h"
 #include "LibraryColorWidgets.h"
 #include "LibraryDialog.h"
@@ -174,6 +175,7 @@ void MainWindow::setupLibraryWindow()
     libraryWindow = new LibraryWindowDialog(this);
     libraryUi = std::make_unique<Ui::LibraryWindow>();
     libraryUi->setupUi(libraryWindow);
+    desktopTheme().bindStyle(libraryWindow, QStringLiteral(":/styles/LibraryWindow.qss"));
 
     // Custom dark Windows title bar: title only (no icon) + close button only.
     libraryUi->libraryTitleLabel->setAttribute(Qt::WA_TransparentForMouseEvents);

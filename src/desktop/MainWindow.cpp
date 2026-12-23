@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "DesktopTheme.h"
 #include "core/ApiJson.h"
 #include "core/DesktopPreviewMemory.h"
 #include "core/ApiRequestParser.h"
@@ -114,7 +115,9 @@ MainWindow::MainWindow(QSettings &settings, QWidget *parent)
       tasks(*this, QFileInfo(settings.fileName()).dir().filePath("desktop-task-history.sqlite3"))
 {
     applyProgramMemoryLimit(settings);
+    desktopTheme().restore(settings);
     ui->setupUi(this);
+    desktopTheme().bindStyle(this, QStringLiteral(":/styles/MainWindow.qss"));
     ui->brandMark->setPixmap(windowIcon().pixmap(ui->brandMark->size(), ui->brandMark->devicePixelRatioF()));
     setAcceptDrops(true);
     recentFiles = settings.value("general/recentFiles").toStringList();

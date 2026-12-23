@@ -314,9 +314,6 @@ void MainWindow::setupTaskDialog()
     taskDialog->setAttribute(Qt::WA_StyledBackground);
     taskDialog->setFocusPolicy(Qt::StrongFocus);
     taskDialog->setAccessibleName(tr("任务进度"));
-    taskDialog->setStyleSheet(
-        "QWidget#taskDialog { background: rgba(0, 0, 0, 116); }"
-        "QFrame#taskDialogPanel { background: #303030; border: 1px solid #686868; border-radius: 5px; }");
     auto layout = new QGridLayout(taskDialog);
     auto panel = new QFrame(taskDialog);
     panel->setObjectName("taskDialogPanel");

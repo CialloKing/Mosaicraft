@@ -5,55 +5,6 @@
   <property name="geometry"><rect><x>0</x><y>0</y><width>800</width><height>520</height></rect></property>
   <property name="minimumSize"><size><width>720</width><height>440</height></size></property>
   <property name="windowTitle"><string>Mosaicraft 设置</string></property>
-  <property name="styleSheet"><string notr="true"><![CDATA[
-QDialog, QStackedWidget#settingsPages, QScrollArea, QWidget#generalPage, QWidget#performancePage, QWidget#languagePage, QWidget#developerPage { background: #535353; border: none; }
-QWidget { color: #ececec; font-size: 13px; }
-QLabel[muted="true"] { color: #c0c0c0; font-size: 12px; }
-QLabel[sectionTitle="true"] { color: #f4f4f4; font-size: 14px; font-weight: bold; border-bottom: 1px solid #686868; padding-bottom: 6px; }
-QLabel#avifHeading { color: #ececec; font-size: 13px; font-weight: bold; }
-QLabel[metricValue="true"] { color: #ffffff; font-weight: bold; }
-QLabel#totalMemoryLabel, QLabel#availableMemoryLabel, QLabel#residentMemoryLabel, QLabel#programMemoryLabel { color: #d4d4d4; }
-QListWidget#settingsNavigation { background: #424242; border: none; border-right: 1px solid #363636; outline: 0; font-size: 13px; padding-top: 6px; }
-QListWidget#settingsNavigation::item { padding: 8px 14px; margin: 0; border-radius: 0; border-left: 2px solid transparent; color: #d2d2d2; }
-QListWidget#settingsNavigation::item:hover { background: #4d4d4d; }
-QListWidget#settingsNavigation::item:selected { background: #5c5c5c; color: #ffffff; border-left: 2px solid #2680eb; font-weight: bold; }
-QFrame#settingsFooter { background: #474747; border: none; border-top: 1px solid #383838; }
-QLineEdit, QComboBox, QSpinBox { background: #454545; border: 1px solid #686868; border-radius: 2px; padding: 3px 7px; min-height: 18px; selection-background-color: #1473e6; selection-color: #ffffff; }
-QSpinBox QLineEdit { background: transparent; border: none; padding: 0; min-height: 0; }
-QComboBox, QSpinBox { padding-right: 20px; }
-QComboBox::drop-down, QSpinBox::up-button, QSpinBox::down-button { subcontrol-origin: padding; width: 18px; border: none; background: transparent; }
-QSpinBox::up-button { subcontrol-position: top right; margin-top: 1px; }
-QSpinBox::down-button { subcontrol-position: bottom right; margin-bottom: 1px; }
-QComboBox::down-arrow, QSpinBox::down-arrow { image: url(:/icons/chevron-down.png); width: 9px; height: 9px; }
-QSpinBox::up-arrow { image: url(:/icons/chevron-up.png); width: 9px; height: 9px; }
-QComboBox QAbstractItemView { background: #424242; border: 1px solid #666666; selection-background-color: #1473e6; selection-color: #ffffff; outline: 0; }
-QCheckBox { spacing: 6px; }
-QCheckBox::indicator { width: 14px; height: 14px; border-radius: 2px; border: 1px solid #7e7e7e; background: #454545; }
-QCheckBox::indicator:checked { image: url(:/icons/checkmark.png); background: #5c5c5c; border-color: #9a9a9a; }
-QCheckBox::indicator:checked:disabled { background: #4b4b4b; border-color: #666666; }
-QCheckBox::indicator:focus, QCheckBox::indicator:hover:enabled { border-color: #2680eb; }
-QGroupBox, QFrame#avifHandlerCard { background: #4b4b4b; border: 1px solid #666666; border-radius: 3px; }
-QLabel#avifHandlerStatus, QLabel#avifHandlerFeedback { min-height: 1.2em; }
-QGroupBox { margin-top: 11px; padding: 12px 12px 10px; }
-QGroupBox::title { background: #535353; subcontrol-origin: margin; left: 10px; padding: 0 5px; color: #ececec; font-size: 13px; font-weight: bold; }
-QSlider::groove:horizontal { height: 4px; border-radius: 2px; background: #3a3a3a; }
-QSlider::sub-page:horizontal { border-radius: 2px; background: #2680eb; }
-QSlider::handle:horizontal { width: 12px; height: 12px; margin: -4px 0; border-radius: 6px; border: 1px solid #7a7a7a; background: #e2e2e2; }
-QSlider::handle:horizontal:focus, QSlider::handle:horizontal:hover { border-color: #2680eb; background: #ffffff; }
-QPushButton { background: #535353; border: 1px solid #737373; border-radius: 2px; padding: 4px 14px; min-height: 20px; font-size: 13px; }
-QPushButton:hover { background: #606060; border-color: #888888; }
-QPushButton:pressed { background: #454545; }
-QDialogButtonBox QPushButton { min-width: 76px; }
-QDialogButtonBox QPushButton:default { background: #1473e6; border-color: #1473e6; color: #ffffff; font-weight: bold; }
-QDialogButtonBox QPushButton:default:hover { background: #2680eb; border-color: #2680eb; }
-QPushButton:focus, QLineEdit:focus, QComboBox:focus, QSpinBox:focus { border-color: #2680eb; }
-QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QPushButton:disabled { color: #9a9a9a; background: #4b4b4b; border-color: #5e5e5e; }
-QScrollBar:vertical { width: 8px; background: transparent; margin: 0; }
-QScrollBar::handle:vertical { min-height: 28px; background: #6e6e6e; border-radius: 4px; margin: 2px; }
-QScrollBar::handle:vertical:hover { background: #858585; }
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
-QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
-  ]]></string></property>
   <layout class="QVBoxLayout" name="settingsLayout">
    <property name="spacing"><number>0</number></property>
    <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>

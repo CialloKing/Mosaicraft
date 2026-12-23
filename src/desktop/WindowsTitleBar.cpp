@@ -2,21 +2,16 @@
 #include "WindowsTitleBar.h"
 #include "ui_MainWindow.h"
 
-#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QLabel>
 #include <QMenuBar>
-#include <QStyleHints>
 #include <QToolButton>
 #include <QWindow>
 #include <windowsx.h>
 
 void MainWindow::setupWindowsTitleBar()
 {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
-    QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Dark);
-#endif
     // Keep the native sizing frame. The menu and its controls occupy a single client row.
     setWindowFlags(Qt::Window | Qt::CustomizeWindowHint);
     const auto hwnd = reinterpret_cast<HWND>(winId());
