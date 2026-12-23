@@ -5,11 +5,13 @@
 #include "core/TaskResources.h"
 #include "ui_SettingsDialog.h"
 
+#include <QButtonGroup>
 #include <QCoreApplication>
 #include <QFileDialog>
 #include <QLocale>
 #include <QSettings>
 #include <QTimer>
+#include <QToolButton>
 
 #ifdef Q_OS_WIN
 #include "WindowsAvifSettings.h"
@@ -27,6 +29,51 @@ void connectButtons(QDialog &dialog, QDialogButtonBox *buttons)
     buttons->button(QDialogButtonBox::Cancel)->setText(QCoreApplication::translate("DesktopDialogs", "取消"));
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+}
+
+void setupAppearance(Ui::SettingsDialog &form)
+{
+    auto &theme = desktopTheme();
+    auto *schemes = new QButtonGroup(form.appearanceGroup);
+    schemes->setObjectName(QStringLiteral("colorScheme"));
+    for (const auto &scheme : DesktopTheme::schemes)
+    {
+        auto *swatch = new QToolButton(form.appearanceGroup);
+        const auto name = QCoreApplication::translate("SettingsDialog", scheme.label);
+        swatch->setAccessibleName(name);
+        swatch->setToolTip(name);
+        swatch->setCheckable(true);
+        swatch->setFocusPolicy(Qt::StrongFocus);
+        QPixmap sample(32, 32);
+        sample.fill(scheme.window);
+        swatch->setIcon(QIcon(sample));
+        swatch->setIconSize(sample.size());
+        schemes->addButton(swatch, schemes->buttons().size());
+        swatch->setChecked(&scheme == &theme.scheme());
+        form.schemeSwatches->addWidget(swatch);
+    }
+    form.colorSchemeLabel->setBuddy(schemes->checkedButton());
+
+    auto *accent = form.accentColor;
+    for (const auto &color : DesktopTheme::accents)
+    {
+        QPixmap sample(12, 12);
+        sample.fill(color.fill);
+        accent->addItem(QIcon(sample), QCoreApplication::translate("SettingsDialog", color.label), color.key);
+    }
+    accent->setCurrentIndex(accent->findData(theme.accent().key));
+    const auto preview = [schemes, accent]
+    {
+        desktopTheme().apply(schemes->checkedId(), accent->currentIndex());
+    };
+    QObject::connect(schemes, &QButtonGroup::idToggled, accent, [preview](int, bool checked)
+    {
+        if (checked)
+        {
+            preview();
+        }
+    });
+    QObject::connect(accent, &QComboBox::currentIndexChanged, accent, preview);
 }
 
 void chooseData(QComboBox *control, const QStringList &values, const QString &value)
@@ -105,8 +152,9 @@ bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const
     Ui::SettingsDialog form;
     form.setupUi(&dialog);
     desktopTheme().bindStyle(&dialog, QStringLiteral(":/styles/SettingsDialog.qss"));
+    setupAppearance(form);
 #ifdef Q_OS_WIN
-    form.generalLayout->insertWidget(2, new WindowsAvifSettings(form.generalPage));
+    form.generalLayout->insertWidget(form.generalLayout->indexOf(form.fileExportGroup) + 1, new WindowsAvifSettings(form.generalPage));
 #endif
     form.defaultOutputFolder->setText(settings.value("general/outputFolder").toString());
     form.recentLimit->setValue(settings.value("general/recentLimit", 10).toInt());
@@ -223,8 +271,11 @@ bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const
     updatePerformancePage(static_cast<int>(page));
     if (dialog.exec() != QDialog::Accepted)
     {
+        // 预览只改变界面，取消、Esc 和关闭窗口都恢复原来的配色。
+        desktopTheme().restore(settings);
         return false;
     }
+    desktopTheme().save(settings);
 
     // The checkbox uses the same saved CPU backend as previous versions.
     backend = form.useGpu->isChecked() ? form.defaultBackend->currentData().toString() : QStringLiteral("cpu");

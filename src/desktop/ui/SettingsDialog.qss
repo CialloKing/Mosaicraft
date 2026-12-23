@@ -2,6 +2,9 @@ QDialog, QStackedWidget#settingsPages, QScrollArea, QWidget#generalPage, QWidget
 QWidget { color: @text; font-size: 13px; }
 QLabel[muted="true"] { color: @muted; font-size: 12px; }
 QLabel[sectionTitle="true"] { color: @heading; font-size: 14px; font-weight: bold; border-bottom: 1px solid @border; padding-bottom: 6px; }
+QGroupBox#appearanceGroup QToolButton { min-width: 32px; max-width: 32px; min-height: 32px; max-height: 32px; background: transparent; border: 2px solid transparent; padding: 1px; border-radius: 2px; }
+QGroupBox#appearanceGroup QToolButton:hover, QGroupBox#appearanceGroup QToolButton:focus { border-color: @muted; }
+QGroupBox#appearanceGroup QToolButton:checked { border-color: @outline; }
 QLabel#avifHeading { color: @text; font-size: 13px; font-weight: bold; }
 QLabel[metricValue="true"] { color: @heading; font-weight: bold; }
 QLabel#totalMemoryLabel, QLabel#availableMemoryLabel, QLabel#residentMemoryLabel, QLabel#programMemoryLabel { color: @muted; }
@@ -25,6 +28,8 @@ QCheckBox::indicator:checked { image: url(:/icons/checkmark.png); background: @a
 QCheckBox::indicator:checked:disabled { background: @disabled; border-color: @disabled; }
 QCheckBox::indicator:focus, QCheckBox::indicator:hover:enabled { border-color: @outline; }
 QGroupBox, QFrame#avifHandlerCard { background: @panel; border: 1px solid @border; border-radius: 3px; }
+QLabel[tone="success"] { color: @success; }
+QLabel[tone="danger"] { color: @danger; }
 QLabel#avifHandlerStatus, QLabel#avifHandlerFeedback { min-height: 1.2em; }
 QGroupBox { margin-top: 11px; padding: 12px 12px 10px; }
 QGroupBox::title { background: @window; subcontrol-origin: margin; left: 10px; padding: 0 5px; color: @text; font-size: 13px; font-weight: bold; }

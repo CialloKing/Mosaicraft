@@ -2137,6 +2137,50 @@
 <context>
     <name>SettingsDialog</name>
     <message>
+        <source>外观</source>
+        <translation>Appearance</translation>
+    </message>
+    <message>
+        <source>颜色方案</source>
+        <translation>Color Theme</translation>
+    </message>
+    <message>
+        <source>高亮颜色</source>
+        <translation>Highlight Color</translation>
+    </message>
+    <message>
+        <source>深灰色</source>
+        <translation>Dark Gray</translation>
+    </message>
+    <message>
+        <source>中深灰色</source>
+        <translation>Medium Dark Gray</translation>
+    </message>
+    <message>
+        <source>中浅灰色</source>
+        <translation>Medium Light Gray</translation>
+    </message>
+    <message>
+        <source>浅灰色</source>
+        <translation>Light Gray</translation>
+    </message>
+    <message>
+        <source>默认值</source>
+        <translation>Default</translation>
+    </message>
+    <message>
+        <source>青绿色</source>
+        <translation>Teal</translation>
+    </message>
+    <message>
+        <source>紫色</source>
+        <translation>Violet</translation>
+    </message>
+    <message>
+        <source>橙色</source>
+        <translation>Orange</translation>
+    </message>
+    <message>
         <source>Mosaicraft 设置</source>
         <translation>Mosaicraft Settings</translation>
     </message>

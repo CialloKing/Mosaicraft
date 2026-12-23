@@ -6,6 +6,7 @@
 #include <QImage>
 #include <QPalette>
 #include <QSettings>
+#include <QStyle>
 #include <QStyleHints>
 
 #include <iterator>
@@ -87,8 +88,21 @@ void DesktopTheme::save(QSettings &settings) const
 void DesktopTheme::apply(int schemeId, int accentId)
 {
     // 未配置或来自其他版本的未知选项分别回退，不影响另一个选项。
-    schemeIndex = schemeId >= 0 && schemeId < int(std::size(schemes)) ? schemeId : 1;
-    accentIndex = accentId >= 0 && accentId < int(std::size(accents)) ? accentId : 0;
+    if (schemeId < 0 || schemeId >= int(std::size(schemes)))
+    {
+        schemeId = 1;
+    }
+    if (accentId < 0 || accentId >= int(std::size(accents)))
+    {
+        accentId = 0;
+    }
+    if (initialized && schemeId == schemeIndex && accentId == accentIndex)
+    {
+        return;
+    }
+    initialized = true;
+    schemeIndex = schemeId;
+    accentIndex = accentId;
     const auto &s = scheme();
     const auto &a = accent();
 #if defined(Q_OS_WIN) && QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
@@ -125,6 +139,19 @@ void DesktopTheme::bind(QObject *context, const std::function<void()> &refresh)
 {
     refresh();
     connect(this, &DesktopTheme::changed, context, refresh);
+}
+
+void DesktopTheme::setTone(QWidget *widget, const QString &tone)
+{
+    if (widget->property("tone").toString() == tone)
+    {
+        return;
+    }
+    // Qt 不会在动态属性改变时重新计算样式选择器。
+    widget->setProperty("tone", tone);
+    widget->style()->unpolish(widget);
+    widget->style()->polish(widget);
+    widget->update();
 }
 
 void DesktopTheme::bindStyle(QWidget *widget, const QString &resource)

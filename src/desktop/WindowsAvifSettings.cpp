@@ -115,7 +115,7 @@ void WindowsAvifSettings::showState(State state)
     feedback->hide();
     action->setVisible(state == State::Enabled || state == State::Disabled);
     action->setEnabled(true);
-    status->setStyleSheet(state == State::Disabled ? QStringLiteral("color: #8ef0b2;") : QString());
+    DesktopTheme::setTone(status, state == State::Disabled ? QStringLiteral("success") : QString());
     switch (state)
     {
     case State::Enabled:
@@ -144,7 +144,7 @@ void WindowsAvifSettings::apply()
     const bool disable = requested == State::Enabled;
     action->setEnabled(false);
     feedback->hide();
-    status->setStyleSheet(QString());
+    DesktopTheme::setTone(status, QString());
     status->setText(disable ? tr("正在禁用…") : tr("正在启用…"));
     const auto file = QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/MosaicraftAvifHandler.exe").toStdWString();
     SHELLEXECUTEINFOW request
@@ -199,14 +199,14 @@ void WindowsAvifSettings::finish(bool disable, unsigned long error)
     }
     if (error == ERROR_CANCELLED)
     {
-        feedback->setStyleSheet(QString());
+        DesktopTheme::setTone(feedback, QString());
         feedback->setText(disable ? tr("已取消禁用。") : tr("已取消启用。"));
     }
     else
     {
         const auto reason = error == ERROR_SUCCESS ? tr("注册状态与预期不符。")
             : tr("错误 %1，%2").arg(error).arg(qt_error_string(error));
-        feedback->setStyleSheet(QStringLiteral("color: #ffac99;"));
+        DesktopTheme::setTone(feedback, QStringLiteral("danger"));
         feedback->setText((disable ? tr("禁用失败。%1") : tr("启用失败。%1")).arg(reason));
     }
     feedback->show();

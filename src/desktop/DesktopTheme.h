@@ -48,6 +48,7 @@ public:
     void save(QSettings &settings) const;
     void apply(int scheme, int accent);
     void bind(QObject *context, const std::function<void()> &refresh);
+    static void setTone(QWidget *widget, const QString &tone);
     void bindStyle(QWidget *widget, const QString &resource);
     void bindIcon(QAbstractButton *button, const QString &resource);
 
@@ -55,6 +56,7 @@ Q_SIGNALS:
     void changed();
 
 private:
+    bool initialized = false;
     int schemeIndex = 1;
     int accentIndex = 0;
 };
