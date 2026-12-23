@@ -5,6 +5,7 @@
 #include "ui_MainWindow.h"
 
 #include <QApplication>
+#include <QButtonGroup>
 #include <QGraphicsItem>
 #include <QDialogButtonBox>
 #include <QEventLoop>
@@ -278,13 +279,35 @@ int DesktopSmokeWindow::workspace()
             correctPage = pages && pages->currentIndex() == index;
             if (dialog)
             {
-#ifdef Q_OS_WIN
-                if (index == 0)
+                auto *schemes = dialog->findChild<QButtonGroup *>("colorScheme");
+                auto *accent = dialog->findChild<QComboBox *>("accentColor");
+                correctPage = correctPage && schemes && schemes->button(3) && schemes->checkedId() == 1 && accent &&
+                              accent->currentData() == "default";
+                if (index == 0 && correctPage)
                 {
+#ifdef Q_OS_WIN
                     const auto button = dialog->findChild<QPushButton *>("avifHandlerButton");
-                    correctPage = correctPage && button && !button->autoDefault() && capture("03-general", dialog);
-                }
+                    correctPage = correctPage && button && !button->autoDefault();
 #endif
+                    correctPage = correctPage && capture("03-general", dialog);
+                    const QRgb backgrounds[] =
+                    {
+                        0x323232, 0x535353, 0xb8b8b8, 0xf0f0f0
+                    };
+                    for (int id = 0; correctPage && id < 4; ++id)
+                    {
+                        if (auto *swatch = schemes->button(id))
+                        {
+                            swatch->click();
+                        }
+                        correctPage = schemes->checkedId() == id &&
+                                      ui->workspaceBar->palette().window().color() == QColor(backgrounds[id]) &&
+                                      dialog->palette().window().color() == QColor(backgrounds[id]) &&
+                                      capture(QStringLiteral("03-theme-%1").arg(id), dialog);
+                    }
+                    accent->setCurrentIndex(1);
+                    correctPage = correctPage && QApplication::palette().highlight().color() == QColor(0x00786e);
+                }
                 if (index == 1)
                 {
                     const auto device = dialog->findChild<QComboBox *>("defaultDevice");
@@ -338,9 +361,11 @@ int DesktopSmokeWindow::workspace()
                     const auto option = dialog->findChild<QCheckBox *>("openLogWindow");
                     const auto memory = dialog->findChild<QSpinBox *>("programMemoryPercent");
                     correctPage = correctPage && option && !option->isChecked() && memory && memory->value() == 37;
-                    if (option)
+                    if (correctPage)
                     {
                         option->setChecked(true);
+                        schemes->button(3)->click();
+                        accent->setCurrentIndex(1);
                     }
                     dialog->accept();
                     return;
@@ -349,6 +374,12 @@ int DesktopSmokeWindow::workspace()
             }
         });
         settingActions[index]->trigger();
+        if (index == 0 && !require(QApplication::palette().window().color() == QColor(0x535353) &&
+                                   QApplication::palette().highlight().color() == QColor(0x1473e6) &&
+                                   !settings.contains("appearance/scheme"), "cancel restores the default theme"))
+        {
+            return 1;
+        }
         if (!require(correctPage, "settings menu routing and performance controls"))
         {
             return 1;
@@ -357,7 +388,9 @@ int DesktopSmokeWindow::workspace()
     settings.sync();
     const QSettings savedSettings(settings.fileName(), settings.format());
     const auto memory = mosaicraft::desktopMemorySample();
-    if (!require(programMemoryPercent(savedSettings) == 37 &&
+    if (!require(savedSettings.value("appearance/scheme") == "light" &&
+                 savedSettings.value("appearance/accent") == "teal", "saved theme and highlight") ||
+        !require(programMemoryPercent(savedSettings) == 37 &&
                  memory.programLimit == mosaicraft::desktopMemoryLimit(memory.total, 37) &&
                  mosaicraft::hostMemoryReserve(memory.total) == 0 &&
                  savedSettings.value("preferences/backend").toString() == "cpu" &&
@@ -409,5 +442,5 @@ int DesktopSmokeWindow::workspace()
     }
     libraryWindow->close();
     switchWorkspace(Workspace::Edit);
-    return 0;
+    return require(capture("01-editor-light", this), "light theme editor capture") ? 0 : 1;
 }
