@@ -1,6 +1,6 @@
 # 快速开始
 
-以下步骤适用于 v1.15.36 的发布包。使用旧版本时可查看对应的附件及包内 `BUILD_INFO.txt`。[版本历史](../archive/history/releases.md)
+各版本提供的安装包和功能以对应 Release 的附件及包内 `BUILD_INFO.txt` 为准。[版本历史](../archive/history/releases.md)
 
 <a id="download-and-run"></a>
 
@@ -12,7 +12,9 @@
 | --- | --- | --- |
 | Windows x64 | `_windows-x64_cuda-vulkan-smart-crop.zip` | `_windows-x64_qt_cuda-vulkan.zip` |
 | Linux x64 | `_linux-x64_cuda-vulkan-smart-crop.tar.gz` | `_linux-x64_qt_cuda-vulkan.tar.gz` |
-| macOS ARM64 | `_macos-arm64_cpu-only-smart-crop.tar.gz` | `_macos-arm64_qt.tar.gz` |
+| macOS ARM64（按需提供） | `_macos-arm64_cpu-only-smart-crop.tar.gz` | `_macos-arm64_qt.tar.gz` |
+
+> GitHub Actions 的 macOS ARM64 运行器容量不足，排队时间较长，项目暂时停用 macOS 自动 CI 和自动打包。部分 Release 可能没有 Mac 版，需要最新版本可[自行编译](../development/building/environment.md#route-b-macos)。
 
 Windows 支持基线为 Windows 10 22H2。Linux 的 CLI / Web UI 包以 Ubuntu 22.04（glibc 2.35）为基线，Qt 包以 Ubuntu 24.04 为基线。macOS 原生包以 macOS 13 ARM64 为基线，Qt 客户端的构建要求见[桌面包说明](../development/building/packaging.md#qt-desktop-packages)。
 

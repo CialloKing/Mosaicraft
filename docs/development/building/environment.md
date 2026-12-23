@@ -19,6 +19,8 @@
 
 所有平台要求 **C++17** 与 **Git**。默认配置仅构建 CPU 版 CLI 和 Web UI；构建桌面端需 Qt，运行 GPU 功能还需对应显卡驱动。`CMakePresets.json` 另提供 `linux-arm64` 和 `macos-x64` 预设，需直接调用 CMake 并自备目标架构依赖。
 
+<a id="get-source"></a>
+
 **克隆源码命令：**
 
 ```sh
@@ -152,14 +154,32 @@ cmake -DDESKTOP=ON -DCUDA=ON -DVULKAN=ON \
   -DBUILD_DIR=build/dev-desktop -P cmake/PrepareDevelopment.cmake
 ```
 
+<a id="route-b-macos"></a>
+
 ### macOS
 
-执行 `xcode-select --install`（需 Metal 时装完整 Xcode 与 Metal Toolchain）和 `brew install cmake ninja autoconf autoconf-archive automake libtool`，再在 Apple Silicon ARM64 终端的仓库根目录配置：
+GitHub Actions 的 macOS ARM64 运行器容量不足，项目暂时停用 macOS 自动 CI 和自动打包。[克隆仓库](#get-source)即可获取主分支的最新源码。要与某次 Release 一致，克隆后运行 `git switch --detach vX.Y.Z`，将 `vX.Y.Z` 换成该版本的标签。
+
+在 Apple Silicon 的 ARM64 终端执行 `xcode-select --install`，安装完成后用 [Homebrew](https://brew.sh/) 执行 `brew install cmake ninja autoconf autoconf-archive automake libtool`。以下两种 CPU 构建任选其一，在仓库根目录执行。
+
+**Qt 桌面客户端**（首次构建会编译 Qt，耗时较长）
+
+```sh
+cmake -DDESKTOP=ON -DBUILD_DIR=build/dev-desktop -P cmake/PrepareDevelopment.cmake
+cmake --build build/dev-desktop --config Release --parallel
+open build/dev-desktop/Release/bin/MosaicraftDesktop.app
+```
+
+**命令行和 Web UI**
 
 ```sh
 cmake -DBUILD_DIR=build/dev-cpu -P cmake/PrepareDevelopment.cmake
-cmake -DDESKTOP=ON -DBUILD_DIR=build/dev-desktop -P cmake/PrepareDevelopment.cmake
+cmake --build build/dev-cpu --config Release --parallel
+./build/dev-cpu/Release/bin/mosaicraft --version
+./build/dev-cpu/Release/bin/MosaicraftWebUI
 ```
+
+以上命令不包含智能裁剪模型。需要与发布包相同的 CPU 智能裁剪功能时，按[打包说明](packaging.md#cmake-release-entry)中的 macOS ARM64 步骤生成 [CLI / Web UI 归档](packaging.md#macos-native-package)或 [Qt 桌面归档](packaging.md#macos-desktop-package)。启用 Metal 还需完整 Xcode 和 Metal Toolchain。
 
 ---
 

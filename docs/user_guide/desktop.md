@@ -42,7 +42,9 @@
 | --- | --- | --- |
 | Windows x64 | `_windows-x64_qt_cuda-vulkan.zip`（另有安装版 `.exe`） | 启动 `bin/MosaicraftDesktop.exe` |
 | Linux x64 | `_linux-x64_qt_cuda-vulkan.tar.gz` | 运行 `./bin/MosaicraftDesktop` |
-| macOS ARM64 | `_macos-arm64_qt.tar.gz` | 打开 `MosaicraftDesktop.app` |
+| macOS ARM64（按需提供） | `_macos-arm64_qt.tar.gz` | 打开 `MosaicraftDesktop.app` |
+
+如果最新 Release 没有 Mac 版，可按 [macOS 编译指南](../development/building/environment.md#route-b-macos) 构建 Qt 桌面客户端。
 
 ### 安装版与便携 ZIP 的配置差异（Windows）
 

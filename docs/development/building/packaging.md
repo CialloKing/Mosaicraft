@@ -97,6 +97,8 @@ cmake -DMODE=Install -P cmake/PrepareRelease.cmake
 cmake -DRUNTIME=cpu-only -P cmake/Release.cmake
 ```
 
+<a id="macos-native-package"></a>
+
 #### 2. macOS ARM64 正式归档（CPU + 智能裁剪）
 
 ```sh
@@ -167,10 +169,12 @@ cmake -DRUNTIME=cuda-vulkan -DSMART_CROP=ON -DSMART_CROP_CUDA=ON \
 | --- | --- | --- |
 | Windows x64 | `_windows-x64_qt_cuda-vulkan.zip` | `bin/MosaicraftDesktop.exe`（同前缀离线安装器 `_setup.exe`） |
 | Linux x64 | `_linux-x64_qt_cuda-vulkan.tar.gz` | `./bin/MosaicraftDesktop` |
-| macOS ARM64 | `_macos-arm64_qt.tar.gz` | `MosaicraftDesktop.app` |
+| macOS ARM64（按需提供） | `_macos-arm64_qt.tar.gz` | `MosaicraftDesktop.app` |
 
 - **运行基线与便携模式**：归档含锁定 Qt 运行库、插件、Qt Image Formats 与配套 CLI。Windows/Linux GPU 桌面包默认内置真人和动漫智能裁剪模型（ONNX + Vulkan 转换模型），建库推理设备按构建能力提供自动、CPU、CUDA、Vulkan 或 CUDA + Vulkan；特征提取与匹配的自动模式使用可用 GPU 后端并回退到 CPU。macOS ARM64 桌面包默认启用 CPU 智能裁剪，模型随 `MosaicraftDesktop.app/Contents/Resources/models/` 一起 ad-hoc 签名。Windows 基线为 Windows 10 22H2，便携 ZIP 中的 `bin/mosaicraft-portable.flag` 启用本地配置（首次启动复制用户目录已有配置至 `bin/mosaicraft.ini` 与 `bin/libraries.json`，升级时保留这两个文件并确保 `bin/` 可写）；Linux 在 Ubuntu 24.04 构建。
 - **默认开关与后端组合**：`ReleaseDesktop.cmake` 在 Windows/Linux x64 传入 `-DRUNTIME=cuda-vulkan` 时默认同时启用 `SMART_CROP_CUDA=ON`（CUTLASS）与 `SMART_CROP_VULKAN=ON`（ncnn），写入 `SmartCropCuda`、`SmartCropVulkan`、`SmartCropCudaVulkan` 元数据；在 macOS ARM64 默认启用 `SMART_CROP_CPU=ON` 并写入 `SmartCropCpu`。定制单后端时可传 `-DRUNTIME=cuda` 或 `-DRUNTIME=vulkan`（分别默认联动对应智能裁剪，其中 `SMART_CROP_VULKAN=ON` 要求 `RUNTIME` 含 `vulkan`），显式关闭某项智能裁剪可传 `-DSMART_CROP_CUDA=OFF` / `-DSMART_CROP_VULKAN=OFF` / `-DSMART_CROP_CPU=OFF`（注：启用智能裁剪的正式桌面包受 `cmake/smart-crop-models.json` 的 `releaseApproval` 范围校验）。
+
+<a id="macos-desktop-package"></a>
 
 #### 1. CPU 桌面归档（macOS ARM64，默认启用 CPU 智能裁剪）
 
