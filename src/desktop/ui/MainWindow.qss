@@ -142,7 +142,20 @@ QToolButton[ratioButton="true"]:checked { background: @selected; border-color: @
 QToolButton#targetScale, QToolButton#chooseLibraryButton { min-width: 26px; max-width: 26px; min-height: 26px; max-height: 26px; padding: 0; border-radius: 4px; background: @buttonBg; }
 QWidget#exportControls, QScrollArea#exportScroll, QWidget#exportScrollContent { background: @window; }
 QWidget#exportControls { border-right: 1px solid @divider; }
-QFrame#exportLocationSeparator, QFrame#encodingCardSeparator { background: @well; border: 0; border-bottom: 1px solid @selected; }
+QFrame#exportLocationSeparator, QFrame#avifOptionsSeparator, QFrame#encodingCardSeparator { background: @well; border: 0; border-bottom: 1px solid @selected; }
+QToolButton#avifOptionsToggle {
+ background: transparent; border: 0; border-radius: 0; padding: 10px 14px;
+ color: @heading; font-size: 13px; font-weight: bold; text-align: left;
+}
+QToolButton#avifOptionsToggle:hover, QToolButton#avifOptionsToggle:checked:hover {
+ background: @hover; color: @heading; border: 0;
+}
+QToolButton#avifOptionsToggle:pressed { background: @well; border: 0; }
+QToolButton#avifOptionsToggle:checked { background: transparent; color: @heading; border: 0; }
+QToolButton#avifOptionsToggle:focus { background: @hover; border: 0; }
+QToolButton#avifOptionsToggle:disabled, QToolButton#avifOptionsToggle:checked:disabled {
+ background: transparent; color: @disabled; border: 0;
+}
 QFrame#exportActionsFooter { background: @panel; border: 0; border-top: 1px solid @divider; }
 QPushButton#chooseOutputButton { min-height: 18px; padding: 3px 10px; }
 QSplitter::handle { background: @divider; }

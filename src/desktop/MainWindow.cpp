@@ -720,7 +720,7 @@ QJsonObject MainWindow::captureOptions() const
 void MainWindow::applyOptions(const QJsonObject &options)
 {
     outputQualityExplicit = options.contains("outputQuality");
-    // The AVIF dialog is transient, so its fields are not part of the widget list.
+    // AVIF options are stored canonically in avifOptions and synchronized with the inline collapsible controls.
     avifOptions = {};
     const auto avif = options.value("avif").toObject();
     if (!avif.isEmpty())
@@ -733,6 +733,7 @@ void MainWindow::applyOptions(const QJsonObject &options)
             avifOptions = restored;
         }
     }
+    syncAvifControls();
     for (auto field : fields)
     {
         const QSignalBlocker blocked(field);

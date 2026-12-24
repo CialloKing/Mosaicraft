@@ -246,13 +246,40 @@ int DesktopSmokeWindow::workspace()
                  !ui->exportPreview->hasImage() && ui->outputQuality->isHidden(), "single image export request") ||
         !require(ui->exportProgress->isVisible() && ui->exportProgress->value() == 0 && !ui->summaryState->wordWrap(),
                  "export shows an idle progress bar and a single task line") ||
-        !require(capture("02-export", this), "export capture"))
+        !require(capture("02-export", this), "export capture") ||
+        !require(ui->avifOptionsCard->isHidden(), "AVIF section hidden for PNG"))
+    {
+        return 1;
+    }
+    ui->outputFormat->setCurrentIndex(ui->outputFormat->findData("avif"));
+    if (!require(ui->avifOptionsCard->isVisible() && ui->avifOptionsBody->isHidden(),
+                 "AVIF section defaults to collapsed"))
+    {
+        return 1;
+    }
+    ui->avifOptionsToggle->click();
+    if (!require(ui->avifOptionsBody->isVisible() && ui->avifQuality->value() == avifOptions.quality,
+                 "AVIF section expands and matches current document options"))
+    {
+        return 1;
+    }
+    ui->avifQuality->setValue(77);
+    if (!require(avifOptions.quality == 77 && capture("02-export-avif", this),
+                 "AVIF controls update canonical options"))
+    {
+        return 1;
+    }
+    ui->avifQuality->setValue(0);
+    ui->avifOptionsToggle->click();
+    ui->outputFormat->setCurrentIndex(ui->outputFormat->findData("png"));
+    if (!require(ui->avifOptionsCard->isHidden(), "AVIF section hides when leaving AVIF"))
     {
         return 1;
     }
     ui->outputMode->setCurrentIndex(ui->outputMode->findData("html"));
     const auto html = buildMosaicRequest(documents[activeDocument], root.filePath("html"));
-    if (!require(ui->encodingCard->isHidden() && !html.config.formatExplicit && !html.config.generatePreview &&
+    if (!require(ui->encodingCard->isHidden() && ui->avifOptionsCard->isHidden() &&
+                 !html.config.formatExplicit && !html.config.generatePreview &&
                  ui->packHtmlZip->isVisible() && ui->zipCompressionLevel->isHidden() && !htmlZipLevel(),
                  "HTML option filtering"))
     {

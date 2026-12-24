@@ -121,7 +121,7 @@
 - 宽高比锁定按钮使用 `QPainter` 绘制的多 DPI 链条图标，未锁定时叠加斜线，确保状态一眼可辨。
 
 ### 主窗口 · 导出页
-- 左侧 `exportControls` 为外层容器（保证 `ui->exportControls->setEnabled(...)` 整体控制有效），内部包含可滚动的扁平分区（`输出与位置`、`图片编码`、`报告与诊断`，以 `2px` 凹槽线分隔）与底部停靠栏 `exportActionsFooter`。
+- 左侧 `exportControls` 为外层容器（保证 `ui->exportControls->setEnabled(...)` 整体控制有效），内部包含可滚动的扁平分区（`输出与位置`、`图片编码`、仅单张 AVIF 时显示的 `AVIF 编码设置` 折叠区 `avifOptionsCard`（默认收起）、`报告与诊断`，以 `2px` 凹槽线分隔）与底部停靠栏 `exportActionsFooter`。
 - 底部 `exportActionsFooter` 为**单行靠右并排布局**：左侧横向弹簧，右侧依次为 `输出规划详情…` 与 `开始导出` 主按钮（按文字宽度自适应、不拉满、间距 `12px`，主操作在最右），两者等高 `30px`。
 - 右侧上下分栏为无外框的预览图区（含 `34px` 贴边工具栏）与导出摘要区。
 
@@ -138,7 +138,7 @@
    - **字重与宽度**：所有胶囊（主、次、危险）统一使用粗体（`font-weight: bold`），并按文字宽度自适应，不拉满整行。
    - **按钮组排版**：组内按钮间距 `12px`；对话框、底栏等容器内靠右对齐，主操作放在最右侧；空状态居中。
    - **语义变体**：主操作（`primary="true"` 或 `:default`）实心 `@accent` 底、白字；次要操作（`pill="true"` 或默认 `QDialogButtonBox` 按钮）透明底 + `2px solid @pillBorder` 描边；危险操作（`danger="true"`）透明底 + `2px solid @danger` 描边；禁用态统一透明底 + `@border` 描边 + `@disabled` 文字。
-2. **行内工具按钮（Tier 2）**：`浏览…`、`打开输出位置`、`AVIF 编码设置…`、`禁用 AVIF 属性处理器`、预览缩放按钮等使用 `@buttonBg` 底、`1px solid @border` 细边与 `4px` 小圆角，保持与相邻输入框齐平且克制不抢视觉重心。
+2. **行内工具按钮（Tier 2）**：`浏览…`、`打开输出位置`、`禁用 AVIF 属性处理器`、预览缩放按钮等使用 `@buttonBg` 底、`1px solid @border` 细边与 `4px` 小圆角，保持与相邻输入框齐平且克制不抢视觉重心。
 3. **动态属性与 `styleDialogButtons()`**：所有含 `QDialogButtonBox` 的对话框统一调用 `styleDialogButtons()`（`src/desktop/Dialogs.h`），设置 `12px` 按钮间距、清空全部按钮的 `autoDefault`/`default`，仅为主操作启用 `primary="true"`、`setDefault(true)` 与 `setAutoDefault(true)`；行内 `浏览…` 按钮须关闭 `autoDefault`。样式表中 `QDialogButtonBox QPushButton` 规则须置于通用 `QPushButton:focus` / `:disabled` 之后。
 
 ### 图库管理窗口

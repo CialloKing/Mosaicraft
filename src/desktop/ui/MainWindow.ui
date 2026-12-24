@@ -477,8 +477,80 @@
                      <item row="4" column="0"><widget class="QLabel" name="jxlEffortLabel"><property name="parameterLabel" stdset="0"><bool>true</bool></property><property name="alignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property><property name="text"><string>JPEG XL 编码力度</string></property><property name="buddy"><cstring>outputJxlEffort</cstring></property></widget></item>
                      <item row="4" column="1"><widget class="QSpinBox" name="outputJxlEffort"><property name="minimum"><number>1</number></property><property name="maximum"><number>10</number></property><property name="value"><number>3</number></property></widget></item>
                      <item row="5" column="1"><widget class="QCheckBox" name="exportThumbnail"><property name="text"><string>额外保存 JPEG 缩略图</string></property></widget></item>
-                     <item row="6" column="1"><widget class="QPushButton" name="avifOptionsButton"><property name="text"><string>AVIF 编码设置…</string></property></widget></item>
                     </layout>
+                   </item>
+                  </layout>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QFrame" name="avifOptionsSeparator">
+                  <property name="minimumSize"><size><width>0</width><height>2</height></size></property>
+                  <property name="maximumSize"><size><width>16777215</width><height>2</height></size></property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QFrame" name="avifOptionsCard">
+                  <layout class="QVBoxLayout" name="avifOptionsCardLayout">
+                   <property name="spacing"><number>0</number></property>
+                   <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
+                   <item>
+                    <widget class="QToolButton" name="avifOptionsToggle">
+                     <property name="sizePolicy"><sizepolicy hsizetype="Expanding" vsizetype="Fixed"><horstretch>0</horstretch><verstretch>0</verstretch></sizepolicy></property>
+                     <property name="text"><string>AVIF 编码设置</string></property>
+                     <property name="checkable"><bool>true</bool></property>
+                     <property name="checked"><bool>false</bool></property>
+                     <property name="toolButtonStyle"><enum>Qt::ToolButtonStyle::ToolButtonTextBesideIcon</enum></property>
+                     <property name="iconSize"><size><width>10</width><height>10</height></size></property>
+                    </widget>
+                   </item>
+                   <item>
+                    <widget class="QWidget" name="avifOptionsBody">
+                     <layout class="QVBoxLayout" name="avifOptionsBodyLayout">
+                      <property name="spacing"><number>8</number></property>
+                      <property name="leftMargin"><number>14</number></property><property name="topMargin"><number>2</number></property><property name="rightMargin"><number>14</number></property><property name="bottomMargin"><number>12</number></property>
+                      <item>
+                       <layout class="QFormLayout" name="avifOptionsForm">
+                        <property name="fieldGrowthPolicy"><enum>QFormLayout::FieldGrowthPolicy::AllNonFixedFieldsGrow</enum></property>
+                        <property name="labelAlignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property>
+                        <property name="horizontalSpacing"><number>10</number></property><property name="verticalSpacing"><number>7</number></property>
+                        <item row="0" column="0"><widget class="QLabel" name="avifQualityLabel"><property name="parameterLabel" stdset="0"><bool>true</bool></property><property name="alignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property><property name="text"><string>质量</string></property><property name="buddy"><cstring>avifQuality</cstring></property></widget></item>
+                        <item row="0" column="1"><widget class="QSpinBox" name="avifQuality"><property name="minimum"><number>-1</number></property><property name="maximum"><number>100</number></property><property name="value"><number>-1</number></property><property name="specialValueText"><string>继承通用质量</string></property></widget></item>
+                        <item row="1" column="0"><widget class="QLabel" name="avifSpeedLabel"><property name="parameterLabel" stdset="0"><bool>true</bool></property><property name="alignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property><property name="text"><string>编码速度</string></property><property name="buddy"><cstring>avifSpeed</cstring></property></widget></item>
+                        <item row="1" column="1"><widget class="QSpinBox" name="avifSpeed"><property name="minimum"><number>0</number></property><property name="maximum"><number>10</number></property><property name="value"><number>6</number></property></widget></item>
+                        <item row="2" column="0"><widget class="QLabel" name="avifDepthLabel"><property name="parameterLabel" stdset="0"><bool>true</bool></property><property name="alignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property><property name="text"><string>位深</string></property><property name="buddy"><cstring>avifDepth</cstring></property></widget></item>
+                        <item row="2" column="1"><widget class="QComboBox" name="avifDepth"><item><property name="text"><string notr="true">8</string></property></item><item><property name="text"><string notr="true">10</string></property></item><item><property name="text"><string notr="true">12</string></property></item></widget></item>
+                        <item row="3" column="1"><widget class="QCheckBox" name="avifLossless"><property name="text"><string>RGB 像素级无损</string></property></widget></item>
+                        <item row="4" column="0"><widget class="QLabel" name="avifChromaLabel"><property name="parameterLabel" stdset="0"><bool>true</bool></property><property name="alignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property><property name="text"><string>色度采样</string></property><property name="buddy"><cstring>avifChroma</cstring></property></widget></item>
+                        <item row="4" column="1"><widget class="QComboBox" name="avifChroma"><item><property name="text"><string notr="true">auto</string></property></item><item><property name="text"><string notr="true">420</string></property></item><item><property name="text"><string notr="true">422</string></property></item><item><property name="text"><string notr="true">444</string></property></item></widget></item>
+                        <item row="5" column="0"><widget class="QLabel" name="avifGridLabel"><property name="parameterLabel" stdset="0"><bool>true</bool></property><property name="alignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property><property name="text"><string notr="true">Grid</string></property><property name="buddy"><cstring>avifGrid</cstring></property></widget></item>
+                        <item row="5" column="1"><widget class="QComboBox" name="avifGrid"><item><property name="text"><string notr="true">auto</string></property></item><item><property name="text"><string notr="true">on</string></property></item><item><property name="text"><string notr="true">off</string></property></item></widget></item>
+                        <item row="6" column="0"><widget class="QLabel" name="avifGridPolicyLabel"><property name="parameterLabel" stdset="0"><bool>true</bool></property><property name="alignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property><property name="text"><string>Grid 分块策略</string></property><property name="buddy"><cstring>avifGridPolicy</cstring></property></widget></item>
+                        <item row="6" column="1"><widget class="QComboBox" name="avifGridPolicy"/></item>
+                        <item row="7" column="1"><widget class="QCheckBox" name="avifDeduplicate"><property name="text"><string>重复编码数据去重</string></property><property name="checked"><bool>true</bool></property></widget></item>
+                        <item row="8" column="0"><widget class="QLabel" name="avifCodecLabel"><property name="parameterLabel" stdset="0"><bool>true</bool></property><property name="alignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property><property name="text"><string>编码器</string></property><property name="buddy"><cstring>avifCodec</cstring></property></widget></item>
+                        <item row="8" column="1"><widget class="QComboBox" name="avifCodec"><item><property name="text"><string notr="true">auto</string></property></item><item><property name="text"><string notr="true">aom</string></property></item><item><property name="text"><string notr="true">svt</string></property></item><item><property name="text"><string notr="true">rav1e</string></property></item></widget></item>
+                        <item row="9" column="0"><widget class="QLabel" name="avifRangeLabel"><property name="parameterLabel" stdset="0"><bool>true</bool></property><property name="alignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property><property name="text"><string>色彩范围</string></property><property name="buddy"><cstring>avifRange</cstring></property></widget></item>
+                        <item row="9" column="1"><widget class="QComboBox" name="avifRange"><item><property name="text"><string notr="true">auto</string></property></item><item><property name="text"><string notr="true">full</string></property></item><item><property name="text"><string notr="true">limited</string></property></item></widget></item>
+                        <item row="10" column="0"><widget class="QLabel" name="avifMatrixLabel"><property name="parameterLabel" stdset="0"><bool>true</bool></property><property name="alignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property><property name="text"><string>色彩矩阵</string></property><property name="buddy"><cstring>avifMatrix</cstring></property></widget></item>
+                        <item row="10" column="1"><widget class="QComboBox" name="avifMatrix"><item><property name="text"><string notr="true">auto</string></property></item><item><property name="text"><string notr="true">bt601</string></property></item><item><property name="text"><string notr="true">bt709</string></property></item><item><property name="text"><string notr="true">identity</string></property></item></widget></item>
+                        <item row="11" column="0"><widget class="QLabel" name="avifTileWidthLabel"><property name="parameterLabel" stdset="0"><bool>true</bool></property><property name="alignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property><property name="text"><string>块宽</string></property><property name="buddy"><cstring>avifTileWidth</cstring></property></widget></item>
+                        <item row="11" column="1"><widget class="QSpinBox" name="avifTileWidth"><property name="minimum"><number>0</number></property><property name="maximum"><number>8192</number></property><property name="specialValueText"><string>自动</string></property></widget></item>
+                        <item row="12" column="0"><widget class="QLabel" name="avifTileHeightLabel"><property name="parameterLabel" stdset="0"><bool>true</bool></property><property name="alignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property><property name="text"><string>块高</string></property><property name="buddy"><cstring>avifTileHeight</cstring></property></widget></item>
+                        <item row="12" column="1"><widget class="QSpinBox" name="avifTileHeight"><property name="minimum"><number>0</number></property><property name="maximum"><number>8192</number></property><property name="specialValueText"><string>自动</string></property></widget></item>
+                        <item row="13" column="0"><widget class="QLabel" name="avifWorkersLabel"><property name="parameterLabel" stdset="0"><bool>true</bool></property><property name="alignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property><property name="text"><string>并发块数</string></property><property name="buddy"><cstring>avifWorkers</cstring></property></widget></item>
+                        <item row="13" column="1"><widget class="QSpinBox" name="avifWorkers"><property name="minimum"><number>0</number></property><property name="maximum"><number>256</number></property><property name="specialValueText"><string>自动</string></property></widget></item>
+                        <item row="14" column="0"><widget class="QLabel" name="avifThreadsPerWorkerLabel"><property name="parameterLabel" stdset="0"><bool>true</bool></property><property name="alignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property><property name="text"><string>每块线程数</string></property><property name="buddy"><cstring>avifThreadsPerWorker</cstring></property></widget></item>
+                        <item row="14" column="1"><widget class="QSpinBox" name="avifThreadsPerWorker"><property name="minimum"><number>0</number></property><property name="maximum"><number>256</number></property><property name="specialValueText"><string>自动</string></property></widget></item>
+                        <item row="15" column="0"><widget class="QLabel" name="avifTileRowsLog2Label"><property name="parameterLabel" stdset="0"><bool>true</bool></property><property name="alignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property><property name="text"><string>AV1 内部行 log₂</string></property><property name="buddy"><cstring>avifTileRowsLog2</cstring></property></widget></item>
+                        <item row="15" column="1"><widget class="QSpinBox" name="avifTileRowsLog2"><property name="minimum"><number>-1</number></property><property name="maximum"><number>6</number></property><property name="value"><number>-1</number></property><property name="specialValueText"><string>自动</string></property></widget></item>
+                        <item row="16" column="0"><widget class="QLabel" name="avifTileColsLog2Label"><property name="parameterLabel" stdset="0"><bool>true</bool></property><property name="alignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property><property name="text"><string>AV1 内部列 log₂</string></property><property name="buddy"><cstring>avifTileColsLog2</cstring></property></widget></item>
+                        <item row="16" column="1"><widget class="QSpinBox" name="avifTileColsLog2"><property name="minimum"><number>-1</number></property><property name="maximum"><number>6</number></property><property name="value"><number>-1</number></property><property name="specialValueText"><string>自动</string></property></widget></item>
+                        <item row="17" column="0"><widget class="QLabel" name="avifMemoryMiBLabel"><property name="parameterLabel" stdset="0"><bool>true</bool></property><property name="alignment"><set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set></property><property name="text"><string>写出预算 MiB</string></property><property name="buddy"><cstring>avifMemoryMiB</cstring></property></widget></item>
+                        <item row="17" column="1"><widget class="QSpinBox" name="avifMemoryMiB"><property name="minimum"><number>0</number></property><property name="maximum"><number>2147483647</number></property><property name="specialValueText"><string>自动</string></property></widget></item>
+                       </layout>
+                      </item>
+                     </layout>
+                    </widget>
                    </item>
                   </layout>
                  </widget>

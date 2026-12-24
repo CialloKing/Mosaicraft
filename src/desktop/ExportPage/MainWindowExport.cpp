@@ -1,14 +1,12 @@
 #include "MainWindow.h"
 
-#include "Dialogs.h"
+#include "DesktopTheme.h"
 #include "ImagePreviewView.h"
 #include "LibraryLocation.h"
 #include "PreviewImage.h"
 #include "ui_MainWindow.h"
 
 #include <QDesktopServices>
-#include <QDialogButtonBox>
-#include <QFormLayout>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -17,6 +15,7 @@
 #include <QMessageBox>
 #include <QSettings>
 #include <QSignalBlocker>
+#include <QTransform>
 #include <QUrl>
 
 #include <type_traits>
@@ -85,7 +84,52 @@ void MainWindow::setupExport()
     connect(view, &ImagePreviewView::zoomChanged, this, [this](qreal scale) {
         ui->exportZoomLevel->setText(scale > 0 ? QLocale().toString(scale * 100, 'f', scale < 0.1 ? 1 : 0) + "%" : QString{});
     });
-    connect(ui->avifOptionsButton, &QPushButton::clicked, this, &MainWindow::showAvifOptions);
+    using mosaicraft::AvifGridPolicy;
+    ui->avifGridPolicy->addItem(tr("自动（推荐）"), int(AvifGridPolicy::Auto));
+    ui->avifGridPolicy->addItem(tr("素材分块优先"), int(AvifGridPolicy::Material));
+    ui->avifGridPolicy->addItem(tr("普通大块优先"), int(AvifGridPolicy::Large));
+    for (int index = ui->avifCodec->count() - 1; index > 0; --index)
+    {
+        if (!mosaicraft::avifEncoderAvailable(ui->avifCodec->itemText(index).toStdString()))
+        {
+            ui->avifCodec->removeItem(index);
+        }
+    }
+    const auto updateAvifChevron = [this]
+    {
+        const QString iconPath = desktopTheme().scheme().light()
+            ? QStringLiteral(":/icons/light/chevron-down.png")
+            : QStringLiteral(":/icons/chevron-down.png");
+        QPixmap chevron(iconPath);
+        if (!ui->avifOptionsToggle->isChecked())
+        {
+            chevron = chevron.transformed(QTransform().rotate(-90), Qt::SmoothTransformation);
+        }
+        ui->avifOptionsToggle->setIcon(QIcon(chevron));
+    };
+    ui->avifOptionsBody->setVisible(false);
+    desktopTheme().bind(ui->avifOptionsToggle, updateAvifChevron);
+    connect(ui->avifOptionsToggle, &QToolButton::toggled, this, [this, updateAvifChevron](bool expanded)
+    {
+        ui->avifOptionsBody->setVisible(expanded);
+        updateAvifChevron();
+    });
+    syncAvifControls();
+    for (auto *spin : {ui->avifQuality, ui->avifSpeed, ui->avifTileWidth, ui->avifTileHeight,
+                       ui->avifWorkers, ui->avifThreadsPerWorker, ui->avifTileRowsLog2,
+                       ui->avifTileColsLog2, ui->avifMemoryMiB})
+    {
+        connect(spin, &QSpinBox::valueChanged, this, &MainWindow::readAvifControls);
+    }
+    for (auto *combo : {ui->avifDepth, ui->avifChroma, ui->avifGrid, ui->avifGridPolicy,
+                        ui->avifCodec, ui->avifRange, ui->avifMatrix})
+    {
+        connect(combo, &QComboBox::currentIndexChanged, this, &MainWindow::readAvifControls);
+    }
+    for (auto *check : {ui->avifLossless, ui->avifDeduplicate})
+    {
+        connect(check, &QCheckBox::toggled, this, &MainWindow::readAvifControls);
+    }
     connect(ui->outputPlanButton, &QPushButton::clicked, this, &MainWindow::showOutputPlan);
     connect(ui->packHtmlZip, &QCheckBox::toggled, this, [this](bool zip)
     {
@@ -187,7 +231,9 @@ void MainWindow::updateOutputControls()
     ui->outputJxlEffort->setVisible(jxl);
     ui->writeModeLabel->setVisible(image);
     ui->writeMode->setVisible(image);
-    ui->avifOptionsButton->setVisible(image && format == "avif");
+    const bool avif = image && format == "avif";
+    ui->avifOptionsSeparator->setVisible(avif);
+    ui->avifOptionsCard->setVisible(avif);
     ui->exportThumbnail->setVisible(image);
     ui->analyzeExport->setVisible(!portable);
     ui->outputPath->setPlaceholderText(QDir::toNativeSeparators(suggestedOutput()));
@@ -354,96 +400,69 @@ mosaicraft::ProjectRequest MainWindow::buildProjectRequest(const Document &docum
     return request;
 }
 
-void MainWindow::showAvifOptions()
+void MainWindow::syncAvifControls()
 {
-    QDialog dialog(this);
-    dialog.setWindowTitle(tr("AVIF 编码设置"));
-    auto *form = new QFormLayout(&dialog);
-    const auto spin = [&](const QString &label, int value, int minimum, int maximum, const QString &special = {})
+    const auto setSpin = [](QSpinBox *control, int value)
     {
-        auto *input = new QSpinBox(&dialog);
-        input->setRange(minimum, maximum);
-        input->setSpecialValueText(special);
-        input->setValue(value);
-        form->addRow(label, input);
-        return input;
+        const QSignalBlocker blocked(control);
+        control->setValue(value);
     };
-    const auto combo = [&](const QString &label, const QString &value, const QStringList &items)
+    const auto setText = [](QComboBox *control, const QString &value)
     {
-        auto *input = new QComboBox(&dialog);
-        input->addItems(items);
-        input->setCurrentText(value);
-        form->addRow(label, input);
-        return input;
+        const QSignalBlocker blocked(control);
+        control->setCurrentIndex(qMax(0, control->findText(value)));
     };
-    auto *quality = spin(tr("质量"), int(avifOptions.quality), -1, 100, tr("继承通用质量"));
-    auto *speed = spin(tr("编码速度"), int(avifOptions.speed), 0, 10);
-    auto *depth = combo(tr("位深"), QString::number(avifOptions.depth), {"8", "10", "12"});
-    auto *lossless = new QCheckBox(&dialog);
-    lossless->setChecked(avifOptions.lossless);
-    form->addRow(tr("RGB 像素级无损"), lossless);
-    auto *chroma = combo(tr("色度采样"), QString::fromStdString(avifOptions.chroma), {"auto", "420", "422", "444"});
-    auto *grid = combo(tr("Grid"), QString::fromStdString(avifOptions.grid), {"auto", "on", "off"});
-    using mosaicraft::AvifGridPolicy;
-    auto *gridPolicy = new QComboBox(&dialog);
-    gridPolicy->addItem(tr("自动（推荐）"), int(AvifGridPolicy::Auto));
-    gridPolicy->addItem(tr("素材分块优先"), int(AvifGridPolicy::Material));
-    gridPolicy->addItem(tr("普通大块优先"), int(AvifGridPolicy::Large));
-    gridPolicy->setCurrentIndex(gridPolicy->findData(int(avifOptions.gridPolicy)));
-    form->addRow(tr("Grid 分块策略"), gridPolicy);
-    auto *dedup = new QCheckBox(&dialog);
-    dedup->setChecked(avifOptions.deduplicate);
-    form->addRow(tr("重复编码数据去重"), dedup);
-    auto *codec = combo(tr("编码器"), QString::fromStdString(avifOptions.codec), {"auto", "aom", "svt", "rav1e"});
-    auto *range = combo(tr("色彩范围"), QString::fromStdString(avifOptions.range), {"auto", "full", "limited"});
-    auto *matrix = combo(tr("色彩矩阵"), QString::fromStdString(avifOptions.matrix), {"auto", "bt601", "bt709", "identity"});
-    auto *tileWidth = spin(tr("块宽"), int(avifOptions.tileWidth), 0, 8192, tr("自动"));
-    auto *tileHeight = spin(tr("块高"), int(avifOptions.tileHeight), 0, 8192, tr("自动"));
-    auto *workers = spin(tr("并发块数"), int(avifOptions.workers), 0, 256, tr("自动"));
-    auto *threadsPerWorker = spin(tr("每块线程数"), int(avifOptions.threadsPerWorker), 0, 256, tr("自动"));
-    auto *tileRowsLog2 = spin(tr("AV1 内部行 log₂"), int(avifOptions.tileRowsLog2), -1, 6, tr("自动"));
-    auto *tileColsLog2 = spin(tr("AV1 内部列 log₂"), int(avifOptions.tileColsLog2), -1, 6, tr("自动"));
-    auto *memoryMiB = spin(tr("写出预算 MiB"), int(avifOptions.memoryMiB), 0, 2147483647, tr("自动"));
-    for (int index = codec->count() - 1; index > 0; --index)
+    const auto setCheck = [](QCheckBox *control, bool checked)
     {
-        if (!mosaicraft::avifEncoderAvailable(codec->itemText(index).toStdString()))
-        {
-            codec->removeItem(index);
-        }
+        const QSignalBlocker blocked(control);
+        control->setChecked(checked);
+    };
+    setSpin(ui->avifQuality, int(avifOptions.quality));
+    setSpin(ui->avifSpeed, int(avifOptions.speed));
+    setText(ui->avifDepth, QString::number(avifOptions.depth));
+    setCheck(ui->avifLossless, avifOptions.lossless);
+    setText(ui->avifChroma, QString::fromStdString(avifOptions.chroma));
+    setText(ui->avifGrid, QString::fromStdString(avifOptions.grid));
+    {
+        const QSignalBlocker blocked(ui->avifGridPolicy);
+        ui->avifGridPolicy->setCurrentIndex(qMax(0, ui->avifGridPolicy->findData(int(avifOptions.gridPolicy))));
     }
-    const auto read = [&]()
-    {
-        mosaicraft::AvifEncodingOptions result;
-        result.quality = quality->value();
-        result.speed = speed->value();
-        result.depth = depth->currentText().toInt();
-        result.lossless = lossless->isChecked();
-        result.chroma = chroma->currentText().toStdString();
-        result.grid = grid->currentText().toStdString();
-        result.gridPolicy = AvifGridPolicy(gridPolicy->currentData().toInt());
-        result.deduplicate = dedup->isChecked();
-        result.codec = codec->currentText().toStdString();
-        result.range = range->currentText().toStdString();
-        result.matrix = matrix->currentText().toStdString();
-        result.tileWidth = tileWidth->value();
-        result.tileHeight = tileHeight->value();
-        result.workers = workers->value();
-        result.threadsPerWorker = threadsPerWorker->value();
-        result.tileRowsLog2 = tileRowsLog2->value();
-        result.tileColsLog2 = tileColsLog2->value();
-        result.memoryMiB = memoryMiB->value();
-        return result;
-    };
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    styleDialogButtons(buttons, buttons->button(QDialogButtonBox::Ok));
-    form->addRow(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    if (dialog.exec() == QDialog::Accepted)
-    {
-        avifOptions = read();
-        formChanged();
-    }
+    setCheck(ui->avifDeduplicate, avifOptions.deduplicate);
+    setText(ui->avifCodec, QString::fromStdString(avifOptions.codec));
+    setText(ui->avifRange, QString::fromStdString(avifOptions.range));
+    setText(ui->avifMatrix, QString::fromStdString(avifOptions.matrix));
+    setSpin(ui->avifTileWidth, int(avifOptions.tileWidth));
+    setSpin(ui->avifTileHeight, int(avifOptions.tileHeight));
+    setSpin(ui->avifWorkers, int(avifOptions.workers));
+    setSpin(ui->avifThreadsPerWorker, int(avifOptions.threadsPerWorker));
+    setSpin(ui->avifTileRowsLog2, int(avifOptions.tileRowsLog2));
+    setSpin(ui->avifTileColsLog2, int(avifOptions.tileColsLog2));
+    setSpin(ui->avifMemoryMiB, int(avifOptions.memoryMiB));
+}
+
+void MainWindow::readAvifControls()
+{
+    mosaicraft::AvifEncodingOptions result;
+    result.quality = ui->avifQuality->value();
+    result.speed = ui->avifSpeed->value();
+    result.depth = ui->avifDepth->currentText().toInt();
+    result.lossless = ui->avifLossless->isChecked();
+    result.chroma = ui->avifChroma->currentText().toStdString();
+    result.grid = ui->avifGrid->currentText().toStdString();
+    result.gridPolicy = mosaicraft::AvifGridPolicy(ui->avifGridPolicy->currentData().toInt());
+    result.deduplicate = ui->avifDeduplicate->isChecked();
+    result.codec = ui->avifCodec->currentText().toStdString();
+    result.range = ui->avifRange->currentText().toStdString();
+    result.matrix = ui->avifMatrix->currentText().toStdString();
+    result.tileWidth = ui->avifTileWidth->value();
+    result.tileHeight = ui->avifTileHeight->value();
+    result.workers = ui->avifWorkers->value();
+    result.threadsPerWorker = ui->avifThreadsPerWorker->value();
+    result.tileRowsLog2 = ui->avifTileRowsLog2->value();
+    result.tileColsLog2 = ui->avifTileColsLog2->value();
+    result.memoryMiB = ui->avifMemoryMiB->value();
+    avifOptions = result;
+    formChanged();
 }
 
 void MainWindow::applyEncodingOptions(mosaicraft::MosaicEngine::Config &config) const
