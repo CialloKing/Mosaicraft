@@ -25,8 +25,13 @@ constexpr auto legacyPreviewMemoryPercentKey = "preferences/previewMemoryPercent
 
 void connectButtons(QDialog &dialog, QDialogButtonBox *buttons)
 {
-    buttons->button(QDialogButtonBox::Save)->setText(QCoreApplication::translate("DesktopDialogs", "保存"));
-    buttons->button(QDialogButtonBox::Cancel)->setText(QCoreApplication::translate("DesktopDialogs", "取消"));
+    auto *save = buttons->button(QDialogButtonBox::Save);
+    save->setText(QCoreApplication::translate("DesktopDialogs", "保存"));
+    save->setProperty("primary", true);
+    save->setDefault(true);
+    auto *cancel = buttons->button(QDialogButtonBox::Cancel);
+    cancel->setText(QCoreApplication::translate("DesktopDialogs", "取消"));
+    cancel->setAutoDefault(false);
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
 }

@@ -41,6 +41,7 @@
 | 次要说明文字 | `#bebebe` / `#c0c0c0` | `muted` 提示文字、路径、摘要 |
 | 禁用文字 | `#9c9c9c` / `#9a9a9a` | 禁用控件与禁用标签文字 |
 | 凹槽分隔线 | `#424242` + 下边框 `#626262` | 编辑器与导出页的 `2px` 分区横线 |
+| 按钮语义 token（`DesktopTheme::bindStyle`） | `@buttonBg` / `@buttonHover` / `@buttonPressed` / `@pillBorder` | 按钮底色（浅色 `@window`、深色 `@field`）、悬停（浅色 `@selected`、深色 `@hover`）、按下 `@well`、胶囊描边 `@disabled` |
 | 状态色（AVIF 已禁用） | `#8ef0b2` | `WindowsAvifSettings.cpp` 中在 `#4b4b4b` 卡片上高对比度显示 |
 
 > 同步说明：
@@ -65,9 +66,10 @@
 | 左侧工具栏按钮 / 图标 | `34×34` / `22×22` | `modeRail`，按钮间距 `4px`，栏内边距 `4, 6, 4, 6` |
 | 底部状态栏 | 高 `28px` | `canvasFooter` |
 | 输入框 / 下拉 / 微调框 | `min-height: 18px` + `padding: 3px 7px` | 实际视觉高度约 `26px`，圆角 `2px`，下拉/微调箭头 `9×9` |
-| 普通按钮 | `min-height: 18px` + `padding: 3px 12px` | 实际视觉高度约 `26px`，圆角 `2px`（设置页 `min-height: 20px`） |
-| 主操作按钮 | 高 `30px` | `generatePreviewButton`、`outputPlanButton`、`startExportButton` |
-| 方形图标按钮 | `26×26` | `ratioButton`（锁链图标 `15×15`）、`targetScale`（`%`）、`chooseLibraryButton`（`…`） |
+| 普通按钮（行内工具） | `min-height: 18px` + `padding: 3px 12px` | 实际视觉高度约 `26px`，圆角 `4px`，底色 `@buttonBg`（与 `QLineEdit` 对齐） |
+| 主/次胶囊按钮（主窗口） | 高 `30px`（`min/max-height: 26px` + `2px` 边框） | `border-radius: 15px`；`generatePreviewButton`、`startExportButton`（实心 `@accent`），`outputPlanButton`、`taskCancel`（`pill="true"` 描边胶囊） |
+| 对话框与图库胶囊按钮 | 高 `28px`（`min/max-height: 24px` + `2px` 边框） | `border-radius: 14px`；`QDialogButtonBox QPushButton` 及图库窗口 `[primary]`、`[pill]`、`[danger]` 操作按钮 |
+| 方形图标按钮 | `26×26` | `ratioButton`（锁链图标 `15×15`）、`targetScale`（`%`）、`chooseLibraryButton`（`…`），圆角 `3px` |
 | 复选框指示器 | `14×14` | 圆角 `2px`，间距 `6px` |
 | 滚动条 | 宽 `8px` | 透明轨道，圆角滑块 `#6e6e6e`（悬停 `#858585`） |
 | 分区卡片内边距 | `14, 11, 14, 12` | 编辑页右侧面板与导出页左侧参数栏各分区 |
@@ -101,6 +103,14 @@
 - 使用底部紧凑按钮栏 `settingsFooter`（`保存` 为 `#1473e6` 默认按钮，`取消` 为常规按钮，最小宽 `76px`）。
 - 组框 `QGroupBox::title` 须设置 `background: #535353`，以便干净遮挡顶边框线。
 - Windows 的 `AVIF 属性处理器` 卡片（`WindowsAvifSettings.cpp`）保持紧凑单段说明，高度与上方 `文件与导出` 组框协调。
+
+### 按钮双层体系（Adobe Spectrum / PS / Pr）
+1. **胶囊按钮（Tier 1）**：用于主 CTA、底部成对操作、`QDialogButtonBox` 与图库管理主/次/危险操作，边框固定 `2px`、圆角为外高一半（`30px` 用 `15px`，`28px` 用 `14px`）。
+   - 主操作（`primary="true"` 或 `:default`）：实心 `@accent` 底、白字加粗；禁用态转为透明底 + `@border` 描边 + `@disabled` 文字。
+   - 次要操作（`pill="true"` 或默认 `QDialogButtonBox` 按钮）：透明底 + `2px solid @pillBorder` 描边；悬停使用 `@buttonHover`。
+   - 危险操作（`danger="true"`）：透明底 + `2px solid @danger` 描边。
+2. **行内工具按钮（Tier 2）**：`浏览…`、`打开输出位置`、`AVIF 编码设置…`、`禁用 AVIF 属性处理器`、预览缩放按钮等使用 `@buttonBg` 底、`1px solid @border` 细边与 `4px` 小圆角，保持与相邻输入框齐平且克制不抢视觉重心。
+3. **动态属性与 `autoDefault`**：`QDialogButtonBox` 的主按钮须设置 `primary="true"` 与 `setDefault(true)`，取消及行内 `浏览…` 按钮须关闭 `autoDefault`，避免焦点转移抢占默认胶囊样式；样式表中 `QDialogButtonBox QPushButton` 规则须置于通用 `QPushButton:focus` / `:disabled` 之后。
 
 ### 图库管理窗口
 - 保留 `LibraryCardWidget` 大卡片布局与缩略图展示，不压缩为单行列表。

@@ -341,6 +341,7 @@ void MainWindow::setupTaskDialog()
     panelLayout->addLayout(progressRow);
     panelLayout->addWidget(taskCounts);
     taskCancel = new QPushButton(tr("取消任务"), panel);
+    taskCancel->setProperty("pill", true);
     taskCancel->hide();
     panelLayout->addWidget(taskCancel);
     connect(taskCancel, &QPushButton::clicked, this, &MainWindow::cancelLibraryTask);

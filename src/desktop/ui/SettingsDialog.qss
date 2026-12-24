@@ -37,14 +37,21 @@ QSlider::groove:horizontal { height: 4px; border-radius: 2px; background: @divid
 QSlider::sub-page:horizontal { border-radius: 2px; background: @accent; }
 QSlider::handle:horizontal { width: 12px; height: 12px; margin: -4px 0; border-radius: 6px; border: 1px solid @border; background: @text; }
 QSlider::handle:horizontal:focus, QSlider::handle:horizontal:hover { border-color: @outline; background: @heading; }
-QPushButton { background: @window; border: 1px solid @border; border-radius: 2px; padding: 4px 14px; min-height: 20px; font-size: 13px; }
-QPushButton:hover { background: @hover; border-color: @disabled; }
-QPushButton:pressed { background: @field; }
-QDialogButtonBox QPushButton { min-width: 76px; }
-QDialogButtonBox QPushButton:default { background: @accent; border-color: @accent; color: white; font-weight: bold; }
-QDialogButtonBox QPushButton:default:hover { background: @pressed; border-color: @pressed; }
+QPushButton { background: @buttonBg; border: 1px solid @border; border-radius: 4px; padding: 3px 12px; min-height: 18px; font-size: 13px; }
+QPushButton:hover { background: @buttonHover; border-color: @pillBorder; }
+QPushButton:pressed { background: @buttonPressed; border-color: @border; }
 QPushButton:focus, QLineEdit:focus, QComboBox:focus, QSpinBox:focus { border-color: @outline; }
 QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QPushButton:disabled { color: @disabled; background: @panel; border-color: @border; }
+QDialogButtonBox QPushButton { min-width: 80px; min-height: 24px; max-height: 24px; padding: 0 16px; background: transparent; color: @text; border: 2px solid @pillBorder; border-radius: 14px; font-weight: 500; }
+QDialogButtonBox QPushButton:hover { background: @buttonHover; color: @heading; border-color: @muted; }
+QDialogButtonBox QPushButton:pressed { background: @buttonPressed; border-color: @text; }
+QDialogButtonBox QPushButton:focus { border-color: @outline; }
+QDialogButtonBox QPushButton:disabled { background: transparent; color: @disabled; border-color: @border; }
+QDialogButtonBox QPushButton:default, QDialogButtonBox QPushButton[primary="true"] { background: @accent; border: 2px solid @accent; color: white; font-weight: bold; }
+QDialogButtonBox QPushButton:default:hover, QDialogButtonBox QPushButton[primary="true"]:hover { background: @pressed; border-color: @pressed; }
+QDialogButtonBox QPushButton:default:pressed, QDialogButtonBox QPushButton[primary="true"]:pressed { background: @pressed; border-color: @outline; }
+QDialogButtonBox QPushButton:default:focus, QDialogButtonBox QPushButton[primary="true"]:focus { border-color: @outline; }
+QDialogButtonBox QPushButton:default:disabled, QDialogButtonBox QPushButton[primary="true"]:disabled { background: transparent; color: @disabled; border-color: @border; }
 QScrollBar:vertical { width: 8px; background: transparent; margin: 0; }
 QScrollBar::handle:vertical { min-height: 28px; background: @border; border-radius: 4px; margin: 2px; }
 QScrollBar::handle:vertical:hover { background: @disabled; }

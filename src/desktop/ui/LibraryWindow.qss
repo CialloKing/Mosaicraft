@@ -14,42 +14,73 @@ QDialog#libraryWindow QWidget#libraryTitleBar QWidget#libraryCaptionControls QTo
 
 /* Generic buttons & inputs isolated from MainWindow.qss */
 QDialog#libraryWindow QPushButton, QDialog#libraryWindow QToolButton {
- background: @selected; color: @text; border: 1px solid @border; border-radius: 3px; padding: 5px 11px; font-size: 12px;
+ background: @buttonBg; color: @text; border: 1px solid @border; border-radius: 4px; padding: 4px 11px; font-size: 12px;
 }
 QDialog#libraryWindow QPushButton:hover:enabled, QDialog#libraryWindow QToolButton:hover:enabled {
- background: @hover; border-color: @disabled;
+ background: @buttonHover; border-color: @pillBorder;
+}
+QDialog#libraryWindow QPushButton:pressed:enabled, QDialog#libraryWindow QToolButton:pressed:enabled {
+ background: @buttonPressed; border-color: @border;
 }
 QDialog#libraryWindow QPushButton:focus, QDialog#libraryWindow QToolButton:focus {
  border-color: @outline;
 }
 QDialog#libraryWindow QPushButton:disabled, QDialog#libraryWindow QToolButton:disabled {
- background: @panel; color: @disabled; border-color: @divider;
+ background: @panel; color: @disabled; border-color: @border;
 }
 QDialog#libraryWindow QPushButton[primary="true"] {
- background: @accent; color: white; border: 1px solid @accent; border-radius: 3px; padding: 5px 12px; font-weight: 600;
+ min-height: 24px; max-height: 24px; padding: 0 14px; background: @accent; color: white; border: 2px solid @accent; border-radius: 14px; font-weight: 600;
 }
 QDialog#libraryWindow QPushButton[primary="true"]:hover:enabled {
  background: @pressed; border-color: @pressed;
 }
+QDialog#libraryWindow QPushButton[primary="true"]:pressed:enabled {
+ background: @pressed; border-color: @outline;
+}
+QDialog#libraryWindow QPushButton[primary="true"]:focus {
+ border-color: @outline;
+}
 QDialog#libraryWindow QPushButton[primary="true"]:disabled {
- background: @panel; color: @disabled; border-color: @panel;
+ background: transparent; color: @disabled; border-color: @border;
+}
+
+QDialog#libraryWindow QPushButton[pill="true"] {
+ min-height: 24px; max-height: 24px; padding: 0 14px; color: @text; background: transparent; border: 2px solid @pillBorder; border-radius: 14px; font-weight: 500;
+}
+QDialog#libraryWindow QPushButton[pill="true"]:hover:enabled {
+ background: @buttonHover; color: @heading; border-color: @muted;
+}
+QDialog#libraryWindow QPushButton[pill="true"]:pressed:enabled {
+ background: @buttonPressed; border-color: @text;
+}
+QDialog#libraryWindow QPushButton[pill="true"]:focus {
+ border-color: @outline;
+}
+QDialog#libraryWindow QPushButton[pill="true"]:disabled {
+ background: transparent; color: @disabled; border-color: @border;
 }
 
 QDialog#libraryWindow QPushButton[danger="true"] {
- color: @danger; background: transparent; border: 1px solid @danger; border-radius: 3px; padding: 5px 12px;
+ min-height: 24px; max-height: 24px; padding: 0 14px; color: @danger; background: transparent; border: 2px solid @danger; border-radius: 14px; font-weight: 500;
 }
 QDialog#libraryWindow QPushButton[danger="true"]:hover:enabled {
- background: @hover; border-color: @danger;
+ background: @buttonHover; border-color: @danger;
+}
+QDialog#libraryWindow QPushButton[danger="true"]:pressed:enabled {
+ background: @buttonPressed; border-color: @danger;
+}
+QDialog#libraryWindow QPushButton[danger="true"]:focus {
+ border-color: @outline;
 }
 QDialog#libraryWindow QPushButton[danger="true"]:disabled {
  color: @disabled; background: transparent; border-color: @border;
 }
 
 QDialog#libraryWindow QPushButton[warningAction="true"] {
- color: @warning; background: transparent; border: 1px solid @warning; border-radius: 3px; padding: 4px 10px; font-weight: 500;
+ color: @warning; background: transparent; border: 1px solid @warning; border-radius: 4px; padding: 4px 10px; font-weight: 500;
 }
 QDialog#libraryWindow QPushButton[warningAction="true"]:hover:enabled {
- background: @hover; border-color: @warning;
+ background: @buttonHover; border-color: @warning;
 }
 
 QDialog#libraryWindow QPushButton[linkButton="true"] {
@@ -207,10 +238,13 @@ QLabel#unavailableReason, QDialog#libraryWindow QLineEdit#libraryDirectory, QDia
  font-family: Consolas, "Cascadia Mono", "Courier New", monospace;
 }
 QDialog#libraryWindow QToolButton#detailOpenDirButton {
- background: @selected; border: 1px solid @border; border-radius: 3px; padding: 5px;
+ background: @buttonBg; border: 1px solid @border; border-radius: 4px; padding: 5px;
 }
 QDialog#libraryWindow QToolButton#detailOpenDirButton:hover:enabled {
- background: @hover; border-color: @disabled;
+ background: @buttonHover; border-color: @pillBorder;
+}
+QDialog#libraryWindow QToolButton#detailOpenDirButton:pressed:enabled {
+ background: @buttonPressed; border-color: @border;
 }
 
 QFrame#libraryTabsBarFrame { background: @window; border: 0; border-bottom: 1px solid @divider; }
@@ -242,22 +276,26 @@ QDialog#libraryWindow QLabel[metaTag="true"] { color: @muted; background: @selec
 
 /* Joined Split Integrity Check Button */
 QFrame#checkSplitFrame {
- background: @selected; border: 1px solid @border; border-radius: 3px;
+ background: @buttonBg; border: 1px solid @border; border-radius: 4px;
 }
 QFrame#checkSplitSep {
  background: @divider; border: 0;
 }
 QDialog#libraryWindow QPushButton#checkSplitButton {
- background: transparent; border: 0; border-top-left-radius: 2px; border-bottom-left-radius: 2px;
+ background: transparent; border: 0; border-top-left-radius: 3px; border-bottom-left-radius: 3px;
  border-top-right-radius: 0; border-bottom-right-radius: 0; padding: 5px 10px;
 }
 QDialog#libraryWindow QToolButton#checkDropButton {
  background: transparent; border: 0; border-top-left-radius: 0; border-bottom-left-radius: 0;
- border-top-right-radius: 2px; border-bottom-right-radius: 2px; padding: 5px 7px;
+ border-top-right-radius: 3px; border-bottom-right-radius: 3px; padding: 5px 7px;
 }
 QDialog#libraryWindow QPushButton#checkSplitButton:hover:enabled,
 QDialog#libraryWindow QToolButton#checkDropButton:hover:enabled {
- background: @hover; border: 0;
+ background: @buttonHover; border: 0;
+}
+QDialog#libraryWindow QPushButton#checkSplitButton:pressed:enabled,
+QDialog#libraryWindow QToolButton#checkDropButton:pressed:enabled {
+ background: @buttonPressed; border: 0;
 }
 QDialog#libraryWindow QPushButton#checkSplitButton:disabled,
 QDialog#libraryWindow QToolButton#checkDropButton:disabled {

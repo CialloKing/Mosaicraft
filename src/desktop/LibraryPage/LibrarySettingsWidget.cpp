@@ -243,6 +243,7 @@ LibrarySettingsWidget::LibrarySettingsWidget(QWidget *parent)
     m_removeButton->setAutoDefault(false);
     m_resetButton = new QPushButton(tr("还原"), content);
     m_resetButton->setObjectName(QStringLiteral("librarySettingsReset"));
+    m_resetButton->setProperty("pill", true);
     m_resetButton->setAutoDefault(false);
     m_saveButton = new QPushButton(tr("保存"), content);
     m_saveButton->setObjectName(QStringLiteral("librarySettingsSave"));

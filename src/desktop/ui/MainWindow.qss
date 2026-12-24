@@ -18,7 +18,7 @@ QFrame#canvasFooter { background: @panel; border: 0; border-top: 1px solid @divi
 QFrame#editorCanvasPanel { background: @canvas; border: 0; border-radius: 0; }
 QFrame#exportPreviewPanel { background: @canvas; border: 0; border-radius: 0; }
 QFrame#exportPreviewBar { background: @panel; border: 0; border-bottom: 1px solid @divider; }
-QFrame#exportPreviewBar QToolButton { min-height: 20px; padding: 2px 10px; background: @window; border: 1px solid @border; border-radius: 2px; }
+QFrame#exportPreviewBar QToolButton { min-height: 20px; padding: 2px 10px; background: @buttonBg; border: 1px solid @border; border-radius: 4px; }
 QToolButton#exportZoomOut, QToolButton#exportZoomIn { min-width: 26px; padding: 2px 0; }
 QFrame#exportDetailsPanel { background: @panel; border: 0; border-top: 1px solid @divider; border-radius: 0; }
 QFrame#modeRail { background: @window; border: 0; border-right: 1px solid @divider; }
@@ -35,14 +35,31 @@ QToolButton[workspaceButton="true"] {
 QToolButton[workspaceButton="true"]:hover { color: @heading; background: transparent; border: 0; border-bottom: 2px solid transparent; }
 QToolButton[workspaceButton="true"]:focus { background: transparent; border: 0; border-bottom: 2px solid transparent; color: @text; }
 QToolButton[workspaceButton="true"]:checked, QToolButton[workspaceButton="true"]:checked:hover, QToolButton[workspaceButton="true"]:checked:focus { background: transparent; color: @heading; border: 0; border-bottom: 2px solid @outline; font-weight: bold; }
-QPushButton, QToolButton { min-height: 18px; background: @window; border: 1px solid @border; border-radius: 2px; padding: 3px 12px; }
-QPushButton:hover, QToolButton:hover { background: @hover; border-color: @disabled; }
-QPushButton:pressed, QToolButton:pressed { background: @field; }
+QPushButton, QToolButton { min-height: 18px; background: @buttonBg; border: 1px solid @border; border-radius: 4px; padding: 3px 12px; }
+QPushButton:hover, QToolButton:hover { background: @buttonHover; border-color: @pillBorder; }
+QPushButton:pressed, QToolButton:pressed { background: @buttonPressed; border-color: @border; }
 QPushButton:focus, QToolButton:focus { border-color: @outline; }
-QPushButton:disabled, QToolButton:disabled { color: @disabled; background: @panel; border-color: @selected; }
-QPushButton[primary="true"] { min-height: 22px; padding: 4px 16px; color: white; background: @accent; border: 1px solid @accent; border-radius: 2px; font-weight: bold; }
+QPushButton:disabled, QToolButton:disabled { color: @disabled; background: @panel; border-color: @border; }
+QPushButton[primary="true"] { min-height: 26px; max-height: 26px; padding: 0 18px; color: white; background: @accent; border: 2px solid @accent; border-radius: 15px; font-weight: bold; }
 QPushButton[primary="true"]:hover { background: @pressed; border-color: @pressed; }
-QPushButton[primary="true"]:disabled { background: @panel; color: @disabled; border-color: @border; }
+QPushButton[primary="true"]:pressed { background: @pressed; border-color: @outline; }
+QPushButton[primary="true"]:focus { border-color: @outline; }
+QPushButton[primary="true"]:disabled { background: transparent; color: @disabled; border-color: @border; }
+QPushButton[pill="true"] { min-height: 26px; max-height: 26px; padding: 0 16px; color: @text; background: transparent; border: 2px solid @pillBorder; border-radius: 15px; font-weight: 500; }
+QPushButton[pill="true"]:hover { background: @buttonHover; color: @heading; border-color: @muted; }
+QPushButton[pill="true"]:pressed { background: @buttonPressed; border-color: @text; }
+QPushButton[pill="true"]:focus { border-color: @outline; }
+QPushButton[pill="true"]:disabled { background: transparent; color: @disabled; border-color: @border; }
+QDialogButtonBox QPushButton { min-width: 80px; min-height: 24px; max-height: 24px; padding: 0 16px; background: transparent; color: @text; border: 2px solid @pillBorder; border-radius: 14px; font-weight: 500; }
+QDialogButtonBox QPushButton:hover { background: @buttonHover; color: @heading; border-color: @muted; }
+QDialogButtonBox QPushButton:pressed { background: @buttonPressed; border-color: @text; }
+QDialogButtonBox QPushButton:focus { border-color: @outline; }
+QDialogButtonBox QPushButton:disabled { background: transparent; color: @disabled; border-color: @border; }
+QDialogButtonBox QPushButton:default, QDialogButtonBox QPushButton[primary="true"] { background: @accent; border-color: @accent; color: white; font-weight: bold; }
+QDialogButtonBox QPushButton:default:hover, QDialogButtonBox QPushButton[primary="true"]:hover { background: @pressed; border-color: @pressed; }
+QDialogButtonBox QPushButton:default:pressed, QDialogButtonBox QPushButton[primary="true"]:pressed { background: @pressed; border-color: @outline; }
+QDialogButtonBox QPushButton:default:focus, QDialogButtonBox QPushButton[primary="true"]:focus { border-color: @outline; }
+QDialogButtonBox QPushButton:default:disabled, QDialogButtonBox QPushButton[primary="true"]:disabled { background: transparent; color: @disabled; border-color: @border; }
 QToolButton:checked { background: @hover; color: @heading; border-color: @disabled; }
 QToolButton:checked:disabled { background: @panel; color: @disabled; border-color: @selected; }
 QFrame#modeRail QToolButton { min-width: 34px; max-width: 34px; min-height: 34px; max-height: 34px; padding: 0; background: transparent; border: 1px solid transparent; border-radius: 3px; }
@@ -118,9 +135,9 @@ QWidget#parameterContent QLineEdit, QWidget#parameterContent QComboBox,
 QWidget#parameterContent QSpinBox, QWidget#parameterContent QDoubleSpinBox { min-height: 18px; padding: 3px 7px; border-radius: 2px; }
 QWidget#parameterContent QSpinBox QLineEdit, QWidget#parameterContent QDoubleSpinBox QLineEdit { border: 0; padding: 0; min-height: 0; }
 QLineEdit[dimensionField="true"] { min-width: 50px; min-height: 18px; }
-QToolButton[ratioButton="true"] { min-width: 26px; max-width: 26px; min-height: 26px; max-height: 26px; padding: 0; border-radius: 2px; background: @panel; border: 1px solid @border; }
+QToolButton[ratioButton="true"] { min-width: 26px; max-width: 26px; min-height: 26px; max-height: 26px; padding: 0; border-radius: 3px; background: @buttonBg; border: 1px solid @border; }
 QToolButton[ratioButton="true"]:checked { background: @selected; border-color: @border; }
-QToolButton#targetScale, QToolButton#chooseLibraryButton { min-width: 26px; max-width: 26px; min-height: 26px; max-height: 26px; padding: 0; border-radius: 2px; }
+QToolButton#targetScale, QToolButton#chooseLibraryButton { min-width: 26px; max-width: 26px; min-height: 26px; max-height: 26px; padding: 0; border-radius: 3px; background: @buttonBg; }
 QWidget#exportControls, QScrollArea#exportScroll, QWidget#exportScrollContent { background: @window; }
 QWidget#exportControls { border-right: 1px solid @divider; }
 QFrame#exportLocationSeparator, QFrame#encodingCardSeparator { background: @well; border: 0; border-bottom: 1px solid @selected; }

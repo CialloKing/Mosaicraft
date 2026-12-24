@@ -168,6 +168,10 @@ void DesktopTheme::bindStyle(QWidget *widget, const QString &resource)
         const auto &s = scheme();
         const auto &a = accent();
         QString style = source;
+        style.replace("@buttonPressed", s.well.name());
+        style.replace("@buttonHover", s.light() ? s.selected.name() : s.hover.name());
+        style.replace("@buttonBg", s.light() ? s.window.name() : s.field.name());
+        style.replace("@pillBorder", s.disabled.name());
         style.replace("@window", s.window.name());
         style.replace("@canvas", s.canvas.name());
         style.replace("@panel", s.panel.name());
