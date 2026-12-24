@@ -127,7 +127,7 @@ QTabWidget#inspectorTabs QTabBar::tab { background: @well; color: @muted; paddin
 QTabWidget#inspectorTabs QTabBar::tab:selected { background: @window; color: @heading; font-weight: bold; border-top: 0; }
 QTabWidget#inspectorTabs QTabBar::tab:hover:!selected { background: @panel; color: @text; }
 QWidget#parameterTab, QWidget#parameterContent, QScrollArea#parameterScroll, QWidget#candidatesTab { background: @window; }
-QFrame#previewActions { background: @panel; border-bottom: 1px solid @divider; }
+QFrame#previewActions { background: @panel; border: 0; border-top: 1px solid @divider; }
 QFrame#librarySettingsSeparator, QFrame#basicSettingsSeparator, QFrame#matchingSettingsSeparator { background: @well; border: 0; border-bottom: 1px solid @selected; }
 QLabel[parameterHeading="true"] { color: @heading; font-size: 13px; font-weight: bold; }
 QLabel[parameterHeading="true"]:disabled { color: @disabled; }

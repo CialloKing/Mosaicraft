@@ -207,18 +207,9 @@
            <property name="currentIndex"><number>0</number></property>
            <widget class="QWidget" name="parameterTab">
             <attribute name="title"><string>参数</string></attribute>
-            <layout class="QVBoxLayout" name="parameterLayout">
+            <layout class="QVBoxLayout" name="parameterLayout" stretch="1,0">
              <property name="spacing"><number>0</number></property>
              <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
-             <item>
-              <widget class="QFrame" name="previewActions">
-               <layout class="QHBoxLayout" name="previewActionsLayout">
-                <property name="leftMargin"><number>12</number></property><property name="topMargin"><number>9</number></property><property name="rightMargin"><number>12</number></property><property name="bottomMargin"><number>9</number></property>
-                <item><spacer name="previewActionsSpacer"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>40</width><height>0</height></size></property></spacer></item>
-                <item><widget class="QPushButton" name="generatePreviewButton"><property name="minimumSize"><size><width>0</width><height>30</height></size></property><property name="maximumSize"><size><width>16777215</width><height>30</height></size></property><property name="text"><string>生成预览图</string></property><property name="primary" stdset="0"><bool>true</bool></property></widget></item>
-               </layout>
-              </widget>
-             </item>
              <item>
               <widget class="QScrollArea" name="parameterScroll">
                <property name="widgetResizable"><bool>true</bool></property>
@@ -378,6 +369,16 @@
                  <item><spacer name="parameterSpacer"><property name="orientation"><enum>Qt::Orientation::Vertical</enum></property><property name="sizeHint" stdset="0"><size><width>0</width><height>10</height></size></property></spacer></item>
                 </layout>
                </widget>
+              </widget>
+             </item>
+             <item>
+              <widget class="QFrame" name="previewActions">
+               <layout class="QHBoxLayout" name="previewActionsLayout">
+                <property name="spacing"><number>12</number></property>
+                <property name="leftMargin"><number>14</number></property><property name="topMargin"><number>10</number></property><property name="rightMargin"><number>14</number></property><property name="bottomMargin"><number>10</number></property>
+                <item><spacer name="previewActionsSpacer"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>40</width><height>0</height></size></property></spacer></item>
+                <item><widget class="QPushButton" name="generatePreviewButton"><property name="minimumSize"><size><width>0</width><height>30</height></size></property><property name="maximumSize"><size><width>16777215</width><height>30</height></size></property><property name="text"><string>生成预览图</string></property><property name="primary" stdset="0"><bool>true</bool></property></widget></item>
+               </layout>
               </widget>
              </item>
             </layout>
