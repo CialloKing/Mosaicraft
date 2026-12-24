@@ -224,8 +224,10 @@ cmake -DINSTALLER=ON -DQT_PREFIX="C:/Qt/6.12.0/msvc2022_64" `
 | CUDA 智能裁剪 | `-DSMART_CROP_CUDA=ON` | 自动启用 `SMART_CROP`、`CUDA` 与免 cuDNN 的 `SMART_CROP_CUTLASS`（使用 `smart-crop-cutlass` 依赖树） |
 | Vulkan 智能裁剪 | `-DSMART_CROP_VULKAN=ON` | 自动启用 `SMART_CROP`，准备锁定 ncnn SDK 与 Vulkan `.param`/`.bin` 模型；可独立开启或与 `SMART_CROP_CUDA` 并存 |
 | 复用已有 vcpkg 依赖树 | `-DVCPKG_INSTALLED_DIR=<目录>` | 跳过 `vcpkg install`，直接复用匹配的 triplet |
+| 关闭自动去重 | `-DDEDUPLICATE_DEPENDENCIES=OFF` | 保留本次安装的包暂存目录，跳过硬链接去重。已有硬链接不变 |
 
 - **缓存与目录**：锁定 SDK 解包在 `build/tools/`，vcpkg 安装树位于 `third_party/vcpkg_installed/`。各后端的桌面依赖使用独立的 `desktop/` 子目录，避免 CLI 构建切换特性时移除 Qt。未指定 `-DBUILD_DIR` 时默认输出至 `build/development/<平台预设>-<启用特性>`。切换编译器、架构或后端组合时请使用独立构建目录。
+- 本地安装或升级包后，vcpkg 会清理本次包暂存文件，项目再用硬链接**共享内容相同的依赖文件**。去重需要 Python 3.8+ 和支持硬链接的文件系统。缺少 Python 或其他依赖准备任务仍在运行时会跳过这一步。已有安装可[手动预览和去重](packaging.md#deduplicate-dependencies)。
 - **并发与日志**由构建工具管理。需要限制资源时，安装依赖可设置 `VCPKG_MAX_CONCURRENCY`，构建项目可指定 `cmake --build … --parallel N`。常规依赖构建日志位于 `build/vcpkg-buildtrees/`。
 - 本地 Windows 桌面构建使用 vcpkg 编译 Qt 时，优先读取 `build/dependency-cache/`，再使用 vcpkg 默认的读写缓存。显式设置的 `VCPKG_BINARY_SOURCES` 仍然优先。
 - **Windows 下从源码编译 Qt** 时，vcpkg、临时文件和进度监控共用同一真实目录，无需映射盘符。控制台会打印 `Qt dependency build directory` 和实际路径。本地优先使用仓库内的 `.q/<配置代号>/`，例如普通桌面版使用 `.q/d/`，CUTLASS 版使用 `.q/k/`。GitHub Actions 优先使用 `RUNNER_TEMP` 下的短目录。

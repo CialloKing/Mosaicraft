@@ -68,6 +68,23 @@ cmake --install build/dev-desktop --config Release --prefix "$installDir"
 
 - 手动删除安装目录前，先执行 `"$installDir/MosaicraftDesktop.exe" --unregister-project-file` 清理关联；仅临时检查安装树时可设 `MOSAICRAFT_STAGE_INSTALL=1` 跳过关联注册。Linux / macOS 的可搬移桌面目录按下方[Qt 桌面发布包](#qt-desktop-packages)生成。
 
+<a id="deduplicate-dependencies"></a>
+
+## 共享重复的依赖文件
+
+本地新增或升级 vcpkg 包后会自动去重。已有安装可在构建结束后手动执行，需要 Python 3.8+ 和支持硬链接的文件系统。
+
+```sh
+# 预览可共享的文件数量和字节数
+cmake -DDRY_RUN=ON -P cmake/DeduplicateDependencies.cmake
+# 共享相同内容，保留原路径
+cmake -P cmake/DeduplicateDependencies.cmake
+```
+
+工具只处理 `third_party/vcpkg_installed/` 中安装清单列出的普通文件，先比对 SHA-256，再逐字节确认。各配置保留独立的安装记录和不同版本的文件。符号链接、目录联接及已有外部硬链接的文件会跳过。按路径累加文件大小仍会重复计数。
+
+**不要直接编辑已安装的依赖文件**，原地写入会影响所有共享该文件的路径。需要修改时请更新对应的 vcpkg port 并重新安装。传入 `-DDEDUPLICATE_DEPENDENCIES=OFF` 可以关闭本次依赖准备的自动去重。
+
 ## 清理依赖构建中间文件
 
 ```sh
