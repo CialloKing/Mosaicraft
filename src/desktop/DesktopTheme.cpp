@@ -9,6 +9,24 @@
 #include <QStyle>
 #include <QStyleHints>
 
+#ifdef Q_OS_WIN
+#include <QEvent>
+#include <QGuiApplication>
+#include <QWidget>
+#include <dwmapi.h>
+#include <qt_windows.h>
+
+#ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
+#define DWMWA_USE_IMMERSIVE_DARK_MODE 20
+#endif
+#ifndef DWMWA_CAPTION_COLOR
+#define DWMWA_CAPTION_COLOR 35
+#endif
+#ifndef DWMWA_TEXT_COLOR
+#define DWMWA_TEXT_COLOR 36
+#endif
+#endif
+
 #include <iterator>
 
 const DesktopTheme::Scheme DesktopTheme::schemes[] =
@@ -65,6 +83,34 @@ int choiceIndex(const Choices &choices, const QString &key)
     }
     return -1;
 }
+
+#ifdef Q_OS_WIN
+void applyWindowsCaption(QWidget *widget, const DesktopTheme::Scheme &scheme)
+{
+    if (!widget || !widget->isWindow() || QGuiApplication::platformName() != QStringLiteral("windows"))
+    {
+        return;
+    }
+    const auto flags = widget->windowFlags();
+    const auto type = flags & Qt::WindowType_Mask;
+    if (type == Qt::Popup || type == Qt::ToolTip || type == Qt::SplashScreen || type == Qt::SubWindow ||
+        (flags & (Qt::FramelessWindowHint | Qt::CustomizeWindowHint)))
+    {
+        return;
+    }
+    const auto hwnd = reinterpret_cast<HWND>(widget->internalWinId());
+    if (!hwnd)
+    {
+        return;
+    }
+    const BOOL dark = scheme.light() ? FALSE : TRUE;
+    DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
+    const COLORREF caption = RGB(scheme.window.red(), scheme.window.green(), scheme.window.blue());
+    DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, &caption, sizeof(caption));
+    const COLORREF text = RGB(scheme.text.red(), scheme.text.green(), scheme.text.blue());
+    DwmSetWindowAttribute(hwnd, DWMWA_TEXT_COLOR, &text, sizeof(text));
+}
+#endif
 }
 
 DesktopTheme &desktopTheme()
@@ -109,6 +155,13 @@ void DesktopTheme::apply(int schemeId, int accentId)
     // 原生标题栏与 Qt 控件同步，切换深浅模式后再覆盖系统调色板。
     QGuiApplication::styleHints()->setColorScheme(s.light() ? Qt::ColorScheme::Light : Qt::ColorScheme::Dark);
 #endif
+#ifdef Q_OS_WIN
+    if (!captionFilterInstalled && qApp)
+    {
+        qApp->installEventFilter(this);
+        captionFilterInstalled = true;
+    }
+#endif
     QPalette palette(s.window);
     palette.setColor(QPalette::Window, s.window);
     palette.setColor(QPalette::Base, s.field);
@@ -132,8 +185,25 @@ void DesktopTheme::apply(int schemeId, int accentId)
     palette.setColor(QPalette::Link, outline());
     palette.setColor(QPalette::LinkVisited, outline());
     QApplication::setPalette(palette);
+#ifdef Q_OS_WIN
+    for (QWidget *widget : QApplication::topLevelWidgets())
+    {
+        applyWindowsCaption(widget, s);
+    }
+#endif
     Q_EMIT changed();
 }
+
+#ifdef Q_OS_WIN
+bool DesktopTheme::eventFilter(QObject *watched, QEvent *event)
+{
+    if (initialized && (event->type() == QEvent::Show || event->type() == QEvent::WinIdChange))
+    {
+        applyWindowsCaption(qobject_cast<QWidget *>(watched), scheme());
+    }
+    return QObject::eventFilter(watched, event);
+}
+#endif
 
 void DesktopTheme::bind(QObject *context, const std::function<void()> &refresh)
 {

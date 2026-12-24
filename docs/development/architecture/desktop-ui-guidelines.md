@@ -14,39 +14,64 @@
 
 <a id="color-tokens"></a>
 
-## 2. 配色与灰阶 Token
+## 2. 配色、主题与强调色 Token
 
-全局默认调色板在 `src/desktop/DesktopApplication.cpp`（`configureDesktopApplication`）中定义，主窗口和首选项样式表须与其保持同步。
+全局配色方案与高亮色统一定义在 `src/desktop/DesktopTheme.cpp`（`DesktopTheme::schemes` 与 `DesktopTheme::accents`），通过 `QSettings` 键 `appearance/scheme` 与 `appearance/accent` 持久化。`MainWindow.qss`、`SettingsDialog.qss` 与 `LibraryWindow.qss` 全部通过 `DesktopTheme::bindStyle` 动态替换以下语义 token。
 
-| 用途 | Hex | 对应区域 / 说明 |
-| --- | --- | --- |
-| 工作面板 / 主栏 | `#535353` | `workspaceBar`、`modeRail`、`parameterContent`、`exportControls`、设置页内容区、普通按钮背景 |
-| 槽位 / 侧栏 / 面板头 | `#424242` | `tabsWell`、未选中标签、`inspectorHeader`、`settingsNavigation`、弹出菜单背景 |
-| 次级底条 / 状态栏 | `#4a4a4a` | `canvasFooter`、`exportPreviewBar`、`exportDetailsPanel` |
-| 底部操作栏 | `#474747` | `exportActionsFooter`、`settingsFooter` |
-| 选中标签 / 导航项 | `#5c5c5c` | 选中文档标签（`projectTabs::tab:selected`）、设置左侧选中项、已勾选复选框底色 |
-| 输入框背景 | `#454545` | `QLineEdit`、`QComboBox`、`QSpinBox`、`QDoubleSpinBox`、`QListWidget`、复选框底色 |
-| 禁用态 / 分组内底 | `#4b4b4b` | 禁用输入框、`QGroupBox`、`avifHandlerCard` |
-| 禁用态边框 | `#5e5e5e` | 禁用输入框边框 |
-| 控件常规边框 | `#666666` / `#737373` | 输入框边框 `#666666`，普通按钮边框 `#737373` |
-| 暗槽分隔线 | `#383838` | `workspaceBar`、`modeRail`、`exportControls`、`canvasFooter`、`exportActionsFooter` 边框 |
-| 面板内结构线 | `#6c6c6c` | `workspaceDivider`、`libraryRailSeparator` |
-| 深色画布背景 | `#282828` | `editorCanvasPanel`、`canvasEmpty`、`QGraphicsView`、`exportPreviewPanel` |
-| 主强调色（按钮/选中） | `#1473e6` | Adobe Spectrum 蓝：主按钮、设置保存按钮、下拉/文本选中高亮 |
-| 强调色（悬停/指示线） | `#2680eb` | 主按钮悬停、工作区/文档标签指示线、焦点边框、进度条、滑块已选段 |
-| 强调色（禁用主按钮） | `#3b5d82` | 禁用主按钮背景（文字 `#a8c0da`） |
-| 主标题 / 强调文字 | `#f0f0f0` / `#f4f4f4` | 品牌名、分区标题、选中项文字 |
-| 正文文字 | `#ececec` | 常规控件与标签文字 |
-| 表单标签文字 | `#d6d6d6` | `parameterLabel` 及设置页内存指标标签 |
-| 次要说明文字 | `#bebebe` / `#c0c0c0` | `muted` 提示文字、路径、摘要 |
-| 禁用文字 | `#9c9c9c` / `#9a9a9a` | 禁用控件与禁用标签文字 |
-| 凹槽分隔线 | `#424242` + 下边框 `#626262` | 编辑器与导出页的 `2px` 分区横线 |
-| 按钮语义 token（`DesktopTheme::bindStyle`） | `@buttonBg` / `@buttonHover` / `@buttonPressed` / `@pillBorder` | 按钮底色（浅色 `@window`、深色 `@field`）、悬停（浅色 `@selected`、深色 `@hover`）、按下 `@well`、胶囊描边 `@disabled` |
-| 状态色（AVIF 已禁用） | `#8ef0b2` | `WindowsAvifSettings.cpp` 中在 `#4b4b4b` 卡片上高对比度显示 |
+### 2.1 四套灰阶配色方案（`DesktopTheme::schemes`）
+
+默认方案为 **`medium-dark`（中深灰色）**。
+
+| Token | `dark`（深灰色） | `medium-dark`（中深灰色，默认） | `medium-light`（中浅灰色） | `light`（浅灰色） | 典型用途 |
+| --- | --- | --- | --- | --- | --- |
+| `@window` | `#323232` | `#535353` | `#b8b8b8` | `#f0f0f0` | 工作面板、顶部栏、菜单栏、原生对话框标题栏 |
+| `@canvas` | `#191919` | `#282828` | `#6c6c6c` | `#939393` | 深色画布、导出预览背景 |
+| `@panel` | `#2b2b2b` | `#4b4b4b` | `#b0b0b0` | `#e8e8e8` | 分组框、底条、`avifHandlerCard`、禁用控件底色 |
+| `@well` | `#262626` | `#424242` | `#a4a4a4` | `#d9d9d9` | 文档标签槽、设置侧栏、弹出菜单、按钮按下态 |
+| `@field` | `#292929` | `#454545` | `#d1d1d1` | `#fcfcfc` | 输入框、下拉框、列表框、深色模式行内按钮底色 |
+| `@hover` | `#414141` | `#606060` | `#c7c7c7` | `#fafafa` | 常规悬停底色 |
+| `@selected` | `#474747` | `#5c5c5c` | `#d6d6d6` | `#ffffff` | 选中标签、设置导航选中项、浅色模式按钮悬停 |
+| `@border` | `#525252` | `#6e6e6e` | `#858585` | `#b7b7b7` | 控件边框、结构分隔线 |
+| `@divider` | `#212121` | `#383838` | `#949494` | `#cccccc` | 面板暗槽分隔线 |
+| `@text` | `#e1e1e1` | `#ececec` | `#191919` | `#292929` | 正文文字、原生对话框标题栏文字 |
+| `@heading` | `#ffffff` | `#ffffff` | `#0f0f0f` | `#161616` | 分区标题、选中项文字 |
+| `@muted` | `#b8b8b8` | `#c4c4c4` | `#383838` | `#545454` | 次要说明文字、路径、摘要 |
+| `@disabled` | `#858585` | `#9a9a9a` | `#696969` | `#909090` | 禁用文字、胶囊描边 `@pillBorder` |
+
+### 2.2 四种高亮强调色（`DesktopTheme::accents`）
+
+默认强调色为 **`default`（默认值 · Adobe Spectrum 蓝）**。浅色方案（`medium-light`、`light`）下 `@outline` 自动回退为 `@pressed` 以保证对比度。
+
+| 键 / 名称 | `@accent`（主填充） | `@pressed`（悬停/按下） | `@outline`（深色焦点/指示线） |
+| --- | --- | --- | --- |
+| `default`（默认值） | `#1473e6` | `#0d66d0` | `#45a6ff` |
+| `teal`（青绿色） | `#00786e` | `#00645c` | `#45dbc2` |
+| `violet`（紫色） | `#7450c7` | `#5939ab` | `#c3a0ff` |
+| `orange`（橙色） | `#b9510c` | `#9a4208` | `#ffac62` |
+
+### 2.3 语义衍生 Token 与状态色
+
+| 用途 | Token | 深色方案取值 | 浅色方案取值 |
+| --- | --- | --- | --- |
+| 按钮底色 | `@buttonBg` | `@field` | `@window` |
+| 按钮悬停底色 | `@buttonHover` | `@hover` | `@selected` |
+| 按钮按下底色 | `@buttonPressed` | `@well` | `@well` |
+| 胶囊描边 | `@pillBorder` | `@disabled` | `@disabled` |
+| 成功状态 | `@success` | `#86edb2` | `#005638` |
+| 警告状态 | `@warning` | `#ffce70` | `#683800` |
+| 危险 / 错误状态 | `@danger` | `#ff9991` | `#8a1717` |
+
+### 2.4 Windows 原生对话框标题栏同步
+
+- `MainWindow` 与 `LibraryWindowDialog` 使用自绘客户区标题栏（底色为 `@window`）。
+- 其余原生对话框（设置页、关于/确认弹窗、图库设置、AVIF 编码设置、输出规划、便携工程工具、任务历史、日志窗口、拼接预览弹窗等）在 Windows 平台下由 `DesktopTheme::eventFilter`（监听 `QEvent::Show` / `QEvent::WinIdChange`）及 `DesktopTheme::apply()` 调用 `DwmSetWindowAttribute` 同步：
+  - `DWMWA_USE_IMMERSIVE_DARK_MODE`：深色方案置 `TRUE`，浅色方案置 `FALSE`；
+  - `DWMWA_CAPTION_COLOR`：设为当前方案 `@window`；
+  - `DWMWA_TEXT_COLOR`：设为当前方案 `@text`。
+- 实现会跳过非 `windows` 平台（如 CTest `offscreen`）、`Popup`/`ToolTip`/`SplashScreen`/`SubWindow` 以及带 `FramelessWindowHint`/`CustomizeWindowHint` 的自绘窗口。
 
 > 同步说明：
-> - 当前 `src/desktop/ui/LibraryWindow.ui` 仍使用独立的深灰主题（`#242424`–`#2c2c2c`，强调色 `#2680eb`），但保持了相同的小圆角（`2–4px`）与 `<<` / `>>` 图标语言；后续如需统一为 `#535353`，应同步检查 `LibraryCardWidget.cpp`、`LibraryColorWidgets.cpp` 等自定义绘制颜色。
-> - `aspectLockIcon` 与 `panelChevronIcon`（`src/desktop/EditPage/MainWindowEditor.cpp`）和 `tab-close*.svg/.png`（`src/desktop/resources/`）已针对 `#424242` / `#535353` 提亮，修改底色时须同步检查对比度。
+> - `aspectLockIcon` 与 `panelChevronIcon`（`src/desktop/EditPage/MainWindowEditor.cpp`）和 `tab-close*.svg/.png`（`src/desktop/resources/`）已针对深/浅配色做明暗适配（浅色模式使用 `:/icons/light`），修改底色时须同步检查对比度。
 
 <a id="metrics"></a>
 
