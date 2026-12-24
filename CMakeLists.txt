@@ -282,6 +282,7 @@ if(MOSAICRAFT_PYTHON_TESTS)
         --cli "$<TARGET_FILE:mosaicraft>")
     set_tests_properties(portable_project PROPERTIES TIMEOUT 180)
     add_test(NAME study_paths COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_study_paths.py")
+    add_test(NAME dependency_dedup COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_dependency_dedup.py")
 endif()
 
 # 显式性能采样目标，不增加默认构建或 CTest 的负担。
