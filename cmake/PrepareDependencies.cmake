@@ -291,6 +291,19 @@ file(WRITE "${CMAKE_BINARY_DIR}/compiler.txt" "${CMAKE_CXX_COMPILER_ID}|${CMAKE_
     message(STATUS "Dependency cache key: ${key}; CMake: ${cmake}")
 else()
     release_file("${vcpkg}")
+    set(share_files OFF)
+    if(repo STREQUAL MOSAICRAFT_REPO AND "$ENV{GITHUB_ACTIONS}" STREQUAL ""
+       AND (NOT DEFINED DEDUPLICATE_DEPENDENCIES OR DEDUPLICATE_DEPENDENCIES))
+        set(share_files ON)
+        set(package_status "${installed}/vcpkg/status")
+        set(previous_packages "")
+        if(EXISTS "${package_status}")
+            file(SHA256 "${package_status}" previous_packages)
+        endif()
+        # vcpkg hard-links the install tree to its package staging directory.
+        # Release those extra names before checking for links outside the tree.
+        list(APPEND manifest_args --clean-packages-after-build)
+    endif()
     set(manifest_root "${repo}")
     if(NOT lock_root STREQUAL repo)
         set(manifest_root "${work}/manifest")
@@ -359,5 +372,19 @@ else()
     if(NOT "$ENV{GITHUB_STEP_SUMMARY}" STREQUAL "")
         file(APPEND "$ENV{GITHUB_STEP_SUMMARY}" "Dependencies ${triplet}: ${seconds} s; restored packages: ${restored}\n")
     endif()
+    if(share_files AND EXISTS "${package_status}")
+        # Detect package changes even when vcpkg prints localized progress.
+        file(SHA256 "${package_status}" current_packages)
+    endif()
 endif()
 file(LOCK "${work}/prepare.lock" RELEASE)
+
+# Only a changed local install needs a scan. Run after releasing the variant
+# lock so the maintenance process can check all variants without waiting.
+if(MODE STREQUAL "Install" AND share_files AND NOT current_packages STREQUAL previous_packages)
+    execute_process(COMMAND "${CMAKE_COMMAND}" -DAUTOMATIC=ON -P "${CMAKE_CURRENT_LIST_DIR}/DeduplicateDependencies.cmake"
+        RESULT_VARIABLE dedup_status)
+    if(NOT dedup_status STREQUAL "0")
+        message(WARNING "Dependencies installed, but deduplication was incomplete. Retry with cmake -P cmake/DeduplicateDependencies.cmake")
+    endif()
+endif()
