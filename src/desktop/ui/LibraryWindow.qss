@@ -1,10 +1,10 @@
 QDialog#libraryWindow, QWidget#libraryContent, QWidget#libraryWorkspace { background: @well; }
-QDialog#libraryWindow QWidget { color: @text; font-size: 12px; }
+QDialog#libraryWindow QWidget { color: @text; font-size: 13px; }
 QDialog#libraryWindow QLabel[muted="true"] { color: @muted; font-size: 12px; }
 QDialog#libraryWindow QLabel[sectionTitle="true"] { color: @heading; font-size: 14px; font-weight: 600; }
 
 QWidget#libraryTitleBar { background: @window; border-bottom: 1px solid @divider; }
-QLabel#libraryTitleLabel { color: @text; font-size: 12px; font-weight: 600; padding-left: 14px; }
+QLabel#libraryTitleLabel { color: @text; font-size: 13px; font-weight: 600; padding-left: 14px; }
 QDialog#libraryWindow QWidget#libraryTitleBar QWidget#libraryCaptionControls QToolButton {
  font: 10px "Segoe MDL2 Assets"; background: transparent; border: 0; border-radius: 0; padding: 0; color: @text;
 }
@@ -14,7 +14,7 @@ QDialog#libraryWindow QWidget#libraryTitleBar QWidget#libraryCaptionControls QTo
 
 /* Generic buttons & inputs isolated from MainWindow.qss */
 QDialog#libraryWindow QPushButton, QDialog#libraryWindow QToolButton {
- background: @buttonBg; color: @text; border: 1px solid @border; border-radius: 4px; padding: 4px 11px; font-size: 12px;
+ background: @buttonBg; color: @text; border: 1px solid @border; border-radius: 4px; padding: 4px 11px; font-size: 13px;
 }
 QDialog#libraryWindow QPushButton:hover:enabled, QDialog#libraryWindow QToolButton:hover:enabled {
  background: @buttonHover; border-color: @pillBorder;
@@ -76,6 +76,42 @@ QDialog#libraryWindow QPushButton[danger="true"]:disabled {
  color: @disabled; background: transparent; border-color: @border;
 }
 
+QDialog#libraryWindow QDialogButtonBox QPushButton {
+ min-width: 36px; min-height: 24px; max-height: 24px; padding: 0 12px; background: transparent; color: @text; border: 2px solid @pillBorder; border-radius: 14px; font-weight: bold;
+}
+QDialog#libraryWindow QDialogButtonBox QPushButton:hover:enabled {
+ background: @buttonHover; color: @heading; border-color: @muted;
+}
+QDialog#libraryWindow QDialogButtonBox QPushButton:pressed:enabled {
+ background: @buttonPressed; border-color: @text;
+}
+QDialog#libraryWindow QDialogButtonBox QPushButton:focus {
+ border-color: @outline;
+}
+QDialog#libraryWindow QDialogButtonBox QPushButton:disabled {
+ background: transparent; color: @disabled; border-color: @border;
+}
+QDialog#libraryWindow QDialogButtonBox QPushButton:default,
+QDialog#libraryWindow QDialogButtonBox QPushButton[primary="true"] {
+ background: @accent; border-color: @accent; color: white; font-weight: bold;
+}
+QDialog#libraryWindow QDialogButtonBox QPushButton:default:hover:enabled,
+QDialog#libraryWindow QDialogButtonBox QPushButton[primary="true"]:hover:enabled {
+ background: @pressed; border-color: @pressed;
+}
+QDialog#libraryWindow QDialogButtonBox QPushButton:default:pressed:enabled,
+QDialog#libraryWindow QDialogButtonBox QPushButton[primary="true"]:pressed:enabled {
+ background: @pressed; border-color: @outline;
+}
+QDialog#libraryWindow QDialogButtonBox QPushButton:default:focus,
+QDialog#libraryWindow QDialogButtonBox QPushButton[primary="true"]:focus {
+ border-color: @outline;
+}
+QDialog#libraryWindow QDialogButtonBox QPushButton:default:disabled,
+QDialog#libraryWindow QDialogButtonBox QPushButton[primary="true"]:disabled {
+ background: transparent; color: @disabled; border-color: @border;
+}
+
 QDialog#libraryWindow QPushButton[warningAction="true"] {
  color: @warning; background: transparent; border: 1px solid @warning; border-radius: 4px; padding: 4px 10px; font-weight: 500;
 }
@@ -91,7 +127,7 @@ QDialog#libraryWindow QPushButton[linkButton="true"]:hover:enabled {
 }
 
 QDialog#libraryWindow QLineEdit, QDialog#libraryWindow QComboBox, QDialog#libraryWindow QSpinBox {
- background: @field; color: @text; border: 1px solid @divider; border-radius: 3px; padding: 5px 8px;
+ background: @field; color: @text; border: 1px solid @divider; border-radius: 4px; padding: 5px 8px;
  selection-background-color: @accent; selection-color: #ffffff;
 }
 QDialog#libraryWindow QSpinBox QLineEdit {
@@ -128,14 +164,21 @@ QDialog#libraryWindow QComboBox QAbstractItemView {
  background: @window; color: @text; border: 1px solid @border; selection-background-color: @accent; selection-color: #ffffff; outline: 0;
 }
 
-QDialog#libraryWindow QCheckBox { color: @text; spacing: 6px; }
+QDialog#libraryWindow QCheckBox { color: @text; spacing: 8px; }
 QDialog#libraryWindow QCheckBox:disabled { color: @disabled; }
 QDialog#libraryWindow QCheckBox::indicator {
- width: 14px; height: 14px; border-radius: 2px; border: 1px solid @disabled; background: @field;
+ width: 12px; height: 12px; border-radius: 3px; border: 2px solid @pillBorder; background: transparent;
 }
-QDialog#libraryWindow QCheckBox::indicator:hover:enabled { border-color: @outline; }
+QDialog#libraryWindow QCheckBox::indicator:hover:enabled,
+QDialog#libraryWindow QCheckBox::indicator:focus { border-color: @outline; }
 QDialog#libraryWindow QCheckBox::indicator:checked {
  background: @accent; border-color: @accent; image: url(:/icons/checkmark.png);
+}
+QDialog#libraryWindow QCheckBox::indicator:checked:hover:enabled {
+ background: @pressed; border-color: @pressed;
+}
+QDialog#libraryWindow QCheckBox::indicator:disabled {
+ background: transparent; border-color: @border;
 }
 QDialog#libraryWindow QCheckBox::indicator:checked:disabled {
  background: @disabled; border-color: @disabled; image: url(:/icons/checkmark.png);
@@ -151,10 +194,17 @@ QDialog#libraryWindow QSlider::add-page:horizontal {
  background: @divider; border-radius: 2px;
 }
 QDialog#libraryWindow QSlider::handle:horizontal {
- width: 14px; height: 14px; margin: -5px 0; border-radius: 7px; background: @accent; border: 2px solid @text;
+ width: 10px; height: 10px; margin: -5px 0; border-radius: 7px; background: @panel; border: 2px solid @pillBorder;
 }
-QDialog#libraryWindow QSlider::handle:horizontal:hover {
- background: @pressed; border-color: #ffffff;
+QDialog#libraryWindow QSlider::handle:horizontal:hover,
+QDialog#libraryWindow QSlider::handle:horizontal:focus {
+ background: @window; border-color: @outline;
+}
+QDialog#libraryWindow QSlider::handle:horizontal:pressed {
+ background: @window; border-color: @accent;
+}
+QDialog#libraryWindow QSlider::handle:horizontal:disabled {
+ background: @panel; border-color: @border;
 }
 
 QDialog#libraryWindow QProgressBar {
@@ -165,7 +215,7 @@ QDialog#libraryWindow QProgressBar::chunk {
 }
 
 QDialog#libraryWindow QMenu {
- background: @window; color: @text; border: 1px solid @border; border-radius: 3px; padding: 4px;
+ background: @window; color: @text; border: 1px solid @border; border-radius: 4px; padding: 4px;
 }
 QDialog#libraryWindow QMenu::item {
  padding: 6px 24px 6px 12px; border-radius: 2px;
@@ -188,7 +238,7 @@ QDialog#libraryWindow QScrollBar::add-page:horizontal, QDialog#libraryWindow QSc
 /* Left Sidebar */
 QFrame#librarySidebar { background: @panel; border: 0; border-right: 1px solid @divider; }
 QFrame#sidebarHeader { background: @panel; border: 0; border-bottom: 1px solid @divider; }
-QDialog#libraryWindow QLabel#sidebarTitle { color: @text; font-size: 12px; font-weight: 600; }
+QDialog#libraryWindow QLabel#sidebarTitle { color: @text; font-size: 13px; font-weight: 600; }
 QDialog#libraryWindow QLabel#libraryCountBadge { color: @muted; background: @selected; border-radius: 2px; padding: 1px 6px; font-size: 11px; }
 QDialog#libraryWindow QToolButton#collapseSidebarButton, QDialog#libraryWindow QToolButton#expandSidebarButton {
  background: transparent; border: 0; border-radius: 2px; padding: 4px;
@@ -208,7 +258,7 @@ QScrollArea#settingsScroll, QWidget#settingsScrollContent {
 
 /* Sidebar Library Cards */
 QFrame#libraryCard {
- background: @panel; border: 1px solid @divider; border-radius: 4px;
+ background: @panel; border: 1px solid @divider; border-radius: 8px;
 }
 QFrame#libraryCard:hover {
  background: @window; border-color: @disabled;
@@ -218,7 +268,7 @@ QFrame#libraryCard[selected="true"] {
 }
 QFrame#cardDivider { background: @divider; border: 0; }
 QFrame#cardSubDivider { background: @divider; border: 0; }
-QDialog#libraryWindow QLabel#cardName { color: @heading; font-size: 12px; font-weight: 600; }
+QDialog#libraryWindow QLabel#cardName { color: @heading; font-size: 13px; font-weight: 600; }
 QDialog#libraryWindow QLabel#cardTypeBadge { color: @muted; background: @selected; border-radius: 2px; padding: 1px 6px; font-size: 11px; }
 QDialog#libraryWindow QLabel#cardMeta { color: @muted; font-size: 12px; }
 QDialog#libraryWindow QLabel#cardStatusText { color: @muted; font-size: 12px; }
@@ -251,7 +301,7 @@ QFrame#libraryTabsBarFrame { background: @window; border: 0; border-bottom: 1px 
 QDialog#libraryWindow QTabBar#libraryTabBar { background: transparent; }
 QDialog#libraryWindow QTabBar#libraryTabBar::tab {
  background: transparent; color: @muted; border: 0; border-bottom: 2px solid transparent;
- padding: 8px 14px; margin-right: 4px; font-size: 12px; font-weight: 500;
+ padding: 8px 14px; margin-right: 4px; font-size: 13px; font-weight: 500;
 }
 QDialog#libraryWindow QTabBar#libraryTabBar::tab:hover:!selected:!disabled { background: transparent; color: @text; }
 QDialog#libraryWindow QTabBar#libraryTabBar::tab:selected { background: transparent; color: @heading; font-weight: 600; border-bottom: 2px solid @outline; }
@@ -259,18 +309,18 @@ QDialog#libraryWindow QTabBar#libraryTabBar::tab:disabled { background: transpar
 
 /* Cards, Metrics & Badges */
 QFrame[cardPanel="true"] {
- background: @window; border: 1px solid @divider; border-radius: 4px;
+ background: @window; border: 1px solid @divider; border-radius: 8px;
 }
 QFrame#overviewStitchInfoBar {
  background: transparent; border: 0; border-top: 1px solid @divider;
 }
 QFrame[metricTile="true"] {
- background: @well; border: 1px solid @divider; border-radius: 3px;
+ background: @well; border: 1px solid @divider; border-radius: 4px;
 }
 QDialog#libraryWindow QLabel[kpiTitle="true"] { color: @muted; font-size: 12px; }
 QDialog#libraryWindow QLabel[kpiValue="true"] { color: @heading; font-size: 18px; font-weight: 600; }
 QDialog#libraryWindow QLabel[kpiSub="true"] { color: @muted; font-size: 12px; }
-QDialog#libraryWindow QLabel[cardHeading="true"] { color: @text; font-size: 12px; font-weight: 600; }
+QDialog#libraryWindow QLabel[cardHeading="true"] { color: @text; font-size: 13px; font-weight: 600; }
 QDialog#libraryWindow QLabel[gapPill="true"] { color: @warning; background: transparent; border: 1px solid @warning; border-radius: 2px; padding: 1px 6px; font-size: 11px; }
 QDialog#libraryWindow QLabel[metaTag="true"] { color: @muted; background: @selected; border: 1px solid @border; border-radius: 2px; padding: 1px 6px; font-size: 11px; }
 
@@ -303,7 +353,7 @@ QDialog#libraryWindow QToolButton#checkDropButton:disabled {
 }
 
 /* Segmented Mode Toggles */
-QFrame[segmentBar="true"] { background: @window; border: 1px solid @divider; border-radius: 3px; }
+QFrame[segmentBar="true"] { background: @window; border: 1px solid @divider; border-radius: 4px; }
 QDialog#libraryWindow QToolButton[segmentButton="true"] {
  background: transparent; color: @muted; border: 0; border-radius: 2px; padding: 4px 11px; font-weight: 500;
 }
@@ -328,7 +378,7 @@ QTableWidget#reportCoverage QHeaderView::section:horizontal {
  background: transparent; color: @muted; border: 0; border-bottom: 1px solid @divider; padding: 4px 4px; font-size: 11px; font-weight: 500;
 }
 QTableWidget#reportCoverage QHeaderView::section:vertical {
- background: transparent; color: @text; border: 0; border-bottom: 1px solid @divider; padding: 2px 10px 2px 2px; font-size: 12px;
+ background: transparent; color: @text; border: 0; border-bottom: 1px solid @divider; padding: 2px 10px 2px 2px; font-size: 13px;
 }
 QTableWidget#reportCoverage QTableCornerButton::section {
  background: transparent; border: 0; border-bottom: 1px solid @divider;
@@ -346,7 +396,7 @@ QDialog#libraryWindow QLabel[tone="warning"] { color: @warning; }
 QDialog#libraryWindow QLabel[tone="danger"] { color: @danger; }
 
 QFrame#materialsToolbar { background: transparent; border: 0; border-bottom: 1px solid @divider; }
-QWidget#materialsAnchor { background: @selected; border: 1px solid @border; border-radius: 5px; }
+QWidget#materialsAnchor { background: @selected; border: 1px solid @border; border-radius: 4px; }
 QDialog#libraryWindow QWidget#materialsAnchor QToolButton { border: 0; background: transparent; padding: 0 3px; color: @muted; }
 QListView#materialsGridView { background: transparent; border: 0; padding: 0; outline: 0; }
 QTableView#materialsUsageTable { background: @window; alternate-background-color: @panel; border: 1px solid @border; border-radius: 8px; gridline-color: @divider; outline: 0; }
@@ -355,6 +405,6 @@ QTableView#materialsUsageTable QHeaderView::section { background: @well; color: 
 
 QDialog#libraryStitchPopoutDialog, QDialog#libraryWindow QGraphicsView { background: @canvas; border: 0; }
 QFrame#stitchTopBar { background: @window; border: 0; border-bottom: 1px solid @divider; }
-QDialog#libraryWindow QLabel#stitchZoom { color: @muted; font-family: Consolas, "Cascadia Mono", monospace; padding: 3px 8px; background: @well; border: 1px solid @divider; border-radius: 5px; }
+QDialog#libraryWindow QLabel#stitchZoom { color: @muted; font-family: Consolas, "Cascadia Mono", monospace; padding: 3px 8px; background: @well; border: 1px solid @divider; border-radius: 4px; }
 QFrame#stitchInspector { background: @window; border: 0; border-left: 1px solid @divider; }
 QFrame#stitchDivider { background: @divider; border: 0; }

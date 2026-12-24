@@ -7,9 +7,11 @@
 
 #include <QButtonGroup>
 #include <QCoreApplication>
+#include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QLayout>
 #include <QLocale>
+#include <QPushButton>
 #include <QSettings>
 #include <QTimer>
 #include <QToolButton>
@@ -26,17 +28,11 @@ constexpr auto legacyPreviewMemoryPercentKey = "preferences/previewMemoryPercent
 
 void connectButtons(QDialog &dialog, QDialogButtonBox *buttons)
 {
-    if (auto *row = buttons->layout())
-    {
-        row->setSpacing(12);
-    }
     auto *save = buttons->button(QDialogButtonBox::Save);
     save->setText(QCoreApplication::translate("DesktopDialogs", "保存"));
-    save->setProperty("primary", true);
-    save->setDefault(true);
     auto *cancel = buttons->button(QDialogButtonBox::Cancel);
     cancel->setText(QCoreApplication::translate("DesktopDialogs", "取消"));
-    cancel->setAutoDefault(false);
+    styleDialogButtons(buttons, save);
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
 }
@@ -154,6 +150,32 @@ QString memoryAmount(uint64_t bytes)
     return QStringLiteral("%1 MiB").arg(QLocale().toString(qulonglong(bytes / (1024 * 1024))));
 }
 
+}
+
+void styleDialogButtons(QDialogButtonBox *buttons, QPushButton *primary)
+{
+    if (!buttons)
+    {
+        return;
+    }
+    if (auto *row = buttons->layout())
+    {
+        row->setSpacing(12);
+    }
+    for (QAbstractButton *button : buttons->buttons())
+    {
+        if (auto *push = qobject_cast<QPushButton *>(button))
+        {
+            push->setAutoDefault(false);
+            push->setDefault(false);
+        }
+    }
+    if (primary)
+    {
+        primary->setProperty("primary", true);
+        primary->setDefault(true);
+        primary->setAutoDefault(true);
+    }
 }
 
 bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const DeviceProbe &probe)

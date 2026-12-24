@@ -81,7 +81,7 @@
 
 | 项目 | 规格 | 说明 |
 | --- | --- | --- |
-| 主字号 | `13px` | 主窗口与设置页全局 `QWidget` 字号 |
+| 主字号 | `13px` | 主窗口、设置页及图库管理窗口全局 `QWidget` 字号（辅助元数据 `12px`，角标/徽章 `11px`） |
 | 辅助 / 说明字号 | `12px` | `muted`、路径、`gridSummary`、图库卡片元数据 |
 | 分区标题字号 | `13px` 加粗（设置页标题 `14px`） | `parameterHeading="true"`、`sectionTitle="true"` |
 | 窗口标题栏控制按钮 | `46×28` | `WindowsTitleBar.cpp`；菜单栏左上角图标 `18×18`（容器宽 `28px`） |
@@ -90,12 +90,14 @@
 | 新建工程 `+` 按钮 | `26×26` | 紧贴 `projectTabs` 右侧 |
 | 左侧工具栏按钮 / 图标 | `34×34` / `22×22` | `modeRail`，按钮间距 `4px`，栏内边距 `4, 6, 4, 6` |
 | 底部状态栏 | 高 `28px` | `canvasFooter` |
-| 输入框 / 下拉 / 微调框 | `min-height: 18px` + `padding: 3px 7px` | 实际视觉高度约 `26px`，圆角 `2px`，下拉/微调箭头 `9×9` |
+| 输入框 / 下拉 / 微调框 | `min-height: 18px` + `padding: 3px 7px` | 实际视觉高度约 `26px`，圆角 `4px`（`corner-radius-100`），下拉/微调箭头 `9×9` |
 | 普通按钮（行内工具） | `min-height: 18px` + `padding: 3px 12px` | 实际视觉高度约 `26px`，圆角 `4px`，底色 `@buttonBg`（与 `QLineEdit` 对齐） |
 | 主/次胶囊按钮（主窗口） | 高 `30px`（`min/max-height: 26px` + `2px` 边框） | `border-radius: 15px`、`padding: 0 13px`、`min-width: 38px`（外宽 ≥ `68px ≈ 2.25×30`）、粗体自适应文字宽；`generatePreviewButton`、`startExportButton`（实心 `@accent`），`outputPlanButton`、`taskCancel`（`pill="true"` 描边胶囊） |
 | 对话框与图库胶囊按钮 | 高 `28px`（`min/max-height: 24px` + `2px` 边框） | `border-radius: 14px`、`padding: 0 12px`、`min-width: 36px`（外宽 ≥ `64px ≈ 2.25×28`）、粗体自适应文字宽；`QDialogButtonBox QPushButton` 及图库窗口 `[primary]`、`[pill]`、`[danger]` 操作按钮 |
-| 方形图标按钮 | `26×26` | `ratioButton`（锁链图标 `15×15`）、`targetScale`（`%`）、`chooseLibraryButton`（`…`），圆角 `3px` |
-| 复选框指示器 | `14×14` | 圆角 `2px`，间距 `6px` |
+| 方形图标按钮 | `26×26` | `ratioButton`（锁链图标 `15×15`）、`targetScale`（`%`）、`chooseLibraryButton`（`…`），圆角 `4px` |
+| 复选框指示器 | `16×16`（`12×12` 内框 + `2px` 边框） | 圆角 `3px`，间距 `8px` |
+| 滑块（`QSlider`） | `14×14` 空心描边圆环手柄 | `10×10` 内框 + `2px solid @pillBorder`，`margin: -5px 0`，居中于 `4px` 轨道 |
+| 圆角阶梯 | `2px` / `4px` / `8px` / 全胶囊 | 徽章与进度条 `2px`；输入框、行内按钮、分组框与菜单 `4px`；外层卡片与弹窗 `8px`；主/次/危险操作为全胶囊 |
 | 滚动条 | 宽 `8px` | 透明轨道，圆角滑块 `#6e6e6e`（悬停 `#858585`） |
 | 分区卡片内边距 | `14, 11, 14, 12` | 编辑页右侧面板与导出页左侧参数栏各分区 |
 | 表单间距 | 水平 `10px` / 垂直 `7px` | 设置页表单垂直间距 `8px` |
@@ -125,7 +127,7 @@
 
 ### 设置页（首选项）
 - 尺寸默认 `800×520`（最小 `720×440`），无顶部大标题栏，直接由左侧导航（`152–160px`，`#424242` + 左侧 `2px` `#2680eb` 选中竖条）与右侧内容区组成。
-- 使用底部紧凑按钮栏 `settingsFooter`（`保存` 为 `#1473e6` 默认按钮，`取消` 为常规按钮，最小宽 `76px`）。
+- 使用底部紧凑按钮栏 `settingsFooter`（经 `styleDialogButtons()` 统一为 `12px` 间距、`28px` 高胶囊，`保存` 为 `primary="true"` 默认实心胶囊，`取消` 为描边胶囊并关闭 `autoDefault`）。
 - 组框 `QGroupBox::title` 须设置 `background: #535353`，以便干净遮挡顶边框线。
 - Windows 的 `AVIF 属性处理器` 卡片（`WindowsAvifSettings.cpp`）保持紧凑单段说明，高度与上方 `文件与导出` 组框协调。
 
@@ -137,7 +139,7 @@
    - **按钮组排版**：组内按钮间距 `12px`；对话框、底栏等容器内靠右对齐，主操作放在最右侧；空状态居中。
    - **语义变体**：主操作（`primary="true"` 或 `:default`）实心 `@accent` 底、白字；次要操作（`pill="true"` 或默认 `QDialogButtonBox` 按钮）透明底 + `2px solid @pillBorder` 描边；危险操作（`danger="true"`）透明底 + `2px solid @danger` 描边；禁用态统一透明底 + `@border` 描边 + `@disabled` 文字。
 2. **行内工具按钮（Tier 2）**：`浏览…`、`打开输出位置`、`AVIF 编码设置…`、`禁用 AVIF 属性处理器`、预览缩放按钮等使用 `@buttonBg` 底、`1px solid @border` 细边与 `4px` 小圆角，保持与相邻输入框齐平且克制不抢视觉重心。
-3. **动态属性与 `autoDefault`**：`QDialogButtonBox` 的主按钮须设置 `primary="true"` 与 `setDefault(true)`，取消及行内 `浏览…` 按钮须关闭 `autoDefault`，避免焦点转移抢占默认胶囊样式；样式表中 `QDialogButtonBox QPushButton` 规则须置于通用 `QPushButton:focus` / `:disabled` 之后。
+3. **动态属性与 `styleDialogButtons()`**：所有含 `QDialogButtonBox` 的对话框统一调用 `styleDialogButtons()`（`src/desktop/Dialogs.h`），设置 `12px` 按钮间距、清空全部按钮的 `autoDefault`/`default`，仅为主操作启用 `primary="true"`、`setDefault(true)` 与 `setAutoDefault(true)`；行内 `浏览…` 按钮须关闭 `autoDefault`。样式表中 `QDialogButtonBox QPushButton` 规则须置于通用 `QPushButton:focus` / `:disabled` 之后。
 
 ### 图库管理窗口
 - 保留 `LibraryCardWidget` 大卡片布局与缩略图展示，不压缩为单行列表。

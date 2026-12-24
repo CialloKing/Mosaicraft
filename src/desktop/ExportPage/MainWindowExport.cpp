@@ -1,5 +1,6 @@
 #include "MainWindow.h"
 
+#include "Dialogs.h"
 #include "ImagePreviewView.h"
 #include "LibraryLocation.h"
 #include "PreviewImage.h"
@@ -434,6 +435,7 @@ void MainWindow::showAvifOptions()
         return result;
     };
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    styleDialogButtons(buttons, buttons->button(QDialogButtonBox::Ok));
     form->addRow(buttons);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);

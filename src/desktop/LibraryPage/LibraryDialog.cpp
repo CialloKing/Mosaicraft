@@ -1,5 +1,6 @@
 #include "LibraryDialog.h"
 #include "DesktopTasks.h"
+#include "Dialogs.h"
 
 #include "LibraryLocation.h"
 #include "compute/TemplateFeatureSizes.h"
@@ -95,6 +96,7 @@ bool editLibraryEntry(QWidget *parent, LibraryEntry &entry, bool creating, bool 
         auto *field = new QLineEdit(QDir::toNativeSeparators(path), fieldWidget);
         field->setObjectName(QString::fromLatin1(key));
         auto *browse = new QPushButton(dialogText("浏览…"), fieldWidget);
+        browse->setAutoDefault(false);
         row->addWidget(field, 1);
         row->addWidget(browse);
         field->setReadOnly(!enabled);
@@ -280,6 +282,7 @@ bool editLibraryEntry(QWidget *parent, LibraryEntry &entry, bool creating, bool 
     {
         buttons->button(QDialogButtonBox::Save)->setText(normalizeOnly ? dialogText("开始归一化") : dialogText("开始建库"));
     }
+    styleDialogButtons(buttons, buttons->button(QDialogButtonBox::Save));
     layout->addWidget(buttons);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {

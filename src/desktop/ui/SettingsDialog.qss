@@ -13,7 +13,7 @@ QListWidget#settingsNavigation::item { padding: 8px 14px; margin: 0; border-radi
 QListWidget#settingsNavigation::item:hover { background: @panel; }
 QListWidget#settingsNavigation::item:selected { background: @selected; color: @heading; border-left: 2px solid @outline; font-weight: bold; }
 QFrame#settingsFooter { background: @panel; border: none; border-top: 1px solid @divider; }
-QLineEdit, QComboBox, QSpinBox { background: @field; border: 1px solid @border; border-radius: 2px; padding: 3px 7px; min-height: 18px; selection-background-color: @accent; selection-color: white; }
+QLineEdit, QComboBox, QSpinBox { background: @field; border: 1px solid @border; border-radius: 4px; padding: 3px 7px; min-height: 18px; selection-background-color: @accent; selection-color: white; }
 QSpinBox QLineEdit { background: transparent; border: none; padding: 0; min-height: 0; }
 QComboBox, QSpinBox { padding-right: 20px; }
 QComboBox::drop-down, QSpinBox::up-button, QSpinBox::down-button { subcontrol-origin: padding; width: 18px; border: none; background: transparent; }
@@ -22,12 +22,14 @@ QSpinBox::down-button { subcontrol-position: bottom right; margin-bottom: 1px; }
 QComboBox::down-arrow, QSpinBox::down-arrow { image: url(@icons/chevron-down.png); width: 9px; height: 9px; }
 QSpinBox::up-arrow { image: url(@icons/chevron-up.png); width: 9px; height: 9px; }
 QComboBox QAbstractItemView { background: @well; border: 1px solid @border; selection-background-color: @accent; selection-color: white; outline: 0; }
-QCheckBox { spacing: 6px; }
-QCheckBox::indicator { width: 14px; height: 14px; border-radius: 2px; border: 1px solid @disabled; background: @field; }
+QCheckBox { spacing: 8px; }
+QCheckBox::indicator { width: 12px; height: 12px; border-radius: 3px; border: 2px solid @pillBorder; background: transparent; }
+QCheckBox::indicator:hover:enabled, QCheckBox::indicator:focus { border-color: @outline; }
 QCheckBox::indicator:checked { image: url(:/icons/checkmark.png); background: @accent; border-color: @accent; }
-QCheckBox::indicator:checked:disabled { background: @disabled; border-color: @disabled; }
-QCheckBox::indicator:focus, QCheckBox::indicator:hover:enabled { border-color: @outline; }
-QGroupBox, QFrame#avifHandlerCard { background: @panel; border: 1px solid @border; border-radius: 3px; }
+QCheckBox::indicator:checked:hover:enabled { background: @pressed; border-color: @pressed; }
+QCheckBox::indicator:disabled { border-color: @border; background: transparent; }
+QCheckBox::indicator:checked:disabled { image: url(:/icons/checkmark.png); background: @disabled; border-color: @disabled; }
+QGroupBox, QFrame#avifHandlerCard { background: @panel; border: 1px solid @border; border-radius: 4px; }
 QLabel[tone="success"] { color: @success; }
 QLabel[tone="danger"] { color: @danger; }
 QLabel#avifHandlerStatus, QLabel#avifHandlerFeedback { min-height: 1.2em; }
@@ -35,8 +37,11 @@ QGroupBox { margin-top: 11px; padding: 12px 12px 10px; }
 QGroupBox::title { background: @window; subcontrol-origin: margin; left: 10px; padding: 0 5px; color: @text; font-size: 13px; font-weight: bold; }
 QSlider::groove:horizontal { height: 4px; border-radius: 2px; background: @divider; }
 QSlider::sub-page:horizontal { border-radius: 2px; background: @accent; }
-QSlider::handle:horizontal { width: 12px; height: 12px; margin: -4px 0; border-radius: 6px; border: 1px solid @border; background: @text; }
-QSlider::handle:horizontal:focus, QSlider::handle:horizontal:hover { border-color: @outline; background: @heading; }
+QSlider::add-page:horizontal { border-radius: 2px; background: @divider; }
+QSlider::handle:horizontal { width: 10px; height: 10px; margin: -5px 0; border-radius: 7px; border: 2px solid @pillBorder; background: @panel; }
+QSlider::handle:horizontal:hover, QSlider::handle:horizontal:focus { border-color: @outline; background: @window; }
+QSlider::handle:horizontal:pressed { border-color: @accent; background: @window; }
+QSlider::handle:horizontal:disabled { border-color: @border; background: @panel; }
 QPushButton { background: @buttonBg; border: 1px solid @border; border-radius: 4px; padding: 3px 12px; min-height: 18px; font-size: 13px; }
 QPushButton:hover { background: @buttonHover; border-color: @pillBorder; }
 QPushButton:pressed { background: @buttonPressed; border-color: @border; }
