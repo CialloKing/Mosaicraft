@@ -40,17 +40,17 @@ QPushButton:hover, QToolButton:hover { background: @buttonHover; border-color: @
 QPushButton:pressed, QToolButton:pressed { background: @buttonPressed; border-color: @border; }
 QPushButton:focus, QToolButton:focus { border-color: @outline; }
 QPushButton:disabled, QToolButton:disabled { color: @disabled; background: @panel; border-color: @border; }
-QPushButton[primary="true"] { min-height: 26px; max-height: 26px; padding: 0 18px; color: white; background: @accent; border: 2px solid @accent; border-radius: 15px; font-weight: bold; }
+QPushButton[primary="true"] { min-width: 38px; min-height: 26px; max-height: 26px; padding: 0 13px; color: white; background: @accent; border: 2px solid @accent; border-radius: 15px; font-weight: bold; }
 QPushButton[primary="true"]:hover { background: @pressed; border-color: @pressed; }
 QPushButton[primary="true"]:pressed { background: @pressed; border-color: @outline; }
 QPushButton[primary="true"]:focus { border-color: @outline; }
 QPushButton[primary="true"]:disabled { background: transparent; color: @disabled; border-color: @border; }
-QPushButton[pill="true"] { min-height: 26px; max-height: 26px; padding: 0 16px; color: @text; background: transparent; border: 2px solid @pillBorder; border-radius: 15px; font-weight: 500; }
+QPushButton[pill="true"] { min-width: 38px; min-height: 26px; max-height: 26px; padding: 0 13px; color: @text; background: transparent; border: 2px solid @pillBorder; border-radius: 15px; font-weight: bold; }
 QPushButton[pill="true"]:hover { background: @buttonHover; color: @heading; border-color: @muted; }
 QPushButton[pill="true"]:pressed { background: @buttonPressed; border-color: @text; }
 QPushButton[pill="true"]:focus { border-color: @outline; }
 QPushButton[pill="true"]:disabled { background: transparent; color: @disabled; border-color: @border; }
-QDialogButtonBox QPushButton { min-width: 80px; min-height: 24px; max-height: 24px; padding: 0 16px; background: transparent; color: @text; border: 2px solid @pillBorder; border-radius: 14px; font-weight: 500; }
+QDialogButtonBox QPushButton { min-width: 36px; min-height: 24px; max-height: 24px; padding: 0 12px; background: transparent; color: @text; border: 2px solid @pillBorder; border-radius: 14px; font-weight: bold; }
 QDialogButtonBox QPushButton:hover { background: @buttonHover; color: @heading; border-color: @muted; }
 QDialogButtonBox QPushButton:pressed { background: @buttonPressed; border-color: @text; }
 QDialogButtonBox QPushButton:focus { border-color: @outline; }

@@ -67,8 +67,8 @@
 | 底部状态栏 | 高 `28px` | `canvasFooter` |
 | 输入框 / 下拉 / 微调框 | `min-height: 18px` + `padding: 3px 7px` | 实际视觉高度约 `26px`，圆角 `2px`，下拉/微调箭头 `9×9` |
 | 普通按钮（行内工具） | `min-height: 18px` + `padding: 3px 12px` | 实际视觉高度约 `26px`，圆角 `4px`，底色 `@buttonBg`（与 `QLineEdit` 对齐） |
-| 主/次胶囊按钮（主窗口） | 高 `30px`（`min/max-height: 26px` + `2px` 边框） | `border-radius: 15px`；`generatePreviewButton`、`startExportButton`（实心 `@accent`），`outputPlanButton`、`taskCancel`（`pill="true"` 描边胶囊） |
-| 对话框与图库胶囊按钮 | 高 `28px`（`min/max-height: 24px` + `2px` 边框） | `border-radius: 14px`；`QDialogButtonBox QPushButton` 及图库窗口 `[primary]`、`[pill]`、`[danger]` 操作按钮 |
+| 主/次胶囊按钮（主窗口） | 高 `30px`（`min/max-height: 26px` + `2px` 边框） | `border-radius: 15px`、`padding: 0 13px`、`min-width: 38px`（外宽 ≥ `68px ≈ 2.25×30`）、粗体自适应文字宽；`generatePreviewButton`、`startExportButton`（实心 `@accent`），`outputPlanButton`、`taskCancel`（`pill="true"` 描边胶囊） |
+| 对话框与图库胶囊按钮 | 高 `28px`（`min/max-height: 24px` + `2px` 边框） | `border-radius: 14px`、`padding: 0 12px`、`min-width: 36px`（外宽 ≥ `64px ≈ 2.25×28`）、粗体自适应文字宽；`QDialogButtonBox QPushButton` 及图库窗口 `[primary]`、`[pill]`、`[danger]` 操作按钮 |
 | 方形图标按钮 | `26×26` | `ratioButton`（锁链图标 `15×15`）、`targetScale`（`%`）、`chooseLibraryButton`（`…`），圆角 `3px` |
 | 复选框指示器 | `14×14` | 圆角 `2px`，间距 `6px` |
 | 滚动条 | 宽 `8px` | 透明轨道，圆角滑块 `#6e6e6e`（悬停 `#858585`） |
@@ -95,7 +95,7 @@
 
 ### 主窗口 · 导出页
 - 左侧 `exportControls` 为外层容器（保证 `ui->exportControls->setEnabled(...)` 整体控制有效），内部包含可滚动的扁平分区（`输出与位置`、`图片编码`、`报告与诊断`，以 `2px` 凹槽线分隔）与底部停靠栏 `exportActionsFooter`。
-- 底部 `exportActionsFooter` 为**单行并排布局**：左侧 `输出规划详情…`（`stretch=0`），右侧 `开始导出` 主按钮（`stretch=1`），两者等高 `30px`。
+- 底部 `exportActionsFooter` 为**单行靠右并排布局**：左侧横向弹簧，右侧依次为 `输出规划详情…` 与 `开始导出` 主按钮（按文字宽度自适应、不拉满、间距 `12px`，主操作在最右），两者等高 `30px`。
 - 右侧上下分栏为无外框的预览图区（含 `34px` 贴边工具栏）与导出摘要区。
 
 ### 设置页（首选项）
@@ -105,10 +105,12 @@
 - Windows 的 `AVIF 属性处理器` 卡片（`WindowsAvifSettings.cpp`）保持紧凑单段说明，高度与上方 `文件与导出` 组框协调。
 
 ### 按钮双层体系（Adobe Spectrum / PS / Pr）
-1. **胶囊按钮（Tier 1）**：用于主 CTA、底部成对操作、`QDialogButtonBox` 与图库管理主/次/危险操作，边框固定 `2px`、圆角为外高一半（`30px` 用 `15px`，`28px` 用 `14px`）。
-   - 主操作（`primary="true"` 或 `:default`）：实心 `@accent` 底、白字加粗；禁用态转为透明底 + `@border` 描边 + `@disabled` 文字。
-   - 次要操作（`pill="true"` 或默认 `QDialogButtonBox` 按钮）：透明底 + `2px solid @pillBorder` 描边；悬停使用 `@buttonHover`。
-   - 危险操作（`danger="true"`）：透明底 + `2px solid @danger` 描边。
+1. **胶囊按钮（Tier 1）**：用于主 CTA、底部成对操作、`QDialogButtonBox` 与图库管理主/次/危险操作，遵循 Adobe Spectrum 比例规则：
+   - **圆角与边框**：边框固定 `2px`，圆角等于外高一半（`30px` 用 `15px`，`28px` 用 `14px`）。
+   - **留白与最小宽度**：左右留白约为高度的一半；最小外宽为 `2.25 × 高度`。由于 Qt QSS 的 `min-width` 仅计算内容区，须扣除左右 `padding` 与双侧边框（如 `30px` 高：`68 - 2×13 - 2×2 = 38px`；`28px` 高：`64 - 2×12 - 2×2 = 36px`）。
+   - **字重与宽度**：所有胶囊（主、次、危险）统一使用粗体（`font-weight: bold`），并按文字宽度自适应，不拉满整行。
+   - **按钮组排版**：组内按钮间距 `12px`；对话框、底栏等容器内靠右对齐，主操作放在最右侧；空状态居中。
+   - **语义变体**：主操作（`primary="true"` 或 `:default`）实心 `@accent` 底、白字；次要操作（`pill="true"` 或默认 `QDialogButtonBox` 按钮）透明底 + `2px solid @pillBorder` 描边；危险操作（`danger="true"`）透明底 + `2px solid @danger` 描边；禁用态统一透明底 + `@border` 描边 + `@disabled` 文字。
 2. **行内工具按钮（Tier 2）**：`浏览…`、`打开输出位置`、`AVIF 编码设置…`、`禁用 AVIF 属性处理器`、预览缩放按钮等使用 `@buttonBg` 底、`1px solid @border` 细边与 `4px` 小圆角，保持与相邻输入框齐平且克制不抢视觉重心。
 3. **动态属性与 `autoDefault`**：`QDialogButtonBox` 的主按钮须设置 `primary="true"` 与 `setDefault(true)`，取消及行内 `浏览…` 按钮须关闭 `autoDefault`，避免焦点转移抢占默认胶囊样式；样式表中 `QDialogButtonBox QPushButton` 规则须置于通用 `QPushButton:focus` / `:disabled` 之后。
 

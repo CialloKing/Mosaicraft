@@ -126,8 +126,8 @@
                  </layout>
                 </item>
                 <item>
-                 <layout class="QHBoxLayout" name="sidebarActionsRow" stretch="1,1">
-                  <property name="spacing"><number>8</number></property>
+                 <layout class="QHBoxLayout" name="sidebarActionsRow">
+                  <property name="spacing"><number>12</number></property>
                   <item>
                    <widget class="QPushButton" name="libraryNewButton">
                     <property name="text"><string>+ 新建图库</string></property>
@@ -141,6 +141,12 @@
                     <property name="pill" stdset="0"><bool>true</bool></property>
                     <property name="autoDefault"><bool>false</bool></property>
                    </widget>
+                  </item>
+                  <item>
+                   <spacer name="sidebarActionsSpacer">
+                    <property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property>
+                    <property name="sizeHint" stdset="0"><size><width>20</width><height>0</height></size></property>
+                   </spacer>
                   </item>
                  </layout>
                 </item>
@@ -236,7 +242,7 @@
              </item>
              <item>
               <layout class="QHBoxLayout" name="emptyButtonsRow">
-               <property name="spacing"><number>10</number></property>
+               <property name="spacing"><number>12</number></property>
                <item><spacer name="emptyBtnLeft"><property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>20</width><height>10</height></size></property></spacer></item>
                <item>
                 <widget class="QPushButton" name="emptyNewButton">

@@ -8,6 +8,7 @@
 #include <QButtonGroup>
 #include <QCoreApplication>
 #include <QFileDialog>
+#include <QLayout>
 #include <QLocale>
 #include <QSettings>
 #include <QTimer>
@@ -25,6 +26,10 @@ constexpr auto legacyPreviewMemoryPercentKey = "preferences/previewMemoryPercent
 
 void connectButtons(QDialog &dialog, QDialogButtonBox *buttons)
 {
+    if (auto *row = buttons->layout())
+    {
+        row->setSpacing(12);
+    }
     auto *save = buttons->button(QDialogButtonBox::Save);
     save->setText(QCoreApplication::translate("DesktopDialogs", "保存"));
     save->setProperty("primary", true);
