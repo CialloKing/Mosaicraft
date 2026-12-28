@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths:
       - .github/workflows/star-history.yml
-      - scripts/update_star_history.py
+      - scripts/maintenance/update_star_history.py
   schedule:
     - cron: '17 3 * * *'
       timezone: Asia/Shanghai
@@ -42,7 +42,7 @@ jobs:
             git worktree add --orphan -b star-history "$history"
           fi
 
-          python3 scripts/update_star_history.py "$history"
+          python3 scripts/maintenance/update_star_history.py "$history"
           git -C "$history" add -- README.md stars.csv star-history.svg
           if git -C "$history" diff --cached --quiet; then
             exit 0

@@ -13,7 +13,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 REGISTRY = "microsoft/vcpkg"
 SEMVER_TAG = re.compile(r"v?\d+\.\d+\.\d+")
 EXCLUDED = ("qt", "cuda", "cudnn", "cutlass", "cublas", "nvcc")
