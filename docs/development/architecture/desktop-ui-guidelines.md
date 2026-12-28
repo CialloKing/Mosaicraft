@@ -71,7 +71,7 @@
 - 实现会跳过非 `windows` 平台（如 CTest `offscreen`）、`Popup`/`ToolTip`/`SplashScreen`/`SubWindow` 以及带 `FramelessWindowHint`/`CustomizeWindowHint` 的自绘窗口。
 
 > 同步说明：
-> - `aspectLockIcon` 与 `panelChevronIcon`（`src/desktop/EditPage/MainWindowEditor.cpp`）和 `tab-close*.svg/.png`（`src/desktop/resources/`）已针对深/浅配色做明暗适配（浅色模式使用 `:/icons/light`），修改底色时须同步检查对比度。
+> - `aspectLockIcon` 与 `panelChevronIcon`（`src/desktop/pages/edit/MainWindowEditor.cpp`）和 `tab-close*.svg/.png`（`src/desktop/resources/`）已针对深/浅配色做明暗适配（浅色模式使用 `:/icons/light`），修改底色时须同步检查对比度。
 
 <a id="metrics"></a>
 

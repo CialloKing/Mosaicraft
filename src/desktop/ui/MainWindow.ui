@@ -709,7 +709,7 @@
   <customwidget>
    <class>DimensionEdit</class>
    <extends>QLineEdit</extends>
-   <header>EditPage/DimensionEdit.h</header>
+   <header>pages/edit/DimensionEdit.h</header>
   </customwidget>
   <customwidget>
    <class>ImagePreviewView</class>

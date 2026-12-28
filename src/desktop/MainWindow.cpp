@@ -5,7 +5,7 @@
 #include "core/ApiRequestParser.h"
 #include "LibraryLocation.h"
 #include "Dialogs.h"
-#include "EditPage/DimensionEdit.h"
+#include "pages/edit/DimensionEdit.h"
 #include "ui_LibraryWindow.h"
 #include "ui_MainWindow.h"
 

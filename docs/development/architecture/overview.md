@@ -8,7 +8,7 @@ CLI、Web UI 服务端和 Qt 桌面端动态链接同一个 C++17 核心库 `Mos
 
 Qt 在一个后台线程串行调用核心。前台任务优先，并请求正在进行的启动图库检查尽快释放锁。任务通过 `RuntimeContext` 传递取消、进度和诊断，Qt 按任务 ID 将结果交回界面线程。桌面进程持有一个活动 `EditorSession`，复用匹配结果和候选缓存。总览和参考图共享只读像素，原尺寸贴图保存在临时快照中，由画布按需加载并与其他标签页分配缓存预算。关窗时等待计算和清理，无法中断的驱动调用可能延迟退出。
 
-编辑与导出页分别位于 `src/desktop/EditPage/` 和 `src/desktop/ExportPage/`。Qt Designer 可打开 `src/desktop/ui/` 中的窗口表单。在主窗口的 `workspaces` 中切换 `currentIndex` 可查看编辑页（0）和导出页（1）。素材库配置位于设置窗口的 `librarySettingsPage`。
+编辑与导出页分别位于 `src/desktop/pages/edit/` 和 `src/desktop/pages/export/`。Qt Designer 可打开 `src/desktop/ui/` 中的窗口表单。在主窗口的 `workspaces` 中切换 `currentIndex` 可查看编辑页（0）和导出页（1）。素材库配置位于设置窗口的 `librarySettingsPage`。
 
 ## 建库与图库读取
 

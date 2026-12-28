@@ -34,12 +34,12 @@ qt_add_library(MosaicraftDesktopLogic OBJECT
     canvas/CanvasImageItem.h
     canvas/PreviewImage.cpp
     canvas/PreviewImage.h
-    EditPage/DimensionEdit.h
-    EditPage/MainWindowEditor.cpp
+    pages/edit/DimensionEdit.h
+    pages/edit/MainWindowEditor.cpp
     canvas/ImagePreviewView.cpp
     canvas/ImagePreviewView.h
-    ExportPage/MainWindowExport.cpp
-    ExportPage/MainWindowPlanning.cpp
+    pages/export/MainWindowExport.cpp
+    pages/export/MainWindowPlanning.cpp
     MainWindow.cpp
     MainWindow.h
     MainWindowJobs.cpp

@@ -57,11 +57,11 @@ else:
             suites.update(("canvas", "library", "export", "codecs"))
         elif "CanvasImageItem" in path or "PreviewImage" in path:
             suites.update(("canvas", "preview"))
-        elif path == "src/desktop/EditPage/DimensionEdit.h":
+        elif path == "src/desktop/pages/edit/DimensionEdit.h":
             suites.add("workspace")
-        elif "EditPage/" in path:
+        elif "pages/edit/" in path:
             suites.update(("canvas", "preview", "export"))
-        elif "ExportPage/" in path or "TaskHistory" in path:
+        elif "pages/export/" in path or "TaskHistory" in path:
             suites.update(("export", "codecs"))
         elif "DesktopTasks" in path or "MainWindowJobs" in path:
             suites.update(("library", "export"))
