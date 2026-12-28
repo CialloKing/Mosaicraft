@@ -13,58 +13,6 @@
 
 namespace mosaicraft
 {
-void MosaicEngine::Generation::rememberMatchScore(size_t offset, int index, double score)
-{
-    if (newScores)
-    {
-        newScores->values[offset] = score;
-    }
-    else if (eagerRecommendations)
-    {
-        recommendationRow.push_back({allRecords[index].id, score});
-    }
-}
-
-void MosaicEngine::Generation::saveRecommendations(int tile)
-{
-    if (eagerRecommendations)
-    {
-        const auto start = Clock::now();
-        detail::rankPreviewCandidates(recommendationRow, MosaicSelection::recommendationLimit);
-        auto &row = engine.m_preview->recommendations[tile];
-        for (size_t i = 0; i < recommendationRow.size(); ++i)
-        {
-            row[i] = recommendationRow[i].imageId;
-        }
-        recommendationRow.clear();
-        recommendationSortMs += Ms(Clock::now() - start).count();
-    }
-}
-
-double MosaicEngine::Generation::automaticScore(double score, int index, const std::optional<RowHistory> &history) const
-{
-    if (history)
-    {
-        return history->combine(static_cast<float>(score), allRecords[index].useCount, cfg.usePenalty);
-    }
-    if (previewUsePenalty > 0)
-    {
-        return score + allRecords[index].useCount * previewUsePenalty;
-    }
-    return score;
-}
-
-void MosaicEngine::Generation::rememberDecision(int position, int index, int rank, int topN)
-{
-    if (engine.m_preview && !engine.m_preview->decisions.empty())
-    {
-        double neighbor = 0;
-        neighbors->applyPenalty(neighbor, index);
-        engine.m_preview->decisions[position] = {static_cast<uint16_t>(rank + 1), static_cast<uint16_t>(topN),
-                                          static_cast<float>(neighbor)};
-    }
-}
-
 void MosaicEngine::Generation::reportMatching(int completed)
 {
     const bool boundary = completed == 0 || completed == totalTiles;
