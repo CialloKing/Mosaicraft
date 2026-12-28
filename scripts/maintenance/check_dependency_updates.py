@@ -158,7 +158,7 @@ def main():
         "OpenSeadragon": "openseadragon/openseadragon",
     }
     vulkan = read_json("cmake/manifests/vulkan-tools.json")
-    ncnn = read_json("cmake/smart-crop-vulkan.json")["version"]
+    ncnn = read_json("cmake/manifests/smart-crop-vulkan.json")["version"]
     sources = [
         ("vcpkg tool", read_json("cmake/manifests/vcpkg-tool.json")["version"], latest_release, "microsoft/vcpkg-tool"),
         ("opencv_contrib", versions["opencv_contrib"], latest_semver_tag, "opencv/opencv_contrib"),

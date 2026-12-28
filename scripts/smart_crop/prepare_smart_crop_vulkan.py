@@ -72,7 +72,7 @@ def main():
     parser.add_argument("--max-real", nargs=2, type=int, metavar=("WIDTH", "HEIGHT"))
     parser.add_argument("--max-anime", nargs=2, type=int, metavar=("WIDTH", "HEIGHT"))
     args = parser.parse_args()
-    vulkan_lock = json.loads((ROOT / "cmake/smart-crop-vulkan.json").read_text(encoding="utf-8"))
+    vulkan_lock = json.loads((ROOT / "cmake/manifests/smart-crop-vulkan.json").read_text(encoding="utf-8"))
     assets = {entry["archive"]: entry["sha256"] for entry in (vulkan_lock["sdk"]["windows"], vulkan_lock["converter"])}
     for name, expected in assets.items():
         if sha256(args.tools / name) != expected:
