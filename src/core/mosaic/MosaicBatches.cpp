@@ -1,22 +1,13 @@
 #include "matching/BatchWork.h"
 #include "core/BenchmarkTimer.h"
-#include "core/DesktopPreviewMemory.h"
-#include "core/FeatureUtils.h"
-#include "core/MosaicCudaTarget.h"
 #include "core/PreviewEvaluation.h"
 #include "core/RuntimeContext.h"
-#include "core/UnicodeIO.h"
-#include "compute/cuda/TemplateFeatureSizes.h"
 #include <algorithm>
 #include <chrono>
-#include <climits>
-#include <cmath>
 #include <cstdint>
 #include <iostream>
-#include <limits>
 #include <memory>
 #include <sstream>
-#include <stdexcept>
 #include <utility>
 
 namespace mosaicraft
@@ -46,111 +37,12 @@ void MosaicEngine::Generation::startPrefetch(BatchWork &work, int next, int next
 bool MosaicEngine::Generation::matchBatches(Database &db)
 {
     auto &neighborhood = *neighbors;
-    const auto preparationEnd = Clock::now();
-    metrics.msPrep = Ms(preparationEnd - tStart).count();
-    runtime.stage("building_index");
-    if (canceled())
+    BatchIndex index;
+    if (!prepareBatchIndex(db, index))
     {
-        return runtime.fail("preview_canceled", "preview canceled");
-    }
-    if (engine.m_preview)
-    {
-        std::cout << "[Preview] Preparing the ANN index..." << std::endl;
-    }
-    const bool reuseIndex = engine.m_previewWorkspace && engine.m_previewWorkspace->index &&
-                            engine.m_previewWorkspace->libraryFeatureKey == db.featureKey() && !includeUseCounts;
-    auto annIndex = reuseIndex ? engine.m_previewWorkspace->index : std::make_shared<FeatureIndex>();
-    const auto annDirectory = u8path(db.path()).parent_path() / "index";
-    const auto annPath = pathToUtf8(annDirectory / "lib.ann196");
-    // Only CPU and CUDA sessions were qualified; portable backends keep their original preview behavior.
-    auto *indexSession = portableRequested ? nullptr : engine.m_indexSession;
-    bool retainIndex = false, hotIndex = false;
-    size_t readerBudget = limits.featureBytes;
-    if (indexSession)
-    {
-        std::error_code ec;
-        const auto disk = std::filesystem::file_size(u8path(annPath), ec);
-        // 保守限制单个闲置图（序列化数据外还有锁、访问表与标签表），不在新任务旁保留第二份。
-        retainIndex = !ec && disk <= limits.featureBytes / 6 && dbCount <= 100000;
-        if (retainIndex)
-        {
-            // 图、访问表和标签映射的保守预留；剩余预算才能用作只读行缓存。
-            readerBudget -= std::min<uint64_t>(readerBudget, disk * 2 + 8 * 1024 * 1024);
-        }
-        if (!retainIndex || indexSession->database != db.path() || indexSession->device != actualDevice)
-        {
-            *indexSession = {};
-        }
-        if (retainIndex && !reuseIndex && indexSession->index)
-        {
-            annIndex = std::move(indexSession->index);
-        }
-    }
-    FeatureIndex::LoadTimings indexTimes;
-    const auto indexStart = Clock::now();
-    bool loaded = (reuseIndex && !indexSession) ||
-                  annIndex->load(annPath, FeatureIndex::kDimension, allRecords, retainIndex ? &hotIndex : nullptr,
-                                 cfg.benchmark ? &indexTimes : nullptr);
-    metrics.msANNLoad = Ms(Clock::now() - indexStart).count();
-    if (cfg.benchmark)
-    {
-        runtime.metric("annFingerprintMs", indexTimes.fingerprintMs);
-        runtime.metric("annFileDigestMs", indexTimes.fileDigestMs);
-        runtime.metric("annDeserializeMs", indexTimes.deserializeMs);
-    }
-    if (!loaded)
-    {
-        const auto buildStart = Clock::now();
-        std::cout << "  building ANN index (196 dimensions)..." << (engine.m_preview ? "\n" : "") << std::flush;
-        if (!annIndex->build(allRecords, &runtime))
-        {
-            releaseGpuLib();
-            return runtime.fail("library_unavailable", "ANN index could not be built", "dbPath", dbPath);
-        }
-        std::error_code indexError;
-        if (!engine.m_preview)
-        {
-            runtime.stage("saving_index");
-            std::filesystem::create_directories(annDirectory, indexError);
-            if (indexError || !annIndex->save(annPath))
-            {
-                runtime.emit("warning", "feature_cache_failed", "ANN cache could not be saved.", "dbPath", annPath);
-            }
-        }
-        metrics.msANNBuild = Ms(Clock::now() - buildStart).count();
+        return false;
     }
 
-    if (retainIndex)
-    {
-        indexSession->database = db.path();
-        indexSession->device = actualDevice;
-        indexSession->index = annIndex;
-        runtime.metric("libraryIndexReused", hotIndex ? 1 : 0);
-    }
-    if (engine.m_previewWorkspace)
-    {
-        // 196 维索引按图库代际复用；超大图库仍沿用单次匹配的内存模型。
-        if (!engine.m_previewWorkspace->catalog || engine.m_previewWorkspace->libraryPath != db.path() ||
-            engine.m_previewWorkspace->libraryVersion != libraryVersion)
-        {
-            engine.m_previewWorkspace->catalog = makePreviewCatalog(allRecords);
-        }
-        engine.m_previewWorkspace->index = dbCount <= 100000 ? annIndex : nullptr;
-        engine.m_previewWorkspace->libraryPath = db.path();
-        engine.m_previewWorkspace->libraryVersion = libraryVersion;
-        engine.m_previewWorkspace->libraryFeatureKey = db.featureKey();
-        runtime.metric("previewIndexReused", indexSession ? hotIndex : reuseIndex);
-    }
-    runtime.stage("matching");
-    if (engine.m_preview)
-    {
-        reportMatching(0);
-    }
-    if (!templateCuda && static_cast<size_t>(dbCount) > readerBudget / LibraryFeatureStore::Reader::rowBytes)
-    {
-        // ANN 保留量会压缩读缓存，批次必须随实际预算下降才能在评分前固定所有候选。
-        batchRows = std::min(batchRows, std::max<size_t>(1, readerBudget / LibraryFeatureStore::Reader::rowBytes / N));
-    }
     // 自动匹配的 CPU 特征、ANN 和基础评分依次执行，按实际批量共用一套工作池。
     const auto capacity = cpuLimit(cfg.threads);
     const auto queryThreads = cpuWorkers(batchRows, cfg.threads);
@@ -192,294 +84,13 @@ bool MosaicEngine::Generation::matchBatches(Database &db)
     const size_t scratch = rankBytes + selectionRowBytes +
                            checkedMatchProduct(N, sizeof(int) + sizeof(std::pair<double, int>)) +
                            FeatureIndex::kDimension * sizeof(float);
-    BatchWork work(*annIndex, featureWorkers, queryWorkers, gpu, fastScore, cpuGridAndMean, portableDevice);
-    const size_t deviceBudget = std::min(limits.deviceBytes, size_t(256ULL * 1024 * 1024));
-    if (compatibleFeatures)
+    BatchWork work(*index.ann, featureWorkers, queryWorkers, gpu, fastScore, cpuGridAndMean, portableDevice);
+    const BatchLimits budget{scratch, scalarBytes, expansionDeviceReserve, shareWorkers};
+    if (!prepareBatchDevices(db, index, budget, work))
     {
-        const size_t requestedRows = std::min<size_t>(batchRows, 256);
-        const size_t hostRows = cpuMatchingBufferBytes(requestedRows, N);
-        compatibleFeatures =
-            hostRows < hostBudget && scratch < hostBudget - hostRows &&
-            work.compatible.prepare(featW, featH, static_cast<int>(requestedRows), hostBudget - hostRows - scratch,
-                                    false, deviceBudget, limits.featureFault);
-        backends.features = compatibleFeatures ? FeatureBackend::CompatibleCuda : FeatureBackend::Cpu;
-        if (compatibleFeatures)
-        {
-            batchRows = static_cast<size_t>(work.compatible.capacity());
-            metrics.maximumBatchTiles = batchRows;
-        }
-        if (!compatibleFeatures)
-        {
-            if (cfg.backend == BackendPolicy::Cuda)
-            {
-                return runtime.fail("cuda_required", "required CUDA feature resources unavailable");
-            }
-            runtime.emit("warning", "cuda_resource_fallback",
-                         "Generic CUDA resources unavailable; using CPU before extraction.");
-            std::cout << "  Generic CUDA resources unavailable; using CPU before extraction." << std::endl;
-        }
+        return false;
     }
 
-    const auto prepareTileCache = [&]()
-    {
-        featureKey = tileFeatureKey(backends.features);
-        reuseTileFeatures =
-            engine.m_previewWorkspace->tileFeatures && engine.m_previewWorkspace->tileFeatureKey == featureKey;
-        if (!reuseTileFeatures)
-        {
-            workspaceDrops += bool(engine.m_previewWorkspace->tileFeatures);
-            engine.m_previewWorkspace->tileFeatures.reset();
-            engine.m_previewWorkspace->tileFeatureKey.clear();
-            newTileFeatures = PreviewCacheRows<PreviewTileFeatures>::create(totalTiles, PreviewCacheKind::Features,
-                                                                            previewCache, featureMiss);
-        }
-    };
-    if (engine.m_previewWorkspace && templateCuda)
-    {
-        // 先预约完整特征，再决定 GPU 流水线是否额外下载 Tiny/LBP。
-        prepareTileCache();
-    }
-    const bool templateFeatureHit = templateCuda && reuseTileFeatures;
-    if (templateCuda)
-    {
-        work.gpu.workspace = std::make_unique<cuda::FeatureWorkspace>(cfg.threads ? &featureWorkers : nullptr);
-        work.gpu.scoreWorkspace = std::make_unique<cuda::ScoreWorkspace>();
-        // 先预算并准备全部可选资源；计算开始后不能用同步重算掩盖异步错误。
-        const size_t scoreRowBytes = 9 * sizeof(double) + checkedMatchProduct(N, sizeof(int) + scalarBytes);
-        while (batchRows > 1 && gpuMatchingBufferBytes(batchRows, featBytes, N, cfg.analyze) +
-                                        std::min<size_t>(batchRows, 256) * 2072 + batchRows * scoreRowBytes + scratch >
-                                    hostBudget)
-        {
-            batchRows /= 2;
-        }
-        metrics.maximumBatchTiles = batchRows;
-        if (gpuMatchingBufferBytes(batchRows, featBytes, N, cfg.analyze) + scratch > hostBudget)
-        {
-            {
-                std::ostringstream detail;
-                detail << "Matching host budget cannot hold one CUDA tile.";
-                runtime.fail("cuda_execution_failed", detail.str(), "");
-            }
-            return false;
-        }
-        const size_t hostRows = gpuMatchingBufferBytes(batchRows, featBytes, N, cfg.analyze, true);
-        const size_t scoreHost = batchRows * scoreRowBytes;
-        if (!templateFeatureHit && limits.cudaPipeline && hostRows + scratch + scoreHost < hostBudget &&
-            scoreRowBytes + expansionDeviceReserve < deviceBudget)
-        {
-            cuda::FeaturePipelineConfig options;
-            options.maxTiles = static_cast<int>(batchRows);
-            options.width = featW;
-            options.workers = cfg.threads;
-            options.orderedGrid = MOSAICRAFT_TRIAL_CUDA_ORDERED_GRID && fastScore && !engine.m_previewWorkspace;
-            options.sharedWorkers = shareWorkers ? &featureWorkers : nullptr;
-            const auto targetTrial = detail::cudaTargetTrial();
-            const bool largeTarget =
-                !target.resident().empty() && detail::useDeviceTargetCanny(cfg, featW, featH, totalTiles, targetTrial);
-            if (((MOSAICRAFT_TRIAL_CUDA_TARGET && targetTrial != "legacy") || largeTarget) && fastScore &&
-                !target.resident().empty() && !engine.m_previewWorkspace && !engine.m_preview &&
-                !engine.m_selectionOptions.expand && cfg.tileW <= featW && cfg.tileH <= featH)
-            {
-                options.deviceCanny = largeTarget || MOSAICRAFT_TRIAL_CUDA_CANNY;
-                options.target = target.resident().data;
-                options.targetStep = target.resident().step;
-                options.cols = target.cols;
-                options.rows = target.rows;
-                options.tileW = cfg.tileW;
-                options.tileH = cfg.tileH;
-            }
-            options.height = featH;
-            // 调整权重时，主机缓存需要完整特征以复用同步评分。
-            options.downloadTiny = cfg.analyze || bool(newTileFeatures);
-            options.downloadLbp = cfg.analyze || cfg.adaptiveWeights || bool(newTileFeatures);
-            options.hostBudget = hostBudget - hostRows - scratch - scoreHost;
-            options.deviceBudget = deviceBudget - scoreRowBytes - expansionDeviceReserve;
-            work.pipeline =
-                detail::prepareCudaTargetPipeline(*work.gpu.workspace, *work.gpu.scoreWorkspace, options, largeTarget,
-                                                  N, scoreHost, deviceBudget - expansionDeviceReserve, fastScore,
-                                                  metrics.featureTimings, metrics.scoreTimings, cfg.benchmark);
-            work.pinnedBytes = work.gpu.workspace->pinnedBytes() + work.gpu.scoreWorkspace->pinnedBytes();
-        }
-        if (work.pipeline && engine.m_selectionOptions.expand)
-        {
-            for (int i = 0; i < 2; ++i)
-            {
-                if (!work.gpu.expandedScores[i]->preparePipeline(1, i == 0 ? 300 : 600, 16 * 1024,
-                                                                 work.gpu.workspace->residentBytes() +
-                                                                     work.gpu.scoreWorkspace->pinnedBytes()))
-                {
-                    return runtime.fail("cuda_execution_failed", "cannot prepare expansion scoring workspace");
-                }
-            }
-            // 这部分 pinned 暂存已包含在 selectionBytes 的额外预算中。
-        }
-    }
-
-    if (!templateCuda || cfg.analyze)
-    {
-        const auto readStart = Clock::now();
-        work.featureReader = std::make_unique<LibraryFeatureStore::Reader>(
-            db, allRecords, readerBudget, templateCuda ? nullptr : &runtime,
-            retainIndex && !templateCuda ? &indexSession->features : nullptr);
-        if (cfg.benchmark)
-        {
-            runtime.metric("featureReaderPrepareMs", Ms(Clock::now() - readStart).count());
-        }
-        if (retainIndex)
-        {
-            runtime.metric("libraryFeatureRowsReused", work.featureReader->retainedRows());
-        }
-        if (!templateCuda)
-        {
-            metrics.msCPUFeatures += Ms(Clock::now() - readStart).count();
-        }
-    }
-    if (backends.scoring == ScoreBackend::CompatibleCuda)
-    {
-        const auto allocationStart = Clock::now();
-        // 先保留提取工作区；仅在连一行评分都放不下时缩小提取批次。
-        const size_t scoreMinimum =
-            2048 + 9 * sizeof(double) + size_t(N) * (sizeof(int) + scalarBytes) + 8 + 3 * sizeof(int);
-        size_t rows = std::min<size_t>(batchRows, 256);
-        bool ready = false;
-        for (;;)
-        {
-            const size_t hostRows =
-                cpuMatchingBufferBytes(rows, N) + rows * N * (scalarBytes + 2 * sizeof(int)) + scratch;
-            const size_t hostUsed = hostRows + work.compatible.hostBytes();
-            const size_t remainingHost = hostUsed < hostBudget ? hostBudget - hostUsed : 0;
-            const size_t remainingDevice =
-                work.compatible.deviceBytes() < deviceBudget ? deviceBudget - work.compatible.deviceBytes() : 0;
-            if (remainingHost >= scoreMinimum && remainingDevice >= scoreMinimum)
-            {
-                ready = work.compatibleScore.prepare(static_cast<int>(rows), N, dbCount, remainingHost, remainingDevice,
-                                                     limits.scoreFault, &preflight, fastScore);
-                break;
-            }
-            if (rows == 1)
-            {
-                break;
-            }
-            rows = std::max<size_t>(1, rows / 2);
-            if (compatibleFeatures)
-            {
-                const size_t reserved = cpuMatchingBufferBytes(rows, N) + scratch;
-                compatibleFeatures =
-                    reserved < hostBudget &&
-                    work.compatible.prepare(featW, featH, static_cast<int>(rows), hostBudget - reserved, false,
-                                            deviceBudget, limits.featureFault);
-                backends.features = compatibleFeatures ? FeatureBackend::CompatibleCuda : FeatureBackend::Cpu;
-                if (compatibleFeatures)
-                {
-                    rows = std::min(rows, size_t(work.compatible.capacity()));
-                }
-            }
-        }
-        metrics.scoreTimings.allocationMs += Ms(Clock::now() - allocationStart).count();
-        if (ready)
-        {
-            batchRows = static_cast<size_t>(work.compatibleScore.capacity());
-            work.pinnedBytes += work.compatibleScore.hostBytes();
-            if ((MOSAICRAFT_TRIAL_GENERIC_TARGET || detail::cudaTargetTrial() == "generic") && fastScore &&
-                compatibleFeatures && !target.resident().empty() && !engine.m_previewWorkspace && !engine.m_preview &&
-                cfg.tileW <= featW && cfg.tileH <= featH)
-            {
-                const size_t usedHost = cpuMatchingBufferBytes(batchRows, N) +
-                                        batchRows * N * (scalarBytes + 2 * sizeof(int)) + scratch +
-                                        work.compatible.hostBytes() + work.compatibleScore.hostBytes();
-                const size_t usedDevice = work.compatible.deviceBytes() + work.compatibleScore.deviceBytes();
-                if (usedHost < hostBudget && usedDevice < deviceBudget)
-                {
-                    work.compatible.prepareTarget(target.resident(), cfg.tileW, cfg.tileH, hostBudget - usedHost,
-                                                  deviceBudget - usedDevice, &work.compatibleTimings);
-                }
-            }
-            engine.m_compatibleTemporaryBytes = work.compatible.deviceBytes() + work.compatibleScore.deviceBytes();
-            // Reader 保留原来源校验及缺失标志，上传暂存按块复用，不复制整库到另一份主机数组。
-            work.compatibleScore.uploadLibrary(allRecords, *work.featureReader, &metrics.libraryTimings);
-            metrics.libraryReadStats = work.featureReader->stats();
-        }
-        else
-        {
-            if (cfg.backend == BackendPolicy::Cuda)
-            {
-                return runtime.fail("cuda_required", "required CUDA scoring resources unavailable");
-            }
-            backends.scoring = ScoreBackend::Cpu;
-            runtime.emit("warning", "cuda_resource_fallback", work.compatibleScore.preparationFailure());
-            // 评分准备失败不牺牲已经可用的提取能力。
-            batchRows = compatibleFeatures ? size_t(work.compatible.capacity()) : batchRows;
-            std::cout << "  Compatible CUDA scoring unavailable: "
-                      << (rows == 1 && work.compatibleScore.capacity() == 0 &&
-                                  std::string(work.compatibleScore.preparationFailure()) == "not prepared"
-                              ? "combined host/device budget cannot hold one row"
-                              : work.compatibleScore.preparationFailure())
-                      << "; using CPU scoring." << std::endl;
-        }
-        metrics.maximumBatchTiles = batchRows;
-    }
-    if (portableRequested)
-    {
-        const size_t reserved = cpuMatchingBufferBytes(std::min<size_t>(batchRows, 256), N) + scratch;
-        work.portableFeatureReady =
-            reserved < hostBudget &&
-            work.portableFeatures.prepare(featW, featH, static_cast<int>(std::min<size_t>(batchRows, 256)),
-                                          hostBudget - reserved, deviceBudget);
-        if (!work.portableFeatureReady)
-        {
-            if (autoVulkan)
-            {
-                vulkanFallback = "Vulkan feature resources unavailable; using CPU before computation";
-                return false;
-            }
-            return runtime.fail("gpu_required", "required GPU feature resources unavailable", "backend");
-        }
-        batchRows = std::min(batchRows, size_t(work.portableFeatures.capacity()));
-        if (cfg.scoreMode == ScoreMode::Fast)
-        {
-            const size_t remaining = work.portableFeatures.deviceBytes() < deviceBudget
-                                         ? deviceBudget - work.portableFeatures.deviceBytes()
-                                         : 0;
-            work.portableScoreReady =
-                work.portableScores.prepare(static_cast<int>(batchRows), N, dbCount,
-                                            hostBudget > work.portableFeatures.hostBytes() + reserved
-                                                ? hostBudget - work.portableFeatures.hostBytes() - reserved
-                                                : 0,
-                                            remaining, !selection);
-            if (!work.portableScoreReady)
-            {
-                if (autoVulkan)
-                {
-                    vulkanFallback = "Vulkan scoring resources unavailable; using CPU before computation";
-                    return false;
-                }
-                return runtime.fail("gpu_required", "required GPU scoring resources unavailable", "backend");
-            }
-            batchRows = std::min(batchRows, size_t(work.portableScores.capacity()));
-            work.portableScores.uploadLibrary(allRecords, *work.featureReader);
-        }
-        metrics.maximumBatchTiles = batchRows;
-        runtime.metric("scoreModeFast", cfg.scoreMode == ScoreMode::Fast ? 1 : 0);
-    }
-    if (!templateCuda)
-    {
-        std::cout << "Feature backend: " << backendName(backends.features)
-                  << "; scoring: " << backendName(backends.scoring) << "." << std::endl;
-    }
-    identifyScorer(backends.scoring == ScoreBackend::Cpu);
-    runtime.backends(backendName(backends.features), backendName(backends.scoring));
-    if (engine.m_previewWorkspace)
-    {
-        if (!templateCuda)
-        {
-            prepareTileCache();
-        }
-        runtime.metric("previewTileFeaturesReused", reuseTileFeatures ? 1 : 0);
-    }
-    if (engine.m_selectionOptions.expand && backends.scoring == ScoreBackend::CompatibleCuda)
-    {
-        return runtime.fail("invalid_argument", "experimental expansion supports CPU and template CUDA scoring");
-    }
     if (templateCuda && cfg.analyze)
     {
         work.libGrid4x4.resize(dbCount);
@@ -586,7 +197,7 @@ bool MosaicEngine::Generation::matchBatches(Database &db)
         runtime.metric("matchingBatchTiles", batchRows);
         runtime.metric("matchingPrefetch", prefetch);
         runtime.metric("matchingHostBudgetBytes", hostBudget);
-        runtime.metric("featureReaderBudgetBytes", readerBudget);
+        runtime.metric("featureReaderBudgetBytes", index.readerBudget);
         runtime.metric("neighborCacheSlots", trialOptions.slots);
         runtime.metric("neighborGridFilterBytes", neighborhood.filterBytes());
         runtime.metric("cpuColumnGrid", columnGrid);

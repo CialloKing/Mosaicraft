@@ -113,6 +113,8 @@ add_library(mosaicraft_core SHARED
     mosaic/MosaicEngine.cpp
     mosaic/MosaicBackends.cpp
     mosaic/MosaicBatches.cpp
+    mosaic/matching/BatchDevices.cpp
+    mosaic/matching/BatchIndex.cpp
     mosaic/matching/BatchCudaScoring.cpp
     mosaic/matching/BatchExpansion.cpp
     mosaic/matching/BatchFeatures.cpp
@@ -147,6 +149,8 @@ set(_trial_mosaic_engine_sources
     mosaic/MosaicEngine.cpp
     mosaic/MosaicBackends.cpp
     mosaic/MosaicBatches.cpp
+    mosaic/matching/BatchDevices.cpp
+    mosaic/matching/BatchIndex.cpp
     mosaic/matching/BatchCudaScoring.cpp
     mosaic/matching/BatchExpansion.cpp
     mosaic/matching/BatchFeatures.cpp

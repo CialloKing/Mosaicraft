@@ -12,6 +12,21 @@
 
 namespace mosaicraft
 {
+struct MosaicEngine::Generation::BatchIndex
+{
+    std::shared_ptr<FeatureIndex> ann;
+    LibraryIndexSession *retained = nullptr;
+    size_t readerBudget = 0;
+};
+
+struct MosaicEngine::Generation::BatchLimits
+{
+    size_t scratch;
+    size_t scalarBytes;
+    size_t expansionDeviceReserve;
+    bool shareWorkers;
+};
+
 // One ordered matching run. The caller owns the ANN index, CPU pools and template CUDA resources.
 struct MosaicEngine::Generation::BatchWork
 {
