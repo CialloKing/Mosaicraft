@@ -16,6 +16,9 @@ target_sources(MosaicraftDesktopLogic PRIVATE
 
     materials/LibraryMaterialsWidget.cpp
     materials/LibraryMaterialsWidget.h
+    materials/MaterialModels.h
+    materials/MaterialModels.cpp
+    materials/MaterialTileDelegate.cpp
     materials/MainWindowLibraryMaterials.cpp
 
     settings/LibrarySettingsWidget.cpp

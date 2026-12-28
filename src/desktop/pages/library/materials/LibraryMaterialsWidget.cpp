@@ -1,327 +1,47 @@
 #include "LibraryMaterialsWidget.h"
-#include "app/DesktopTheme.h"
-#include "pages/library/widgets/LibraryIcons.h"
-#include "window/MainWindow.h"
+#include "MaterialModels.h"
 #include "core/DatabaseService.h"
 #include "core/LibraryVisuals.h"
 
-#include <QAbstractListModel>
-#include <QCache>
+#include <QAbstractItemView>
+#include <QAction>
 #include <QComboBox>
+#include <QCursor>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
 #include <QLocale>
 #include <QMenu>
-#include <QMouseEvent>
-#include <QPainter>
-#include <QPainterPath>
+#include <QModelIndex>
+#include <QPoint>
 #include <QPointer>
 #include <QPushButton>
+#include <QRect>
 #include <QSignalBlocker>
-#include <QSortFilterProxyModel>
 #include <QSpinBox>
 #include <QStackedWidget>
+#include <QStandardItem>
 #include <QStandardItemModel>
-#include <QStyledItemDelegate>
+#include <QString>
+#include <QStringLiteral>
 #include <QTableView>
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <QWidget>
 
+#include <algorithm>
 #include <limits>
+#include <utility>
 #include <vector>
-
-struct MaterialGridItem
-{
-    int id = 0;
-    QString name;
-    QString path;
-    int tiles = 0;
-    double distance = 0.0;
-    bool hasDistance = false;
-    bool isAnchor = false;
-};
-
-enum MaterialGridRole
-{
-    RoleId = Qt::UserRole,
-    RolePath,
-    RoleTiles,
-    RoleDistance,
-    RoleHasDistance,
-    RoleIsAnchor
-};
-
-class MaterialGridModel final : public QAbstractListModel
-{
-public:
-    explicit MaterialGridModel(QObject *parent = nullptr) : QAbstractListModel(parent) {}
-
-    void setItems(std::vector<MaterialGridItem> items)
-    {
-        beginResetModel();
-        m_items = std::move(items);
-        endResetModel();
-    }
-
-    void clear()
-    {
-        beginResetModel();
-        m_items.clear();
-        endResetModel();
-    }
-
-    int rowCount(const QModelIndex &parent = {}) const override
-    {
-        return parent.isValid() ? 0 : static_cast<int>(m_items.size());
-    }
-
-    QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override
-    {
-        if (!index.isValid() || index.row() < 0 || index.row() >= static_cast<int>(m_items.size()))
-        {
-            return {};
-        }
-        const auto &item = m_items[static_cast<size_t>(index.row())];
-        switch (role)
-        {
-        case Qt::DisplayRole: return item.name;
-        case Qt::ToolTipRole: return QStringLiteral("#%1 · %2").arg(item.id).arg(QDir::toNativeSeparators(item.path));
-        case RoleId: return item.id;
-        case RolePath: return item.path;
-        case RoleTiles: return item.tiles;
-        case RoleDistance: return item.distance;
-        case RoleHasDistance: return item.hasDistance;
-        case RoleIsAnchor: return item.isAnchor;
-        default: return {};
-        }
-    }
-
-    const MaterialGridItem *itemAt(int row) const
-    {
-        if (row < 0 || row >= static_cast<int>(m_items.size()))
-        {
-            return nullptr;
-        }
-        return &m_items[static_cast<size_t>(row)];
-    }
-
-private:
-    std::vector<MaterialGridItem> m_items;
-};
-
-class MaterialTileDelegate final : public QStyledItemDelegate
-{
-public:
-    explicit MaterialTileDelegate(QObject *parent = nullptr)
-        : QStyledItemDelegate(parent), m_cache(320), m_searchIcon(library_icons::searchSimilar())
-    {
-    }
-
-    void clearCache() { m_cache.clear(); }
-
-    static QRect searchButtonRect(const QRect &itemRect)
-    {
-        return QRect(itemRect.right() - 28, itemRect.top() + 6, 22, 22);
-    }
-
-    QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override
-    {
-        return {132, 146};
-    }
-
-    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
-    {
-        painter->save();
-        painter->setRenderHint(QPainter::Antialiasing, true);
-        painter->setRenderHint(QPainter::SmoothPixmapTransform, true);
-
-        const QRect r = option.rect.adjusted(2, 2, -2, -2);
-        const bool hovered = option.state.testFlag(QStyle::State_MouseOver);
-        const bool selected = option.state.testFlag(QStyle::State_Selected);
-        const bool anchor = index.data(RoleIsAnchor).toBool();
-
-        const auto &scheme = desktopTheme().scheme();
-        QPainterPath cardPath;
-        cardPath.addRoundedRect(QRectF(r), 7, 7);
-        painter->fillPath(cardPath, scheme.window);
-
-        const QRect thumbRect(r.left() + 1, r.top() + 1, r.width() - 2, r.height() - 29);
-        painter->save();
-        QPainterPath thumbClip;
-        const qreal rad = 6.0;
-        thumbClip.moveTo(thumbRect.left(), thumbRect.bottom() + 1);
-        thumbClip.lineTo(thumbRect.left(), thumbRect.top() + rad);
-        thumbClip.quadTo(thumbRect.left(), thumbRect.top(), thumbRect.left() + rad, thumbRect.top());
-        thumbClip.lineTo(thumbRect.right() + 1 - rad, thumbRect.top());
-        thumbClip.quadTo(thumbRect.right() + 1, thumbRect.top(), thumbRect.right() + 1, thumbRect.top() + rad);
-        thumbClip.lineTo(thumbRect.right() + 1, thumbRect.bottom() + 1);
-        thumbClip.closeSubpath();
-        painter->setClipPath(thumbClip);
-        painter->fillRect(thumbRect, scheme.well);
-
-        const int id = index.data(RoleId).toInt();
-        const QString path = index.data(RolePath).toString();
-        const bool exists = !path.isEmpty() && QFileInfo::exists(path);
-        auto *cached = exists ? m_cache.object(id) : nullptr;
-        if (!cached && exists)
-        {
-            const QPixmap px = loadPreviewImage(path, QSize(160, 160));
-            if (!px.isNull())
-            {
-                m_cache.insert(id, new QPixmap(px));
-                cached = m_cache.object(id);
-            }
-        }
-        if (cached && !cached->isNull())
-        {
-            const QSizeF src = cached->size();
-            const qreal scale = qMax(thumbRect.width() / src.width(), thumbRect.height() / src.height());
-            const QSizeF drawSize = src * scale;
-            const QRectF target(thumbRect.center().x() - drawSize.width() * 0.5,
-                                thumbRect.center().y() - drawSize.height() * 0.5,
-                                drawSize.width(), drawSize.height());
-            painter->drawPixmap(target, *cached, QRectF(QPointF(0, 0), src));
-        }
-        else if (!exists)
-        {
-            const QString badge = LibraryMaterialsWidget::tr("缺失");
-            QFont bf = option.font;
-            bf.setPixelSize(11);
-            painter->setFont(bf);
-            const QRect fmRect = painter->fontMetrics().boundingRect(badge);
-            const QRectF pill(thumbRect.center().x() - fmRect.width() * 0.5 - 7,
-                              thumbRect.center().y() - fmRect.height() * 0.5 - 3,
-                              fmRect.width() + 14, fmRect.height() + 6);
-            painter->setPen(Qt::NoPen);
-            painter->setBrush(QColor(0, 0, 0, 165));
-            painter->drawRoundedRect(pill, 4, 4);
-            painter->setPen(QColor(QStringLiteral("#f0f0f0")));
-            painter->drawText(pill, Qt::AlignCenter, badge);
-        }
-        painter->restore();
-
-        // Footer caption: #ID on left, usage or similarity distance on right
-        const QRect footerRect(r.left() + 8, thumbRect.bottom() + 2, r.width() - 16, 25);
-        QFont monoFont(QStringLiteral("Consolas"));
-        monoFont.setPixelSize(12);
-        painter->setFont(monoFont);
-        painter->setPen(scheme.text);
-        painter->drawText(footerRect, Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("#%1").arg(id));
-
-        QFont f = option.font;
-        f.setPixelSize(11);
-        painter->setFont(f);
-
-        QString rightText;
-        QColor rightColor = scheme.muted;
-        if (index.data(RoleHasDistance).toBool())
-        {
-            const double dist = index.data(RoleDistance).toDouble();
-            rightText = anchor ? LibraryMaterialsWidget::tr("参考") : QStringLiteral("%1").arg(dist, 0, 'f', 3);
-            if (anchor)
-            {
-                rightColor = desktopTheme().outline();
-            }
-        }
-        else if (!exists)
-        {
-            rightText = LibraryMaterialsWidget::tr("缺失");
-            rightColor = scheme.danger();
-        }
-        else
-        {
-            const int tiles = index.data(RoleTiles).toInt();
-            rightText = LibraryMaterialsWidget::tr("%L1 格").arg(tiles);
-        }
-        if (!rightText.isEmpty())
-        {
-            painter->setPen(rightColor);
-            painter->drawText(footerRect, Qt::AlignRight | Qt::AlignVCenter, rightText);
-        }
-
-        // Hover top-right similarity search button
-        if (hovered)
-        {
-            const QRect btn = searchButtonRect(option.rect);
-            painter->setPen(Qt::NoPen);
-            painter->setBrush(QColor(0, 0, 0, 175));
-            painter->drawRoundedRect(QRectF(btn), 4, 4);
-            m_searchIcon.paint(painter, btn.adjusted(3, 3, -3, -3));
-        }
-
-        const QColor border = anchor ? desktopTheme().outline()
-            : selected ? desktopTheme().accent().fill
-            : hovered ? scheme.muted
-            : scheme.border;
-        painter->setPen(QPen(border, anchor ? 2.0 : 1.0));
-        painter->setBrush(Qt::NoBrush);
-        painter->drawRoundedRect(QRectF(r), 7, 7);
-        painter->restore();
-    }
-
-private:
-    mutable QCache<int, QPixmap> m_cache;
-    QIcon m_searchIcon;
-};
-
-class MaterialUsageProxy final : public QSortFilterProxyModel
-{
-public:
-    using QSortFilterProxyModel::QSortFilterProxyModel;
-
-    void setUsageMode(int mode)
-    {
-        m_usageMode = mode;
-        invalidateFilter();
-    }
-
-    void setQuery(const QString &query)
-    {
-        m_query = query.trimmed();
-        invalidateFilter();
-    }
-
-protected:
-    bool filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const override
-    {
-        const QModelIndex idIdx = sourceModel()->index(sourceRow, 0, sourceParent);
-        const QModelIndex nameIdx = sourceModel()->index(sourceRow, 1, sourceParent);
-        const bool used = idIdx.data(Qt::UserRole + 1).toBool();
-        if (m_usageMode == 1 && !used)
-        {
-            return false;
-        }
-        if (m_usageMode == 2 && used)
-        {
-            return false;
-        }
-        if (!m_query.isEmpty())
-        {
-            const QString idStr = QString::number(idIdx.data(Qt::DisplayRole).toInt());
-            const QString nameStr = nameIdx.data(Qt::DisplayRole).toString();
-            const QString pathStr = nameIdx.data(Qt::ToolTipRole).toString();
-            if (!idStr.contains(m_query, Qt::CaseInsensitive) &&
-                !nameStr.contains(m_query, Qt::CaseInsensitive) &&
-                !pathStr.contains(m_query, Qt::CaseInsensitive))
-            {
-                return false;
-            }
-        }
-        return true;
-    }
-
-private:
-    int m_usageMode = 0; // 0 = all, 1 = used, 2 = unused
-    QString m_query;
-};
 
 LibraryMaterialsWidget::LibraryMaterialsWidget(DesktopTasks &tasks, QWidget *parent)
     : QWidget(parent), m_tasks(tasks)
