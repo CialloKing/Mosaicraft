@@ -288,7 +288,12 @@ async function checkDeepZoomFallback(browser, entry) {
         await page.locator('#close').click();
         await page.locator('#reference').click();
         await page.locator('#fit').click();
-        assert.equal(await page.locator('input,select,[contenteditable=true]').count(), 0);
+        // The read-only viewer exposes only the bitmap cache preference.
+        assert.equal(await page.locator('input,select,textarea,[contenteditable=true]').count(), 1);
+        const saveMemory = page.locator('input#save-memory[type="checkbox"]');
+        assert.equal(await saveMemory.isChecked(), false);
+        await saveMemory.check();
+        await saveMemory.uncheck();
         assert(requests.every(url => url.startsWith('file:') || url.startsWith('data:')));
         assert.deepEqual(errors, []);
         assert.deepEqual(await page.evaluate(() => window.imageErrors), []);
