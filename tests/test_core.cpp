@@ -14,6 +14,7 @@
 
 #define DOCTEST_CONFIG_IMPLEMENT
 #include "doctest.h"
+#include "tests/support/TestMemory.h"
 
 #include "core/ApiHandlers.h"
 #include "core/ApiJson.h"
@@ -119,6 +120,7 @@ int main(int argc, char** argv)
             return 0;
         }
     }
+    mosaicraft::test::useNormalMemory();
     return doctest::Context(argc, argv).run();
 }
 

@@ -37,6 +37,7 @@
 #include <mutex>
 #define DOCTEST_CONFIG_IMPLEMENT
 #include "doctest.h"
+#include "tests/support/TestMemory.h"
 
 #include "core/BuildService.h"
 #include "core/ApiHandlers.h"
@@ -271,6 +272,7 @@ int main(int argc, char **argv)
         // 仅测试目标：跳过析构和 SQLite close，保留进程崩溃时的磁盘状态。
         std::_Exit(86);
     }
+    mosaicraft::test::useNormalMemory();
     return doctest::Context(argc, argv).run();
 }
 

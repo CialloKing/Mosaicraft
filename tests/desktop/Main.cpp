@@ -1,6 +1,6 @@
 #include "DesktopSmokeWindow.h"
 #include "app/DesktopApplication.h"
-#include "core/DesktopPreviewMemory.h"
+#include "tests/support/TestMemory.h"
 #include "core/ProcessResources.h"
 
 #include <QApplication>
@@ -30,7 +30,7 @@ int main(int argc, char *argv[])
         parser.showHelp(1);
     }
 
-    mosaicraft::setDesktopMemoryTestSample({16 * mosaicraft::hostGiB, 12 * mosaicraft::hostGiB});
+    mosaicraft::test::useNormalMemory();
     const auto run = [&](auto check)
     {
         // Each group owns its settings, task history and library, including during package acceptance.

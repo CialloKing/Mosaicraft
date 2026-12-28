@@ -1,5 +1,6 @@
 add_executable(mosaicraft_tests EXCLUDE_FROM_ALL
     test_core.cpp
+    unit/runtime/Memory.cpp
 )
 target_compile_definitions(mosaicraft_tests PRIVATE
     MOSAICRAFT_SMART_CROP=$<BOOL:${MOSAICRAFT_SMART_CROP}>

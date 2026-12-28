@@ -26,12 +26,18 @@ HostMemorySample programMemory(HostMemorySample sample)
     return percent > 0 ? limitDesktopMemory(sample, percent, processResidentBytes()) : sample;
 }
 
+// Both cached budgets and direct measurements (including JXL sizing) use the test sample.
+HostMemorySample sampleHostMemoryLocked()
+{
+    return programMemory(testSample.total ? testSample : systemMemorySample());
+}
+
 HostMemorySample readMemoryLocked(bool phaseChanged)
 {
     const auto now = Clock::now();
     if (phaseChanged || now >= nextSample)
     {
-        latest = testSample.total ? programMemory(testSample) : sampleHostMemory();
+        latest = sampleHostMemoryLocked();
         nextSample = now + std::chrono::seconds(1);
     }
     auto sample = latest;
@@ -92,7 +98,8 @@ uint64_t hostMemoryReserve(uint64_t total)
 
 HostMemorySample sampleHostMemory()
 {
-    return programMemory(systemMemorySample());
+    const std::lock_guard lock(memoryMutex);
+    return sampleHostMemoryLocked();
 }
 
 HostMemorySample desktopMemorySample()
