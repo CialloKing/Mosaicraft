@@ -3,16 +3,30 @@ import argparse
 import json
 from pathlib import Path
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
 from scripts.common.study_paths import configure, save, load, private_library, readonly_database, resource
 from scripts.common.public_paths import public_report
 
 
 class StudyPaths(unittest.TestCase):
+    def test_script_imports_outside_checkout(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for script in ("benchmarks/python/benchmark_preview.py", "studies/verify_compute.py",
+                           "smart_crop/bench_smart_crop_cuda.py"):
+                with self.subTest(script=script):
+                    result = subprocess.run(
+                        [sys.executable, "-I", "-B", REPO / "scripts" / script, "--help"],
+                        cwd=folder, capture_output=True, timeout=30,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn(b"--help", result.stdout)
+
     def test_move_and_rebind_preserve_content_identity(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
