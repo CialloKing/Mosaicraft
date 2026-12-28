@@ -18,8 +18,8 @@ shared = all_jobs or changed(
     "tests/CMakeLists.txt", "tests/cmake/*", "tests/unit/*", "tests/regression/*", "tests/support/*", "src/core/*", "src/compute/*", "third_party/*", "CMakeLists.txt", "CMakePresets.json",
     "contracts.json", "cli-options.json", "vcpkg*.json", ".github/actions/native-dependencies/*",
     "src/webui/frontend/viewer/viewer-core.js", "src/webui/frontend/viewer/portable-viewer.js",
-    "cmake/cuda/*", "cmake/ports/*", "cmake/triplets/*", "cmake/Prepare*.cmake", "cmake/Packaging.cmake",
-    "src/CMakeLists.txt", "scripts/benchmarks/native/CMakeLists.txt", "src/windows/*", "cmake/dependencies/*", "cmake/DeployRuntime.cmake.in",
+    "cmake/cuda/*", "cmake/ports/*", "cmake/triplets/*", "cmake/Prepare*.cmake", "cmake/packaging/Packaging.cmake",
+    "src/CMakeLists.txt", "scripts/benchmarks/native/CMakeLists.txt", "src/windows/*", "cmake/dependencies/*", "cmake/packaging/DeployRuntime.cmake.in",
     "cmake/generate/*", "cmake/release/ReleaseChecks.cmake",
     "cmake/smart-crop-models.json", "cmake/smart-crop-vulkan.json", "cmake/vcpkg-tool.json",
 )
@@ -27,7 +27,7 @@ desktop_files = [p for p in paths if p.startswith("src/desktop/") and not p.star
 desktop = shared or bool(desktop_files) or changed("tests/desktop/*")
 installer = all_jobs or changed(
     "src/desktop/installer/*", "tests/installer/*", "src/desktop/resources/mosaicraft-icon.*",
-    "cmake/qt-ifw.json", "vcpkg.json", "cmake/PrepareRelease.cmake", "cmake/release/ReleaseChecks.cmake", "cmake/MakeDesktopInstaller.cmake",
+    "cmake/qt-ifw.json", "vcpkg.json", "cmake/PrepareRelease.cmake", "cmake/release/ReleaseChecks.cmake", "cmake/packaging/MakeDesktopInstaller.cmake",
     "contracts.json", "LICENSE", "third_party/miniz/*",
 )
 cpu = shared or changed("src/cli/*", "src/webui/*", "tests/webui/*", "tests/integration/*")

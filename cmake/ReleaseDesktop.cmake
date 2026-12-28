@@ -430,7 +430,7 @@ if(platform STREQUAL "windows" AND QT_IFW_BIN_DIR)
     execute_process(COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${repo}" "-DPAYLOAD_DIR=${package}"
         "-DSETUP_QT_DIR=${qt_prefix}/share/Qt6" "-DSETUP_GENERATOR=Visual Studio 18 2026" "-DSETUP_PLATFORM=x64"
         "-DQT_IFW_BIN_DIR=${QT_IFW_BIN_DIR}" "-DOUTPUT_FILE=${work}/${installer}" ${installer_parts}
-        -P "${CMAKE_CURRENT_LIST_DIR}/MakeDesktopInstaller.cmake" COMMAND_ERROR_IS_FATAL ANY)
+        -P "${CMAKE_CURRENT_LIST_DIR}/packaging/MakeDesktopInstaller.cmake" COMMAND_ERROR_IS_FATAL ANY)
 endif()
 if(smart_crop)
     # Archives carry the models. The installer assembles them as a separate component.

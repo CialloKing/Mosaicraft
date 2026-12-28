@@ -9,6 +9,7 @@ on:
       - 'CMakeUserPresets.example.json'
       - 'cmake/**'
       - '!cmake/*Desktop*'
+      - '!cmake/packaging/*Desktop*'
       - '!cmake/qt-ifw.json'
       - 'src/CMakeLists.txt'
       - 'src/compute/**'

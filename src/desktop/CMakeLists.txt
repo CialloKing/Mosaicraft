@@ -217,7 +217,7 @@ if(MOSAICRAFT_DEPLOY_QT)
                         "-DSETUP_QT_DIR=${Qt6_DIR}" "-DSETUP_GENERATOR=${CMAKE_GENERATOR}"
                         "-DSETUP_PLATFORM=${CMAKE_GENERATOR_PLATFORM}" "-DSETUP_COMPILER=${CMAKE_CXX_COMPILER}"
                         "-DOUTPUT_FILE=${CMAKE_BINARY_DIR}/Mosaicraft_v${mosaicraft_version}_desktop_setup.exe"
-                        -P "${CMAKE_SOURCE_DIR}/cmake/MakeDesktopInstaller.cmake"
+                        -P "${CMAKE_SOURCE_DIR}/cmake/packaging/MakeDesktopInstaller.cmake"
                     DEPENDS ${installer_targets}
                     VERBATIM)
             endif()

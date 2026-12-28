@@ -194,7 +194,7 @@ add_subdirectory(src)
 # Windows 13.5 uses the hybrid loader from CUDA::cudart. Its driver runtime
 # is not an SDK DLL dependency; Packaging.cmake deploys actual non-driver imports.
 
-include(cmake/Packaging.cmake)
+include(cmake/packaging/Packaging.cmake)
 if(MOSAICRAFT_QT_DEPLOY_SCRIPT)
     install(SCRIPT "${MOSAICRAFT_QT_DEPLOY_SCRIPT}")
     if(WIN32 AND NOT CMAKE_CROSSCOMPILING)
