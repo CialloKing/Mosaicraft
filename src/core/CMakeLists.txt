@@ -21,7 +21,10 @@ add_library(mosaicraft_core SHARED
     RuntimeContext.cpp
     TaskResources.cpp
     HistoryStore.cpp
-    AnalysisReport.cpp
+    mosaic/analysis/AnalysisReport.cpp
+    mosaic/analysis/AnalysisHtml.cpp
+    mosaic/analysis/AnalysisSummary.cpp
+    mosaic/analysis/AnalysisSummary.h
     api/ApiHandlers.cpp
     api/ApiImageHandlers.cpp
     api/ApiImages.h
