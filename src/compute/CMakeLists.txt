@@ -18,6 +18,10 @@ target_sources(mosaicraft_core PRIVATE
     "${_compute_dir}/portable/PortableCompute.cpp"
 )
 
+if(NOT MOSAICRAFT_CUDA)
+    target_sources(mosaicraft_core PRIVATE cuda/CudaStubs.cpp)
+endif()
+
 # ISA 选项只用于各自的归约文件，分派本身必须能在基线 CPU 上运行。
 set(_score_arch "${CMAKE_SYSTEM_PROCESSOR}")
 if(APPLE AND CMAKE_OSX_ARCHITECTURES)

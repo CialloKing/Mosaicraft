@@ -82,10 +82,6 @@ if(MOSAICRAFT_LTO AND mosaicraft_ipo_supported)
     set_property(TARGET mosaicraft_core mosaicraft_archive PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
 endif()
 
-if(NOT MOSAICRAFT_CUDA)
-    target_sources(mosaicraft_core PRIVATE CudaStubs.cpp)
-endif()
-
 # 候选构建供真实 CLI 配对对照，验收前不改变发行版。
 option(MOSAICRAFT_TRIAL_GENERIC_TARGET "Benchmark raw input for generic fast CUDA features" OFF)
 option(MOSAICRAFT_TRIAL_CUDA_ORDERED_GRID "Diagnose template CUDA grid reduction order" OFF)
