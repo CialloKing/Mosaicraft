@@ -1,5 +1,10 @@
 target_sources(mosaicraft_tests PRIVATE
     Main.cpp
+    api/CropRequests.cpp
+    api/Dispatch.cpp
+    api/Metadata.cpp
+    api/Requests.cpp
+    api/Responses.cpp
     app/Jobs.cpp
     app/PreviewCache.cpp
     compute/CudaConfig.cpp
