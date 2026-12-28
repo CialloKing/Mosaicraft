@@ -1,5 +1,7 @@
 target_sources(mosaicraft_regression_tests PRIVATE
     Main.cpp
+    compute/CudaParity.cpp
+    compute/CudaScores.cpp
     compute/Portable.cpp
     library/Build.cpp
     library/ColorOrder.cpp
@@ -15,6 +17,8 @@ target_sources(mosaicraft_regression_tests PRIVATE
     normalize/CropPipeline.cpp
     normalize/CudaTuning.cpp
     normalize/CudaWorkers.cpp
+    normalize/Images.cpp
+    normalize/LibraryCrop.cpp
     normalize/PngMetadata.cpp
     project/PortableHtml.cpp
 )
