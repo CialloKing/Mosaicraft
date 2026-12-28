@@ -58,7 +58,10 @@ add_library(mosaicraft_core SHARED
     normalize/NormalizeService.cpp
     normalize/crop/CudaCropSchedule.cpp
     normalize/crop/SmartCropPipeline.cpp
-    CudaCropPipeline.cpp
+    normalize/crop/CudaCropPipeline.cpp
+    normalize/crop/CudaCropInference.cpp
+    normalize/crop/CudaCropIo.cpp
+    normalize/crop/CudaCropRun.h
     CudaCropTuning.cpp
     CudaCropCache.cpp
     library/BuildService.cpp
