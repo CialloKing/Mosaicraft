@@ -1,5 +1,5 @@
 #pragma once
-#include "CudaBackend.h"
+#include "compute/CudaBackend.h"
 #include <cfloat>
 
 namespace mosaicraft::cuda

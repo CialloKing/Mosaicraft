@@ -26,7 +26,7 @@
 #include "RuntimeContext.h"
 #include "UnicodeIO.h"
 #include "compute/cuda/features/CompatibleFeatures.h"
-#include "compute/CompatibleScoring.h"
+#include "compute/cuda/scoring/CompatibleScoring.h"
 #include "compute/CudaBackend.h"
 #include "compute/cuda/TemplateFeatureSizes.h"
 #include "third_party/picosha2/picosha2.h"

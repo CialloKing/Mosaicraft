@@ -140,7 +140,7 @@ if(MOSAICRAFT_CUDA)
             ${NVCC_EXTRA_FLAGS}
         VERBATIM
         DEPENDS ${cuda_compile_dependencies}
-            "${_compute_dir}/FastScore.cuh" "${_core_dir}/GridWeights.inc"
+            "${_compute_dir}/cuda/scoring/FastScore.cuh" "${_core_dir}/GridWeights.inc"
             "${_compute_dir}/CudaBackend.cu" "${_compute_dir}/CudaBackend.h"
             "${_compute_dir}/cuda/DeviceBuffer.cuh" "${_compute_dir}/cuda/CudaPreflight.cuh"
         COMMENT "Compiling CudaBackend.cu (${CUDA_ARCH})..."
@@ -191,7 +191,7 @@ if(MOSAICRAFT_CUDA)
     add_custom_command(
         OUTPUT ${CUDA_OBJ4}
         COMMAND "${CUDAToolkit_NVCC_EXECUTABLE}"
-            -c "${_compute_dir}/CompatibleScoring.cu"
+            -c "${_compute_dir}/cuda/scoring/CompatibleScoring.cu"
             -o "${CUDA_OBJ4}"
             ${CUDA_CODE_FLAGS} -std=c++17 --fmad=false --prec-div=true --prec-sqrt=true --ftz=false
             -ccbin "${CMAKE_CXX_COMPILER}"
@@ -200,8 +200,8 @@ if(MOSAICRAFT_CUDA)
             ${NVCC_EXTRA_FLAGS}
         VERBATIM
         DEPENDS ${cuda_compile_dependencies}
-            "${_compute_dir}/FastScore.cuh" "${_compute_dir}/CompatibleScoring.cu"
-            "${_compute_dir}/CompatibleScoring.h" "${_compute_dir}/CudaBackend.h"
+            "${_compute_dir}/cuda/scoring/FastScore.cuh" "${_compute_dir}/cuda/scoring/CompatibleScoring.cu"
+            "${_compute_dir}/cuda/scoring/CompatibleScoring.h" "${_compute_dir}/CudaBackend.h"
             "${_compute_dir}/cuda/DeviceBuffer.cuh" "${_compute_dir}/cuda/CudaPreflight.cuh"
             "${_core_dir}/MatchingBatch.h" "${_core_dir}/GridWeights.inc"
         COMMENT "Compiling CPU-compatible CUDA scoring..."

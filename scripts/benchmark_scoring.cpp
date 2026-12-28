@@ -1,4 +1,4 @@
-#include "compute/CompatibleScoring.h"
+#include "compute/cuda/scoring/CompatibleScoring.h"
 #include "core/FeatureIndex.h"
 #include "core/MatchingScore.h"
 #include "core/UnicodeIO.h"

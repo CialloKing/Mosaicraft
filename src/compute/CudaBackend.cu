@@ -3,7 +3,7 @@
 
 #include <cuda_runtime.h>
 #include "compute/cuda/DeviceBuffer.cuh"
-#include "FastScore.cuh"
+#include "compute/cuda/scoring/FastScore.cuh"
 
 #include <cfloat>
 #include <algorithm>
