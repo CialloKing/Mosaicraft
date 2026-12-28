@@ -1,7 +1,7 @@
 #include "LibrarySettingsWidget.h"
 #include "tasks/DesktopTasks.h"
 #include "libraries/LibraryLocation.h"
-#include "compute/TemplateFeatureSizes.h"
+#include "compute/cuda/TemplateFeatureSizes.h"
 
 #include <QCheckBox>
 #include <QComboBox>

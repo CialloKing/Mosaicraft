@@ -1,5 +1,5 @@
 #include "compute/DeviceBuffer.cuh"
-#include "compute/SmartCropCudaInput.h"
+#include "compute/cuda/crop/SmartCropCudaInput.h"
 #include "doctest.h"
 
 #include <cstring>

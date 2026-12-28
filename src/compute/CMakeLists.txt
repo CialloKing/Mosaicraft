@@ -161,7 +161,7 @@ if(MOSAICRAFT_CUDA)
             "${_compute_dir}/FeatureExtractorCuda.cu" "${_compute_dir}/FeatureExtractorCuda.h"
             "${_compute_dir}/TileCanny.cuh" "${_compute_dir}/TileResize.cuh"
             "${_compute_dir}/CudaBackend.h" "${_compute_dir}/DeviceBuffer.cuh" "${_compute_dir}/CudaPreflight.cuh"
-            "${_compute_dir}/TemplateFeatureSizes.h"
+            "${_compute_dir}/cuda/TemplateFeatureSizes.h"
             "${_core_dir}/FeatureUtils.h" "${_core_dir}/GridWeights.inc" "${_core_dir}/FeatureExtractor.h"
             "${_core_dir}/UnicodeIO.h" "${_core_dir}/WorkerPool.h"
         COMMENT "Compiling FeatureExtractorCuda.cu..."
@@ -213,12 +213,12 @@ if(MOSAICRAFT_CUDA)
         add_custom_command(
             OUTPUT ${CUDA_CROP_INPUT_OBJ}
             COMMAND "${CUDAToolkit_NVCC_EXECUTABLE}"
-                -c "${_compute_dir}/SmartCropCudaInput.cu"
+                -c "${_compute_dir}/cuda/crop/SmartCropCudaInput.cu"
                 -o "${CUDA_CROP_INPUT_OBJ}"
                 ${CUDA_CODE_FLAGS} -std=c++17 -ccbin "${CMAKE_CXX_COMPILER}" ${NVCC_EXTRA_FLAGS}
             VERBATIM
             DEPENDS ${cuda_compile_dependencies}
-                "${_compute_dir}/SmartCropCudaInput.cu" "${_compute_dir}/SmartCropCudaInput.h"
+                "${_compute_dir}/cuda/crop/SmartCropCudaInput.cu" "${_compute_dir}/cuda/crop/SmartCropCudaInput.h"
             COMMENT "Compiling CUDA smart crop input packing..."
         )
         list(APPEND cuda_objects ${CUDA_CROP_INPUT_OBJ})

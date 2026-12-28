@@ -4,7 +4,7 @@
 #include "core/FeatureIndex.h"
 #include "compute/CudaBackend.h"
 #include "compute/CompatibleFeatures.h"
-#include "compute/TemplateFeatureSizes.h"
+#include "compute/cuda/TemplateFeatureSizes.h"
 #include "core/FeatureExtractor.h"
 // ============================================================
 // Mosaicraft 核心单元测试 (doctest)

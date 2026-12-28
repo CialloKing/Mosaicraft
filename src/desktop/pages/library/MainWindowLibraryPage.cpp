@@ -9,7 +9,7 @@
 #include "pages/library/settings/LibrarySettingsWidget.h"
 #include "pages/library/stitch/LibraryStitchWidget.h"
 #include "LibraryWindowDialog.h"
-#include "compute/TemplateFeatureSizes.h"
+#include "compute/cuda/TemplateFeatureSizes.h"
 #include "core/ApiJson.h"
 #include "core/DatabaseService.h"
 #include "core/LibraryStitch.h"

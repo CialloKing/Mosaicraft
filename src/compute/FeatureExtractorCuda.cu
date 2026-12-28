@@ -2,7 +2,7 @@
 #include "FeatureExtractorCuda.h"
 
 #include "DeviceBuffer.cuh"
-#include "TemplateFeatureSizes.h"
+#include "compute/cuda/TemplateFeatureSizes.h"
 #include "core/FeatureExtractor.h"
 #include "core/FeatureUtils.h"
 #include "core/UnicodeIO.h"

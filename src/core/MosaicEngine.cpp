@@ -28,7 +28,7 @@
 #include "compute/CompatibleFeatures.h"
 #include "compute/CompatibleScoring.h"
 #include "compute/CudaBackend.h"
-#include "compute/TemplateFeatureSizes.h"
+#include "compute/cuda/TemplateFeatureSizes.h"
 #include "third_party/picosha2/picosha2.h"
 #include <locale>
 #include <numeric>

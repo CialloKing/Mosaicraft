@@ -32,7 +32,7 @@ file(READ "${comparisonScript}" comparisonUiScript)
 file(READ "${localPathScript}" localPathUiScript)
 
 # Keep the Web UI's presets in sync with the compiled CUDA dispatch table.
-set(cudaTemplateSizeFile "${CMAKE_SOURCE_DIR}/src/compute/TemplateFeatureSizes.h")
+set(cudaTemplateSizeFile "${CMAKE_SOURCE_DIR}/src/compute/cuda/TemplateFeatureSizes.h")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${cudaTemplateSizeFile}")
 file(READ "${cudaTemplateSizeFile}" cudaTemplateSizeSource)
 string(REGEX MATCHALL "X\\([0-9]+, *[0-9]+\\)" cudaTemplateSizeRows "${cudaTemplateSizeSource}")
