@@ -20,8 +20,12 @@ target_sources(mosaicraft_regression_tests PRIVATE
     normalize/Images.cpp
     normalize/LibraryCrop.cpp
     normalize/PngMetadata.cpp
+    output/AvifContainer.cpp
+    output/AvifGrid.cpp
     output/Cache.cpp
+    output/Lossless.cpp
     output/Overlay.cpp
+    output/Png.cpp
     output/Preview.cpp
     project/PortableHtml.cpp
     runtime/Memory.cpp
