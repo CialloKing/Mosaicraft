@@ -33,7 +33,7 @@ git push origin "refs/tags/$tag"
 
 ### 发布附件
 
-`cmake/release-packages.json` 将 Windows 和 Linux 标为 `required`，常规发布需要 **4 个归档和 1 个 Windows 离线安装器**。macOS 标为 `optional`，提供时需同时包含原生和 Qt 两个归档。
+`cmake/release/release-packages.json` 将 Windows 和 Linux 标为 `required`，常规发布需要 **4 个归档和 1 个 Windows 离线安装器**。macOS 标为 `optional`，提供时需同时包含原生和 Qt 两个归档。
 
 | 平台 | CLI / Web UI 归档 | Qt 桌面归档与安装器 | 云端产物状态 |
 | --- | --- | --- | --- |

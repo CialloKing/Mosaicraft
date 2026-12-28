@@ -81,7 +81,7 @@ GitHub Actions 的 macOS ARM64 运行器容量不足，排队会拖延整次 CI 
 | `Audit CMake release packages`（`release-migration.yml`） | 手动 | `phase` 可选 `cpu`、`portable` 或 `cuda`（macOS 仅支持前两项）。`cold` 跳过缓存，`published-tag` 对照已发布附件 |
 | `Verify published release`（`verify-release.yml`） | 手动 | 按 `tag` 复核已发布文件，传 `artifact_run` 则下载指定构建产物重新验包。单平台复核只检查所选平台 |
 
-打包、审计和复核共用 `cmake/release-packages.json` 的平台策略。原 `unix_only` 参数已由 `platform` 取代。`desktop_release_tag` 仅用于补发 Windows/Linux 双后端 Qt 归档，脚本按原标签支持的智能裁剪后端构建。Windows GPU 正式包仍需在同标签完成实机验收。Mac 补包步骤见[发布流程](releasing.md#optional-macos)。
+打包、审计和复核共用 `cmake/release/release-packages.json` 的平台策略。原 `unix_only` 参数已由 `platform` 取代。`desktop_release_tag` 仅用于补发 Windows/Linux 双后端 Qt 归档，脚本按原标签支持的智能裁剪后端构建。Windows GPU 正式包仍需在同标签完成实机验收。Mac 补包步骤见[发布流程](releasing.md#optional-macos)。
 
 ## CI 运行环境与依赖缓存
 

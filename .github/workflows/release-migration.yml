@@ -56,7 +56,7 @@ jobs:
           selected=$(jq -c -L .github --arg platform "$PLATFORM" --argjson packages "$packages" '
             include "platforms";
             .include = $packages | packages_for($platform)
-          ' cmake/release-packages.json)
+          ' cmake/release/release-packages.json)
           echo "packages=$selected" >> "$GITHUB_OUTPUT"
   package:
     name: ${{ matrix.package.id }}
