@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/CudaArchitectures.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/cuda/CudaArchitectures.cmake")
 set(codes sm_75 sm_80 sm_86 sm_89 sm_90 sm_100 sm_120)
 set(archs compute_75 compute_80 compute_86 compute_89 compute_90 compute_100 compute_120)
 if(DEFINED invalid)

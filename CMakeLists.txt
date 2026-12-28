@@ -136,7 +136,7 @@ if(MOSAICRAFT_SMART_CROP_CUDA AND (NOT MOSAICRAFT_SMART_CROP OR NOT MOSAICRAFT_C
 endif()
 
 if (MOSAICRAFT_CUDA)
-    include(cmake/CudaToolkit.cmake)
+    include(cmake/cuda/CudaToolkit.cmake)
 else()
     message(STATUS "CUDA: disabled (MOSAICRAFT_CUDA=OFF)")
 endif()
@@ -144,7 +144,7 @@ endif()
 # 单目标调用保持兼容；默认通用包同时携带七种原生内核及对应 PTX。
 set(CUDA_ARCH "sm_75;sm_80;sm_86;sm_89;sm_90;sm_100;sm_120" CACHE STRING "Semicolon-separated native CUDA targets")
 if(MOSAICRAFT_CUDA)
-    include(cmake/CudaArchitectures.cmake)
+    include(cmake/cuda/CudaArchitectures.cmake)
     foreach(kind IN ITEMS code arch)
         execute_process(COMMAND "${CUDAToolkit_NVCC_EXECUTABLE}" --list-gpu-${kind}
             RESULT_VARIABLE result OUTPUT_VARIABLE supported_${kind} ERROR_VARIABLE error)

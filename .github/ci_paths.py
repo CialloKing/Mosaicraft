@@ -18,7 +18,7 @@ shared = all_jobs or changed(
     "tests/CMakeLists.txt", "tests/cmake/*", "tests/unit/*", "tests/regression/*", "tests/support/*", "src/core/*", "src/compute/*", "third_party/*", "CMakeLists.txt", "CMakePresets.json",
     "contracts.json", "cli-options.json", "vcpkg*.json", ".github/actions/native-dependencies/*",
     "src/webui/frontend/viewer/viewer-core.js", "src/webui/frontend/viewer/portable-viewer.js",
-    "cmake/ports/*", "cmake/triplets/*", "cmake/Prepare*.cmake", "cmake/Packaging.cmake",
+    "cmake/cuda/*", "cmake/ports/*", "cmake/triplets/*", "cmake/Prepare*.cmake", "cmake/Packaging.cmake",
     "src/CMakeLists.txt", "scripts/benchmarks/native/CMakeLists.txt", "src/windows/*", "cmake/WindowsVcpkg.cmake", "cmake/DeployRuntime.cmake.in",
     "cmake/generate/*", "cmake/InstallVcpkgWithProgress.ps1", "cmake/ReleaseChecks.cmake",
     "cmake/smart-crop-models.json", "cmake/smart-crop-vulkan.json", "cmake/vcpkg-tool.json",

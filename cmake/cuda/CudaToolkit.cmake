@@ -1,6 +1,6 @@
 # Resolve every used CUDA component under one explicit SDK, rather than combining
 # a new root with FindCUDAToolkit paths retained in an older build directory.
-file(READ "${CMAKE_CURRENT_LIST_DIR}/cuda-13.5.json" _cuda_lock)
+file(READ "${CMAKE_CURRENT_LIST_DIR}/../cuda-13.5.json" _cuda_lock)
 string(JSON _cuda_version GET "${_cuda_lock}" components cuda_nvcc version)
 if(NOT CUDAToolkit_ROOT AND DEFINED ENV{CUDAToolkit_ROOT})
     set(CUDAToolkit_ROOT "$ENV{CUDAToolkit_ROOT}")
