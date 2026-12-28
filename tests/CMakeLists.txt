@@ -1,5 +1,5 @@
 add_executable(mosaicraft_tests EXCLUDE_FROM_ALL
-    test_core.cpp
+    unit/Main.cpp
     unit/runtime/Memory.cpp
 )
 target_compile_definitions(mosaicraft_tests PRIVATE
@@ -21,10 +21,10 @@ add_test(NAME cuda_toolkit_config COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT
 add_test(NAME mosaicraft_tests COMMAND mosaicraft_tests)
 
 add_executable(mosaicraft_regression_tests EXCLUDE_FROM_ALL
-    test_regression.cpp
+    regression/Main.cpp
 )
 if(MOSAICRAFT_SMART_CROP_CUTLASS)
-    target_sources(mosaicraft_regression_tests PRIVATE test_smart_crop_cuda_input.cpp)
+    target_sources(mosaicraft_regression_tests PRIVATE regression/compute/SmartCropCudaInput.cpp)
     # The tensor parity test allocates device buffers directly through the CUDA runtime.
     target_link_libraries(mosaicraft_regression_tests PRIVATE CUDA::cudart)
 endif()

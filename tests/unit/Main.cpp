@@ -29,13 +29,13 @@
 #include "core/NeighborhoodState.h"
 #include "core/MosaicSelection.h"
 #include "core/MosaicCudaTarget.h"
-#include "../cmake/ports/opencv5/cutlass_crop_precision.hpp"
+#include "cmake/ports/opencv5/cutlass_crop_precision.hpp"
 #include "core/OutputPlan.h"
 #include "core/ProcessResources.h"
 #include "core/RequestValidation.h"
 #include "core/SelectionPolicy.h"
 #include "core/Version.h"
-#include "../third_party/miniz/miniz.h"
+#include "third_party/miniz/miniz.h"
 #include <algorithm>
 #include <chrono>
 #include <climits>

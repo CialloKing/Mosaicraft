@@ -28,8 +28,6 @@ on:
       - 'tests/unit/**'
       - 'tests/regression/**'
       - 'tests/webui/**'
-      - 'tests/test_core.cpp'
-      - 'tests/test_regression.cpp'
       - 'tests/test_*.inc'
       - 'tests/cmake/**'
       - '!**/*.md'

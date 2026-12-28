@@ -15,7 +15,7 @@ def changed(*patterns):
 
 all_jobs = manual or changed(".github/workflows/ci.yml", ".github/ci_paths.py")
 shared = all_jobs or changed(
-    "tests/CMakeLists.txt", "tests/cmake/*", "src/core/*", "src/compute/*", "third_party/*", "CMakeLists.txt", "CMakePresets.json",
+    "tests/CMakeLists.txt", "tests/cmake/*", "tests/unit/*", "tests/regression/*", "tests/support/*", "src/core/*", "src/compute/*", "third_party/*", "CMakeLists.txt", "CMakePresets.json",
     "contracts.json", "cli-options.json", "vcpkg*.json", ".github/actions/native-dependencies/*",
     "src/webui/frontend/viewer/viewer-core.js", "src/webui/frontend/viewer/portable-viewer.js",
     "cmake/ports/*", "cmake/triplets/*", "cmake/Prepare*.cmake", "cmake/Packaging.cmake",
@@ -24,13 +24,13 @@ shared = all_jobs or changed(
     "cmake/smart-crop-models.json", "cmake/smart-crop-vulkan.json", "cmake/vcpkg-tool.json",
 )
 desktop_files = [p for p in paths if p.startswith("src/desktop/") and not p.startswith("src/desktop/installer/")]
-desktop = shared or bool(desktop_files) or changed("tests/desktop/*", "tests/support/*")
+desktop = shared or bool(desktop_files) or changed("tests/desktop/*")
 installer = all_jobs or changed(
     "src/desktop/installer/*", "tests/installer/*", "src/desktop/resources/mosaicraft-icon.*",
     "cmake/qt-ifw.json", "vcpkg.json", "cmake/PrepareRelease.cmake", "cmake/ReleaseChecks.cmake", "cmake/MakeDesktopInstaller.cmake",
     "contracts.json", "LICENSE", "third_party/miniz/*",
 )
-cpu = shared or changed("src/cli/*", "src/webui/*")
+cpu = shared or changed("src/cli/*", "src/webui/*", "tests/webui/*", "tests/integration/*")
 docs = all_jobs or bool(documents) or changed("tools/release-check/*")
 shell = all_jobs or changed("tests/webui/test_command_shell.js", "src/webui/frontend/app/command-shell.js")
 
