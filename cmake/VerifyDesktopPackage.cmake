@@ -224,7 +224,7 @@ elseif(smart_crop_cuda STREQUAL "enabled" OR smart_crop_vulkan STREQUAL "enabled
     set(model_data "${bin}")
 endif()
 if(DEFINED model_data)
-    include("${CMAKE_CURRENT_LIST_DIR}/SmartCropRelease.cmake")
+    include("${CMAKE_CURRENT_LIST_DIR}/release/SmartCropRelease.cmake")
     release_file("${model_data}/models/smart-crop-models.json")
     file(READ "${model_data}/models/smart-crop-models.json" model_lock)
     smart_crop_verified_models("${model_lock}" "${model_data}/models" verified_models)

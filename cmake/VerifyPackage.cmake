@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 include("${CMAKE_CURRENT_LIST_DIR}/ReleaseChecks.cmake")
-include("${CMAKE_CURRENT_LIST_DIR}/ReleaseDocumentation.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/release/ReleaseDocumentation.cmake")
 
 # An Actions artifact contains one archive and the matching detached checksum.
 if(DEFINED ARCHIVE_DIR)
@@ -368,7 +368,7 @@ if(smart_crop_cuda STREQUAL "enabled" AND NOT smart_crop STREQUAL "enabled")
     message(FATAL_ERROR "CUDA smart crop needs the smart crop model bundle")
 endif()
 if(smart_crop STREQUAL "enabled")
-    include("${CMAKE_CURRENT_LIST_DIR}/SmartCropRelease.cmake")
+    include("${CMAKE_CURRENT_LIST_DIR}/release/SmartCropRelease.cmake")
     file(REAL_PATH "${CMAKE_CURRENT_LIST_DIR}/.." smart_crop_repo)
     file(READ "${smart_crop_repo}/cmake/smart-crop-models.json" smart_crop_lock)
     smart_crop_release_gate("${smart_crop_repo}" "${smart_crop_lock}" "${host}-${arch}-${Runtime}-smart-crop")

@@ -85,7 +85,7 @@ cmake -P cmake/CleanDependencies.cmake
 > 面向**正式归档制作与发版验证**。`cmake/Release.cmake`（CLI / Web UI）与 `cmake/ReleaseDesktop.cmake`（Qt 桌面端）要求在干净的 Git 检出上运行，自动完成构建、运行库部署、归档打包、`.sha256` 生成与解包验收。可用 `-DBUILD_DIR` 和 `-DOUTPUT_DIR` 隔离目录。
 
 - **自由组合能力**：`RUNTIME` 支持 `cpu-only`、`cuda`、`vulkan`、`cuda-vulkan`（CLI/Web UI 在 macOS 另支持候选 `metal`），智能裁剪开关（`-DSMART_CROP=ON`、`-DSMART_CROP_CPU=ON/OFF`、`-DSMART_CROP_CUDA=ON/OFF`、`-DSMART_CROP_CUTLASS=ON`、`-DSMART_CROP_VULKAN=ON/OFF`）可按平台能力组合；未显式传入 `VCPKG_INSTALLED_DIR` 时，脚本自动匹配 `smart-crop-cutlass`、`smart-crop` 或基础依赖树。
-- **归档布局**：Windows 生成 `.zip`，Linux/macOS 生成保留权限与符号链接的 `.tar.gz`，均附带 `.sha256`、`BUILD_INFO.txt`、契约、许可证以及 `cmake/ReleaseDocumentation.cmake` 列出的用户文档与中英文 `README`。
+- **归档布局**：Windows 生成 `.zip`，Linux/macOS 生成保留权限与符号链接的 `.tar.gz`，均附带 `.sha256`、`BUILD_INFO.txt`、契约、许可证以及 `cmake/release/ReleaseDocumentation.cmake` 列出的用户文档与中英文 `README`。
 
 ### CLI / Web UI 归档
 

@@ -33,7 +33,7 @@ docs/
 2. 以实现核对行为，以 `cli-options.json` 核对 CLI 参数，以 `contracts.json` 核对版本。发布说明中的附件状态应与实际验收一致。
 3. 历史记录保留当时的版本、环境、输入、样本范围和验收状态。移动后更新导航链接，保存原始数据文件名和内容。哈希锁引用的文件移动后同步更新锁里的路径并校验摘要。
 4. 每篇文档要能从[文档导航](README.md)到达。历史报告由[历史档案](archive/README.md)统一索引。相对链接按所在文档解析，Shell 示例注明命令执行位置。
-5. 第三方依赖的 `SOURCE.md` 与许可证随依赖存放。CLI / Web UI 归档随附用户指南及参考文档。新增指向仅在仓库提供的页面的链接时，将目标加入 `cmake/ReleaseDocumentation.cmake` 的 `online_documents`，供打包时转换。
+5. 第三方依赖的 `SOURCE.md` 与许可证随依赖存放。CLI / Web UI 归档随附用户指南及参考文档。新增指向仅在仓库提供的页面的链接时，将目标加入 `cmake/release/ReleaseDocumentation.cmake` 的 `online_documents`，供打包时转换。
 6. markdown文档跳转锚点采用HTML锚点格式。
 
 <a id="check-and-packaging"></a>
