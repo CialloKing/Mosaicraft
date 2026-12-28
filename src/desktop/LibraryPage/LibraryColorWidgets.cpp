@@ -1,5 +1,5 @@
 #include "LibraryColorWidgets.h"
-#include "DesktopTheme.h"
+#include "app/DesktopTheme.h"
 #include "core/ColorDistribution.h"
 
 #include <QHelpEvent>

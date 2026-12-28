@@ -1,5 +1,5 @@
 #include "LibraryCardWidget.h"
-#include "DesktopTheme.h"
+#include "app/DesktopTheme.h"
 #include "LibraryIcons.h"
 
 #include <QContextMenuEvent>

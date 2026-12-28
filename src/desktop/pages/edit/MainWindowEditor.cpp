@@ -3,7 +3,7 @@
 #include "DimensionEdit.h"
 #include "LibraryLocation.h"
 #include "MainWindow.h"
-#include "DesktopTheme.h"
+#include "app/DesktopTheme.h"
 #include "core/ApiJson.h"
 #include "canvas/PreviewImage.h"
 #include "core/DesktopPreviewMemory.h"

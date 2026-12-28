@@ -1,5 +1,5 @@
 #include "LibraryStitchWidget.h"
-#include "DesktopTheme.h"
+#include "app/DesktopTheme.h"
 #include "canvas/ImagePreviewView.h"
 #include "LibraryIcons.h"
 #include "core/UnicodeIO.h"

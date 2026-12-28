@@ -1,6 +1,6 @@
 #include "MainWindow.h"
 
-#include "DesktopTheme.h"
+#include "app/DesktopTheme.h"
 #include "canvas/ImagePreviewView.h"
 #include "LibraryLocation.h"
 #include "canvas/PreviewImage.h"

@@ -1,5 +1,5 @@
 #include "Dialogs.h"
-#include "DesktopTheme.h"
+#include "app/DesktopTheme.h"
 #include "tasks/DesktopTasks.h"
 #include "core/DesktopPreviewMemory.h"
 #include "core/TaskResources.h"

@@ -1,5 +1,5 @@
 #include "MainWindow.h"
-#include "DesktopTheme.h"
+#include "app/DesktopTheme.h"
 #include "core/ApiJson.h"
 #include "core/DesktopPreviewMemory.h"
 #include "core/ApiRequestParser.h"

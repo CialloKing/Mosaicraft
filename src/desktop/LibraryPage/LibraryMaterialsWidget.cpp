@@ -1,5 +1,5 @@
 #include "LibraryMaterialsWidget.h"
-#include "DesktopTheme.h"
+#include "app/DesktopTheme.h"
 #include "LibraryIcons.h"
 #include "MainWindow.h"
 #include "core/DatabaseService.h"

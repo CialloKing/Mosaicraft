@@ -1,5 +1,5 @@
 #include "LibraryIcons.h"
-#include "DesktopTheme.h"
+#include "app/DesktopTheme.h"
 
 #include <QPainter>
 #include <QPainterPath>

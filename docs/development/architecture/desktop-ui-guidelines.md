@@ -16,7 +16,7 @@
 
 ## 2. 配色、主题与强调色 Token
 
-全局配色方案与高亮色统一定义在 `src/desktop/DesktopTheme.cpp`（`DesktopTheme::schemes` 与 `DesktopTheme::accents`），通过 `QSettings` 键 `appearance/scheme` 与 `appearance/accent` 持久化。`MainWindow.qss`、`SettingsDialog.qss` 与 `LibraryWindow.qss` 全部通过 `DesktopTheme::bindStyle` 动态替换以下语义 token。
+全局配色方案与高亮色统一定义在 `src/desktop/app/DesktopTheme.cpp`（`DesktopTheme::schemes` 与 `DesktopTheme::accents`），通过 `QSettings` 键 `appearance/scheme` 与 `appearance/accent` 持久化。`MainWindow.qss`、`SettingsDialog.qss` 与 `LibraryWindow.qss` 全部通过 `DesktopTheme::bindStyle` 动态替换以下语义 token。
 
 ### 2.1 四套灰阶配色方案（`DesktopTheme::schemes`）
 

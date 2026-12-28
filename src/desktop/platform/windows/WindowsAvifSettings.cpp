@@ -1,5 +1,5 @@
 #include "WindowsAvifSettings.h"
-#include "DesktopTheme.h"
+#include "app/DesktopTheme.h"
 
 #include <QCoreApplication>
 #include <QDir>

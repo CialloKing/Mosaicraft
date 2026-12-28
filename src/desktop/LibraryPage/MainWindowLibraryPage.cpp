@@ -1,5 +1,5 @@
 #include "MainWindow.h"
-#include "DesktopTheme.h"
+#include "app/DesktopTheme.h"
 #include "LibraryCardWidget.h"
 #include "LibraryColorWidgets.h"
 #include "LibraryDialog.h"
