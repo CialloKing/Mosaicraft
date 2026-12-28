@@ -4,6 +4,14 @@ target_sources(MosaicraftDesktopLogic PRIVATE
     LibraryWindowDialog.cpp
     LibraryWindowDialog.h
     MainWindowLibraryPage.cpp
+    LibraryPageData.h
+    MainWindowLibraryActions.cpp
+    MainWindowLibraryBuild.cpp
+    MainWindowLibraryCards.cpp
+    MainWindowLibraryErrors.cpp
+    MainWindowLibraryOverview.cpp
+    MainWindowLibrarySummaries.cpp
+    MainWindowLibraryTasks.cpp
     MainWindowLibraryReport.cpp
 
     materials/LibraryMaterialsWidget.cpp
