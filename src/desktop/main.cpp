@@ -1,4 +1,4 @@
-#include "DesktopApplication.h"
+#include "app/DesktopApplication.h"
 #include "MainWindow.h"
 #include "core/ProcessResources.h"
 

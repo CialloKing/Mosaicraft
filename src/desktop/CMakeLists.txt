@@ -26,7 +26,7 @@ set(mosaicraft_version "${Mosaicraft_VERSION}")
 
 # Share the desktop implementation while keeping the smoke harness out of the shipped executable.
 qt_add_library(MosaicraftDesktopLogic OBJECT
-    DesktopApplication.cpp
+    app/DesktopApplication.cpp
     DesktopTheme.cpp
     DesktopTheme.h
     tasks/DesktopTasks.cpp

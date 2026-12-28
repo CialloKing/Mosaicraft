@@ -225,7 +225,8 @@ if(vulkan)
 endif()
 # Keep acceptance tools separate from the targets installed into the Qt package.
 set(validation_targets)
-if((EXISTS "${repo}/src/desktop/DesktopApplication.cpp" OR EXISTS "${repo}/desktop/DesktopApplication.cpp") AND (NOT platform STREQUAL "macos" OR SMART_CROP_CPU))
+if((EXISTS "${repo}/src/desktop/app/DesktopApplication.cpp" OR
+    EXISTS "${repo}/src/desktop/DesktopApplication.cpp" OR EXISTS "${repo}/desktop/DesktopApplication.cpp") AND (NOT platform STREQUAL "macos" OR SMART_CROP_CPU))
     list(APPEND validation_targets MosaicraftDesktopSmoke)
 endif()
 if(cuda AND GPU_VALIDATION STREQUAL "Required")

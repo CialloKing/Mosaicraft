@@ -1,5 +1,5 @@
 #include "desktop/DesktopSmokeWindow.h"
-#include "DesktopApplication.h"
+#include "app/DesktopApplication.h"
 #include "core/DesktopPreviewMemory.h"
 #include "core/ProcessResources.h"
 
