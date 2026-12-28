@@ -69,7 +69,12 @@ add_library(mosaicraft_core SHARED
     LibraryFeatureStore.cpp
     DesktopPreviewMemory.cpp
     ProcessResources.cpp
-    EditorSession.cpp
+    preview/EditorSession.cpp
+    preview/EditorCapture.cpp
+    preview/EditorFrame.cpp
+    preview/EditorFrame.h
+    preview/EditorMaterials.cpp
+    preview/EditorMaterials.h
     ExecutablePath.cpp
     InspectService.cpp
     JobManager.cpp
