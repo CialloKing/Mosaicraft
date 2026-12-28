@@ -78,6 +78,7 @@ library/
 !/tests/unit/library/
 !/tests/regression/library/
 !/src/desktop/pages/library/
+!/src/core/library/
 build_nocuda/
 
 # Release packages

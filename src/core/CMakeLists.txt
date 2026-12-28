@@ -50,7 +50,10 @@ add_library(mosaicraft_core SHARED
     CudaCropCache.cpp
     BuildService.cpp
     ColorOrder.cpp
-    Database.cpp
+    library/storage/Database.cpp
+    library/storage/DatabaseImages.cpp
+    library/storage/DatabaseQueries.cpp
+    library/storage/DatabaseUsage.cpp
     DatabaseService.cpp
     FeatureExtractor.cpp
     LibraryFeatureStore.cpp
