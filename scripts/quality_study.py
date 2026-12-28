@@ -21,8 +21,11 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from benchmark import gpu_memory, peak_rss
-from public_paths import public_report
+from scripts.common.public_paths import public_report
 
 SEEDS = (42, 20261110, 20261111)
 VARIANTS = {"baseline": (150, 10), "best": (150, 1),
@@ -31,7 +34,7 @@ STUDY_FLAGS = dict(overlayStrength=0, adaptiveWeights=False,
                   nativeTileW=45, nativeTileH=80, tileW=9, tileH=16, lRange=20)
 
 
-from study_paths import (VERSIONS, REPO, configure, bind_database, digest, save, load, validate_resources, readonly_database,
+from scripts.common.study_paths import (VERSIONS, REPO, configure, bind_database, digest, save, load, validate_resources, readonly_database,
                          source_inventory, private_library, resource, path_mode)
 
 BACKENDS = ("cpu", "cuda")

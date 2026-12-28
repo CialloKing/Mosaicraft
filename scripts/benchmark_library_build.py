@@ -5,13 +5,17 @@ import json
 import random
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import time
 from contextlib import closing
 from pathlib import Path
 
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from benchmark_backends import balanced_orders, extend_pairs, save, summarize
-from study_paths import digest, readonly_database
+from scripts.common.study_paths import digest, readonly_database
 
 
 def library_image_rows(db, root):

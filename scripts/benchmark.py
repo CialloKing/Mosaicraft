@@ -14,9 +14,14 @@ import re
 import shutil
 import statistics
 import subprocess
+import sys
 import threading
 import time
-from study_paths import private_library
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts.common.study_paths import private_library
 
 
 def gpu_memory():

@@ -12,7 +12,7 @@ import shutil
 import sqlite3
 from contextlib import contextmanager, closing
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 VERSIONS = json.loads((REPO / "contracts.json").read_text(encoding="utf-8"))
 FORMAT = "db-relative-v1"
 PATH_KEYS = {"path", "snapshot", "source_database", "baseline_study", "input", "output", "db",

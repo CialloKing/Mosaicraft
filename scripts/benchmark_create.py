@@ -7,13 +7,17 @@ import random
 import shutil
 import sqlite3
 import subprocess
+import sys
 import time
 import uuid
 from contextlib import closing
 from pathlib import Path
 
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from benchmark_backends import balanced_orders, extend_pairs, save, summarize
-from study_paths import digest, readonly_database
+from scripts.common.study_paths import digest, readonly_database
 
 CASES = {900: (270, 480, 150), 3600: (540, 960, 150),
          57600: (2160, 3840, 150), 14400: (1080, 1920, 600)}

@@ -12,11 +12,15 @@ import shutil
 import sqlite3
 import statistics
 import subprocess
+import sys
 import time
 from contextlib import closing
 
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from benchmark import peak_rss
-from study_paths import private_library, readonly_database
+from scripts.common.study_paths import private_library, readonly_database
 
 
 def digest(path):

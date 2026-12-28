@@ -22,10 +22,13 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from benchmark import gpu_memory, peak_rss
-from study_paths import VERSIONS, REPO, configure, bind_database, private_library, validate_resources
+from scripts.common.study_paths import VERSIONS, REPO, configure, bind_database, private_library, validate_resources
 from quality_study import median_available, gpu_description, STUDY_FLAGS
-from public_paths import public_report
+from scripts.common.public_paths import public_report
 from quality_study import (SEEDS, command_output, digest, gray_ssim, load,
                            read_image, readonly_database, save, source_inventory)
 

@@ -7,9 +7,9 @@ import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from study_paths import configure, save, load, private_library, readonly_database, resource
-from public_paths import public_report
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scripts.common.study_paths import configure, save, load, private_library, readonly_database, resource
+from scripts.common.public_paths import public_report
 
 
 class StudyPaths(unittest.TestCase):

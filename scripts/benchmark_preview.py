@@ -6,14 +6,18 @@ import os
 import random
 import socket
 import subprocess
+import sys
 import time
 from pathlib import Path
 from urllib.error import URLError
 from urllib.request import ProxyHandler, Request, build_opener
 
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from benchmark_backends import balanced_orders, save, summarize
 from benchmark_create import CASES
-from study_paths import digest
+from scripts.common.study_paths import digest
 
 CASES = {**CASES, 102400: (2880, 5120, 150)}
 MODES = ('standard', 'scores', 'features', 'both', 'standard+stamps', 'both+stamps', 'auto',

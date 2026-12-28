@@ -15,12 +15,16 @@ import re
 import shutil
 import statistics
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import time
 
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from benchmark import peak_rss
 from benchmark_library_build import library_image_rows, logical_rows
-from study_paths import readonly_database
+from scripts.common.study_paths import readonly_database
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}
 SESSION_TUNERS = {"legacy", "progressive", "online"}

@@ -4,13 +4,18 @@ import json
 import os
 import sqlite3
 import statistics
+import sys
 import uuid
 from contextlib import closing
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageOps
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from benchmark_backends import run, save
-from study_paths import digest, readonly_database
+from scripts.common.study_paths import digest, readonly_database
 
 
 def targets(inputs, folder, tile=(9, 16)):

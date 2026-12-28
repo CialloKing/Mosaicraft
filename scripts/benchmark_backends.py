@@ -10,10 +10,14 @@ import random
 import sqlite3
 import statistics
 import subprocess
+import sys
 import time
 import uuid
 
-from study_paths import digest, private_library, readonly_database
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts.common.study_paths import digest, private_library, readonly_database
 
 
 def save(path, value):

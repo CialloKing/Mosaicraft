@@ -8,8 +8,12 @@ import math
 from pathlib import Path
 import statistics
 import subprocess
+import sys
 
-from study_paths import private_library, readonly_database
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts.common.study_paths import private_library, readonly_database
 
 
 QUALITY_LIMIT = 0.01
