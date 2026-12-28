@@ -1,6 +1,6 @@
 #include "LibrarySettingsWidget.h"
 #include "tasks/DesktopTasks.h"
-#include "LibraryLocation.h"
+#include "libraries/LibraryLocation.h"
 #include "compute/TemplateFeatureSizes.h"
 
 #include <QCheckBox>

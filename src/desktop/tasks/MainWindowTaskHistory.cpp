@@ -2,7 +2,7 @@
 #include "app/DesktopTheme.h"
 
 #include "dialogs/Dialogs.h"
-#include "LibraryLocation.h"
+#include "libraries/LibraryLocation.h"
 #include "LibraryPage/LibraryDialog.h"
 #include "core/ApiJson.h"
 #include "core/ApiRequestParser.h"

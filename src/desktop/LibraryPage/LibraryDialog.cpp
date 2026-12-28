@@ -2,7 +2,7 @@
 #include "tasks/DesktopTasks.h"
 #include "dialogs/Dialogs.h"
 
-#include "LibraryLocation.h"
+#include "libraries/LibraryLocation.h"
 #include "compute/TemplateFeatureSizes.h"
 
 #include <QCheckBox>

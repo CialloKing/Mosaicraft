@@ -1,5 +1,5 @@
 #include "window/MainWindow.h"
-#include "LibraryLocation.h"
+#include "libraries/LibraryLocation.h"
 #include "LibraryMaterialsWidget.h"
 #include "LibraryStitchWidget.h"
 #include "core/DatabaseService.h"

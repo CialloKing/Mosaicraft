@@ -4,7 +4,7 @@
 #include "LibraryColorWidgets.h"
 #include "LibraryDialog.h"
 #include "LibraryIcons.h"
-#include "LibraryLocation.h"
+#include "libraries/LibraryLocation.h"
 #include "LibraryMaterialsWidget.h"
 #include "LibrarySettingsWidget.h"
 #include "LibraryStitchWidget.h"

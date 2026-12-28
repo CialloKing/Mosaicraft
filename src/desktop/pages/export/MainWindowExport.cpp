@@ -2,7 +2,7 @@
 
 #include "app/DesktopTheme.h"
 #include "canvas/ImagePreviewView.h"
-#include "LibraryLocation.h"
+#include "libraries/LibraryLocation.h"
 #include "canvas/PreviewImage.h"
 #include "ui_MainWindow.h"
 

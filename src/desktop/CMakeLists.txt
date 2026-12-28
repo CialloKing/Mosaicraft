@@ -68,8 +68,8 @@ qt_add_library(MosaicraftDesktopLogic OBJECT
     window/MainWindowStartup.cpp
     dialogs/Dialogs.cpp
     dialogs/Dialogs.h
-    LibraryLocation.cpp
-    LibraryLocation.h
+    libraries/LibraryLocation.cpp
+    libraries/LibraryLocation.h
     ui/MainWindow.ui
     ui/LibraryWindow.ui
     ui/SettingsDialog.ui

@@ -1,6 +1,6 @@
 #include "MainWindow.h"
 
-#include "LibraryLocation.h"
+#include "libraries/LibraryLocation.h"
 
 #include <QDir>
 #include <QGuiApplication>

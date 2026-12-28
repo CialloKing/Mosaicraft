@@ -1,7 +1,7 @@
 #include "canvas/CanvasImageItem.h"
 #include "dialogs/Dialogs.h"
 #include "DimensionEdit.h"
-#include "LibraryLocation.h"
+#include "libraries/LibraryLocation.h"
 #include "window/MainWindow.h"
 #include "app/DesktopTheme.h"
 #include "core/ApiJson.h"
