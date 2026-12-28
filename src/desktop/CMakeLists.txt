@@ -30,14 +30,14 @@ qt_add_library(MosaicraftDesktopLogic OBJECT
     DesktopTheme.cpp
     DesktopTheme.h
     DesktopTasks.cpp
-    CanvasImageItem.cpp
-    CanvasImageItem.h
-    PreviewImage.cpp
-    PreviewImage.h
+    canvas/CanvasImageItem.cpp
+    canvas/CanvasImageItem.h
+    canvas/PreviewImage.cpp
+    canvas/PreviewImage.h
     EditPage/DimensionEdit.h
     EditPage/MainWindowEditor.cpp
-    ExportPage/ImagePreviewView.cpp
-    ExportPage/ImagePreviewView.h
+    canvas/ImagePreviewView.cpp
+    canvas/ImagePreviewView.h
     ExportPage/MainWindowExport.cpp
     ExportPage/MainWindowPlanning.cpp
     MainWindow.cpp

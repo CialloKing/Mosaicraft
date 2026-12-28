@@ -714,7 +714,7 @@
   <customwidget>
    <class>ImagePreviewView</class>
    <extends>QGraphicsView</extends>
-   <header>ExportPage/ImagePreviewView.h</header>
+   <header>canvas/ImagePreviewView.h</header>
   </customwidget>
  </customwidgets>
  <resources/>

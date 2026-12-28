@@ -1,5 +1,5 @@
 #include "DesktopSmokeWindow.h"
-#include "PreviewImage.h"
+#include "canvas/PreviewImage.h"
 #include "core/MosaicSelection.h"
 #include "core/UnicodeIO.h"
 #include "ui_MainWindow.h"

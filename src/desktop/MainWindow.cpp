@@ -20,7 +20,7 @@
 #include <QFileInfo>
 #include <QGraphicsScene>
 #include <QIcon>
-#include "PreviewImage.h"
+#include "canvas/PreviewImage.h"
 #include "core/ImageSource.h"
 #include <QJsonArray>
 #include <QJsonDocument>

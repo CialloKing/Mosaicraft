@@ -1,6 +1,6 @@
 #include "DesktopSmokeWindow.h"
-#include "CanvasImageItem.h"
-#include "PreviewImage.h"
+#include "canvas/CanvasImageItem.h"
+#include "canvas/PreviewImage.h"
 
 #include <QApplication>
 #include <QEventLoop>

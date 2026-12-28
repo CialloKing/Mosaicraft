@@ -53,6 +53,8 @@ else:
             continue  # Let uic, rcc and the translation compiler validate presentation changes.
         if "Library" in path:
             suites.add("library")
+        elif path.startswith("src/desktop/canvas/ImagePreviewView."):
+            suites.update(("canvas", "library", "export", "codecs"))
         elif "CanvasImageItem" in path or "PreviewImage" in path:
             suites.update(("canvas", "preview"))
         elif path == "src/desktop/EditPage/DimensionEdit.h":

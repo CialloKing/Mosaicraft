@@ -1,5 +1,5 @@
 #include "DesktopSmokeWindow.h"
-#include "PreviewImage.h"
+#include "canvas/PreviewImage.h"
 #include "core/DesktopPreviewMemory.h"
 #include "core/ImageCache.h"
 #include "core/MosaicSelection.h"

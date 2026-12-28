@@ -1,6 +1,6 @@
 #include "LibraryStitchWidget.h"
 #include "DesktopTheme.h"
-#include "ExportPage/ImagePreviewView.h"
+#include "canvas/ImagePreviewView.h"
 #include "LibraryIcons.h"
 #include "core/UnicodeIO.h"
 

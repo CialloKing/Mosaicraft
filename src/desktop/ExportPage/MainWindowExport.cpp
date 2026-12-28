@@ -1,9 +1,9 @@
 #include "MainWindow.h"
 
 #include "DesktopTheme.h"
-#include "ImagePreviewView.h"
+#include "canvas/ImagePreviewView.h"
 #include "LibraryLocation.h"
-#include "PreviewImage.h"
+#include "canvas/PreviewImage.h"
 #include "ui_MainWindow.h"
 
 #include <QDesktopServices>
