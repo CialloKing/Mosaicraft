@@ -113,7 +113,7 @@ int runMachineInstall(const QStringList &args)
     QProcess engine;
     configureEngine(engine);
     engine.setProcessChannelMode(QProcess::ForwardedChannels);
-    QStringList options{"--verbose", "--cache-path", setupFile("cache")};
+    const auto options = withSetupCache({"--verbose"});
     const auto program = upgrade ? dir + "/MosaicraftMaintenance.exe" : setupFile("engine.exe");
     for (const auto &command : installationCommands(plan, packages, upgrade)) {
         engine.start(program, options + command);

@@ -342,6 +342,9 @@ void exercise(const QString &captures)
     check(requiredInstallBytes(media.path(), mediaPackages, selection) == 3 * 16777216 + 4,
           "Required space did not include the selected packages and maintenance tool.");
     const auto fresh = installationCommands(selection, mediaPackages, false);
+    check(withSetupCache({}) == QStringList{"--cache-path", setupFile("cache")} &&
+          withSetupCache({"--cp", "custom"}).size() == 2 && withSetupCache({"--cache-path=custom"}).size() == 1,
+          "Setup should isolate the IFW cache unless an explicit cache was supplied.");
     check(fresh.size() == 1 && fresh.first().contains(setup::desktopPackage) &&
           fresh.first().contains(setup::webPackage) && fresh.first().contains(setup::cropPackage),
           "The installer did not pass all selected components to IFW.");

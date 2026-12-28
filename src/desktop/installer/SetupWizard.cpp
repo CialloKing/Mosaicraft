@@ -98,7 +98,7 @@ public:
 class Wizard final : public QDialog {
 public:
     Wizard(bool chinese, const QStringList &options, MachineInstall::Launch elevate)
-        : zh(chinese), engineOptions(options), machine(elevate)
+        : zh(chinese), engineOptions(withSetupCache(options)), machine(elevate)
     {
         setWindowTitle(t("Mosaicraft Desktop 安装向导", "Mosaicraft Desktop Setup"));
         setWindowIcon(QIcon(setupFile("icon.png")));

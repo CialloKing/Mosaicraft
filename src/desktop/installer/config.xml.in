@@ -14,6 +14,7 @@
     <MaintenanceToolName>MosaicraftMaintenance</MaintenanceToolName>
     <AllowNonAsciiCharacters>true</AllowNonAsciiCharacters>
     <SupportsModify>false</SupportsModify>
+    <PersistentLocalCache>false</PersistentLocalCache>
     <RemoveTargetDir>false</RemoveTargetDir>
     <ControlScript>controlscript.qs</ControlScript>
 </Installer>

@@ -313,6 +313,20 @@ QStringList repositoryArguments()
     return {"--set-temp-repository", QUrl::fromLocalFile(setupFile("repository") + '/').toString(QUrl::FullyEncoded)};
 }
 
+QStringList withSetupCache(const QStringList &options)
+{
+    for (const auto &option : options)
+    {
+        if (option == "--cache-path" || option == "--cp" ||
+            option.startsWith("--cache-path=") || option.startsWith("--cp="))
+        {
+            return options;
+        }
+    }
+    // SetupHost removes this workspace after the last install or update command exits.
+    return QStringList{"--cache-path", setupFile("cache")} + options;
+}
+
 QList<QStringList> installationCommands(const InstallPlan &plan, const SetupPackages &available, bool upgrade)
 {
     const auto selected = selectedPackages(plan);
