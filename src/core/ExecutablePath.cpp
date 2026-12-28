@@ -2,6 +2,7 @@
 
 #include <cstdlib>
 #include <stdexcept>
+#include <string>
 #include <vector>
 #ifdef _WIN32
 #include <windows.h>
@@ -13,10 +14,10 @@ namespace mosaicraft
 {
 namespace
 {
-std::filesystem::path environmentPath(const char *name)
+std::filesystem::path environmentPath(const std::string &name)
 {
 #ifdef _WIN32
-    const std::wstring key(name, name + std::char_traits<char>::length(name));
+    const std::wstring key(name.begin(), name.end());
     const auto size = GetEnvironmentVariableW(key.c_str(), nullptr, 0);
     if (size)
     {
@@ -28,9 +29,9 @@ std::filesystem::path environmentPath(const char *name)
             return value;
         }
     }
-    return {};
+    return std::filesystem::path();
 #else
-    const auto value = std::getenv(name);
+    const auto value = std::getenv(name.c_str());
     return value ? value : "";
 #endif
 }
@@ -42,7 +43,7 @@ std::filesystem::path localDataDirectory()
     const auto custom = environmentPath("MOSAICRAFT_DATA_DIR");
     if (!custom.empty())
     {
-        return custom.is_absolute() ? custom : fs::path{};
+        return custom.is_absolute() ? custom : fs::path();
     }
 #ifdef _WIN32
     const auto bin = executableDirectory();
@@ -51,18 +52,18 @@ std::filesystem::path localDataDirectory()
         return bin;
     }
     const auto local = environmentPath("LOCALAPPDATA");
-    return local.is_absolute() ? local / "Mosaicraft" : fs::path{};
+    return local.is_absolute() ? local / "Mosaicraft" : fs::path();
 #else
     const auto home = environmentPath("HOME");
 #ifdef __APPLE__
-    return home.is_absolute() ? home / "Library/Application Support/Mosaicraft" : fs::path{};
+    return home.is_absolute() ? home / "Library/Application Support/Mosaicraft" : fs::path();
 #else
     const auto state = environmentPath("XDG_STATE_HOME");
     if (state.is_absolute())
     {
         return state / "mosaicraft";
     }
-    return home.is_absolute() ? home / ".local/state/mosaicraft" : fs::path{};
+    return home.is_absolute() ? home / ".local/state/mosaicraft" : fs::path();
 #endif
 #endif
 }
