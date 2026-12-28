@@ -21,6 +21,21 @@
 
 新增资源时，在 `src/webui/CMakeLists.txt` 中用 `webui_asset` 登记文件，并在 HTML 模板的加载位置加入对应的占位符。需要注入版本、命令行选项或尺寸预设的脚本使用 `.js.in`。便携工程也使用 `viewer/` 下的脚本，因此根目录的 CMake 在关闭 Web UI 时仍会读取它们。构建后发布的页面仍为单个 `index.html`。
 
+## 测试目录
+
+| 目录 | 用途 |
+| --- | --- |
+| `tests/unit/` | 按 API、运行时、素材库、特征、匹配、计算和输出等模块检查单项规则 |
+| `tests/regression/` | 用小型图库和图像覆盖建库、裁剪、预览、渲染、发布和故障恢复 |
+| `tests/support/` | 共享临时工作区、图像与数据库夹具，以及可控的主机内存样本 |
+| `tests/desktop/`、`tests/installer/` | Qt 桌面交互和安装向导组件测试 |
+| `tests/webui/`、`tests/integration/` | Web 服务、命令转义、浏览器检查，以及 Python 端到端测试 |
+| `tests/cmake/`、`tests/data/` | 构建配置检查和固定输入文件 |
+
+新增 C++ 用例时，在对应模块添加 `TEST_CASE`，在 `unit/CMakeLists.txt` 或 `regression/CMakeLists.txt` 登记新源文件。两个 `Main.cpp` 负责进程入口，保留 CUDA 探测和崩溃恢复参数。测试目标、CTest 名称和可选 Python 检查在 `tests/CMakeLists.txt` 中配置。
+
+单元、回归、桌面和 Web 服务测试共用固定的主机内存样本。内存边界测试会显式模拟低内存并恢复默认样本。Web 测试入口与正式程序共用同一份服务实现，正式程序使用系统内存数据。
+
 <a id="scoped-checks"></a>
 
 ## 本地复现与按改动范围检查
@@ -32,9 +47,9 @@
 | 文档、导航与锚点 | 构建 `mosaicraft_release_check`，运行 CTest `documentation_native`（独立入口见 [文档检查](../../STRUCTURE.md#check-and-packaging)） |
 | Web 命令转义 | 运行 `node tests/webui/test_command_shell.js`（需 Node.js） |
 | 核心 C++ 逻辑 | 按需构建 `mosaicraft_tests`（单项规则）或 `mosaicraft_regression_tests`（跨步骤回归），可用 CTest `-R` 或直接传 doctest `--test-case` 筛选用例 |
-| Web UI 启动与接口 | 构建 `mosaicraft_release_check` 与 `MosaicraftWebUI`，运行 CTest `webui_native_smoke` |
+| Web UI 启动与接口 | 构建 `mosaicraft_release_check` 与 `mosaicraft_webui_test_server`，运行 CTest `webui_entry` 和 `webui_native_smoke` |
 | Qt 文案、图标或布局 | 检查差异，按需增量构建 `MosaicraftDesktop` |
-| Qt 桌面交互与运行行为 | 构建独立测试目标 `MosaicraftDesktopSmoke`，按分组运行 `desktop_workspace` / `desktop_canvas` / `desktop_library` / `desktop_preview` / `desktop_export`，或用 `-L '^desktop$'` 跑全部 5 组（命令见 [构建和测试](packaging.md#build-and-test)） |
+| Qt 桌面交互与运行行为 | 构建独立测试目标 `MosaicraftDesktopSmoke`，按分组运行 `desktop_workspace` / `desktop_canvas` / `desktop_library` / `desktop_preview` / `desktop_export` / `desktop_codecs`，或用 `-L '^desktop$'` 跑全部 6 组（命令见 [构建和测试](packaging.md#build-and-test)） |
 | Windows 安装向导组件 | 参照 `ci.yml` 的 `Test installer component selection` 构建并运行 `SetupWizardTests` |
 | CUDA 工具链配置 | 运行对应的 `cuda_architecture_config`、`cuda_toolkit_config` 或 `cuda_build_info_native` |
 

@@ -24,10 +24,10 @@ ctest --test-dir build/dev-cpu -C Release --no-tests=error --output-on-failure
   # 1. 显式构建桌面冒烟测试目标
   cmake --build build/dev-desktop --config Release --target MosaicraftDesktopSmoke --parallel
 
-  # 2. 运行全部 5 组桌面测试（或改为 -R '^desktop_workspace$' 等只跑受影响的分组）
+  # 2. 运行全部 6 组桌面测试（或改为 -R '^desktop_workspace$' 等只跑受影响的分组）
   ctest --test-dir build/dev-desktop -C Release -L '^desktop$' --no-tests=error --output-on-failure
   ```
-  仅调整文案、图标或布局时只需增量构建 `MosaicraftDesktop`。桌面归档交互验收会先验证发布客户端启动，再由包外 `MosaicraftDesktopSmoke` 执行 `--smoke-test` 覆盖五组交互（历史归档沿用对应版本的 worker 流程）。
+  仅调整文案、图标或布局时只需增量构建 `MosaicraftDesktop`。桌面归档交互验收会先验证发布客户端启动，再由包外 `MosaicraftDesktopSmoke` 执行 `--smoke-test` 覆盖六组交互（历史归档沿用对应版本的 worker 流程）。
 
 <a id="local-windows-installer"></a>
 
