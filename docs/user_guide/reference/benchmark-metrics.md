@@ -18,7 +18,7 @@
 | `libraryGpu*`、`featureGpu*`、`scoreGpu*`；`featureCudaEvent*`、`scoreCudaEvent*` | 对应已采集的 CUDA 主机侧操作、等待、传输/缓冲字节与设备事件。设备事件耗时不是主机等待；同步路径未采集的设备事件不返回。 |
 | `scoreGpuCandidateUploadBytes`、`genericFeatureDownloadBytes` | 候选索引在 `scoreGpuUploadBytes` 中占用的字节，以及泛型 CUDA 特征返回主机的字节。 |
 
-单独一轮 `--benchmark` 运行可用环境变量 `MOSAICRAFT_OUTPUT_CACHE_TRACE` 写出素材访问顺序。用 `python scripts/replay_output_cache.py <轨迹>` 在同一预算下比较两种淘汰策略的串行缺失数。实际并发解码合并另看 `cacheSharedLoads`。
+单独一轮 `--benchmark` 运行可用环境变量 `MOSAICRAFT_OUTPUT_CACHE_TRACE` 写出素材访问顺序。用 `python scripts/benchmarks/python/replay_output_cache.py <轨迹>` 在同一预算下比较两种淘汰策略的串行缺失数。实际并发解码合并另看 `cacheSharedLoads`。
 
 写出缓存默认按可复用素材像素、总内存档位及扣除编码工作区后的可用余量分配。用 `MOSAICRAFT_OUTPUT_CACHE=fixed` 可用 512 MiB 固定缓存做对照。
 

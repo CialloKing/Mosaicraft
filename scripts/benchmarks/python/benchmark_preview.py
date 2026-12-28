@@ -13,10 +13,10 @@ from urllib.error import URLError
 from urllib.request import ProxyHandler, Request, build_opener
 
 if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from benchmark_backends import balanced_orders, save, summarize
-from benchmark_create import CASES
+from scripts.benchmarks.python.benchmark_backends import balanced_orders, save, summarize
+from scripts.benchmarks.python.benchmark_create import CASES
 from scripts.common.study_paths import digest
 
 CASES = {**CASES, 102400: (2880, 5120, 150)}

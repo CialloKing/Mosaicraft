@@ -19,7 +19,7 @@ import threading
 import time
 
 if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 from scripts.common.study_paths import private_library
 

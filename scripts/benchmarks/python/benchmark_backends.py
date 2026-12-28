@@ -15,9 +15,9 @@ import time
 import uuid
 
 if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from scripts.common.study_paths import digest, private_library, readonly_database
+from scripts.common.study_paths import REPO, digest, private_library, readonly_database
 
 
 def save(path, value):
@@ -166,7 +166,7 @@ def main():
     report = dict(no_detail=options.no_detail, variant_binaries={k: digest(p) for k, p in binaries.items()},
         complete=False, started_utc=datetime.now(timezone.utc).isoformat(),
         source_sha256=digest(source), benchmark_sha256=digest(benchmark), quality_sha256=digest(quality),
-        source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parents[1], text=True).strip(),
+        source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip(),
         environment=specification.get("environment", {}), cases=[dict(item, sha256=digest(item["input"])) for item in cases],
         variants=variants, reference=reference, rounds=options.rounds, warmups=options.warmups, exploratory=options.explore,
         common_request=specification.get("request", {}), samples=[],

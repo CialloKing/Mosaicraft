@@ -25,7 +25,7 @@ from PIL import Image, ImageDraw
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from benchmark import gpu_memory, peak_rss
+from scripts.benchmarks.python.benchmark import gpu_memory, peak_rss
 from scripts.common.study_paths import VERSIONS, REPO, configure, bind_database, private_library, validate_resources
 from quality_study import median_available, gpu_description, STUDY_FLAGS
 from scripts.common.public_paths import public_report

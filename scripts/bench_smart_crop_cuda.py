@@ -22,8 +22,8 @@ import time
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from benchmark import peak_rss
-from benchmark_library_build import library_image_rows, logical_rows
+from scripts.benchmarks.python.benchmark import peak_rss
+from scripts.benchmarks.python.benchmark_library_build import library_image_rows, logical_rows
 from scripts.common.study_paths import readonly_database
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}

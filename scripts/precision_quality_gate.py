@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw, ImageOps
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from benchmark_backends import run, save
+from scripts.benchmarks.python.benchmark_backends import run, save
 from scripts.common.study_paths import digest, readonly_database
 
 

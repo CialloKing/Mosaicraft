@@ -17,9 +17,9 @@ import time
 from contextlib import closing
 
 if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from benchmark import peak_rss
+from scripts.benchmarks.python.benchmark import peak_rss
 from scripts.common.study_paths import private_library, readonly_database
 
 

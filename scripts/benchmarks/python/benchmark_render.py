@@ -13,9 +13,9 @@ from xml.etree import ElementTree
 from PIL import Image
 
 if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from benchmark_backends import balanced_orders, save, summarize
+from scripts.benchmarks.python.benchmark_backends import balanced_orders, save, summarize
 from scripts.common.study_paths import digest
 
 

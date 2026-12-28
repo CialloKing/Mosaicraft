@@ -24,7 +24,7 @@ from PIL import Image, ImageDraw, ImageFont
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from benchmark import gpu_memory, peak_rss
+from scripts.benchmarks.python.benchmark import gpu_memory, peak_rss
 from scripts.common.public_paths import public_report
 
 SEEDS = (42, 20261110, 20261111)
