@@ -7,6 +7,11 @@ target_sources(mosaicraft_regression_tests PRIVATE
     library/Deduplication.cpp
     library/Maintenance.cpp
     library/Transactions.cpp
+    mosaic/Analysis.cpp
+    mosaic/History.cpp
+    mosaic/Matching.cpp
+    mosaic/Planning.cpp
+    mosaic/Selection.cpp
     normalize/CropPipeline.cpp
     normalize/CudaTuning.cpp
     normalize/CudaWorkers.cpp
