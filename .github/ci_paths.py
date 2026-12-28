@@ -36,7 +36,8 @@ shell = all_jobs or changed("tests/test_command_shell.js", "src/webui/frontend/c
 
 groups = ("workspace", "canvas", "library", "preview", "export", "codecs")
 suites = set()
-if all_jobs or changed("src/desktop/CMakeLists.txt", "tests/test_desktop.cpp", "tests/desktop/DesktopSmokeWindow.*"):
+if (all_jobs or changed("tests/test_desktop.cpp", "tests/desktop/DesktopSmokeWindow.*")
+        or any(path.endswith("/CMakeLists.txt") for path in desktop_files)):
     suites.update(groups)
 else:
     if shared:

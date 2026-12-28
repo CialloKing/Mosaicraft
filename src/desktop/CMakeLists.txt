@@ -26,54 +26,26 @@ set(mosaicraft_version "${Mosaicraft_VERSION}")
 
 # Share the desktop implementation while keeping the smoke harness out of the shipped executable.
 qt_add_library(MosaicraftDesktopLogic OBJECT
-    app/DesktopApplication.cpp
-    app/DesktopTheme.cpp
-    app/DesktopTheme.h
-    tasks/DesktopTasks.cpp
-    canvas/CanvasImageItem.cpp
-    canvas/CanvasImageItem.h
-    canvas/PreviewImage.cpp
-    canvas/PreviewImage.h
-    pages/edit/DimensionEdit.h
-    pages/edit/MainWindowEditor.cpp
-    canvas/ImagePreviewView.cpp
-    canvas/ImagePreviewView.h
-    pages/export/MainWindowExport.cpp
-    pages/export/MainWindowPlanning.cpp
-    window/MainWindow.cpp
-    window/MainWindow.h
-    tasks/MainWindowJobs.cpp
-    tasks/MainWindowTaskHistory.cpp
-    libraries/MainWindowLibrary.cpp
-    pages/library/widgets/LibraryCardWidget.cpp
-    pages/library/widgets/LibraryCardWidget.h
-    pages/library/widgets/LibraryColorWidgets.cpp
-    pages/library/widgets/LibraryColorWidgets.h
-    pages/library/LibraryDialog.cpp
-    pages/library/widgets/LibraryIcons.cpp
-    pages/library/widgets/LibraryIcons.h
-    pages/library/materials/LibraryMaterialsWidget.cpp
-    pages/library/materials/LibraryMaterialsWidget.h
-    libraries/LibraryRegistry.cpp
-    pages/library/settings/LibrarySettingsWidget.cpp
-    pages/library/settings/LibrarySettingsWidget.h
-    pages/library/stitch/LibraryStitchWidget.cpp
-    pages/library/stitch/LibraryStitchWidget.h
-    pages/library/LibraryWindowDialog.cpp
-    pages/library/LibraryWindowDialog.h
-    pages/library/materials/MainWindowLibraryMaterials.cpp
-    pages/library/MainWindowLibraryPage.cpp
-    pages/library/MainWindowLibraryReport.cpp
-    pages/library/stitch/MainWindowLibraryStitch.cpp
-    window/MainWindowStartup.cpp
-    dialogs/Dialogs.cpp
-    dialogs/Dialogs.h
-    libraries/LibraryLocation.cpp
-    libraries/LibraryLocation.h
     ui/MainWindow.ui
     ui/LibraryWindow.ui
     ui/SettingsDialog.ui
 )
+add_subdirectory(app)
+add_subdirectory(window)
+add_subdirectory(tasks)
+add_subdirectory(dialogs)
+add_subdirectory(canvas)
+add_subdirectory(libraries)
+add_subdirectory(pages/edit)
+add_subdirectory(pages/export)
+add_subdirectory(pages/library)
+if(WIN32)
+    add_subdirectory(platform/windows)
+endif()
+
+get_target_property(_desktop_sources MosaicraftDesktopLogic SOURCES)
+source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${_desktop_sources})
+
 target_link_libraries(MosaicraftDesktopLogic PUBLIC Qt6::Widgets Qt6::Network Mosaicraft::Core)
 target_include_directories(MosaicraftDesktopLogic PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/.." "${CMAKE_SOURCE_DIR}")
 target_compile_definitions(MosaicraftDesktopLogic PUBLIC QT_NO_KEYWORDS PRIVATE
@@ -121,8 +93,6 @@ qt_add_resources(MosaicraftDesktopLogic mosaicraft_icons
         "${mosaicraft_icon_dir}/view-modes/compare.png"
 )
 if(WIN32)
-    target_sources(MosaicraftDesktopLogic PRIVATE platform/windows/WindowsFirstFrame.cpp platform/windows/WindowsTitleBar.cpp
-        platform/windows/WindowsProjectAssociation.cpp platform/windows/WindowsPortableSettings.cpp platform/windows/WindowsAvifSettings.cpp)
     target_sources(MosaicraftDesktop PRIVATE "${icon_rc}")
     target_link_libraries(MosaicraftDesktopLogic PUBLIC user32 shell32 dwmapi gdi32 advapi32 ole32 uuid)
     add_dependencies(MosaicraftDesktop MosaicraftAvifHandler)
