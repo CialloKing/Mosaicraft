@@ -375,7 +375,7 @@ def compare_precision(args, labels, input_files):
     folder = staged_input(args, "precision", indices, renumber=True)
     annotation = None
     if args.precision_fixtures:
-        manifest_path = REPO / "cmake" / "smart-crop-models.json"
+        manifest_path = REPO / "cmake" / "manifests" / "smart-crop-models.json"
         lock = json.loads(manifest_path.read_bytes())
         annotation = next(entry for entry in lock["fixtures"] if entry["mode"] == args.mode)
         source = args.precision_fixtures / annotation["file"]

@@ -80,7 +80,7 @@ def main():
     pnnx = args.tools / Path(vulkan_lock["converter"]["archive"]).stem / "pnnx.exe"
     if sha256(pnnx) != PNNX_EXE_SHA256:
         parser.error("unexpected pnnx executable SHA-256")
-    lock = json.loads((ROOT / "cmake/smart-crop-models.json").read_text(encoding="utf-8"))
+    lock = json.loads((ROOT / "cmake/manifests/smart-crop-models.json").read_text(encoding="utf-8"))
     args.work.mkdir(parents=True, exist_ok=False)
     report = {"ncnnRevision": vulkan_lock["revision"], "toolArchives": assets, "pnnxSha256": PNNX_EXE_SHA256, "models": {}}
     if args.probe:

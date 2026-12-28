@@ -55,7 +55,7 @@ endfunction()
 
 if(MODE MATCHES "^(Models|SmartCropGate)$")
     include("${CMAKE_CURRENT_LIST_DIR}/release/SmartCropRelease.cmake")
-    file(READ "${repo}/cmake/smart-crop-models.json" lock)
+    file(READ "${manifest_dir}/smart-crop-models.json" lock)
     if(MODE STREQUAL "SmartCropGate")
         if(DEFINED SMART_CROP_SCOPE)
             smart_crop_release_gate("${repo}" "${lock}" "${SMART_CROP_SCOPE}")
