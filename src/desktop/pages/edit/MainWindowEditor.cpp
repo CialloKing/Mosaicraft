@@ -2,7 +2,7 @@
 #include "dialogs/Dialogs.h"
 #include "DimensionEdit.h"
 #include "LibraryLocation.h"
-#include "MainWindow.h"
+#include "window/MainWindow.h"
 #include "app/DesktopTheme.h"
 #include "core/ApiJson.h"
 #include "canvas/PreviewImage.h"

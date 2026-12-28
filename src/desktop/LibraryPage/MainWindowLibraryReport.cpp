@@ -1,4 +1,4 @@
-#include "MainWindow.h"
+#include "window/MainWindow.h"
 #include "app/DesktopTheme.h"
 #include "LibraryColorWidgets.h"
 #include "core/ColorDistribution.h"

@@ -40,8 +40,8 @@ qt_add_library(MosaicraftDesktopLogic OBJECT
     canvas/ImagePreviewView.h
     pages/export/MainWindowExport.cpp
     pages/export/MainWindowPlanning.cpp
-    MainWindow.cpp
-    MainWindow.h
+    window/MainWindow.cpp
+    window/MainWindow.h
     tasks/MainWindowJobs.cpp
     tasks/MainWindowTaskHistory.cpp
     MainWindowLibrary.cpp
@@ -65,7 +65,7 @@ qt_add_library(MosaicraftDesktopLogic OBJECT
     LibraryPage/MainWindowLibraryPage.cpp
     LibraryPage/MainWindowLibraryReport.cpp
     LibraryPage/MainWindowLibraryStitch.cpp
-    MainWindowStartup.cpp
+    window/MainWindowStartup.cpp
     dialogs/Dialogs.cpp
     dialogs/Dialogs.h
     LibraryLocation.cpp

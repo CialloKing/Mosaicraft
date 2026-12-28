@@ -1,4 +1,4 @@
-#include "MainWindow.h"
+#include "window/MainWindow.h"
 #include "LibraryLocation.h"
 #include "LibraryMaterialsWidget.h"
 #include "LibraryStitchWidget.h"

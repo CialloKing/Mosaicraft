@@ -1,4 +1,4 @@
-#include "MainWindow.h"
+#include "window/MainWindow.h"
 
 #include "dialogs/Dialogs.h"
 #include "LibraryLocation.h"

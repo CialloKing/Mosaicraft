@@ -1,4 +1,4 @@
-#include "MainWindow.h"
+#include "window/MainWindow.h"
 #include "app/DesktopTheme.h"
 
 #include "dialogs/Dialogs.h"

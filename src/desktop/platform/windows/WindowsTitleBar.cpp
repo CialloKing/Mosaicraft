@@ -1,4 +1,4 @@
-#include "MainWindow.h"
+#include "window/MainWindow.h"
 #include "WindowsTitleBar.h"
 #include "ui_MainWindow.h"
 

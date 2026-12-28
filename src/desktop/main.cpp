@@ -1,5 +1,5 @@
 #include "app/DesktopApplication.h"
-#include "MainWindow.h"
+#include "window/MainWindow.h"
 #include "core/ProcessResources.h"
 
 #include <QApplication>
