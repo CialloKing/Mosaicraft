@@ -2,6 +2,23 @@
 
 本地开发与 GitHub Actions 共用同一套 CMake 脚本、CTest 用例、依赖锁与原生验包器。日常开发按改动范围选择对应检查，无需每次全量构建全部测试目标。
 
+## CMake 目录
+
+从仓库根目录执行的开发、发布和验包命令保留在 `cmake/` 顶层。常用的 `cmake -P cmake/PrepareDevelopment.cmake`、`cmake -DMODE=Lock -P cmake/PrepareRelease.cmake` 等入口路径不变。
+
+| 目录 | 用途 |
+| --- | --- |
+| `cmake/generate/` | 生成契约、命令行选项、便携查看器和裁剪资源头文件，嵌入二进制资源 |
+| `cmake/cuda/` | CUDA SDK 路径、版本和目标架构校验 |
+| `cmake/dependencies/` | vcpkg 环境探测、依赖准备和清单目录解析 |
+| `cmake/manifests/` | 固定工具链、模型、SDK 和可再分发组件的版本与校验值 |
+| `cmake/ports/`、`cmake/triplets/` | vcpkg 端口覆盖和平台配置 |
+| `cmake/packaging/` | 安装布局、运行库部署和桌面安装器生成 |
+| `cmake/release/` | 共用的发布检查、随包文档、智能裁剪发布条件和发布矩阵 |
+| `cmake/verification/` | 归档对比、运行库校验、进程审计和桌面 GPU 冒烟检查 |
+
+为旧版本补发桌面包时，`SOURCE_DIR` 指向要构建的源码。脚本优先从该版本的 `cmake/manifests/` 读取清单。旧标签没有这个目录时，仍从该标签的 `cmake/` 根目录读取。修改这些路径后可运行 CTest `manifest_paths` 检查两种布局。
+
 ## 开发脚本
 
 | 目录 | 用途 |
