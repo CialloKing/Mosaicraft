@@ -44,7 +44,9 @@ add_library(mosaicraft_core SHARED
     SmartCropSession.cpp
     LibraryPng.cpp
     BatchProcessor.cpp
-    NormalizeService.cpp
+    normalize/NormalizeService.cpp
+    normalize/crop/CudaCropSchedule.cpp
+    normalize/crop/SmartCropPipeline.cpp
     CudaCropPipeline.cpp
     CudaCropTuning.cpp
     CudaCropCache.cpp
