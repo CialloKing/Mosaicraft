@@ -65,6 +65,53 @@ function removeUserConfigFiles()
         .concat(sqliteFiles("cuda-crop-tuning.sqlite3")));
 }
 
+function onUninstallationStarted()
+{
+    // Only a full uninstall should offer to undo the machine-wide change. Updates also undo component operations.
+    if (!installer.isUninstaller())
+        return;
+
+    var cli = installer.isCommandLineInstance();
+    var zh = !cli && isChineseUi();
+    var title = zh ? "Windows AVIF 属性处理器" : "Windows AVIF property handler";
+    function run(action) {
+        var result = installer.execute("@ifw_app_dir@/MosaicraftAvifHandler.exe", [action]);
+        return result && result.length === 2 ? result[1] : -1;
+    }
+    function warn(message) {
+        if (cli)
+            console.warn(message);
+        else
+            QMessageBox.warning("avifHandlerWarning", title, message, QMessageBox.Ok);
+    }
+
+    var status = run("status");
+    if (status === 0)
+        return;
+    if (status !== 1058) { // ERROR_SERVICE_DISABLED means a valid backup and no active handler.
+        warn(zh ? "AVIF 注册项冲突或无法验证备份，已保留现状。错误码 " + status
+                : "Conflicting or unverifiable AVIF handler registration. No change was made. Code " + status);
+        return;
+    }
+    if (cli) {
+        if (installer.value("RestoreAvifHandler", "false") !== "true") {
+            console.warn("The AVIF property handler remains disabled for all users. Run Set-AvifPropertyHandler.ps1 Restore from a Mosaicraft package to restore it.");
+            return;
+        }
+    } else {
+        var message = zh
+            ? "检测到 Mosaicraft 禁用的 AVIF 属性处理器。是否为本机所有用户恢复？\n\n选择“否”会保留备份，卸载后处理器仍处于禁用状态。"
+            : "Restore the AVIF property handler disabled by Mosaicraft for all users?\n\nChoosing No keeps the backup and leaves the handler disabled after uninstall.";
+        if (QMessageBox.question("restoreAvifHandler", title, message, QMessageBox.Yes | QMessageBox.No,
+                                 QMessageBox.Yes) !== QMessageBox.Yes)
+            return;
+    }
+
+    if (run(cli ? "restore" : "restore-interactive") !== 0 || run("status") !== 0)
+        warn(zh ? "未能恢复 AVIF 属性处理器。可在 Mosaicraft 便携包中以管理员身份运行 Set-AvifPropertyHandler.ps1 Restore 重试。"
+                : "Could not restore the AVIF property handler. Run Set-AvifPropertyHandler.ps1 Restore as administrator from a Mosaicraft package.");
+}
+
 function onUninstallationFinished()
 {
     if (!installer.isUninstaller() || installer.status != QInstaller.Success)
@@ -97,5 +144,6 @@ function onUninstallationFinished()
 
 function Controller()
 {
+    installer.uninstallationStarted.connect(onUninstallationStarted);
     installer.uninstallationFinished.connect(onUninstallationFinished);
 }
