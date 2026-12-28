@@ -66,10 +66,12 @@ webui_asset(taskResultAnalysisScript output/result-analysis.js)
 
 configure_file("${_webui_frontend}/index.html" "${CMAKE_BINARY_DIR}/generated/index.html" @ONLY)
 
-add_executable(MosaicraftWebUI server.cpp)
-target_link_libraries(MosaicraftWebUI PRIVATE Mosaicraft::Core)
-target_include_directories(MosaicraftWebUI PRIVATE
-    "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/third_party/cpp-httplib")
+# The shipping and test entry points use the same compiled server implementation.
+add_library(mosaicraft_webui_server OBJECT server.cpp Server.h)
+target_link_libraries(mosaicraft_webui_server PUBLIC Mosaicraft::Core)
+target_include_directories(mosaicraft_webui_server PRIVATE "${CMAKE_SOURCE_DIR}/third_party/cpp-httplib")
+add_executable(MosaicraftWebUI main.cpp)
+target_link_libraries(MosaicraftWebUI PRIVATE mosaicraft_webui_server)
 
 add_custom_target(mosaicraft_webui_html
     COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:MosaicraftWebUI>"
