@@ -1,6 +1,6 @@
 #pragma once
-#include "ComputeBackend.h"
-#include "ComputeFeatures.h"
+#include "compute/ComputeBackend.h"
+#include "compute/ComputeFeatures.h"
 #include "core/MatchingBatch.h"
 #include "core/WorkerPool.h"
 #include <opencv2/core.hpp>

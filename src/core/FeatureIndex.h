@@ -7,7 +7,7 @@
 #include "Version.h"
 #include "UnicodeIO.h"
 #include "WorkerPool.h"
-#include "compute/FastDistance.h"
+#include "compute/cpu/FastDistance.h"
 #include <array>
 #include <limits>
 #include <memory>

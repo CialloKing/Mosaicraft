@@ -1,5 +1,5 @@
 #include "MosaicEngine.h"
-#include "compute/PortableCompute.h"
+#include "compute/portable/PortableCompute.h"
 #include "AnalysisReport.h"
 #include "BenchmarkTimer.h"
 #include "CpuTrial.h"

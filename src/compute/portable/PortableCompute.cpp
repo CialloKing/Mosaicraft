@@ -1,5 +1,5 @@
 #include "PortableCompute.h"
-#include "FastDistance.h"
+#include "compute/cpu/FastDistance.h"
 #include "core/FeatureExtractor.h"
 #include "core/FeatureUtils.h"
 #include <algorithm>

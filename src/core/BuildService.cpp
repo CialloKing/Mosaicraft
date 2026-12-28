@@ -1,5 +1,5 @@
 #include "BuildService.h"
-#include "compute/PortableCompute.h"
+#include "compute/portable/PortableCompute.h"
 #include "NormalizeService.h"
 
 #include "BenchmarkTimer.h"

@@ -1,6 +1,6 @@
 #include "PreviewCandidates.h"
 
-#include "compute/PortableCompute.h"
+#include "compute/portable/PortableCompute.h"
 #include "FeatureIndex.h"
 #include "LibraryAccess.h"
 #include "MatchInspection.h"
