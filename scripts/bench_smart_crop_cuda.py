@@ -147,6 +147,7 @@ def run(args, name, parts, *, reuse_weights=None, executable=None, dual_max_pixe
                 profile = args.work / f"{name}-profile"
                 profile.mkdir()
                 env["LOCALAPPDATA"] = str(profile)
+                env["MOSAICRAFT_DATA_DIR"] = str(profile.resolve() / "Mosaicraft")
             if dual_max_pixels is not None and device == "dual":
                 env["MOSAICRAFT_SMART_CROP_DUAL_MAX_PIXELS"] = str(dual_max_pixels)
             policy = "auto" if cuda_lanes is not None else device

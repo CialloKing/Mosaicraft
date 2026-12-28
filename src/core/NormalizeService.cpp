@@ -7,6 +7,7 @@
 #include "RequestValidation.h"
 #include "SmartCropSession.h"
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
+#include "ExecutablePath.h"
 #include "SmartCropModels.h"
 #include "Version.h"
 #include "cmake/ports/opencv5/cutlass_crop_precision.hpp"
@@ -476,18 +477,11 @@ std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &propert
                                                   int readWorkers)
 {
     int driver = 0, runtime = 0;
-    const auto size = GetEnvironmentVariableW(L"LOCALAPPDATA", nullptr, 0);
-    if (!size || cudaDriverGetVersion(&driver) != cudaSuccess || cudaRuntimeGetVersion(&runtime) != cudaSuccess)
+    const auto directory = localDataDirectory();
+    if (directory.empty() || cudaDriverGetVersion(&driver) != cudaSuccess || cudaRuntimeGetVersion(&runtime) != cudaSuccess)
     {
         return std::nullopt;
     }
-    std::wstring local(size, L'\0');
-    const auto written = GetEnvironmentVariableW(L"LOCALAPPDATA", local.data(), size);
-    if (!written || written >= size)
-    {
-        return std::nullopt;
-    }
-    local.resize(written);
     // 用推理实际选择的输入路径分组，默认 fused 与显式 fused 共用调优档案。
     const auto mode = request.cropMode == CropMode::SmartAnime ? detail::animeCudaInputMode() : "legacy";
     static const auto backend = picosha2::hash256_hex_string(cv::getBuildInformation());
@@ -545,7 +539,7 @@ std::optional<detail::CudaCropCache> cudaCropCache(const cudaDeviceProp &propert
             key.push_back(nlohmann::json::array({"parallel-png-read", readWorkers}));
         }
     }
-    return detail::CudaCropCache(std::filesystem::path(local) / L"Mosaicraft" / L"cuda-crop-tuning.sqlite3", key.dump());
+    return detail::CudaCropCache(directory / "cuda-crop-tuning.sqlite3", key.dump());
 }
 #endif
 }

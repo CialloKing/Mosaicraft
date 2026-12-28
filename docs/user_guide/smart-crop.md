@@ -44,3 +44,5 @@ macOS ARM64 Qt 版内置真人和动漫模型。在「新建图库」选择智�
 显式 Vulkan 和双 GPU 策略在预检失败时终止。双 GPU 可以通过 `MOSAICRAFT_SMART_CROP_VULKAN_DEVICE` 指定 ncnn 的设备索引。设备索引以本机枚举结果为准。
 
 Windows x64 CUTLASS 构建在 `--crop-device auto` 选中 CUDA 或显式指定 `--crop-device cuda` 时，可以用 `--crop-cuda-sessions 1` 固定单会话，或用 `2` 至 `8` 为同一显卡请求固定会话数。自动档在少于 128 张时使用单会话，较大批次按实际吞吐选档。`--crop-cuda-retune` 可跳过缓存提示。 [会话调优](../development/architecture/smart-crop.md#cuda-session-tuning)
+
+Windows 默认把自动调优结果保存在 `%LOCALAPPDATA%\Mosaicraft\cuda-crop-tuning.sqlite3`。程序旁有 `mosaicraft-portable.flag` 时，桌面端和同目录的 CLI、Web UI 默认把缓存保存在程序旁。可通过环境变量 `MOSAICRAFT_DATA_DIR` 指定其他可写的绝对目录。桌面端显式指定 `--settings-file` 时优先使用该 INI 所在目录。目录不可写时仍能运行，调优结果不会保存到其他位置。
