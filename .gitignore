@@ -53,6 +53,7 @@ test_photos/
 /test_input_photos/
 batch_tmp/
 output/
+!/src/webui/frontend/output/
 *_analysis/
 
 # IDE
@@ -71,6 +72,7 @@ CMakeUserPresets.json
 
 # Mosaicraft libraries
 library/
+!/src/webui/frontend/library/
 !/src/desktop/pages/library/
 build_nocuda/
 
