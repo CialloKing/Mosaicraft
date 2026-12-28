@@ -2,6 +2,10 @@ target_sources(mosaicraft_tests PRIVATE
     Main.cpp
     app/Jobs.cpp
     app/PreviewCache.cpp
+    compute/CudaConfig.cpp
+    compute/CudaFeatures.cpp
+    compute/CudaPipeline.cpp
+    compute/CudaScoring.cpp
     compute/Portable.cpp
     features/Distances.cpp
     features/Index.cpp
@@ -9,6 +13,7 @@ target_sources(mosaicraft_tests PRIVATE
     library/Colors.cpp
     library/Paths.cpp
     mosaic/Selection.cpp
+    normalize/SmartCrop.cpp
     output/Options.cpp
     output/Plans.cpp
     output/Zip64.cpp
