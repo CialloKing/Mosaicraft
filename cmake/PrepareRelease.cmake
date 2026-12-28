@@ -44,7 +44,7 @@ function(locked_download url path hash)
 endfunction()
 
 if(MODE MATCHES "^(Lock|Prepare|Install)$")
-    include("${CMAKE_CURRENT_LIST_DIR}/PrepareDependencies.cmake")
+    include("${CMAKE_CURRENT_LIST_DIR}/dependencies/PrepareDependencies.cmake")
     return()
 endif()
 function(lock_vulkan_model_directory dir)
