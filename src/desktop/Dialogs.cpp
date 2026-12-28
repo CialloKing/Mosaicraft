@@ -1,6 +1,6 @@
 #include "Dialogs.h"
 #include "DesktopTheme.h"
-#include "DesktopTasks.h"
+#include "tasks/DesktopTasks.h"
 #include "core/DesktopPreviewMemory.h"
 #include "core/TaskResources.h"
 #include "ui_SettingsDialog.h"

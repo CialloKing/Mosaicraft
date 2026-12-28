@@ -1,6 +1,6 @@
 #pragma once
 
-#include "DesktopTasks.h"
+#include "tasks/DesktopTasks.h"
 #include "core/LibraryStitch.h"
 
 #include <QTimer>

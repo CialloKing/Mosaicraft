@@ -63,6 +63,8 @@ else:
             suites.update(("canvas", "preview", "export"))
         elif "pages/export/" in path or "TaskHistory" in path:
             suites.update(("export", "codecs"))
+        elif path.startswith("src/desktop/project/"):
+            suites.update(("workspace", "preview", "export"))
         elif "DesktopTasks" in path or "MainWindowJobs" in path:
             suites.update(("library", "export"))
         else:

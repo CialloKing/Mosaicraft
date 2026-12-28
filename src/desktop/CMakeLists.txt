@@ -29,7 +29,7 @@ qt_add_library(MosaicraftDesktopLogic OBJECT
     DesktopApplication.cpp
     DesktopTheme.cpp
     DesktopTheme.h
-    DesktopTasks.cpp
+    tasks/DesktopTasks.cpp
     canvas/CanvasImageItem.cpp
     canvas/CanvasImageItem.h
     canvas/PreviewImage.cpp
@@ -42,8 +42,8 @@ qt_add_library(MosaicraftDesktopLogic OBJECT
     pages/export/MainWindowPlanning.cpp
     MainWindow.cpp
     MainWindow.h
-    MainWindowJobs.cpp
-    MainWindowTaskHistory.cpp
+    tasks/MainWindowJobs.cpp
+    tasks/MainWindowTaskHistory.cpp
     MainWindowLibrary.cpp
     LibraryPage/LibraryCardWidget.cpp
     LibraryPage/LibraryCardWidget.h

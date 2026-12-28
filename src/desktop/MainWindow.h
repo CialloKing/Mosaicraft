@@ -2,7 +2,7 @@
 
 #include "LibraryPage/LibraryRegistry.h"
 #include "LibraryPage/LibraryWindowDialog.h"
-#include "DesktopTasks.h"
+#include "tasks/DesktopTasks.h"
 #include "core/ProjectService.h"
 
 #include <QHash>

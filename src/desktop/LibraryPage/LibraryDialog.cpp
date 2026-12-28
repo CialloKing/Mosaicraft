@@ -1,5 +1,5 @@
 #include "LibraryDialog.h"
-#include "DesktopTasks.h"
+#include "tasks/DesktopTasks.h"
 #include "Dialogs.h"
 
 #include "LibraryLocation.h"

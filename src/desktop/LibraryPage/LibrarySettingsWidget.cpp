@@ -1,5 +1,5 @@
 #include "LibrarySettingsWidget.h"
-#include "DesktopTasks.h"
+#include "tasks/DesktopTasks.h"
 #include "LibraryLocation.h"
 #include "compute/TemplateFeatureSizes.h"
 
