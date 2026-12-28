@@ -2714,7 +2714,6 @@ TEST_CASE("ZIP64 counts and large offsets use a bounded counting sink")
         REQUIRE(mz_zip_writer_end(&archive));
     }
 }
-#include "test_portable.inc"
 
 TEST_CASE("target feature scratch matches reference on strided tiles and SIMD tails")
 {

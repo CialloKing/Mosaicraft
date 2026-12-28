@@ -1,5 +1,23 @@
+#include "doctest.h"
 #include "compute/portable/PortableCompute.h"
+#include "core/FeatureUtils.h"
+#include "core/MatchingAccess.h"
+#include "core/MatchingScore.h"
+#include "tests/support/RegressionFixtures.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdlib>
+#include <iostream>
+#include <limits>
 #include <numeric>
+#include <opencv2/core.hpp>
+#include <opencv2/imgproc.hpp>
+#include <string>
+#include <vector>
+
+using namespace mosaicraft;
+using namespace mosaicraft::test;
 
 TEST_CASE("portable scoring and selection meet FP64 quality and ID gates")
 {

@@ -1,5 +1,23 @@
+#include "doctest.h"
 #include "compute/portable/PortableCompute.h"
+#include "core/ApiJson.h"
+#include "core/ApiRequestParser.h"
 #include "core/CliOptions.h"
+#include "core/FeatureExtractor.h"
+#include "core/FeatureUtils.h"
+#include "core/WorkerPool.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <opencv2/core.hpp>
+#include <opencv2/imgproc.hpp>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+using namespace mosaicraft;
 
 TEST_CASE("portable backend options preserve defaults and reject invalid score modes")
 {
