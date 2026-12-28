@@ -12,7 +12,12 @@ target_compile_definitions(mosaicraft_archive PRIVATE MINIZ_NO_ZLIB_COMPATIBLE_N
 
 add_library(mosaicraft_core SHARED
     OutputPublication.cpp
-    ProjectService.cpp
+    project/ProjectService.cpp
+    project/ProjectArchive.cpp
+    project/ProjectHtml.cpp
+    project/ProjectManifest.cpp
+    project/ProjectManifest.h
+    project/ProjectVerification.cpp
     RuntimeContext.cpp
     TaskResources.cpp
     HistoryStore.cpp
