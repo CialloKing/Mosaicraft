@@ -97,7 +97,8 @@ public:
 
 class Wizard final : public QDialog {
 public:
-    Wizard(bool chinese, const QStringList &options, MachineInstall::Launch elevate)
+    Wizard(bool chinese, const QStringList &options, MachineInstall::Launch elevate,
+           const QList<InstalledCopy> &copies)
         : zh(chinese), engineOptions(options), machine(elevate)
     {
         setWindowTitle(t("Mosaicraft Desktop 安装向导", "Mosaicraft Desktop Setup"));
@@ -230,7 +231,6 @@ private:
     const QByteArray licenseBytes = readFile(setupFile("LICENSE"));
     const SetupPackages packages = availablePackages(QCoreApplication::applicationDirPath());
     const QString packageVersion = packages.value(setup::desktopPackage).version;
-    const QList<InstalledCopy> copies = installedCopies();
     std::optional<InstalledCopy> previous;
     InstallPlan plan;
     bool fast = false;
@@ -762,7 +762,7 @@ private:
 }
 
 std::unique_ptr<QDialog> makeSetupWizard(const QStringList &uiLanguages, const QStringList &engineOptions,
-                                       MachineInstall::Launch elevate)
+                                       MachineInstall::Launch elevate, const QList<InstalledCopy> &copies)
 {
     bool chinese = false;
     for (const auto &tag : uiLanguages) {
@@ -772,5 +772,5 @@ std::unique_ptr<QDialog> makeSetupWizard(const QStringList &uiLanguages, const Q
     }
     QApplication::setStyle(new SetupStyle);
     QApplication::setFont(QFont(chinese ? "Microsoft YaHei UI" : "Segoe UI", 10));
-    return std::make_unique<Wizard>(chinese, engineOptions, elevate);
+    return std::make_unique<Wizard>(chinese, engineOptions, elevate, copies);
 }

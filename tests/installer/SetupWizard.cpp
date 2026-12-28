@@ -167,7 +167,8 @@ void exercise(const QString &captures)
     QTemporaryDir destination(QDir::tempPath() + QStringLiteral("/Mosaicraft 安装 测试-XXXXXX"));
     check(destination.isValid(), "Cannot create a temporary destination.");
     qputenv("MOSAICRAFT_SETUP_MEDIA", QCoreApplication::applicationFilePath().toUtf8());
-    auto wizard = makeSetupWizard({"fr-FR", "zh-Hans-CN"}, {}, cancelApproval);
+    // Exercise a fresh install even on developer machines with an existing installation.
+    auto wizard = makeSetupWizard({"fr-FR", "zh-Hans-CN"}, {}, cancelApproval, {});
     wizard->setAttribute(Qt::WA_DontShowOnScreen);
     wizard->show();
     auto stack = wizard->findChild<QStackedWidget *>();
@@ -188,6 +189,7 @@ void exercise(const QString &captures)
             check(wizard->grab().save(QDir(captures).filePath(QString::fromLatin1(file) + ".png")), "Cannot save capture.");
     };
     page(0, "welcome");
+    check(!quick->isVisible(), "Fresh installs should not offer previous settings.");
     const auto welcome = wizard->grab();
     const auto image = welcome.toImage();
     const qreal scale = welcome.devicePixelRatio();
@@ -326,7 +328,10 @@ void exercise(const QString &captures)
     check(requested.value(2) == "update" && requested.value(3) == "1" && exit == 42 &&
           log == "Extracting test component\n", "The machine update lost its diagnostics or exit status.");
     wizard.reset();
-    auto english = makeSetupWizard({"en-GB", "zh-CN"});
+    const InstalledCopy previous{{destination.path(), false, true, false, false, true}, "1.0", {}};
+    auto english = makeSetupWizard({"en-GB", "zh-CN"}, {}, cancelApproval, {previous});
+    english->setAttribute(Qt::WA_DontShowOnScreen);
+    english->show();
     check(english->windowTitle() == "Mosaicraft Desktop Setup", "English display language not selected.");
     auto enNext = english->findChild<QPushButton *>("primary");
     auto enCancel = english->findChild<QPushButton *>("cancel");
@@ -334,6 +339,12 @@ void exercise(const QString &captures)
     check(enNext && enCancel && enQuick && enNext->shortcut() == QKeySequence("Alt+N") &&
           enCancel->shortcut() == QKeySequence("Alt+X") && enQuick->shortcut() == QKeySequence("Alt+Q"),
           "English welcome page buttons are missing access keys.");
+    check(enQuick->isVisible(), "Compatible installations should offer quick install.");
+    enNext->click();
+    const auto previousWeb = english->findChild<QCheckBox *>("installWebUi");
+    const auto previousCrop = english->findChild<QCheckBox *>("installSmartCrop");
+    check(previousWeb && previousCrop && !previousWeb->isChecked() && previousCrop->isChecked(),
+          "Setup did not restore the previous component selection.");
     QTemporaryDir media;
     check(media.isValid(), "Could not create test installer metadata.");
     writeBytes(media.filePath("engine.exe"), "test");
@@ -393,7 +404,7 @@ void exerciseCompletion(const QString &captures)
 {
     QTemporaryDir destination;
     check(destination.isValid(), "Cannot create a temporary install directory.");
-    auto wizard = makeSetupWizard({"zh-CN"}, {}, startLogWriter);
+    auto wizard = makeSetupWizard({"zh-CN"}, {}, startLogWriter, {});
     wizard->setAttribute(Qt::WA_DontShowOnScreen);
     wizard->show();
     auto stack = wizard->findChild<QStackedWidget *>();
