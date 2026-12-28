@@ -35,11 +35,17 @@ webui_asset(commandShellUiScript app/command-shell.js)
 webui_asset(localPathUiScript app/local-path-browser.js)
 webui_asset(mainScript app/main.js)
 webui_asset(navigationScript app/navigation.js)
+webui_asset(submitScript app/submit.js)
+
+webui_asset(clientScript api/client.js)
+webui_asset(serviceScript api/service.js.in)
 
 webui_asset(libraryStitchUiScript library/library-stitch.js)
 webui_asset(libraryVisualsUiScript library/library-visuals.js)
+webui_asset(libraryReportsScript library/reports.js)
 
 webui_asset(comparisonUiScript tasks/comparison.js)
+webui_asset(jobStatusScript tasks/status.js)
 webui_asset(taskMetricsUiScript tasks/task-metrics.js)
 
 webui_asset(mosaicPreviewInsightsScript preview/preview-insights.js)

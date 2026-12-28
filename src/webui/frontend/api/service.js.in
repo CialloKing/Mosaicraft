@@ -1,0 +1,126 @@
+// Server detection: check if mosaicraftwebui is running
+let serverAvailable = false;
+let currentJobId = '';
+let apiInfo = null;
+let serviceInfo = null;
+let apiEndpoints = [];
+const SUPPORTED_API_MAJOR = Number('@apiMajorVersion@');
+const UI_STATE_VERSION = Number('@uiStateVersion@');
+const REQUIRED_API_OPERATIONS = [
+  'info',
+  'endpoints',
+  'submitMosaicJob',
+  'submitBuildJob',
+  'submitDatabaseJob',
+  'getJob',
+  'cancelJob',
+  'clearFinishedJobs',
+  'databaseStats',
+  'databaseHealth',
+  'databaseUsage',
+  'databaseUsageExport',
+  'databasePurge',
+  'inspect'
+];
+const SERVER_URL = window.location.protocol === 'http:' || window.location.protocol === 'https:'
+  ? window.location.origin
+  : 'http://localhost:8080';
+
+async function checkServer() {
+  try {
+    const data = await getJson('/api/info');
+    if (data.ok) {
+      serviceInfo = data.info || null;
+      for (const prefix of ['m', 'b']) {
+        const selector = document.getElementById(prefix + '-device');
+        const previous = selector.value;
+        selector.replaceChildren(new Option('自动选择', 'auto'));
+        for (const device of (serviceInfo.devices || [])) {
+          if (device.backend !== 'cpu') {
+            const option = new Option((device.name || device.backend) + ' [' + device.id + ']' + (device.available ? '' : '（不可用）'), device.id);
+            option.disabled = !device.available;
+            option.title = device.reason || '';
+            selector.add(option);
+          }
+        }
+        if (previous && ![...selector.options].some(option => option.value === previous)) {
+          const option = new Option(previous === 'cpu' ? 'CPU' : previous + '（当前不可用）', previous);
+          option.disabled = previous !== 'cpu';
+          selector.add(option);
+        }
+        selector.value = previous || 'auto';
+      }
+      const api = serviceInfo && serviceInfo.api ? serviceInfo.api : null;
+      if (!api || !api.structured) throw new Error('structured API unavailable');
+      apiInfo = api;
+      const badge = document.getElementById('version-badge');
+      if (badge && serviceInfo.version) badge.textContent = 'v' + serviceInfo.version;
+      const major = Number(api.contractMajorVersion || 0);
+      if (major !== SUPPORTED_API_MAJOR || api.stable !== true) {
+        serverAvailable = false;
+        document.getElementById('btn-run').style.display = 'none';
+        document.getElementById('btn-cancel-job').style.display = 'none';
+        document.getElementById('btn-clear-jobs').style.display = 'none';
+        document.getElementById('run-status').style.display = '';
+        document.getElementById('run-status').innerHTML = '<span style="color:var(--error)">⚠ API 合约不兼容</span> — 当前 API ' +
+          escapeHtml(api.contractVersion || 'unknown') + ' / ' + escapeHtml(api.compatibility || 'unknown') +
+          '，此界面支持 v' + SUPPORTED_API_MAJOR + '.x stable';
+        updateRunButton();
+        return;
+      }
+      const endpoints = await getJson('/api/endpoints');
+      if (!endpoints.ok || !Array.isArray(endpoints.endpoints)) {
+        throw new Error('structured endpoint discovery unavailable');
+      }
+      apiEndpoints = endpoints.endpoints;
+      const missing = missingRequiredOperations(apiEndpoints);
+      if (missing.length) {
+        serverAvailable = false;
+        document.getElementById('btn-run').style.display = 'none';
+        document.getElementById('btn-cancel-job').style.display = 'none';
+        document.getElementById('btn-clear-jobs').style.display = 'none';
+        document.getElementById('run-status').style.display = '';
+        document.getElementById('run-status').innerHTML = '<span style="color:var(--error)">⚠ API 端点不完整</span> — 缺少 ' +
+          escapeHtml(missing.join(', '));
+        updateRunButton();
+        return;
+      }
+      serverAvailable = true;
+      document.getElementById('btn-run').style.display = '';
+      document.getElementById('btn-cancel-job').style.display = '';
+      document.getElementById('btn-clear-jobs').style.display = '';
+      document.getElementById('run-status').style.display = '';
+      document.getElementById('run-status').textContent = '';
+      startTaskMonitor();
+      generateCommand();
+      return;
+    } else if (data.message) {
+      throw new Error(data.message);
+    }
+  } catch(e) {}
+  serviceInfo = null;
+  apiInfo = null;
+  apiEndpoints = [];
+  serverAvailable = false;
+  document.getElementById('btn-run').style.display = 'none';
+  document.getElementById('btn-cancel-job').style.display = 'none';
+  document.getElementById('btn-clear-jobs').style.display = 'none';
+  document.getElementById('run-status').style.display = '';
+  document.getElementById('run-status').innerHTML = '<span style="color:var(--error)">⚠ 独立模式</span> — 请通过 Web UI (<code>MosaicraftWebUI.exe</code>) 访问以使用运行功能，或复制命令手动执行';
+  updateRunButton();
+  if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+    document.getElementById('task-section').hidden = false;
+    taskStore.failures++;
+    const delay = [2000,5000,10000][Math.min(taskStore.failures - 1, 2)];
+    document.getElementById('run-status').textContent = '服务暂时不可用，正在重新发现服务；表单草稿保留。';
+    document.getElementById('task-connection').textContent = '连接异常，' + delay / 1000 + ' 秒后重试。';
+    clearTimeout(taskStore.timer);
+    taskStore.timer = setTimeout(checkServer, delay);
+  }
+}
+
+function missingRequiredOperations(endpoints) {
+  return REQUIRED_API_OPERATIONS.filter(name => {
+    return !endpoints.some(endpoint => endpoint.operation === name && endpoint.enabled !== false);
+  });
+}
