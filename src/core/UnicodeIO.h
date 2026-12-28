@@ -11,7 +11,9 @@
 #include <vector>
 
 #ifdef _WIN32
+#ifndef NOMINMAX
 #define NOMINMAX    // 避免 windows.h 的 min/max 宏污染 OpenCV
+#endif
 #include <windows.h>
 #endif
 
