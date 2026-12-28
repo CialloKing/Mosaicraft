@@ -71,6 +71,7 @@ CMakeUserPresets.json
 
 # Mosaicraft libraries
 library/
+!/src/desktop/pages/library/
 build_nocuda/
 
 # Release packages

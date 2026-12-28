@@ -1,7 +1,7 @@
 #include "LibraryStitchWidget.h"
 #include "app/DesktopTheme.h"
 #include "canvas/ImagePreviewView.h"
-#include "LibraryIcons.h"
+#include "pages/library/widgets/LibraryIcons.h"
 #include "core/UnicodeIO.h"
 
 #include <QCheckBox>

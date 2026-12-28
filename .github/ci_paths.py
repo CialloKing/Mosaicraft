@@ -51,7 +51,7 @@ else:
     for path in desktop_files:
         if path.startswith(("src/desktop/ui/", "src/desktop/resources/", "src/desktop/i18n/")):
             continue  # Let uic, rcc and the translation compiler validate presentation changes.
-        if "Library" in path:
+        if "Library" in path or path.startswith("src/desktop/pages/library/"):
             suites.add("library")
         elif path.startswith("src/desktop/canvas/ImagePreviewView."):
             suites.update(("canvas", "library", "export", "codecs"))

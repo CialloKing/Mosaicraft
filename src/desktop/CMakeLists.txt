@@ -45,13 +45,13 @@ qt_add_library(MosaicraftDesktopLogic OBJECT
     tasks/MainWindowJobs.cpp
     tasks/MainWindowTaskHistory.cpp
     libraries/MainWindowLibrary.cpp
-    LibraryPage/LibraryCardWidget.cpp
-    LibraryPage/LibraryCardWidget.h
-    LibraryPage/LibraryColorWidgets.cpp
-    LibraryPage/LibraryColorWidgets.h
+    pages/library/widgets/LibraryCardWidget.cpp
+    pages/library/widgets/LibraryCardWidget.h
+    pages/library/widgets/LibraryColorWidgets.cpp
+    pages/library/widgets/LibraryColorWidgets.h
     LibraryPage/LibraryDialog.cpp
-    LibraryPage/LibraryIcons.cpp
-    LibraryPage/LibraryIcons.h
+    pages/library/widgets/LibraryIcons.cpp
+    pages/library/widgets/LibraryIcons.h
     LibraryPage/LibraryMaterialsWidget.cpp
     LibraryPage/LibraryMaterialsWidget.h
     libraries/LibraryRegistry.cpp
