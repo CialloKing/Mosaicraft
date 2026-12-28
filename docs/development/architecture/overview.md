@@ -23,6 +23,23 @@ Qt 在一个后台线程串行调用核心。前台任务优先，并请求正�
 
 Qt Designer 可打开 `src/desktop/ui/` 中的窗口表单。在主窗口的 `workspaces` 中切换 `currentIndex` 可查看编辑页（0）和导出页（1）。素材库配置位于设置窗口的 `librarySettingsPage`。移动自定义控件时，同步更新表单中的 `<header>` 和 `.github/ci_paths.py` 中的测试选择规则。
 
+## 按任务查找实现
+
+下表的目录相对于 `src/`。同一个类的成员函数可以分布在多个 `.cpp` 文件中。
+
+| 任务 | 入口 | 相关实现 |
+| --- | --- | --- |
+| 图库与拼接 | `desktop/pages/library/MainWindowLibraryPage.cpp` | `MainWindowLibraryCards.cpp` 刷新图库卡片和详情，`materials/` 管理素材模型与委托，`stitch/` 处理拼接预览、独立窗口和导出 |
+| 编辑与预览 | `desktop/pages/edit/MainWindowEditor.cpp` | `MainWindowCanvas.cpp` 处理画布交互，`MainWindowPreview.cpp` 和 `MainWindowEditorTasks.cpp` 协调预览与任务。分块加载、预取、视口和绘制在 `desktop/canvas/` |
+| 编辑会话 | `core/preview/EditorSession.cpp` | `EditorMaterials.cpp` 管理素材，`EditorFrame.cpp` 合成画面，`EditorCapture.cpp` 保存选图结果和预览素材 |
+| 建库与裁剪 | `core/library/BuildService.cpp` | `BuildOrderedBatches.cpp` 和 `BuildTemplateQueue.cpp` 负责两条建库路径，`core/normalize/crop/CudaCropPipeline.cpp` 协调读取、推理和写入 |
+| 匹配与选图 | `core/mosaic/MosaicEngine.cpp` | `MosaicSelectionRun.cpp` 处理选图和复用，`MosaicBatches.cpp` 调度批次。索引、设备、特征、评分与扩搜在 `matching/`，统计和报告在 `analysis/` |
+| 输出与工程 | `core/output/MosaicOutput.cpp`、`core/project/ProjectService.cpp` | 图像输出的预算、行编码和 AVIF 网格写入分别在 `OutputBudget.cpp`、`MosaicRowWriter.cpp` 和 `avif/`。工程的清单、校验、归档和 HTML 写入在 `core/project/` |
+| API 与任务 | `core/api/ApiHandlers.cpp`、`core/app/JobManager.cpp` | `ApiEndpoints.cpp` 定义端点，`ApiRequestParser.cpp` 解析请求。预览任务和服务任务分别在 `PreviewJobs.cpp` 和 `ServiceJobs.cpp` |
+| Windows 安装向导 | `desktop/installer/SetupWizard.cpp` | `SetupWizardPages.cpp` 构建页面，`SetupWizardFlow.cpp` 处理导航和安装进度。该目录有独立的 CMake 工程和 `SetupWizardTests` 测试目标 |
+
+一次生成尝试共用 `MosaicGeneration.h` 中的状态。`MosaicBatches.cpp` 管理批次缓冲区和预取线程，等预取完成后再交换缓冲区。新增评分路径时，同步检查 `core/CMakeLists.txt` 中按源文件设置的编译选项。
+
 ## 建库与图库读取
 
 建库将解码、归一化和特征提取与 SQLite 批次写入分离。SQLite 保存元数据、全部特征和使用统计；素材本体仍是普通文件，ANN 是可重建索引。图库资源路径相对数据库目录解析，普通命令参数相对工作目录解析。
