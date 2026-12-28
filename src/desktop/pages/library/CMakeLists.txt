@@ -26,6 +26,10 @@ target_sources(MosaicraftDesktopLogic PRIVATE
 
     stitch/LibraryStitchWidget.cpp
     stitch/LibraryStitchWidget.h
+    stitch/LibraryStitchPreview.cpp
+    stitch/LibraryStitchPopout.cpp
+    stitch/LibraryStitchExport.cpp
+    stitch/StitchCanvasItem.h
     stitch/MainWindowLibraryStitch.cpp
 
     widgets/LibraryCardWidget.cpp
