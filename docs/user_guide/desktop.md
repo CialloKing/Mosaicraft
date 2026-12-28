@@ -50,6 +50,11 @@
 
 - **安装版**：设置、图库登记表与任务历史存放在 Windows 用户目录，同时支持注册 `.mscproj` 工程文件关联，双击即可在桌面端直接打开工程。
 - **便携 ZIP**：包内含 `mosaicraft-portable.flag` 标记文件。首次启动时会自动导入已有的用户设置与图库列表；此后所有配置独立保存在可执行文件旁的 `mosaicraft.ini` 与 `libraries.json` 中。升级或搬移便携版时，请一并保留这两个文件。
+- **独立配置**：用 `MosaicraftDesktop.exe --settings-file "D:\Profiles\Demo\mosaicraft.ini"` 启动时，图库列表、桌面任务历史和 CUDA 裁剪调优缓存跟随指定的 INI 目录。此方式跳过便携版首次导入。
+
+完整卸载默认保留用户配置。选择一并清理时，只删除 `%APPDATA%\Mosaicraft` 中的设置、图库登记表和桌面任务历史，以及 `%LOCALAPPDATA%\Mosaicraft` 中的 Web UI 历史和 CUDA 裁剪调优缓存。卸载器不会搜索其他工作目录、便携目录或自定义目录。图库、工程及自行放入安装目录的其他文件会保留。
+
+图库旁的 `mosaicraft.db.library.lock` 用于协调跨进程读写。查看图库也会打开它。关闭图库会释放锁，文件本身保留，避免多个进程锁定不同的文件。看到这个文件并不代表图库仍被占用。
 
 > [!TIP]
 > 在 Windows 上如需检查文件完整性，可将下载包与同 Release 的 `SHA256SUMS.txt` 对比校验。有关各平台系统基线与 GPU 驱动要求，请参阅[快速开始](quick-start.md#download-and-run)与[GPU 后端指南](gpu-backends.md)。
