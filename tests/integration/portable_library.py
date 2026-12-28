@@ -199,7 +199,7 @@ def main():
             run(['library', 'purge', 'typo.db', *flags, '--json'], False, b'library_unavailable')
             assert not (root / 'typo.db').exists()
 
-        contracts = json.loads((Path(__file__).resolve().parents[1] / 'contracts.json').read_text(encoding='utf-8'))
+        contracts = json.loads((Path(__file__).resolve().parents[2] / 'contracts.json').read_text(encoding='utf-8'))
         token = '1234'
         staging = library / ('.mosaicraft-color-order-' + token)
         staging.mkdir()

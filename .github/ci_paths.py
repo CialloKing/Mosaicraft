@@ -32,7 +32,7 @@ installer = all_jobs or changed(
 )
 cpu = shared or changed("src/cli/*", "src/webui/*")
 docs = all_jobs or bool(documents) or changed("tools/release-check/*")
-shell = all_jobs or changed("tests/test_command_shell.js", "src/webui/frontend/app/command-shell.js")
+shell = all_jobs or changed("tests/webui/test_command_shell.js", "src/webui/frontend/app/command-shell.js")
 
 groups = ("workspace", "canvas", "library", "preview", "export", "codecs")
 suites = set()

@@ -13,7 +13,7 @@
 | `scripts/maintenance/` | CI 使用的依赖更新和 Star 历史脚本 |
 | `scripts/common/` | 私有图库快照、检查点路径及公开报告处理 |
 
-在仓库根目录可以执行 `python -m scripts.benchmarks.python.benchmark_create --help`。从其他工作目录调用时，将脚本的完整路径传给 Python。运行 `python tests/test_study_paths.py` 可检查跨目录导入和路径处理。
+在仓库根目录可以执行 `python -m scripts.benchmarks.python.benchmark_create --help`。从其他工作目录调用时，将脚本的完整路径传给 Python。运行 `python tests/integration/test_study_paths.py` 可检查跨目录导入和路径处理。
 
 ## Web UI 资源
 
@@ -30,7 +30,7 @@
 | 改动范围 | 构建与检查方式 |
 | --- | --- |
 | 文档、导航与锚点 | 构建 `mosaicraft_release_check`，运行 CTest `documentation_native`（独立入口见 [文档检查](../../STRUCTURE.md#check-and-packaging)） |
-| Web 命令转义 | 运行 `node tests/test_command_shell.js`（需 Node.js） |
+| Web 命令转义 | 运行 `node tests/webui/test_command_shell.js`（需 Node.js） |
 | 核心 C++ 逻辑 | 按需构建 `mosaicraft_tests`（单项规则）或 `mosaicraft_regression_tests`（跨步骤回归），可用 CTest `-R` 或直接传 doctest `--test-case` 筛选用例 |
 | Web UI 启动与接口 | 构建 `mosaicraft_release_check` 与 `MosaicraftWebUI`，运行 CTest `webui_native_smoke` |
 | Qt 文案、图标或布局 | 检查差异，按需增量构建 `MosaicraftDesktop` |
@@ -49,7 +49,7 @@ set -e
 cmake -DBUILD_DIR=build/dev-ci -P cmake/PrepareDevelopment.cmake
 cmake --build build/dev-ci --config Release --target mosaicraft_test_targets --parallel
 ctest --test-dir build/dev-ci -C Release --no-tests=error --output-on-failure
-node tests/test_command_shell.js
+node tests/webui/test_command_shell.js
 ```
 
 <a id="ci-workflows"></a>

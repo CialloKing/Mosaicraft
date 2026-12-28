@@ -96,7 +96,7 @@ HTML 界面使用“窗口浏览”。查看器默认只保留当前窗口需要
 
 ```powershell
 ctest --test-dir build/windows-x64 -C Release -R '^portable_project$' --output-on-failure
-node tests/browser_project.cjs <已导出的合成工程目录> [http://localhost:8080]
+node tests/webui/browser_project.cjs <已导出的合成工程目录> [http://localhost:8080]
 ```
 
 `portable_project` 是可选 Python 集成测试，需要配置 `-DMOSAICRAFT_PYTHON_TESTS=ON`；只在便携工程导出、校验或回导逻辑变化时运行。浏览器检查使用可选的 Playwright Chromium/Firefox，只在浏览器端交互或导出页面兼容性变化时运行。该集成用运行时合成图片覆盖移动、原图库不可用、PNG 确定性、损坏资源、路径越界、ZIP 解压回导和覆盖保护。ZIP64 计数流检查覆盖 65,536 项和超过 4 GiB 的偏移，不生成数 GiB 临时文件。

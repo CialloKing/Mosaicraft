@@ -61,11 +61,11 @@ if(TARGET MosaicraftWebUI)
 endif()
 if(MOSAICRAFT_PYTHON_TESTS)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
-    add_test(NAME portable_library COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/portable_library.py"
+    add_test(NAME portable_library COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/integration/portable_library.py"
         --cli "$<TARGET_FILE:mosaicraft>" --regression "$<TARGET_FILE:mosaicraft_regression_tests>")
     set_tests_properties(portable_library PROPERTIES TIMEOUT 120)
-    add_test(NAME portable_project COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/portable_project.py"
+    add_test(NAME portable_project COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/integration/portable_project.py"
         --cli "$<TARGET_FILE:mosaicraft>")
     set_tests_properties(portable_project PROPERTIES TIMEOUT 180)
-    add_test(NAME study_paths COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_study_paths.py")
+    add_test(NAME study_paths COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/integration/test_study_paths.py")
 endif()

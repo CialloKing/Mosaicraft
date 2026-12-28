@@ -8,7 +8,7 @@ import sys
 import tempfile
 import unittest
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 from scripts.common.study_paths import configure, save, load, private_library, readonly_database, resource
 from scripts.common.public_paths import public_report
