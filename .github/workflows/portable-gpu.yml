@@ -31,7 +31,7 @@ on:
       - 'tests/test_core.cpp'
       - 'tests/test_regression.cpp'
       - 'tests/test_*.inc'
-      - 'tests/test_cuda_*.cmake'
+      - 'tests/cmake/**'
       - '!**/*.md'
   workflow_dispatch:
     inputs:

@@ -15,7 +15,7 @@ def changed(*patterns):
 
 all_jobs = manual or changed(".github/workflows/ci.yml", ".github/ci_paths.py")
 shared = all_jobs or changed(
-    "tests/CMakeLists.txt", "src/core/*", "src/compute/*", "third_party/*", "CMakeLists.txt", "CMakePresets.json",
+    "tests/CMakeLists.txt", "tests/cmake/*", "src/core/*", "src/compute/*", "third_party/*", "CMakeLists.txt", "CMakePresets.json",
     "contracts.json", "cli-options.json", "vcpkg*.json", ".github/actions/native-dependencies/*",
     "src/webui/frontend/viewer/viewer-core.js", "src/webui/frontend/viewer/portable-viewer.js",
     "cmake/ports/*", "cmake/triplets/*", "cmake/Prepare*.cmake", "cmake/Packaging.cmake",

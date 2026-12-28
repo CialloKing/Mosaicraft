@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-include("${CMAKE_CURRENT_LIST_DIR}/../cmake/ReleaseChecks.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ReleaseChecks.cmake")
 
 set(info "Runtime: cuda\nPlatform: linux\nGpuValidation: not-run\nCudaArchitectures: ${MOSAICRAFT_NATIVE}\nCudaPtx: ${MOSAICRAFT_PTX}\nCudaToolkit: 13.5.37\nCudaRuntimeMode: shared\nGpuValidationRuntime: not-run\nGpuValidationDevice: not-run\nGpuValidationComputeCapability: not-run\nGpuValidationDriver: not-run\n")
 if(DEFINED INVALID)

@@ -15,8 +15,8 @@ target_include_directories(mosaicraft_tests PRIVATE
 )
 
 option(MOSAICRAFT_PYTHON_TESTS "Register optional Python integration and study tests" OFF)
-add_test(NAME cuda_architecture_config COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/test_cuda_architectures.cmake")
-add_test(NAME cuda_toolkit_config COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/test_cuda_toolkit.cmake")
+add_test(NAME cuda_architecture_config COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/test_cuda_architectures.cmake")
+add_test(NAME cuda_toolkit_config COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/test_cuda_toolkit.cmake")
 add_test(NAME mosaicraft_tests COMMAND mosaicraft_tests)
 
 add_executable(mosaicraft_regression_tests EXCLUDE_FROM_ALL
@@ -52,7 +52,7 @@ if(TARGET MosaicraftDesktopSmoke)
     add_dependencies(mosaicraft_test_targets MosaicraftDesktopSmoke)
 endif()
 add_test(NAME documentation_native COMMAND mosaicraft_release_check --docs "${CMAKE_SOURCE_DIR}")
-add_test(NAME cuda_build_info_native COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/test_cuda_build_info.cmake")
+add_test(NAME cuda_build_info_native COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/test_cuda_build_info.cmake")
 if(TARGET MosaicraftWebUI)
     add_dependencies(mosaicraft_test_targets MosaicraftWebUI)
     add_test(NAME webui_native_smoke COMMAND mosaicraft_release_check
