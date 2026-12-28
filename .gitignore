@@ -56,6 +56,7 @@ output/
 !/src/webui/frontend/output/
 !/tests/unit/output/
 !/tests/regression/output/
+!/src/core/output/
 *_analysis/
 
 # IDE

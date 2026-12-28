@@ -86,7 +86,11 @@ add_library(mosaicraft_core SHARED
     library/LibraryIngest.cpp
     library/LibraryJournal.cpp
     library/LibraryJournal.h
-    MosaicOutput.cpp
+    output/MosaicOutput.cpp
+    output/MosaicRowWriter.cpp
+    output/MosaicRowWriter.h
+    output/OutputBudget.cpp
+    output/OutputEncoding.h
     MosaicRegionRenderer.cpp
     JxlWriter.cpp
     AvifGridPlanner.cpp
@@ -139,7 +143,12 @@ option(MOSAICRAFT_TRIAL_TIFF_STRIPS "Group streamed TIFF rows in bounded strips"
 option(MOSAICRAFT_TRIAL_PNG_FINAL_FLUSH "Only flush a streamed PNG at finalization" OFF)
 option(MOSAICRAFT_TRIAL_PNG_SUB "Use fixed Sub filtering for speed-oriented streamed PNG" ON)
 option(MOSAICRAFT_TRIAL_STREAM "Overlap explicit-budget JPEG/PNG encoding and placement" OFF)
-set_property(SOURCE MosaicOutput.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+set(_trial_mosaic_output_sources
+    output/MosaicOutput.cpp
+    output/MosaicRowWriter.cpp
+    output/OutputBudget.cpp
+)
+set_property(SOURCE ${_trial_mosaic_output_sources} APPEND PROPERTY COMPILE_DEFINITIONS
     MOSAICRAFT_TRIAL_TIFF_STRIPS=$<BOOL:${MOSAICRAFT_TRIAL_TIFF_STRIPS}>
     MOSAICRAFT_TRIAL_PNG_FINAL_FLUSH=$<BOOL:${MOSAICRAFT_TRIAL_PNG_FINAL_FLUSH}>
     MOSAICRAFT_TRIAL_PNG_SUB=$<BOOL:${MOSAICRAFT_TRIAL_PNG_SUB}>
