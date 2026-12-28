@@ -1,0 +1,261 @@
+let formModel = { valid: false, payload: null };
+let restoringDraft = false;
+const editedPaths = new Set();
+const mosaicSettings = [...document.querySelectorAll('[data-mosaic-settings]')].map(group => ({
+  count: group.querySelector('.changed-settings'),
+  fields: [...group.querySelectorAll('input, select')].map(element => [element, mosaicSettingValue(element)])
+}));
+
+function mosaicSettingValue(element) {
+  if (element.type === 'checkbox') return element.checked;
+  const value = element.value.trim();
+  return element.type === 'number' && value !== '' ? Number(value) : value;
+}
+
+function updateMosaicSettings() {
+  for (const {count, fields} of mosaicSettings) {
+    const changes = fields.filter(([element, initial]) => {
+      const current = mosaicSettingValue(element);
+      const baseline = libraryTileDefaults.fields.includes(element) ? Number(element.defaultValue) : initial;
+      return current !== '' && current !== baseline;
+    }).length;
+    count.textContent = changes ? `已修改 ${changes} 项` : '';
+    count.hidden = !changes;
+  }
+}
+const PATH_FIELDS = {
+  'm-input': 'images', 'i-input': 'images', 'm-db': 'databases',
+  'i-db': 'databases', 's-db': 'databases', 'h-db': 'databases', 'p-db': 'databases', 'u-db': 'databases',
+  'r-project': 'directories', 'r-output': 'outputs', 'm-output': 'outputs', 'b-input': 'inputs', 'b-output': 'directories', 'u-export': 'directories',
+  'stitch-db': 'databases', 'stitch-output': 'outputs'
+};
+function normalizePath(value) {
+  const text = String(value || '').trim();
+  return text.length >= 2 && text.startsWith('"') && text.endsWith('"') ? text.slice(1, -1) : text;
+}
+const libraryTileDefaults = (() => {
+  const fields = ['m-tilew', 'm-tileh'].map(id => document.getElementById(id));
+  const status = document.getElementById('m-library-tile-status');
+  let path = '', revision = 0, timer, queued = false, keepValues = false;
+  for (const field of fields) {
+    field.addEventListener('input', () => { keepValues = true; });
+  }
+
+  function matchTile(width, height) {
+    let a = width, b = height;
+    while (b) [a, b] = [b, a % b];
+    const w = width / a, h = height / a;
+    // 保持精确比例，长边尽量接近原来的 16 像素，且每轴不小于 4。
+    const scale = Math.max(Math.ceil(4 / Math.min(w, h)), Math.round(16 / Math.max(w, h)));
+    return [w * scale, h * scale];
+  }
+
+  function sync(preserve = false) {
+    const current = val('m-db');
+    if (current !== path) {
+      path = current;
+      revision++;
+      clearTimeout(timer);
+      queued = true;
+      keepValues = preserve;
+      status.textContent = '连接本地服务后读取图库尺寸。';
+    } else if (preserve) {
+      keepValues = true;
+    }
+    if (!queued || !serverAvailable) return;
+    queued = false;
+    const requested = path, requestVersion = revision;
+    status.textContent = '正在读取图库尺寸…';
+    timer = setTimeout(async () => {
+      const payload = requested ? {dbPath:requested} : {};
+      if (apiEndpoints.some(endpoint => endpoint.operation === 'databaseStats' &&
+          endpoint.queryKeys?.includes('dimensionsOnly'))) payload.dimensionsOnly = true;
+      const data = await postJson('/api/db/stats', payload);
+      // 较早路径的响应不能覆盖新路径。路径修改后手填的值也应保留。
+      if (requestVersion !== revision) return;
+      const width = Number(data.stats?.featureWidth), height = Number(data.stats?.featureHeight);
+      if (!data.ok || ![width, height].every(n => Number.isInteger(n) && n >= 1 && n <= 8192)) {
+        const reason = data.ok ? '图库返回了无效的特征尺寸。' : apiFailureMessage(data, '无法读取图库尺寸。');
+        status.textContent = reason + ' 已保留当前匹配 Tile。';
+        return;
+      }
+      const tile = matchTile(width, height);
+      const currentValues = fields.map(field => field.value);
+      fields.forEach((field, index) => {
+        field.defaultValue = tile[index];
+        field.value = keepValues ? currentValues[index] : tile[index];
+      });
+      status.textContent = `图库 ${width}×${height}，匹配 Tile 默认 ${tile.join('×')}` +
+        (keepValues ? '（保留当前值）。' : '。');
+      generateCommand();
+    }, 250);
+  }
+
+  return {fields, sync};
+})();
+
+function uiFieldError(field, message) { return Object.assign(new Error(message), { field }); }
+function highlightDiagnostic(diagnostic) {
+  const tab = document.querySelector('.tab.active').dataset.cmd;
+  const maps = { ...FORM_FIELDS[tab], imagePath: 'i-input', normalizeWidth: 'b-normsize', normalizeHeight: 'b-normsize',
+    nativeTileW: tab === 'project' ? 'r-tile' : 'm-otile', nativeTileH: tab === 'project' ? 'r-tile' : 'm-otile' };
+  const field = diagnostic.field || '';
+  const element = document.getElementById(maps[field] || field);
+  if (!element || !element.closest('.panel.active')) return;
+  // A validation error can be inside both the picture settings and the AVIF disclosure.
+  for (let group = element.closest('details'); group; group = group.parentElement.closest('details')) group.open = true;
+  element.setAttribute('aria-invalid', 'true');
+  const parent = element.closest('.field') || element.parentElement;
+  let message = parent.querySelector('.field-error');
+  if (!message) { message = document.createElement('div'); message.className = 'field-error'; parent.appendChild(message); }
+  message.textContent = diagnostic.message || diagnosticHint(diagnostic);
+}
+function clearFieldErrors() {
+  document.querySelectorAll('[aria-invalid]').forEach(element => element.removeAttribute('aria-invalid'));
+  document.querySelectorAll('.field-error').forEach(element => element.remove());
+}
+const cudaTemplateSizes = [@cudaTemplateSizesJson@];
+const buildSizePresets = document.getElementById('b-size-presets');
+for (const size of cudaTemplateSizes) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'btn btn-secondary';
+  button.textContent = size;
+  button.dataset.size = size;
+  button.addEventListener('click', () => {
+    document.getElementById('b-normsize').value = size;
+    generateCommand();
+  });
+  buildSizePresets.append(button);
+}
+document.getElementById('help-template-sizes').textContent = cudaTemplateSizes.join('、');
+
+function syncBuildSizePresets() {
+  const append = val('b-mode') === 'add';
+  const input = document.getElementById('b-normsize');
+  input.disabled = append;
+  const match = val(input.id).match(/^(\d+)x(\d+)$/i);
+  const size = match ? `${Number(match[1])}x${Number(match[2])}` : '';
+  document.getElementById('b-size-mode').textContent = append ? '沿用现有图库尺寸'
+    : cudaTemplateSizes.includes(size) ? '已选 ' + size : '自定义';
+  for (const button of buildSizePresets.children) {
+    button.disabled = append;
+    button.setAttribute('aria-pressed', !append && button.dataset.size === size);
+  }
+}
+
+const avifQualityHint = 'AVIF 默认质量为 70。使用 8 位、自动范围和自动矩阵时，若继承的通用质量设为 100 且采用 4:4:4，则为 RGB 无损。要确保无损，请勾选“RGB 像素级无损”。';
+for (const prefix of ['m', 'r']) {
+  const field = document.getElementById(prefix + '-avif-quality');
+  field.title = '显式指定 AVIF 质量 100 不保证 RGB 无损。' + avifQualityHint;
+  const note = document.createElement('p');
+  note.className = 'hint';
+  note.textContent = avifQualityHint;
+  field.closest('.avif-fields').before(note);
+}
+
+function syncPreviewOption() {
+  syncBuildSizePresets();
+  const mode = val('b-mode');
+  const adding = mode === 'add';
+  const normalizeOnly = mode === 'normalize';
+  document.getElementById('b-benchmark').disabled = !adding;
+  document.getElementById('b-backend').disabled = normalizeOnly;
+  document.getElementById('b-device').disabled = normalizeOnly;
+  const cropCudaUnsupported = serverAvailable && !hasFeature('smart-crop-cuda');
+  const cropMode = val('b-crop');
+  const cropDevice = document.getElementById('b-crop-device');
+  document.getElementById('b-crop-device-row').hidden = cropMode === 'center';
+  const sessions = document.getElementById('b-cuda-sessions');
+  const retune = document.getElementById('b-cuda-retune');
+  document.getElementById('b-cuda-tuning').hidden = cropMode === 'center' || !['auto', 'cuda'].includes(cropDevice.value);
+  const fixed = Number(sessions.value) > 0;
+  if (fixed) retune.checked = false;
+  retune.disabled = fixed;
+  document.getElementById('b-cuda-hint').textContent = fixed ? '固定会话数时不执行自动调优。' : '';
+  const issue = buildCapabilityIssue();
+  document.getElementById('b-crop-hint').textContent = issue ? `${issue}，当前配置仅可复制命令。` : '';
+  const standardHint = serverAvailable && !hasFeature('smart-crop-device-auto')
+    ? '当前服务版本不支持自动切换；自动选项沿用旧服务默认的 CPU。'
+    : cropCudaUnsupported ? '当前服务未编译 CUDA 智能裁剪；自动使用 CPU。'
+    : '自动优先 CUDA，故障时用 CPU 继续，恢复后切回。仅 CUDA 遇到故障会停止。';
+  const vulkanHint = cropMode !== 'center' && (!serverAvailable || hasFeature('smart-crop-vulkan'))
+    ? 'Vulkan 支持真人和动漫裁剪。实验性 CUDA + Vulkan 另需 AMD/Intel Vulkan GPU、至少 8 张图和 4 个线程。'
+    : '';
+  document.getElementById('b-crop-device-hint').textContent =
+    issue ? '' : [standardHint, vulkanHint].filter(Boolean).join(' ');
+  document.getElementById('build-encoding').hidden = normalizeOnly;
+  document.getElementById('build-order-note').hidden = normalizeOnly;
+  document.getElementById('b-output-label').textContent = adding ? '已有图库目录' : normalizeOnly ? '归一化输出目录' : '图库输出目录';
+  const preview = document.getElementById('m-preview');
+  const outputMode = val('m-mode');
+  const incompatible = outputMode !== 'image';
+  const html = outputMode === 'html';
+  for (const button of document.querySelectorAll('[data-mode]')) {
+    button.setAttribute('aria-pressed', button.dataset.mode === outputMode);
+  }
+  document.getElementById('output-path-label').textContent = incompatible ? '输出目录' : '输出文件';
+  document.getElementById('m-output-path-hint').textContent = incompatible
+    ? (html ? '保存便携工程及素材。' : '保存所有 JPEG 分块及相关文件。')
+    : val('m-format') ? '文件后缀以所选格式为准。' : '格式优先使用输出后缀，其次使用目标图片后缀。';
+  document.getElementById('m-format').closest('.field').hidden = incompatible;
+  document.querySelector('.output-encoding').hidden = html;
+  document.getElementById('m-quality').disabled = html;
+  const projectMode = val('r-mode'), action = val('r-action');
+  document.getElementById('r-benchmark').disabled = action !== 'render';
+  document.getElementById('r-monitor').disabled = action !== 'render' || !hasFeature('task-resources');
+  document.getElementById('r-deep').disabled = action !== 'check';
+  document.getElementById('r-overwrite').disabled = !['render', 'pack'].includes(action);
+  document.getElementById('b-monitor').disabled = normalizeOnly || (serverAvailable && !hasFeature('task-resources'));
+  document.getElementById('m-monitor').disabled = serverAvailable && !hasFeature('task-resources');
+  for (const id of ['r-format','r-png','r-write','r-thumbnail']) document.getElementById(id).disabled = projectMode !== 'image' || action !== 'render';
+  document.getElementById('r-quality').disabled = projectMode === 'html' || action !== 'render';
+  for (const prefix of ['m', 'r']) {
+    const single = prefix === 'm' ? !incompatible : projectMode === 'image' && action === 'render';
+    const format = single && effectiveImageFormat(prefix);
+    document.getElementById(prefix + '-avif-settings').hidden = format !== 'avif';
+    const quality = document.getElementById(prefix + '-quality');
+    // 留空时让服务端按最终格式取默认值，不覆盖手动输入或从历史任务恢复的质量。
+    quality.placeholder = format === 'jxl' || format === 'avif' ? '70' : '100';
+    quality.title = format === 'avif' ? avifQualityHint :
+      format === 'jxl' ? 'JPEG XL 默认质量为 70，设为 100 时逐像素无损。' : '通用编码质量 1～100，默认 100。';
+  }
+  document.getElementById('m-jxl-effort-row').hidden = incompatible || !usesJxl('m');
+  document.getElementById('r-jxl-effort-row').hidden = projectMode !== 'image' || action !== 'render' || !usesJxl('r');
+  for (const id of ['m-format','m-pnglevel','m-writemode']) document.getElementById(id).disabled = incompatible;
+  const unsupported = serverAvailable && !hasFeature('result-preview');
+  document.getElementById('format-policy-hint').textContent = incompatible
+    ? '目录输出包含全部产物。HTML 复制唯一素材，可离线浏览及回导；Deep Zoom 和分块使用 JPEG。'
+    : serverAvailable && !hasFeature('output-format-policy')
+    ? '当前服务使用旧版格式规则；新格式优先级与超限适配需要更新服务。'
+    : ({jxl: 'JPEG XL 保留完整尺寸，自动按可用内存选择内部缓冲或可定位的流式输出。',
+        avif: 'AVIF Grid 自动采样可能采用 4:2:0 或 4:2:2。' + avifQualityHint}[effectiveImageFormat('m')] ||
+       '自动推导的 JPG/WebP 超限时改存 PNG，保留完整尺寸；显式选择 JPG/WebP 时缩小输出 Tile。');
+  preview.disabled = incompatible || unsupported;
+  document.getElementById('preview-hint').textContent = incompatible
+    ? 'HTML、分块和 Deep Zoom 模式不生成附加单图缩略图。' : unsupported
+    ? '此服务未提供预览能力，可升级服务或复制命令执行。' : '生成结果预览默认关闭，勾选后额外保存一张用于快速查看的 JPEG 预览图。';
+}
+function readFormPayload(tab) {
+  if (tab === 'dbstitch') return libraryStitch.exportOptions();
+  if (tab === 'mosaic') return buildMosaicPayload();
+  if (tab === 'build') return buildBuildPayload();
+  if (tab === 'project') return buildProjectPayload();
+  const prefixes = { inspect: 'i', dbstats: 's', dbhealth: 'h', dbpurge: 'p', dbusage: 'u' };
+  const payload = {};
+  setIfValue(payload, 'dbPath', prefixes[tab] + '-db');
+  if (tab === 'dbstats' && !document.getElementById('s-neutral-chroma').disabled) {
+    setIfNumber(payload, 'neutralChroma', 's-neutral-chroma', '中性色阈值', {integer:true, min:1, max:20});
+  }
+  if (tab === 'inspect') {
+    payload.imagePath = requireValue('i-input', '图片路径');
+    addGridFields(payload, 'i');
+  }
+  if (tab === 'dbpurge') { payload.dryRun = !val('p-force'); payload.confirm = !!val('p-force'); }
+  if (tab === 'dbusage') {
+    const output = val('u-export');
+    if (output) { payload.outputDir = output; payload.confirm = true; payload.selection = val('u-selection'); }
+    else { payload.limit = parseUiNumber('u-n', '排行数量', {integer:true,min:0}) ?? 50; payload.showUnused = !!val('u-unused'); payload.sort = val('u-sort'); }
+  }
+  return payload;
+}

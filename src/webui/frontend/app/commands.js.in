@@ -1,0 +1,47 @@
+const CLI_OPTION_DEFINITIONS = @mosaicCliOptionsJson@;
+const CLI_DEFAULTS = { mosaic: { pngLevel:6, writeMode:'auto', tileW:9, tileH:16, candidates:150,
+  topNRandom:10, lRange:20, neighborWindow:0, neighborPenalty:100, outputTile:'180x320',
+  labWeight:.2, gridWeight:.45, tinyWeight:.25, edgeWeight:.05, lbpWeight:.05, usePenalty:0, overlayStrength:0 },
+  build: {threads:0,normalizeSize:'180x320'}, dbusage:{limit:50} };
+function commandFromPayload(tab, payload, shell = document.getElementById('command-shell').value,
+                            executable = normalizePath(document.getElementById('command-executable').value) || 'mosaicraft') {
+  const cli = {...payload};
+  let command, group = '', input;
+  if (tab === 'mosaic') { command = 'create'; input = cli.inputPath; }
+  else if (tab === 'build') {
+    group = 'library'; command = cli.normalizeOnly ? 'normalize' : cli.appendMode ? 'add' : 'build'; input = cli.inputDir;
+    if (command === 'add') cli.dbPath = cli.dbPath || cli.outputDir || 'library';
+    else cli.outputPath = cli.outputDir || 'library';
+  } else if (tab === 'project') {
+    command = val('r-action'); group = command === 'render' ? '' : 'project'; input = cli.projectPath;
+  } else if (tab === 'inspect') { command = 'inspect'; input = cli.imagePath; }
+  else if (tab === 'dbstitch') { group = 'library'; command = 'stitch'; input = cli.dbPath; }
+  else { group = 'library'; command = tab === 'dbusage' ? cli.outputDir ? 'export' : 'usage' : tab === 'dbpurge' ? 'purge' : 'report'; input = cli.dbPath || 'library'; cli.outputPath = cli.outputDir; }
+  const purpose = val('command-purpose');
+  const help = purpose === 'help' || purpose === 'help-all';
+  const parts = [...(group ? [group] : []), command];
+  const flags = [];
+  if (val('command-json')) flags.push('--json');
+  if (val('command-quiet')) flags.push('--quiet');
+  if (help) return commandShell.render(executable, [...parts, '--' + purpose], shell);
+  if (purpose === 'devices') return commandShell.render(executable, ['devices', ...flags], shell);
+  parts.push(input);
+  if (command === 'stitch') parts.push(...(cli.columns ? ['--columns', String(cli.columns)] : ['--aspect', cli.aspect]));
+  for (const option of CLI_OPTION_DEFINITIONS) {
+    if (!option.field || !option.commands.split(' ').includes(command)) continue;
+    const value = cli[option.field];
+    if (value === undefined || value === '' || value === false) continue;
+    if (option.type === 'bool') parts.push('--' + option.name);
+    else parts.push('--' + option.name, String(value));
+  }
+  const size = (flag, w, h) => { if (w !== undefined && h !== undefined) parts.push(flag, w + 'x' + h); };
+  if (command === 'create' || command === 'inspect') size('--match-tile', cli.tileW, cli.tileH);
+  if (command === 'create' || command === 'render') size('--output-tile', cli.nativeTileW, cli.nativeTileH);
+  if (command === 'build' || command === 'normalize') size('--size', cli.normalizeWidth, cli.normalizeHeight);
+  if (command === 'report' && (tab === 'dbhealth' || val('s-check') || val('s-deep'))) parts.push('--check');
+  if ((command === 'report' && val('s-deep')) || (command === 'check' && cli.deep)) parts.push('--deep');
+  if (command === 'purge' && cli.confirm) parts.push('--apply');
+  if (command === 'usage') { if (cli.limit !== undefined) parts.push('--limit', String(cli.limit)); if (cli.showUnused) parts.push('--unused'); if (cli.sort) parts.push('--sort', cli.sort); }
+  if (command === 'export') parts.push('--selection', cli.selection || 'used');
+  return commandShell.render(executable, [...parts, ...flags], shell);
+}
