@@ -44,7 +44,11 @@ webui_asset(libraryStitchUiScript library/library-stitch.js)
 webui_asset(libraryVisualsUiScript library/library-visuals.js)
 webui_asset(libraryReportsScript library/reports.js)
 
+webui_asset(taskArtifactsScript tasks/artifacts.js)
 webui_asset(comparisonUiScript tasks/comparison.js)
+webui_asset(taskDetailsScript tasks/details.js)
+webui_asset(taskMonitorScript tasks/monitor.js)
+webui_asset(taskProgressScript tasks/progress.js)
 webui_asset(jobStatusScript tasks/status.js)
 webui_asset(taskMetricsUiScript tasks/task-metrics.js)
 
