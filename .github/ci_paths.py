@@ -15,19 +15,23 @@ def changed(*patterns):
 
 all_jobs = manual or changed(".github/workflows/ci.yml", ".github/ci_paths.py")
 shared = all_jobs or changed(
-    "tests/CMakeLists.txt", "tests/cmake/*", "tests/unit/*", "tests/regression/*", "tests/support/*", "src/core/*", "src/compute/*", "third_party/*", "CMakeLists.txt", "CMakePresets.json",
+    "CMakeLists.txt", "CMakePresets.json", "src/CMakeLists.txt", "scripts/benchmarks/native/CMakeLists.txt",
+    "src/core/*", "src/compute/*", "src/windows/*", "third_party/*",
+    "tests/CMakeLists.txt", "tests/cmake/*", "tests/unit/*", "tests/regression/*", "tests/support/*",
     "contracts.json", "cli-options.json", "vcpkg*.json", ".github/actions/native-dependencies/*",
     "src/webui/frontend/viewer/viewer-core.js", "src/webui/frontend/viewer/portable-viewer.js",
-    "cmake/cuda/*", "cmake/ports/*", "cmake/triplets/*", "cmake/Prepare*.cmake", "cmake/packaging/Packaging.cmake",
-    "src/CMakeLists.txt", "scripts/benchmarks/native/CMakeLists.txt", "src/windows/*", "cmake/dependencies/*", "cmake/packaging/DeployRuntime.cmake.in",
-    "cmake/generate/*", "cmake/release/ReleaseChecks.cmake",
-    "cmake/manifests/smart-crop-models.json", "cmake/manifests/smart-crop-vulkan.json", "cmake/manifests/vcpkg-tool.json",
+    "cmake/cuda/*", "cmake/dependencies/*", "cmake/generate/*", "cmake/ports/*", "cmake/triplets/*",
+    "cmake/Prepare*.cmake", "cmake/release/ReleaseChecks.cmake", "cmake/release/SmartCropRelease.cmake",
+    "cmake/packaging/Packaging.cmake", "cmake/packaging/DeployRuntime.cmake.in",
+    "cmake/manifests/cuda*.json", "cmake/manifests/cudnn*.json", "cmake/manifests/smart-crop-*.json",
+    "cmake/manifests/vcpkg-tool.json", "cmake/manifests/vulkan-tools.json",
 )
 desktop_files = [p for p in paths if p.startswith("src/desktop/") and not p.startswith("src/desktop/installer/")]
 desktop = shared or bool(desktop_files) or changed("tests/desktop/*")
 installer = all_jobs or changed(
     "src/desktop/installer/*", "tests/installer/*", "src/desktop/resources/mosaicraft-icon.*",
-    "cmake/manifests/qt-ifw.json", "vcpkg.json", "cmake/PrepareRelease.cmake", "cmake/release/ReleaseChecks.cmake", "cmake/packaging/MakeDesktopInstaller.cmake",
+    "cmake/manifests/qt-ifw.json", "vcpkg.json", "cmake/PrepareRelease.cmake",
+    "cmake/dependencies/ManifestPaths.cmake", "cmake/release/ReleaseChecks.cmake", "cmake/packaging/MakeDesktopInstaller.cmake",
     "contracts.json", "LICENSE", "third_party/miniz/*",
 )
 cpu = shared or changed("src/cli/*", "src/webui/*", "tests/webui/*", "tests/integration/*")
