@@ -167,7 +167,8 @@ void exercise(const QString &captures)
     QTemporaryDir destination(QDir::tempPath() + QStringLiteral("/Mosaicraft 安装 测试-XXXXXX"));
     check(destination.isValid(), "Cannot create a temporary destination.");
     qputenv("MOSAICRAFT_SETUP_MEDIA", QCoreApplication::applicationFilePath().toUtf8());
-    auto wizard = makeSetupWizard({"fr-FR", "zh-Hans-CN"}, {}, cancelApproval);
+    // Exercise a clean install even when the developer already has optional components installed.
+    auto wizard = makeSetupWizard({"fr-FR", "zh-Hans-CN"}, {}, {}, cancelApproval);
     wizard->setAttribute(Qt::WA_DontShowOnScreen);
     wizard->show();
     auto stack = wizard->findChild<QStackedWidget *>();
@@ -326,7 +327,7 @@ void exercise(const QString &captures)
     check(requested.value(2) == "update" && requested.value(3) == "1" && exit == 42 &&
           log == "Extracting test component\n", "The machine update lost its diagnostics or exit status.");
     wizard.reset();
-    auto english = makeSetupWizard({"en-GB", "zh-CN"});
+    auto english = makeSetupWizard({"en-GB", "zh-CN"}, {}, {});
     check(english->windowTitle() == "Mosaicraft Desktop Setup", "English display language not selected.");
     auto enNext = english->findChild<QPushButton *>("primary");
     auto enCancel = english->findChild<QPushButton *>("cancel");
@@ -396,7 +397,7 @@ void exerciseCompletion(const QString &captures)
 {
     QTemporaryDir destination;
     check(destination.isValid(), "Cannot create a temporary install directory.");
-    auto wizard = makeSetupWizard({"zh-CN"}, {}, startLogWriter);
+    auto wizard = makeSetupWizard({"zh-CN"}, {}, {}, startLogWriter);
     wizard->setAttribute(Qt::WA_DontShowOnScreen);
     wizard->show();
     auto stack = wizard->findChild<QStackedWidget *>();

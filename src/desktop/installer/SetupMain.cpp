@@ -42,7 +42,7 @@ int main(int argc, char **argv)
         }
     }
     if (cli.isEmpty()) {
-        makeSetupWizard(languages, guiOptions)->exec();
+        makeSetupWizard(languages, guiOptions, installedCopies())->exec();
         return 0;
     }
     QProcess engine;
