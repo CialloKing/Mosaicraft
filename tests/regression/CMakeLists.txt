@@ -1,5 +1,6 @@
 target_sources(mosaicraft_regression_tests PRIVATE
     Main.cpp
+    app/Services.cpp
     compute/CudaParity.cpp
     compute/CudaScores.cpp
     compute/Portable.cpp
@@ -27,6 +28,7 @@ target_sources(mosaicraft_regression_tests PRIVATE
     output/Overlay.cpp
     output/Png.cpp
     output/Preview.cpp
+    output/Publication.cpp
     project/PortableHtml.cpp
     runtime/Memory.cpp
 )
