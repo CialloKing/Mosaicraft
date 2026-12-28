@@ -101,8 +101,11 @@ def prepare(args):
                           height=max(1, round(height * scale)), sha256=digest(path)))
     manifest = dict(schema=VERSIONS["studySchemaVersion"], created_date="2026-11-10", source_commit=command_output(["git", "rev-parse", "HEAD"]),
                     tools_commit=command_output(["git", "rev-parse", "HEAD"]),
-                    tool_sources_sha256={"scripts/" + name: digest(Path(__file__).with_name(name)) for name in
-                                         ("quality_study.py", "benchmark_match.cpp", "benchmark_quality.cpp")},
+                    tool_sources_sha256={path: digest(REPO / path) for path in (
+                        "scripts/quality_study.py",
+                        "scripts/benchmarks/native/benchmark_match.cpp",
+                        "scripts/benchmarks/native/benchmark_quality.cpp",
+                    )},
                     source_database=str(args.database.resolve()), source_database_sha256=source_hash,
                     source_inventory=source_inventory(args.database), snapshot=str(snapshot),
                     snapshot_sha256=digest(snapshot), library_rows=row_count, cases=cases,
