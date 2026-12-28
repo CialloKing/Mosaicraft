@@ -17,7 +17,14 @@ add_library(mosaicraft_core SHARED
     TaskResources.cpp
     HistoryStore.cpp
     AnalysisReport.cpp
-    ApiHandlers.cpp
+    api/ApiHandlers.cpp
+    api/ApiImageHandlers.cpp
+    api/ApiImages.h
+    api/ApiJobHandlers.cpp
+    api/ApiLibraryHandlers.cpp
+    api/ApiOperations.h
+    api/ApiPreviewHandlers.cpp
+    api/ApiResponses.h
     ApiJson.cpp
     ApiMetadata.cpp
     api/ApiRequestParser.cpp
