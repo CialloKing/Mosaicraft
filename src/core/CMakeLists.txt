@@ -81,7 +81,9 @@ add_library(mosaicraft_core SHARED
     preview/EditorMaterials.h
     ExecutablePath.cpp
     InspectService.cpp
-    JobManager.cpp
+    app/JobManager.cpp
+    app/PreviewJobs.cpp
+    app/ServiceJobs.cpp
     LibraryAccess.cpp
     LibraryPaths.cpp
     LibraryMaintenance.cpp
@@ -201,7 +203,12 @@ set_property(SOURCE ${_trial_build_service_sources} APPEND PROPERTY COMPILE_DEFI
     MOSAICRAFT_TRIAL_BUILD_AHEAD=$<BOOL:${MOSAICRAFT_TRIAL_BUILD_AHEAD}>
     MOSAICRAFT_TRIAL_BUILD_HASH=$<BOOL:${MOSAICRAFT_TRIAL_BUILD_HASH}>)
 option(MOSAICRAFT_TRIAL_HOT_ANN "Reuse validated read-only CPU/CUDA library data across Web UI jobs" ON)
-set_property(SOURCE JobManager.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+set(_trial_job_manager_sources
+    app/JobManager.cpp
+    app/PreviewJobs.cpp
+    app/ServiceJobs.cpp
+)
+set_property(SOURCE ${_trial_job_manager_sources} APPEND PROPERTY COMPILE_DEFINITIONS
     MOSAICRAFT_TRIAL_HOT_ANN=$<BOOL:${MOSAICRAFT_TRIAL_HOT_ANN}>)
 
 target_compile_definitions(mosaicraft_core PRIVATE
