@@ -1,16 +1,15 @@
-#include "LibraryColorOrder.h"
-#include "ColorOrder.h"
-#include "Database.h"
-#include "LibraryAccess.h"
-#include "LibraryPaths.h"
-#include "OutputPublication.h"
-#include "RuntimeContext.h"
-#include "UnicodeIO.h"
-#include "json.hpp"
+#include "core/LibraryColorOrder.h"
+#include "core/Database.h"
+#include "core/LibraryAccess.h"
+#include "core/LibraryPaths.h"
+#include "core/OutputPublication.h"
+#include "core/RuntimeContext.h"
+#include "core/UnicodeIO.h"
+#include "LibraryJournal.h"
+#include "core/ColorOrder.h"
 
 #include <algorithm>
 #include <chrono>
-#include <cwctype>
 #include <fstream>
 #include <iomanip>
 #include <optional>
@@ -21,144 +20,12 @@
 #include <unordered_map>
 #include <unordered_set>
 
-#ifndef _WIN32
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
-#endif
-
 namespace mosaicraft
 {
+using namespace library_journal;
+
 namespace
 {
-
-namespace fs = std::filesystem;
-using Json = nlohmann::json;
-
-fs::path absolutePath(const std::string& path)
-{
-    return fs::weakly_canonical(u8path(path));
-}
-
-fs::path normalizedIdentity(const fs::path &normalized)
-{
-#ifdef _WIN32
-    auto native = normalized.wstring();
-    std::transform(native.begin(), native.end(), native.begin(), std::towlower);
-    return fs::path(native);
-#else
-    return normalized;
-#endif
-}
-
-fs::path identity(const fs::path &path)
-{
-    return normalizedIdentity(fs::weakly_canonical(path));
-}
-
-struct FileInformation
-{
-    uint64_t volume, size, fileId;
-    bool regular;
-    bool singleLink;
-};
-
-FileInformation fileInformation(const fs::path &path, [[maybe_unused]] bool *ntfs = nullptr)
-{
-#ifdef _WIN32
-    const auto handle =
-        CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
-                    OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
-    BY_HANDLE_FILE_INFORMATION information{};
-    const bool ok = handle != INVALID_HANDLE_VALUE && GetFileInformationByHandle(handle, &information);
-    if (ok && ntfs)
-    {
-        wchar_t filesystem[16]{};
-        *ntfs = GetVolumeInformationByHandleW(handle, nullptr, 0, nullptr, nullptr, nullptr, filesystem, 16) &&
-            std::wstring(filesystem) == L"NTFS";
-    }
-    if (handle != INVALID_HANDLE_VALUE)
-    {
-        CloseHandle(handle);
-    }
-    if (!ok)
-    {
-        throw std::runtime_error("cannot inspect library path: " + pathToUtf8(path));
-    }
-    return {information.dwVolumeSerialNumber,
-            (static_cast<uint64_t>(information.nFileSizeHigh) << 32) | information.nFileSizeLow,
-            (static_cast<uint64_t>(information.nFileIndexHigh) << 32) | information.nFileIndexLow,
-            !(information.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY),
-            information.nNumberOfLinks == 1 && !(information.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)};
-#else
-    struct stat information{};
-    if (stat(path.c_str(), &information) != 0)
-    {
-        throw std::runtime_error("cannot inspect library path: " + pathToUtf8(path));
-    }
-    return {static_cast<uint64_t>(information.st_dev), static_cast<uint64_t>(information.st_size),
-            static_cast<uint64_t>(information.st_ino), S_ISREG(information.st_mode), information.st_nlink == 1};
-#endif
-}
-
-#ifdef _WIN32
-void renameWriteThrough(const fs::path &from, const fs::path &to, DWORD flags = 0)
-{
-    // Image moves must remain no-replace, unlike a journal update.
-    const auto error = retryFileOperation([&](std::error_code &ec)
-    {
-        if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_WRITE_THROUGH | flags))
-        {
-            ec.clear();
-            return;
-        }
-        const auto code = GetLastError();
-        ec.assign(code, std::system_category());
-    });
-    if (error)
-    {
-        throw fs::filesystem_error("cannot rename library file", from, to, error);
-    }
-}
-#endif
-
-void moveFile(const fs::path& from, const fs::path& to)
-{
-    // Windows 与 POSIX 都禁止覆盖；清单之外的文件只能由用户自行处理。
-    const bool regular = fs::is_regular_file(from);
-    const bool occupied = regular && fs::exists(to);
-    if (occupied && fs::equivalent(from, to))
-    {
-        // POSIX link/unlink 在两步之间中断时，只删除清单内的重复链接。
-        fs::remove(from);
-        return;
-    }
-    if (!regular || occupied)
-    {
-        throw std::runtime_error("color reorder path missing or occupied: " + pathToUtf8(from) +
-                                 " -> " + pathToUtf8(to));
-    }
-#ifdef _WIN32
-    renameWriteThrough(from, to);
-#else
-    // 同卷硬链接再删除旧名字提供不覆盖语义；崩溃时可能留下同一文件的两个链接。
-    try
-    {
-        fs::create_hard_link(from, to);
-    }
-    catch (const fs::filesystem_error &exception)
-    {
-        if (exception.code() == std::errc::cross_device_link)
-        {
-            throw std::runtime_error("color reorder cannot move images across filesystems: " +
-                                     pathToUtf8(from) + " -> " + pathToUtf8(to));
-        }
-        throw;
-    }
-    fs::remove(from);
-#endif
-}
-
 #ifdef _WIN32
 std::vector<size_t> colorChainOrder(const Json &entries)
 {
@@ -319,95 +186,9 @@ Json journalPaths(Json journal, const std::string &database, bool storing)
     return journal;
 }
 
-void persistJournal(const fs::path &path, const Json &contents)
-{
-    const auto temporary = u8path(pathToUtf8(path) + ".tmp");
-    const auto temporaryStatus = libraryJournalStatus(temporary);
-    if (fs::exists(temporaryStatus) && !fs::is_regular_file(temporaryStatus))
-    {
-        throw std::runtime_error("invalid temporary journal path");
-    }
-    std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
-    output << contents.dump(2);
-    output.close();
-    if (!output)
-    {
-        throw std::runtime_error("cannot write library recovery journal");
-    }
-#ifdef _WIN32
-    const auto handle = CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
-    const bool flushed = handle != INVALID_HANDLE_VALUE && FlushFileBuffers(handle);
-    if (handle != INVALID_HANDLE_VALUE)
-    {
-        CloseHandle(handle);
-    }
-    if (!flushed)
-    {
-        throw std::runtime_error("cannot persist library recovery journal");
-    }
-    renameWriteThrough(temporary, path, MOVEFILE_REPLACE_EXISTING);
-#else
-    const int descriptor = open(temporary.c_str(), O_WRONLY);
-    const bool flushed = descriptor >= 0 && fsync(descriptor) == 0;
-    if (descriptor >= 0)
-    {
-        close(descriptor);
-    }
-    if (!flushed)
-    {
-        throw std::runtime_error("cannot persist library recovery journal");
-    }
-    fs::rename(temporary, path);
-    const int directory = open(path.parent_path().c_str(), O_RDONLY);
-    const bool directoryFlushed = directory >= 0 && fsync(directory) == 0;
-    if (directory >= 0)
-    {
-        close(directory);
-    }
-    if (!directoryFlushed)
-    {
-        throw std::runtime_error("cannot persist library recovery journal directory");
-    }
-#endif
-}
-
 void writeJournal(const fs::path &path, const Json &journal)
 {
     persistJournal(path, journalPaths(journal, journal.at("database").get<std::string>(), true));
-}
-
-constexpr const char *ingestFilePrefix = ".mosaicraft-new-";
-
-fs::path ingestStaging(Database &db)
-{
-    const auto uuid = db.getMeta("library_uuid");
-    if (uuid.size() != 32 || uuid.find_first_not_of("0123456789abcdef") != std::string::npos)
-    {
-        throw std::runtime_error("invalid library identity");
-    }
-    return u8path(db.path()).parent_path() / u8path(".mosaicraft-ingest-" + uuid);
-}
-
-bool isIngestFilename(const fs::path &path)
-{
-    return path == path.filename() && pathToUtf8(path).rfind(ingestFilePrefix, 0) == 0;
-}
-
-Json ingestManifest(Database &db, const std::string &batch)
-{
-    return {{"uuid", db.getMeta("library_uuid")}, {"batch", batch}, {"entries", Json::array()}};
-}
-
-void removeJournalEntry(const fs::path &path)
-{
-    const auto error = retryFileOperation([&](std::error_code &ec)
-    {
-        fs::remove(path, ec);
-    });
-    if (error)
-    {
-        throw fs::filesystem_error("cannot remove library staging entry", path, error);
-    }
 }
 
 void cleanupJournal(const fs::path& path, const Json& journal)
@@ -484,189 +265,7 @@ void requireSize(const fs::path& path, const Json& entry)
         throw std::runtime_error("color reorder image missing or changed: " + pathToUtf8(path));
     }
 }
-
-std::uint64_t ingestWriteTime(const fs::path &path)
-{
-    // 文件时钟的宽度和单位依平台而异，只在本机比较原始计数的低 64 位。
-    return static_cast<std::uint64_t>(fs::last_write_time(path).time_since_epoch().count());
-}
-
 } // namespace
-
-bool recoverLibraryIngest(Database &db, std::string &error)
-{
-    try
-    {
-        const auto path = libraryIngestJournalPath(db.path());
-        const auto status = libraryJournalStatus(path);
-        if (!fs::exists(status))
-        {
-            return true;
-        }
-        if (!fs::is_regular_file(status))
-        {
-            throw std::runtime_error("ingest journal is not a regular file");
-        }
-        std::ifstream file(path, std::ios::binary);
-        const auto manifest = Json::parse(file);
-        file.close();
-        const auto staging = ingestStaging(db);
-        const auto stagingStatus = libraryJournalStatus(staging);
-        if (manifest.at("uuid") != db.getMeta("library_uuid") ||
-            (fs::exists(stagingStatus) && !fs::is_directory(stagingStatus)))
-        {
-            throw std::runtime_error("ingest journal or staging directory belongs to another library");
-        }
-        const bool committed = manifest.at("batch") == db.getMeta("ingest_batch");
-        const LibraryPaths paths(db.path());
-        std::vector<fs::path> uncommitted;
-        for (const auto &entry : manifest.at("entries"))
-        {
-            const auto relative = entry.at("path").get<std::string>();
-            const auto name = u8path(relative).filename();
-            if (!LibraryPaths::relative(relative) || !isIngestFilename(name))
-            {
-                throw std::runtime_error("invalid ingest destination");
-            }
-            const auto final = u8path(paths.resolve(relative));
-            if (paths.store(pathToUtf8(fs::weakly_canonical(final.parent_path()) / name)) != relative)
-            {
-                throw std::runtime_error("ingest destination escapes the library");
-            }
-            const auto pending = staging / name;
-            const auto pendingStatus = libraryJournalStatus(pending);
-            const auto finalStatus = libraryJournalStatus(final);
-            if (!fs::exists(finalStatus))
-            {
-                if (committed)
-                {
-                    throw std::runtime_error("committed library image is missing");
-                }
-                continue;
-            }
-            if (!fs::is_regular_file(finalStatus) || (fs::exists(pendingStatus) &&
-                (!fs::is_regular_file(pendingStatus) || !fs::equivalent(pending, final))))
-            {
-                throw std::runtime_error("ingest destination is occupied by another file");
-            }
-            const auto info = fileInformation(final);
-            if (info.volume != entry.at("volume").get<uint64_t>() || info.fileId != entry.at("file_id").get<uint64_t>() ||
-                info.size != entry.at("size").get<uint64_t>() ||
-                ingestWriteTime(final) != entry.at("time").get<uint64_t>())
-            {
-                throw std::runtime_error("ingest destination changed");
-            }
-            if (!committed)
-            {
-                uncommitted.push_back(final);
-            }
-        }
-        std::vector<fs::path> pendingFiles;
-        if (fs::is_directory(stagingStatus))
-        {
-            for (const auto &item : fs::directory_iterator(staging))
-            {
-                if (!isIngestFilename(item.path().filename()) || !fs::is_regular_file(item.symlink_status()))
-                {
-                    throw std::runtime_error("unexpected file in ingest staging directory");
-                }
-                pendingFiles.push_back(item.path());
-            }
-        }
-        const auto temporary = u8path(pathToUtf8(path) + ".tmp");
-        const auto temporaryStatus = libraryJournalStatus(temporary);
-        if (fs::exists(temporaryStatus) && !fs::is_regular_file(temporaryStatus))
-        {
-            throw std::runtime_error("invalid temporary ingest journal");
-        }
-        // 先核实整份清单，发生外部冲突时不留下部分清理的现场。
-        for (const auto &final : uncommitted)
-        {
-            removeJournalEntry(final);
-        }
-        for (const auto &pending : pendingFiles)
-        {
-            removeJournalEntry(pending);
-        }
-        removeJournalEntry(staging);
-        removeJournalEntry(temporary);
-        removeJournalEntry(path);
-        return true;
-    }
-    catch (const std::exception &exception)
-    {
-        error = std::string("library ingestion recovery failed; retain journal and staging: ") + exception.what();
-        return false;
-    }
-}
-
-LibraryIngest::LibraryIngest(Database &db, const fs::path &output)
-    : m_db(db), m_output(output), m_staging(ingestStaging(db))
-{
-    if (fs::exists(libraryJournalStatus(m_staging)))
-    {
-        throw std::runtime_error("library ingest staging directory already exists");
-    }
-    persistJournal(libraryIngestJournalPath(db.path()), ingestManifest(db, ""));
-    fs::create_directory(m_staging);
-}
-
-LibraryIngest::~LibraryIngest()
-{
-    std::string ignored;
-    finish(ignored);
-}
-
-void LibraryIngest::publish(const std::vector<ImageRecord *> &records)
-{
-    // 当前修订号与上个已提交标记不同；回滚后仍可辨别这个批次的文件。
-    const auto batch = m_db.getMeta("feature_revision");
-    auto manifest = ingestManifest(m_db, batch);
-    const LibraryPaths paths(m_db.path());
-    std::vector<fs::path> finals;
-    finals.reserve(records.size());
-    for (const auto *record : records)
-    {
-        const auto pending = u8path(record->filePath);
-        const auto final = m_output / pending.filename();
-        if (pending.parent_path() != m_staging || !isIngestFilename(pending.filename()) ||
-            !fs::is_regular_file(libraryJournalStatus(pending)) || fs::exists(libraryJournalStatus(final)))
-        {
-            throw std::runtime_error("invalid staged image or occupied destination");
-        }
-        const auto info = fileInformation(pending);
-        manifest["entries"].push_back({{"path", paths.store(pathToUtf8(final))},
-            {"size", info.size}, {"volume", info.volume}, {"file_id", info.fileId},
-            {"time", ingestWriteTime(pending)}});
-        finals.push_back(final);
-    }
-    persistJournal(libraryIngestJournalPath(m_db.path()), manifest);
-    for (size_t i = 0; i < records.size(); ++i)
-    {
-        moveFile(u8path(records[i]->filePath), finals[i]);
-        records[i]->filePath = pathToUtf8(finals[i]);
-    }
-    if (!m_db.setMeta("ingest_batch", batch))
-    {
-        throw std::runtime_error("cannot write ingest commit marker");
-    }
-}
-
-bool LibraryIngest::finish(std::string &error)
-{
-    if (m_active && m_db.inTransaction())
-    {
-        // 事务尚未确定结果时必须保留清单，由下次打开读取已持久化的提交标记。
-        error = "cannot recover ingestion while a database transaction is active";
-        return false;
-    }
-    if (m_active && !recoverLibraryIngest(m_db, error))
-    {
-        return false;
-    }
-    m_active = false;
-    return true;
-}
 
 bool recoverLibraryColorOrder(Database& database, std::string& error)
 {
@@ -1096,5 +695,4 @@ bool reorderLibraryByColor(Database& database, const std::string& outputDir,
         return false;
     }
 }
-
 } // namespace mosaicraft

@@ -67,7 +67,10 @@ add_library(mosaicraft_core SHARED
     LibraryPaths.cpp
     LibraryMaintenance.cpp
     DatabaseSchema.cpp
-    LibraryColorOrder.cpp
+    library/LibraryColorOrder.cpp
+    library/LibraryIngest.cpp
+    library/LibraryJournal.cpp
+    library/LibraryJournal.h
     MosaicOutput.cpp
     MosaicRegionRenderer.cpp
     JxlWriter.cpp
