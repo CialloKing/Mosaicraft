@@ -1,35 +1,17 @@
 set(_webui_frontend "${CMAKE_CURRENT_SOURCE_DIR}/frontend")
-set(workspaceStyle "${_webui_frontend}/styles/workspace.css")
-set(workspaceIcons "${_webui_frontend}/assets/icons.svg")
-set(commandShellScript "${_webui_frontend}/app/command-shell.js")
-set(previewScript "${_webui_frontend}/preview/preview.js")
-set(previewPickerScript "${_webui_frontend}/preview/preview-picker.js")
-set(resultAnalysisScript "${_webui_frontend}/output/result-analysis.js")
-set(outputPlanningScript "${_webui_frontend}/output/output-planning.js")
-set(libraryVisualsScript "${_webui_frontend}/library/library-visuals.js")
-set(libraryStitchScript "${_webui_frontend}/library/library-stitch.js")
-set(previewInsightsScript "${_webui_frontend}/preview/preview-insights.js")
-set(taskMetricsScript "${_webui_frontend}/tasks/task-metrics.js")
-set(comparisonScript "${_webui_frontend}/tasks/comparison.js")
-set(localPathScript "${_webui_frontend}/app/local-path-browser.js")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-    "${workspaceStyle}" "${workspaceIcons}"
-    "${commandShellScript}" "${previewScript}" "${previewPickerScript}" "${resultAnalysisScript}"
-    "${outputPlanningScript}" "${libraryVisualsScript}" "${libraryStitchScript}" "${previewInsightsScript}" "${taskMetricsScript}"
-    "${comparisonScript}" "${localPathScript}")
-file(READ "${workspaceStyle}" workspaceCss)
-file(READ "${workspaceIcons}" workspaceSvg)
-file(READ "${commandShellScript}" commandShellUiScript)
-file(READ "${previewScript}" interactivePreviewScript)
-file(READ "${previewPickerScript}" interactivePreviewPickerScript)
-file(READ "${resultAnalysisScript}" taskResultAnalysisScript)
-file(READ "${outputPlanningScript}" mosaicOutputPlanningScript)
-file(READ "${libraryVisualsScript}" libraryVisualsUiScript)
-file(READ "${libraryStitchScript}" libraryStitchUiScript)
-file(READ "${previewInsightsScript}" mosaicPreviewInsightsScript)
-file(READ "${taskMetricsScript}" taskMetricsUiScript)
-file(READ "${comparisonScript}" comparisonUiScript)
-file(READ "${localPathScript}" localPathUiScript)
+
+# Read each source at configure time so the shipped Web UI stays self-contained.
+function(webui_asset variable relative_path)
+    set(path "${_webui_frontend}/${relative_path}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${path}")
+    file(READ "${path}" content)
+    if(relative_path MATCHES "[.]in$")
+        string(CONFIGURE "${content}" content @ONLY)
+    endif()
+    # Each placeholder already occupies a line in index.html.
+    string(REGEX REPLACE "\n$" "" content "${content}")
+    set(${variable} "${content}" PARENT_SCOPE)
+endfunction()
 
 # Keep the Web UI's presets in sync with the compiled CUDA dispatch table.
 set(cudaTemplateSizeFile "${CMAKE_SOURCE_DIR}/src/compute/cuda/TemplateFeatureSizes.h")
@@ -42,6 +24,27 @@ foreach(row IN LISTS cudaTemplateSizeRows)
     list(APPEND cudaTemplateSizeValues "${size}")
 endforeach()
 string(JOIN ", " cudaTemplateSizesJson ${cudaTemplateSizeValues})
+
+webui_asset(workspaceCss styles/workspace.css)
+
+webui_asset(workspaceSvg assets/icons.svg)
+
+webui_asset(commandShellUiScript app/command-shell.js)
+webui_asset(localPathUiScript app/local-path-browser.js)
+
+webui_asset(libraryStitchUiScript library/library-stitch.js)
+webui_asset(libraryVisualsUiScript library/library-visuals.js)
+
+webui_asset(comparisonUiScript tasks/comparison.js)
+webui_asset(taskMetricsUiScript tasks/task-metrics.js)
+
+webui_asset(mosaicPreviewInsightsScript preview/preview-insights.js)
+webui_asset(interactivePreviewPickerScript preview/preview-picker.js)
+webui_asset(interactivePreviewScript preview/preview.js)
+
+webui_asset(mosaicOutputPlanningScript output/output-planning.js)
+webui_asset(taskResultAnalysisScript output/result-analysis.js)
+
 configure_file("${_webui_frontend}/index.html" "${CMAKE_BINARY_DIR}/generated/index.html" @ONLY)
 
 add_executable(MosaicraftWebUI server.cpp)

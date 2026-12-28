@@ -371,10 +371,12 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
   .help-table td:first-child { width: auto; color: var(--accent2); font-weight: 600; }
 }
 @workspaceCss@
+
 </style>
 </head>
 <body>
 @workspaceSvg@
+
 <aside class="sidebar">
   <div class="brand">
     <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
@@ -1185,6 +1187,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
 
 <script>
 @commandShellUiScript@
+
 const menuToggle = document.getElementById('menu-toggle');
 menuToggle.addEventListener('click', () => {
   menuToggle.setAttribute('aria-expanded', menuToggle.getAttribute('aria-expanded') !== 'true');
@@ -3440,16 +3443,26 @@ document.addEventListener('click', event => {
 
 
 @interactivePreviewPickerScript@
+
 @mosaicPreviewInsightsScript@
+
 @taskMetricsUiScript@
+
 @mosaicViewportScript@
 @interactivePreviewScript@
+
 @taskResultAnalysisScript@
+
 @mosaicOutputPlanningScript@
+
 @libraryVisualsUiScript@
+
 @libraryStitchUiScript@
+
 @comparisonUiScript@
+
 @localPathUiScript@
+
 
 // Restore form state before generating or submitting any request.
 initializeCommandShell();
