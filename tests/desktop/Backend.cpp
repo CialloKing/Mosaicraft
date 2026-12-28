@@ -1,5 +1,5 @@
 #include "DesktopSmokeWindow.h"
-#include "Dialogs.h"
+#include "dialogs/Dialogs.h"
 #include "LibraryLocation.h"
 #include "ui_MainWindow.h"
 

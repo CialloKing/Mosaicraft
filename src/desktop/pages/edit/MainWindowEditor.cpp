@@ -1,5 +1,5 @@
 #include "canvas/CanvasImageItem.h"
-#include "Dialogs.h"
+#include "dialogs/Dialogs.h"
 #include "DimensionEdit.h"
 #include "LibraryLocation.h"
 #include "MainWindow.h"

@@ -4,7 +4,7 @@
 #include "core/DesktopPreviewMemory.h"
 #include "core/ApiRequestParser.h"
 #include "LibraryLocation.h"
-#include "Dialogs.h"
+#include "dialogs/Dialogs.h"
 #include "pages/edit/DimensionEdit.h"
 #include "ui_LibraryWindow.h"
 #include "ui_MainWindow.h"

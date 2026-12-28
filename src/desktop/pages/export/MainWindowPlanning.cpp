@@ -1,6 +1,6 @@
 #include "MainWindow.h"
 
-#include "Dialogs.h"
+#include "dialogs/Dialogs.h"
 #include "core/InspectService.h"
 #include "core/LibraryVisuals.h"
 #include "core/MosaicPlanning.h"

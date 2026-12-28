@@ -1,6 +1,6 @@
 #include "MainWindow.h"
 
-#include "Dialogs.h"
+#include "dialogs/Dialogs.h"
 #include "core/ApiJson.h"
 #include "core/DesktopPreviewMemory.h"
 #include "ui_LibraryWindow.h"

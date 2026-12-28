@@ -1,6 +1,6 @@
 #include "LibraryDialog.h"
 #include "tasks/DesktopTasks.h"
-#include "Dialogs.h"
+#include "dialogs/Dialogs.h"
 
 #include "LibraryLocation.h"
 #include "compute/TemplateFeatureSizes.h"

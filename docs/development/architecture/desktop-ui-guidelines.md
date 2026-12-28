@@ -139,7 +139,7 @@
    - **按钮组排版**：组内按钮间距 `12px`；对话框、底栏等容器内靠右对齐，主操作放在最右侧；空状态居中。
    - **语义变体**：主操作（`primary="true"` 或 `:default`）实心 `@accent` 底、白字；次要操作（`pill="true"` 或默认 `QDialogButtonBox` 按钮）透明底 + `2px solid @pillBorder` 描边；危险操作（`danger="true"`）透明底 + `2px solid @danger` 描边；禁用态统一透明底 + `@border` 描边 + `@disabled` 文字。
 2. **行内工具按钮（Tier 2）**：`浏览…`、`打开输出位置`、`禁用 AVIF 属性处理器`、预览缩放按钮等使用 `@buttonBg` 底、`1px solid @border` 细边与 `4px` 小圆角，保持与相邻输入框齐平且克制不抢视觉重心。
-3. **动态属性与 `styleDialogButtons()`**：所有含 `QDialogButtonBox` 的对话框统一调用 `styleDialogButtons()`（`src/desktop/Dialogs.h`），设置 `12px` 按钮间距、清空全部按钮的 `autoDefault`/`default`，仅为主操作启用 `primary="true"`、`setDefault(true)` 与 `setAutoDefault(true)`；行内 `浏览…` 按钮须关闭 `autoDefault`。样式表中 `QDialogButtonBox QPushButton` 规则须置于通用 `QPushButton:focus` / `:disabled` 之后。
+3. **动态属性与 `styleDialogButtons()`**：所有含 `QDialogButtonBox` 的对话框统一调用 `styleDialogButtons()`（`src/desktop/dialogs/Dialogs.h`），设置 `12px` 按钮间距、清空全部按钮的 `autoDefault`/`default`，仅为主操作启用 `primary="true"`、`setDefault(true)` 与 `setAutoDefault(true)`；行内 `浏览…` 按钮须关闭 `autoDefault`。样式表中 `QDialogButtonBox QPushButton` 规则须置于通用 `QPushButton:focus` / `:disabled` 之后。
 
 ### 图库管理窗口
 - 保留 `LibraryCardWidget` 大卡片布局与缩略图展示，不压缩为单行列表。

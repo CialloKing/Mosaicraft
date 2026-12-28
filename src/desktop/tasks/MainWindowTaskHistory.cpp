@@ -1,7 +1,7 @@
 #include "MainWindow.h"
 #include "app/DesktopTheme.h"
 
-#include "Dialogs.h"
+#include "dialogs/Dialogs.h"
 #include "LibraryLocation.h"
 #include "LibraryPage/LibraryDialog.h"
 #include "core/ApiJson.h"
