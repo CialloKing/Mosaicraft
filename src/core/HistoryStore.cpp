@@ -1,6 +1,8 @@
 #include "HistoryStore.h"
 #include "ApiJson.h"
+#include "ExecutablePath.h"
 #include "UnicodeIO.h"
+#include <iostream>
 #include <memory>
 #include <sqlite3.h>
 
@@ -27,10 +29,18 @@ HistoryStore::HistoryStore() noexcept
 {
     try
     {
-        open(std::filesystem::current_path() / ".mosaicraft" / "history.sqlite3");
+        const auto directory = localDataDirectory();
+        if (!directory.empty())
+        {
+            open(directory / "webui-task-history.sqlite3");
+        }
     }
     catch (...)
     {
+    }
+    if (!available())
+    {
+        std::cerr << "WARNING: Web UI history unavailable. Set MOSAICRAFT_DATA_DIR to a writable absolute directory.\n";
     }
 }
 

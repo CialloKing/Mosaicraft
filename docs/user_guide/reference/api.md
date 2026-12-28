@@ -374,9 +374,17 @@ Cancels a queued job or requests cancellation during AVIF Grid encoding. Other r
 
 ### `GET|DELETE /api/history`
 
-`GET` 返回 `history`，按结束时间从新到旧排列，最多 100 条。每条记录包含服务会话和任务 ID 组成的 `key`、请求参数、状态、输出路径和体积，以及可用的质量、阶段计时和资源摘要。Web UI 将其保存到工作目录下的 `.mosaicraft/history.sqlite3`（独立结构版本 1），重启后可继续读取。`DELETE` 返回已清除的摘要数 `removed`。成品、图库和当前服务的任务列表均可继续使用。
+`GET` 返回 `history`，按结束时间从新到旧排列，最多 100 条。每条记录包含服务会话和任务 ID 组成的 `key`、请求参数、状态、输出路径和体积，以及可用的质量、阶段计时和资源摘要。`DELETE` 返回已清除的摘要数 `removed`。成品、图库和当前服务的任务列表均可继续使用。
 
-`GET` lists up to 100 completed jobs with request, output, quality, performance and resource summaries. The Web UI stores records in `.mosaicraft/history.sqlite3` under its working directory. `DELETE` returns the number of removed summaries.
+Web UI 将历史保存在 `webui-task-history.sqlite3`（结构版本 1），同一用户在不同工作目录启动时共享历史。可用环境变量 `MOSAICRAFT_DATA_DIR` 指定独立的可写绝对目录。默认位置如下。
+
+- Windows 使用 `%LOCALAPPDATA%\Mosaicraft`。若程序旁有 `mosaicraft-portable.flag`，则保存到程序旁。
+- Linux 使用 `$XDG_STATE_HOME/mosaicraft`，未配置时使用 `~/.local/state/mosaicraft`。
+- macOS 使用 `~/Library/Application Support/Mosaicraft`。
+
+旧工作目录中的 `.mosaicraft/history.sqlite3` 不会被自动读取或删除。要沿用旧记录，请先关闭服务，备份旧库，再将它复制到尚无历史文件的新目录并改用上述文件名。
+
+`GET` lists up to 100 completed jobs with request, output, quality, performance and resource summaries. History is stored in `webui-task-history.sqlite3` in the user or portable data directory. Set `MOSAICRAFT_DATA_DIR` to an absolute directory to isolate history. `DELETE` returns the number of removed summaries.
 
 ---
 

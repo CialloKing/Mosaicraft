@@ -3,6 +3,7 @@
 
 #include <array>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -754,9 +755,21 @@ int smoke(const fs::path &exe, const fs::path &contractsFile, bool vulkanFallbac
     try
     {
         const int port = 19000 + static_cast<int>(random() % 40000);
+        // The smoke scenario clears history. Keep it isolated even when testing a portable executable.
+        const auto data = root / "data";
+#ifdef _WIN32
+        require(SetEnvironmentVariableW(L"MOSAICRAFT_DATA_DIR", data.c_str()), "Cannot isolate smoke history");
+#else
+        require(setenv("MOSAICRAFT_DATA_DIR", data.c_str(), 1) == 0, "Cannot isolate smoke history");
+#endif
         ServerProcess process(fs::absolute(exe), root, log, port);
         Api api(port);
         api.wait(process);
+        if (current)
+        {
+            require(fs::is_regular_file(data / "webui-task-history.sqlite3") && !fs::exists(root / ".mosaicraft"),
+                    "Web UI history must use the isolated data directory");
+        }
         if (legacy)
         {
             // v1.14.x exposes the structured API but predates the portable-project contract.

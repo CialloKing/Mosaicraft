@@ -17,7 +17,7 @@ function envMosaicraftDir(varName)
     var normalized = installer.fromNativeSeparators(base);
     while (normalized.length > 1 && normalized.charAt(normalized.length - 1) === "/")
         normalized = normalized.slice(0, -1);
-    return normalized ? normalized + "/Mosaicraft" : "";
+    return /^(?:[a-z]:\/|\/\/)/i.test(normalized) ? normalized + "/Mosaicraft" : "";
 }
 
 function userConfigDir()
@@ -42,6 +42,11 @@ function removeWhitelistedFiles(dir, files)
     installer.performOperation("Rmdir", [dir]);
 }
 
+function sqliteFiles(name)
+{
+    return [name, name + "-wal", name + "-shm", name + "-journal"];
+}
+
 function removeUserConfigFiles()
 {
     if (configCleanupDone)
@@ -53,22 +58,11 @@ function removeUserConfigFiles()
         "Mosaicraft Desktop.ini",
         "Mosaicraft Desktop.ini.lock",
         "libraries.json",
-        "libraries.json.lock",
-        "desktop-task-history.sqlite3",
-        "desktop-task-history.sqlite3-wal",
-        "desktop-task-history.sqlite3-shm",
-        "desktop-task-history.sqlite3-journal"
-    ]);
+        "libraries.json.lock"
+    ].concat(sqliteFiles("desktop-task-history.sqlite3")));
 
-    var localDir = localCacheDir();
-    if (localDir && localDir.toLowerCase() !== configDir.toLowerCase()) {
-        removeWhitelistedFiles(localDir, [
-            "cuda-crop-tuning.sqlite3",
-            "cuda-crop-tuning.sqlite3-wal",
-            "cuda-crop-tuning.sqlite3-shm",
-            "cuda-crop-tuning.sqlite3-journal"
-        ]);
-    }
+    removeWhitelistedFiles(localCacheDir(), sqliteFiles("webui-task-history.sqlite3")
+        .concat(sqliteFiles("cuda-crop-tuning.sqlite3")));
 }
 
 function onUninstallationFinished()
@@ -90,10 +84,10 @@ function onUninstallationFinished()
     var title = zh ? "Mosaicraft Desktop 卸载" : "Mosaicraft Desktop Uninstall";
     var message = zh
         ? "是否同时删除用户配置文件和本地缓存？\n\n" +
-          "选择“是”将删除应用设置、已登记图库列表、任务历史（" + nativeConfigDir + "）以及 CUDA 智能裁剪调优缓存（" + nativeLocalDir + "）。\n" +
+          "选择“是”将删除应用设置、已登记图库列表、桌面任务历史（" + nativeConfigDir + "）以及 Web UI 任务历史和 CUDA 智能裁剪调优缓存（" + nativeLocalDir + "）。\n" +
           "素材图库和工程文件将被保留。"
         : "Do you also want to delete user configuration files and local cache?\n\n" +
-          "Choosing Yes removes application settings, the registered library list, task history (" + nativeConfigDir + "), and the CUDA smart-crop tuning cache (" + nativeLocalDir + ").\n" +
+          "Choosing Yes removes application settings, the registered library list, desktop history (" + nativeConfigDir + "), Web UI history and the CUDA smart-crop tuning cache (" + nativeLocalDir + ").\n" +
           "Tile libraries and project files are kept.";
     var answer = QMessageBox.question("removeUserConfig", title, message,
                                       QMessageBox.Yes | QMessageBox.No, QMessageBox.No);
