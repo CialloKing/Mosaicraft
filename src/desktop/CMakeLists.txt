@@ -49,7 +49,7 @@ qt_add_library(MosaicraftDesktopLogic OBJECT
     pages/library/widgets/LibraryCardWidget.h
     pages/library/widgets/LibraryColorWidgets.cpp
     pages/library/widgets/LibraryColorWidgets.h
-    LibraryPage/LibraryDialog.cpp
+    pages/library/LibraryDialog.cpp
     pages/library/widgets/LibraryIcons.cpp
     pages/library/widgets/LibraryIcons.h
     pages/library/materials/LibraryMaterialsWidget.cpp
@@ -59,11 +59,11 @@ qt_add_library(MosaicraftDesktopLogic OBJECT
     pages/library/settings/LibrarySettingsWidget.h
     pages/library/stitch/LibraryStitchWidget.cpp
     pages/library/stitch/LibraryStitchWidget.h
-    LibraryPage/LibraryWindowDialog.cpp
-    LibraryPage/LibraryWindowDialog.h
+    pages/library/LibraryWindowDialog.cpp
+    pages/library/LibraryWindowDialog.h
     pages/library/materials/MainWindowLibraryMaterials.cpp
-    LibraryPage/MainWindowLibraryPage.cpp
-    LibraryPage/MainWindowLibraryReport.cpp
+    pages/library/MainWindowLibraryPage.cpp
+    pages/library/MainWindowLibraryReport.cpp
     pages/library/stitch/MainWindowLibraryStitch.cpp
     window/MainWindowStartup.cpp
     dialogs/Dialogs.cpp

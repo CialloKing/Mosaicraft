@@ -3,7 +3,7 @@
 #include "dialogs/Dialogs.h"
 #include "libraries/LibraryLocation.h"
 #include "pages/library/widgets/LibraryColorWidgets.h"
-#include "LibraryPage/LibraryDialog.h"
+#include "pages/library/LibraryDialog.h"
 #include "ui_MainWindow.h"
 #include "ui_LibraryWindow.h"
 

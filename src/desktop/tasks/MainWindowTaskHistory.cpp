@@ -3,7 +3,7 @@
 
 #include "dialogs/Dialogs.h"
 #include "libraries/LibraryLocation.h"
-#include "LibraryPage/LibraryDialog.h"
+#include "pages/library/LibraryDialog.h"
 #include "core/ApiJson.h"
 #include "core/ApiRequestParser.h"
 #include "ui_MainWindow.h"
