@@ -17,7 +17,7 @@
 #include <QToolButton>
 
 #ifdef Q_OS_WIN
-#include "WindowsAvifSettings.h"
+#include "platform/windows/WindowsAvifSettings.h"
 #endif
 
 namespace

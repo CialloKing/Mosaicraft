@@ -24,7 +24,7 @@
 
 #ifdef Q_OS_WIN
 #include "windows/WindowsAvifHandler.h"
-#include "WindowsProjectAssociation.h"
+#include "platform/windows/WindowsProjectAssociation.h"
 #endif
 
 int DesktopSmokeWindow::workspace()

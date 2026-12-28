@@ -27,7 +27,7 @@
 #include <QToolButton>
 
 #ifdef Q_OS_WIN
-#include "WindowsPortableSettings.h"
+#include "platform/windows/WindowsPortableSettings.h"
 #endif
 
 int DesktopSmokeWindow::library()

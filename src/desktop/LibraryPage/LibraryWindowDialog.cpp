@@ -4,7 +4,7 @@
 #include <QGuiApplication>
 
 #ifdef Q_OS_WIN
-#include "../WindowsTitleBar.h"
+#include "platform/windows/WindowsTitleBar.h"
 #include <windowsx.h>
 #endif
 

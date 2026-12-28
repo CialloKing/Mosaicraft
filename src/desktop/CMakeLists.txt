@@ -121,8 +121,8 @@ qt_add_resources(MosaicraftDesktopLogic mosaicraft_icons
         "${mosaicraft_icon_dir}/view-modes/compare.png"
 )
 if(WIN32)
-    target_sources(MosaicraftDesktopLogic PRIVATE WindowsFirstFrame.cpp WindowsTitleBar.cpp
-        WindowsProjectAssociation.cpp WindowsPortableSettings.cpp WindowsAvifSettings.cpp)
+    target_sources(MosaicraftDesktopLogic PRIVATE platform/windows/WindowsFirstFrame.cpp platform/windows/WindowsTitleBar.cpp
+        platform/windows/WindowsProjectAssociation.cpp platform/windows/WindowsPortableSettings.cpp platform/windows/WindowsAvifSettings.cpp)
     target_sources(MosaicraftDesktop PRIVATE "${icon_rc}")
     target_link_libraries(MosaicraftDesktopLogic PUBLIC user32 shell32 dwmapi gdi32 advapi32 ole32 uuid)
     add_dependencies(MosaicraftDesktop MosaicraftAvifHandler)

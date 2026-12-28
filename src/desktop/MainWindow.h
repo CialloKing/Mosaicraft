@@ -16,7 +16,7 @@
 #include <memory>
 
 #ifdef Q_OS_WIN
-#include "WindowsFirstFrame.h"
+#include "platform/windows/WindowsFirstFrame.h"
 #endif
 
 class QAction;

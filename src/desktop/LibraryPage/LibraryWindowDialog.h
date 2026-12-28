@@ -4,7 +4,7 @@
 #include <functional>
 
 #ifdef Q_OS_WIN
-#include "WindowsFirstFrame.h"
+#include "platform/windows/WindowsFirstFrame.h"
 #endif
 
 class QCloseEvent;
