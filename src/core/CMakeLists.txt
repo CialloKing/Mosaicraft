@@ -34,7 +34,8 @@ add_library(mosaicraft_core SHARED
     api/ApiLibraryJson.cpp
     api/ApiRequestJson.cpp
     api/ApiRuntimeJson.cpp
-    ApiMetadata.cpp
+    api/ApiMetadata.cpp
+    api/ApiEndpoints.cpp
     api/ApiRequestParser.cpp
     api/ApiBuildRequest.cpp
     api/ApiDatabaseRequest.cpp
