@@ -110,7 +110,13 @@ add_library(mosaicraft_core SHARED
     MosaicMetrics.cpp
     NeighborhoodState.cpp
     TileFeatures.cpp
-    MosaicEngine.cpp
+    mosaic/MosaicEngine.cpp
+    mosaic/MosaicBackends.cpp
+    mosaic/MosaicBatches.cpp
+    mosaic/MosaicGeneration.h
+    mosaic/MosaicInputs.cpp
+    mosaic/MosaicResult.cpp
+    mosaic/MosaicSelectionRun.cpp
     MosaicSelection.cpp
     PreviewCandidates.cpp
     PreviewCache.cpp
@@ -132,14 +138,22 @@ option(MOSAICRAFT_TRIAL_ANN_ROWS "Benchmark direct ANN batch rows" OFF)
 option(MOSAICRAFT_TRIAL_CUDA_CANNY "Benchmark end-to-end CUDA target features" OFF)
 option(MOSAICRAFT_TRIAL_CPU_TILES "Use verified reusable features for fast CPU tiles" ON)
 option(MOSAICRAFT_TRIAL_LBP_SIMD "Vectorize LBP in the CPU tile trial" ON)
-set_property(SOURCE MosaicEngine.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+set(_trial_mosaic_engine_sources
+    mosaic/MosaicEngine.cpp
+    mosaic/MosaicBackends.cpp
+    mosaic/MosaicBatches.cpp
+    mosaic/MosaicInputs.cpp
+    mosaic/MosaicResult.cpp
+    mosaic/MosaicSelectionRun.cpp
+)
+set_property(SOURCE ${_trial_mosaic_engine_sources} APPEND PROPERTY COMPILE_DEFINITIONS
     MOSAICRAFT_TRIAL_GENERIC_TARGET=$<BOOL:${MOSAICRAFT_TRIAL_GENERIC_TARGET}>
     MOSAICRAFT_TRIAL_CUDA_ORDERED_GRID=$<BOOL:${MOSAICRAFT_TRIAL_CUDA_ORDERED_GRID}>
     MOSAICRAFT_TRIAL_CUDA_CANNY=$<BOOL:${MOSAICRAFT_TRIAL_CUDA_CANNY}>
     MOSAICRAFT_TRIAL_CUDA_TARGET=$<BOOL:${MOSAICRAFT_TRIAL_CUDA_TARGET}>
     MOSAICRAFT_TRIAL_SCHEDULE=$<BOOL:${MOSAICRAFT_TRIAL_SCHEDULE}>)
 # 单格补算使用与整图 CPU 路径相同的特征和 ANN 试验开关。
-set_property(SOURCE MosaicEngine.cpp PreviewCandidates.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+set_property(SOURCE ${_trial_mosaic_engine_sources} PreviewCandidates.cpp APPEND PROPERTY COMPILE_DEFINITIONS
     MOSAICRAFT_TRIAL_ANN_ROWS=$<BOOL:${MOSAICRAFT_TRIAL_ANN_ROWS}>
     MOSAICRAFT_TRIAL_CPU_TILES=$<BOOL:${MOSAICRAFT_TRIAL_CPU_TILES}>
     MOSAICRAFT_TRIAL_LBP_SIMD=$<BOOL:${MOSAICRAFT_TRIAL_LBP_SIMD}>)
@@ -158,7 +172,7 @@ set_property(SOURCE ${_trial_mosaic_output_sources} APPEND PROPERTY COMPILE_DEFI
     MOSAICRAFT_TRIAL_PNG_SUB=$<BOOL:${MOSAICRAFT_TRIAL_PNG_SUB}>
     MOSAICRAFT_TRIAL_STREAM=$<BOOL:${MOSAICRAFT_TRIAL_STREAM}>)
 option(MOSAICRAFT_TRIAL_MATCH_READ "Read matching rows in the validated snapshot for small CPU creates" ON)
-set_property(SOURCE MosaicEngine.cpp APPEND PROPERTY COMPILE_DEFINITIONS MOSAICRAFT_TRIAL_MATCH_READ=$<BOOL:${MOSAICRAFT_TRIAL_MATCH_READ}>)
+set_property(SOURCE ${_trial_mosaic_engine_sources} APPEND PROPERTY COMPILE_DEFINITIONS MOSAICRAFT_TRIAL_MATCH_READ=$<BOOL:${MOSAICRAFT_TRIAL_MATCH_READ}>)
 option(MOSAICRAFT_TRIAL_LIBRARY_PATHS "Use validated sequential reads for the existing library format" ON)
 set_property(SOURCE LibraryPaths.cpp APPEND PROPERTY COMPILE_DEFINITIONS
     MOSAICRAFT_TRIAL_LIBRARY_PATHS=$<BOOL:${MOSAICRAFT_TRIAL_LIBRARY_PATHS}>)
