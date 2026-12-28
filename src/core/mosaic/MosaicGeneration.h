@@ -75,6 +75,13 @@ private:
     // Selection and reuse share the same ranking policy, RNG and diagnostics.
     bool match(Database &db);
     bool matchBatches(Database &db);
+    struct BatchWork;
+    static void transposeGrid(const float *in, float *out);
+    bool prepareBatch(BatchWork &work, int first, int count, MatchingBuffers &buffers);
+    void startPrefetch(BatchWork &work, int next, int nextCount);
+    bool selectExperimental(BatchWork &work, int local, int ti);
+    bool scoreTemplateBatch(BatchWork &work, int first, int count, int nextCount, size_t scoreOffset);
+    bool scoreGenericBatch(BatchWork &work, int first, int count, int nextCount, size_t scoreOffset);
     void reportMatching(int completed);
     void rememberDecision(int position, int index, int rank, int topN);
     void rememberMatchScore(size_t offset, int index, double score);
