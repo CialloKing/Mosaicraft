@@ -36,7 +36,7 @@
 用固定清单运行后端验收。
 
 ```text
-python scripts/verify-compute.py manifest.json --benchmark <mosaicraft_match_benchmark> --quality <mosaicraft_quality_benchmark> --output build/private-acceptance --performance
+python scripts/studies/verify_compute.py manifest.json --benchmark <mosaicraft_match_benchmark> --quality <mosaicraft_quality_benchmark> --output build/private-acceptance --performance
 ```
 
 清单包括源数据库 `source`、目标 `cases`（id/input/width/height）、设备 `devices`、`seeds` 和 `top_n`。工具创建私有副本，输出选择序列、逐项质量、差异位置、冷/热计时和通过状态；不满足任一门槛时返回失败。使用 `--performance-case photo` 指定性能场景，使用 `--baseline-benchmark <原版基准程序>` 执行 CUDA 的五组交替端到端回归门槛。

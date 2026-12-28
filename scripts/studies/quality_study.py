@@ -22,7 +22,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from scripts.benchmarks.python.benchmark import gpu_memory, peak_rss
 from scripts.common.public_paths import public_report
@@ -105,7 +105,7 @@ def prepare(args):
     manifest = dict(schema=VERSIONS["studySchemaVersion"], created_date="2026-11-10", source_commit=command_output(["git", "rev-parse", "HEAD"]),
                     tools_commit=command_output(["git", "rev-parse", "HEAD"]),
                     tool_sources_sha256={path: digest(REPO / path) for path in (
-                        "scripts/quality_study.py",
+                        "scripts/studies/quality_study.py",
                         "scripts/benchmarks/native/benchmark_match.cpp",
                         "scripts/benchmarks/native/benchmark_quality.cpp",
                     )},

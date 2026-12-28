@@ -20,11 +20,11 @@ from tempfile import TemporaryDirectory
 import time
 
 if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from scripts.benchmarks.python.benchmark import peak_rss
 from scripts.benchmarks.python.benchmark_library_build import library_image_rows, logical_rows
-from scripts.common.study_paths import readonly_database
+from scripts.common.study_paths import REPO, readonly_database
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}
 SESSION_TUNERS = {"legacy", "progressive", "online"}
@@ -375,7 +375,7 @@ def compare_precision(args, labels, input_files):
     folder = staged_input(args, "precision", indices, renumber=True)
     annotation = None
     if args.precision_fixtures:
-        manifest_path = Path(__file__).resolve().parents[1] / "cmake" / "smart-crop-models.json"
+        manifest_path = REPO / "cmake" / "smart-crop-models.json"
         lock = json.loads(manifest_path.read_bytes())
         annotation = next(entry for entry in lock["fixtures"] if entry["mode"] == args.mode)
         source = args.precision_fixtures / annotation["file"]
