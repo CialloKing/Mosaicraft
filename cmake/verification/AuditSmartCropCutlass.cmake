@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 4.4)
-include("${CMAKE_CURRENT_LIST_DIR}/release/ReleaseChecks.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/../release/ReleaseChecks.cmake")
 
 if(NOT CMAKE_HOST_WIN32)
     message(FATAL_ERROR "The CUTLASS package audit requires Windows PE binaries and dumpbin")

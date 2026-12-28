@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-include("${CMAKE_CURRENT_LIST_DIR}/release/ReleaseChecks.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/../release/ReleaseChecks.cmake")
 
 # VerifyPackage runs both packages separately. Compare their layout and acceptance
 # evidence here; executable bytes and archive timestamps are not reproducibility gates.

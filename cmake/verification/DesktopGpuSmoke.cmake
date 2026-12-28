@@ -60,7 +60,7 @@ function(desktop_gpu_smoke bin suffix work required worker_command)
     set(fixture "${dir}/input/target.png")
     set(library "${dir}/library")
     file(MAKE_DIRECTORY "${dir}/input")
-    configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tests/data/desktop-smoke.png" "${fixture}" COPYONLY)
+    configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../../tests/data/desktop-smoke.png" "${fixture}" COPYONLY)
     execute_process(COMMAND "${cli}" library build "${dir}/input" -o "${library}" --size 32x32 --backend cpu
         TIMEOUT 120 COMMAND_ERROR_IS_FATAL ANY)
     set(request "{\"inputPath\":\"${fixture}\",\"dbPath\":\"${library}\",\"outputPath\":\"${dir}/output.png\",\"outputMode\":\"image\",\"targetSize\":\"32x32\",\"tileW\":16,\"tileH\":16,\"seed\":9}")

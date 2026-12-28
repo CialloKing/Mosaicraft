@@ -10,6 +10,7 @@ on:
       - 'cmake/**'
       - '!cmake/*Desktop*'
       - '!cmake/packaging/*Desktop*'
+      - '!cmake/verification/*Desktop*'
       - '!cmake/qt-ifw.json'
       - 'src/CMakeLists.txt'
       - 'src/compute/**'

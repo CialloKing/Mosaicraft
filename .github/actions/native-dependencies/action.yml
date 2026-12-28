@@ -56,7 +56,7 @@ runs:
       run: |
         command=(cmake -DMODE=Prepare "-DDESKTOP=$DESKTOP" "-DSMART_CROP=$SMART_CROP" "-DSMART_CROP_CUTLASS=$SMART_CROP_CUTLASS" "-DSOURCE_DIR=$SOURCE_DIR" -DVCPKG_ROOT=build/tools/vcpkg "-DCACHE_NAMESPACE=$CACHE_NAMESPACE" -P cmake/PrepareRelease.cmake)
         if [[ "$RUNNER_OS" == Linux && "$COLD" == true ]]; then
-          cmake -DLOG=build/dependency-state/prepare-execve.log -P cmake/AuditRelease.cmake -- "${command[@]}"
+          cmake -DLOG=build/dependency-state/prepare-execve.log -P cmake/verification/AuditRelease.cmake -- "${command[@]}"
         else
           "${command[@]}"
         fi
@@ -78,7 +78,7 @@ runs:
       run: |
         command=(cmake -DMODE=Install "-DDESKTOP=$DESKTOP" "-DSMART_CROP=$SMART_CROP" "-DSMART_CROP_CUTLASS=$SMART_CROP_CUTLASS" "-DSOURCE_DIR=$SOURCE_DIR" -P cmake/PrepareRelease.cmake)
         if [[ "$RUNNER_OS" == Linux && "$COLD" == true ]]; then
-          cmake -DLOG=build/dependency-state/execve.log -P cmake/AuditRelease.cmake -- "${command[@]}"
+          cmake -DLOG=build/dependency-state/execve.log -P cmake/verification/AuditRelease.cmake -- "${command[@]}"
           grep -Eq '"restoredPackages":0}' build/dependency-state/x64-linux-release/install-summary.json
         else
           "${command[@]}"
