@@ -18,15 +18,14 @@
 #include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QSemaphore>
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QWheelEvent>
 
-#include <chrono>
 #include <cstdio>
 #include <memory>
-#include <thread>
 
 namespace
 {
@@ -52,6 +51,7 @@ int DesktopSmokeWindow::exportImageFormats()
 {
     struct ClockCheck
     {
+        QSemaphore observed;
         bool finished = false;
         int updates = 0;
         double elapsed = 0;
@@ -59,11 +59,12 @@ int DesktopSmokeWindow::exportImageFormats()
     const auto clock = std::make_shared<ClockCheck>();
     const bool clockFinished = waitUntil([&]
     {
-        tasks.submit([](auto &, auto &runtime) -> DesktopTaskResult
+        tasks.submit([clock](auto &, auto &runtime) -> DesktopTaskResult
         {
             runtime.stage("encoding_output");
             // 模拟 AVIF 在同一阶段不再发送进度事件。
-            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+            // 让界面实际观察到计时更新，避免忙碌时先结束任务。计时器失效时仍会超时并检查失败。
+            clock->observed.tryAcquire(1, 5000);
             return mosaicraft::ServiceResult::success();
         }, [clock](quint64, DesktopTaskResult)
         {
@@ -75,6 +76,10 @@ int DesktopSmokeWindow::exportImageFormats()
             {
                 ++clock->updates;
                 clock->elapsed = progress.elapsedSeconds;
+                if (clock->updates >= 2 && clock->elapsed >= 0.2)
+                {
+                    clock->observed.release();
+                }
             }
         });
     }, [clock]
