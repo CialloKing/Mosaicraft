@@ -21,13 +21,14 @@ int main(int argc, char *argv[])
 {
     mosaicraft::configureOpenCvScheduling();
 #ifdef Q_OS_WIN
-    if (argc == 2)
+    const bool allUsers = argc == 3 && QByteArray(argv[2]) == "--all-users";
+    if (argc == 2 || allUsers)
     {
         const QByteArray option(argv[1]);
         if (option == "--register-project-file" || option == "--unregister-project-file")
         {
             const QCoreApplication app(argc, argv);
-            return updateWindowsProjectAssociation(option == "--register-project-file");
+            return updateWindowsProjectAssociation(option == "--register-project-file", allUsers);
         }
     }
 #endif

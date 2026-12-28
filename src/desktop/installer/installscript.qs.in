@@ -31,15 +31,8 @@ Component.prototype.createOperations = function()
     component.addOperation("Settings", settings, "method=set", "key=StartMenu", "value=" + menu);
     component.addOperation("Settings", settings, "method=set", "key=DesktopShortcut", "value=" + desktop);
     if (shared) {
-        var classes = "HKEY_LOCAL_MACHINE\\Software\\Classes\\";
-        var exe = installer.toNativeSeparators(installer.value("TargetDir") + "@ifw_relative_program@");
-        var icon = exe.slice(0, exe.lastIndexOf("\\") + 1) + "mosaicraft-project-icon.ico";
-        component.addElevatedOperation("GlobalConfig", classes + "Mosaicraft.Project", "Default", "Mosaicraft Project");
-        component.addElevatedOperation("GlobalConfig", classes + "Mosaicraft.Project\\DefaultIcon", "Default", '"' + icon + '",0');
-        component.addElevatedOperation("GlobalConfig", classes + "Mosaicraft.Project\\shell\\open\\command", "Default", '"' + exe + '" "%1"');
-        component.addElevatedOperation("GlobalConfig", classes + ".mscproj\\OpenWithProgids", "Mosaicraft.Project", "");
-        if (!installer.value(classes + ".mscproj\\Default", ""))
-            component.addElevatedOperation("GlobalConfig", classes + ".mscproj", "Default", "Mosaicraft.Project");
+        component.addElevatedOperation("Execute", program, "--register-project-file", "--all-users",
+                                       "UNDOEXECUTE", program, "--unregister-project-file", "--all-users");
     } else {
         component.addOperation("Execute", program, "--register-project-file",
                                "UNDOEXECUTE", program, "--unregister-project-file");
