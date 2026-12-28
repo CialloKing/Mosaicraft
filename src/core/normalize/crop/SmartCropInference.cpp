@@ -1,9 +1,7 @@
-#include "SmartCrop.h"
+#include "core/SmartCrop.h"
+#include "SmartCropDevice.h"
 
 #if MOSAICRAFT_SMART_CROP
-#include "ExecutablePath.h"
-#include "SmartCropModels.h"
-#include "third_party/picosha2/picosha2.h"
 
 #include <algorithm>
 #include <chrono>
@@ -11,31 +9,28 @@
 #include <cstdlib>
 #include <cstring>
 #include <exception>
-#include <fstream>
 #include <new>
 #include <string>
-#include <system_error>
 #include <utility>
-#include "json.hpp"
-#include <opencv2/dnn.hpp>
 #include <opencv2/imgproc.hpp>
 #include <opencv2/objdetect/face.hpp>
+
 #if MOSAICRAFT_SMART_CROP_VULKAN
-#include "SmartCropVulkan.h"
+#include "core/SmartCropVulkan.h"
 #endif
 #if MOSAICRAFT_SMART_CROP_CUDA
 #include <opencv2/core/cuda.hpp>
 #endif
 #if MOSAICRAFT_SMART_CROP_CUTLASS
 #include "cmake/ports/opencv5/cutlass_crop_precision.hpp"
-#include "WorkerPool.h"
+#include "core/WorkerPool.h"
 #if __has_include(<opencv2/dnn/mosaicraft_cuda_timing.hpp>)
 #include <opencv2/dnn/mosaicraft_cuda_timing.hpp>
 #define MOSAICRAFT_HAS_CUDA_DNN_TIMING 1
 #endif
 #endif
 #if MOSAICRAFT_SMART_CROP_CUTLASS && defined(CV_DNN_MOSAICRAFT_CUDA_INPUT)
-#include "CudaCropTuning.h"
+#include "core/CudaCropTuning.h"
 #include "compute/cuda/DeviceBuffer.cuh"
 #include "compute/cuda/crop/SmartCropCudaInput.h"
 #endif
@@ -44,163 +39,8 @@
 namespace mosaicraft
 {
 #if MOSAICRAFT_SMART_CROP
-namespace
-{
-const nlohmann::json &smartCropManifest()
-{
-    static const auto manifest = nlohmann::json::parse(kSmartCropModelManifest);
-    return manifest;
-}
+using namespace crop_device;
 
-std::filesystem::path smartCropModelDirectory()
-{
-    const auto executable = executableDirectory();
-#ifdef __APPLE__
-    const auto contents = executable.parent_path();
-    if (executable.filename() == "MacOS" && contents.filename() == "Contents" &&
-        contents.parent_path().extension() == ".app")
-    {
-        // 模型属于签名包的资源。开发构建仍可使用可执行文件旁的模型。
-        const auto bundled = contents / "Resources" / "models";
-        if (std::filesystem::is_directory(bundled))
-        {
-            return bundled;
-        }
-    }
-#endif
-    return executable / "models";
-}
-}
-#endif
-
-#if MOSAICRAFT_SMART_CROP_CUDA
-namespace
-{
-SmartCropCudaFault cudaFault(const cv::Exception &error)
-{
-    // OpenCV wraps the NVIDIA status in a cv::Exception and does not retain the numeric code.
-    const std::string_view message(error.what());
-    for (const auto *fatal : {"an illegal memory access", "device-side assert", "unspecified launch failure",
-                              "launch timed out", "context is destroyed", "context has been destroyed",
-                              "CUDA_ERROR_ILLEGAL_ADDRESS", "CUDA_ERROR_ASSERT", "CUDA_ERROR_LAUNCH_FAILED",
-                              "CUDA_ERROR_LAUNCH_TIMEOUT", "CUDA_ERROR_CONTEXT_IS_DESTROYED",
-                              "misaligned address", "hardware stack error", "illegal instruction",
-                              "invalid address space", "invalid program counter"})
-    {
-        if (message.find(fatal) != std::string_view::npos)
-        {
-            return SmartCropCudaFault::RestartRequired;
-        }
-    }
-    if (message.find("out of memory") != std::string_view::npos || message.find("CUDA_ERROR_OUT_OF_MEMORY") != std::string_view::npos)
-    {
-        return SmartCropCudaFault::OutOfMemory;
-    }
-    return SmartCropCudaFault::Retryable;
-}
-
-void checkCudaError(CropDevice device, const cv::Exception &error, const char *code)
-{
-    // OpenCV also throws cv::Exception for invalid graphs and host allocations.
-    if (device == CropDevice::Cuda && (error.code == cv::Error::GpuApiCallError || error.code == cv::Error::GpuNotSupported))
-    {
-        throw SmartCropError(code, error.what(), cudaFault(error));
-    }
-}
-}
-#endif
-
-bool smartCropAvailable() noexcept
-{
-    return MOSAICRAFT_SMART_CROP;
-}
-
-bool smartCropModelsInstalled() noexcept
-{
-#if MOSAICRAFT_SMART_CROP
-    try
-    {
-        const auto directory = smartCropModelDirectory();
-        for (const auto &model : smartCropManifest().at("models"))
-        {
-            std::error_code error;
-            const auto bytes = std::filesystem::file_size(directory / model.at("file").get<std::string>(), error);
-            if (error || bytes != model.at("size").get<std::uintmax_t>()) return false;
-        }
-        // Inference verifies the SHA-256 of each model it loads.
-        return true;
-    }
-    catch (...)
-    {
-        return false;
-    }
-#else
-    return false;
-#endif
-}
-
-bool smartCropCudaAvailable() noexcept
-{
-    return MOSAICRAFT_SMART_CROP_CUDA;
-}
-
-bool smartCropCudaSessionsAvailable() noexcept
-{
-#if MOSAICRAFT_SMART_CROP_CUTLASS && defined(_WIN32)
-    return true;
-#else
-    return false;
-#endif
-}
-
-std::string_view detail::animeCudaInputMode() noexcept
-{
-#if MOSAICRAFT_SMART_CROP && MOSAICRAFT_SMART_CROP_CUTLASS && defined(CV_DNN_MOSAICRAFT_CUDA_INPUT)
-    const auto *value = std::getenv("MOSAICRAFT_SMART_CROP_CUDA_INPUT");
-    const std::string_view mode = value ? value : "fused";
-    if (mode == "pinned")
-    {
-        return "pinned";
-    }
-    if (mode == "fused")
-    {
-        return "fused";
-    }
-#endif
-    return "legacy";
-}
-
-void requireSmartCropDevice(CropDevice device)
-{
-    if (device != CropDevice::Cuda)
-    {
-        return;
-    }
-#if MOSAICRAFT_SMART_CROP_CUDA
-    try
-    {
-        if (cv::cuda::getCudaEnabledDeviceCount() <= 0 || !cv::cuda::DeviceInfo().isCompatible())
-        {
-            throw SmartCropError("smart_crop_cuda_device", "no CUDA device with a compatible driver and OpenCV architecture",
-                                 SmartCropCudaFault::Retryable);
-        }
-        const auto targets = cv::dnn::getAvailableTargets(cv::dnn::DNN_BACKEND_CUDA);
-        if (std::find(targets.begin(), targets.end(), cv::dnn::DNN_TARGET_CUDA) == targets.end())
-        {
-            throw SmartCropError("smart_crop_cuda_device", "OpenCV CUDA DNN FP32 is unavailable", SmartCropCudaFault::Retryable);
-        }
-    }
-    catch (const cv::Exception &error)
-    {
-        throw SmartCropError("smart_crop_cuda_device", std::string("CUDA smart crop device check failed: ") + error.what(),
-                             cudaFault(error));
-    }
-#else
-    throw SmartCropError("smart_crop_cuda_unavailable", "this build does not support CUDA smart crop");
-#endif
-}
-
-#if MOSAICRAFT_SMART_CROP
 namespace
 {
 constexpr int kForegroundSize = 320;
@@ -254,88 +94,6 @@ cv::Rect2d decodeAnimeGrid(int index, cv::Size input, cv::Point padding, float l
                           (top + bottom) / 2 * stride - h / 2 - padding.y, w, h);
     }
     return {};
-}
-#endif
-
-std::vector<unsigned char> readModel(const nlohmann::json &manifest, const char *id)
-{
-    for (const auto &model : manifest.at("models"))
-    {
-        if (model.at("id") != id)
-        {
-            continue;
-        }
-        const auto name = model.at("file").get<std::string>();
-        const auto size = model.at("size").get<size_t>();
-        std::ifstream input(smartCropModelDirectory() / name, std::ios::binary | std::ios::ate);
-        if (!input || input.tellg() != static_cast<std::streamoff>(size))
-        {
-            throw SmartCropError("smart_crop_model", "missing or wrong-sized smart crop model: " + name);
-        }
-        std::vector<unsigned char> bytes(size);
-        input.seekg(0);
-        // Validate the very bytes used to initialize DNN, not a second read of the model.
-        if (!input.read(reinterpret_cast<char *>(bytes.data()), static_cast<std::streamsize>(size)) ||
-            picosha2::hash256_hex_string(bytes) != model.at("sha256").get<std::string>())
-        {
-            throw SmartCropError("smart_crop_model", "SHA-256 verification failed for smart crop model: " + name);
-        }
-        return bytes;
-    }
-    throw SmartCropError("smart_crop_model", std::string("model missing from the built-in manifest: ") + id);
-}
-
-cv::dnn::Net modelNet(const std::vector<unsigned char> &bytes, CropDevice device)
-{
-    // The OpenCV 5 graph engine preserves the original ONNX input dimensions.
-    auto net = cv::dnn::readNetFromONNX(bytes, cv::dnn::ENGINE_OPENCV);
-#if MOSAICRAFT_SMART_CROP_CUDA
-    if (device == CropDevice::Cuda)
-    {
-        net.setPreferableBackend(cv::dnn::DNN_BACKEND_CUDA);
-        net.setPreferableTarget(cv::dnn::DNN_TARGET_CUDA);
-        net.enableTF32(false);
-    }
-#else
-    (void)device;
-#endif
-    return net;
-}
-
-#if MOSAICRAFT_SMART_CROP_CUDA
-void requireCudaConvolutions(const cv::Ptr<const cv::dnn::Graph> &graph, const char *model)
-{
-    size_t convolutionCount = 0;
-    size_t cudaConvolutionCount = 0;
-    std::string firstUnsupported;
-    if (graph)
-    {
-        const auto &ops = graph->prog();
-        for (size_t i = 0; i < ops.size(); ++i)
-        {
-            if (ops[i] && ops[i]->type == "Conv2")
-            {
-                ++convolutionCount;
-                if (graph->opBackend(static_cast<int>(i)) == cv::dnn::DNN_BACKEND_CUDA)
-                {
-                    ++cudaConvolutionCount;
-                }
-                else if (firstUnsupported.empty())
-                {
-                    firstUnsupported = "op=" + std::to_string(i) + ", backend=" +
-                        std::to_string(graph->opBackend(static_cast<int>(i)));
-                }
-            }
-        }
-    }
-    if (convolutionCount == 0 || cudaConvolutionCount != convolutionCount)
-    {
-        // OpenCV can execute a whole unsupported graph on the CPU even after setPreferableTarget().
-        const auto detail = " (CUDA Conv2 nodes: " + std::to_string(cudaConvolutionCount) + "/" +
-            std::to_string(convolutionCount) + (firstUnsupported.empty() ? "" : "; first unsupported " + firstUnsupported) + ")";
-        throw SmartCropError("smart_crop_cuda_fallback", std::string(model) + " did not execute all convolutions on CUDA" + detail,
-                             SmartCropCudaFault::Retryable);
-    }
 }
 #endif
 
@@ -527,7 +285,7 @@ cv::Rect2d normalizedBox(cv::Rect2d box, cv::Size input)
     }
     return cv::Rect2d(box.x / input.width, box.y / input.height, box.width / input.width, box.height / input.height);
 }
-}
+} // namespace
 
 struct SmartCropInference::Impl
 {
@@ -860,13 +618,6 @@ struct SmartCropInference::Impl
 #endif
 };
 
-SmartCropModelPair loadSmartCropModelPair(CropMode mode)
-{
-    const auto &manifest = smartCropManifest();
-    return SmartCropModelPair{mode, readModel(manifest, "saliency"),
-                              readModel(manifest, mode == CropMode::SmartReal ? "real" : "anime")};
-}
-
 SmartCropInference::SmartCropInference(const SmartCropModelPair &models, CropDevice device, std::optional<int> vulkan,
                                        [[maybe_unused]] int threads) try
     : m_impl(std::make_unique<Impl>())
@@ -1028,11 +779,6 @@ struct SmartCropInference::Impl
 {
 };
 
-SmartCropModelPair loadSmartCropModelPair(CropMode)
-{
-    throw SmartCropError("smart_crop_unavailable", "this build does not support smart crop");
-}
-
 SmartCropInference::SmartCropInference(const SmartCropModelPair &, CropDevice, std::optional<int>, int)
 {
     throw SmartCropError("smart_crop_unavailable", "this build does not support smart crop");
@@ -1059,4 +805,4 @@ std::uint64_t SmartCropInference::reusableCudaInputBytes() const noexcept
     return 0;
 #endif
 }
-}
+} // namespace mosaicraft

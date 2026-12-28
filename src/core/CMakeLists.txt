@@ -45,7 +45,10 @@ add_library(mosaicraft_core SHARED
     AvifGridReader.cpp
     AvifImageSource.cpp
     ImageNormalizer.cpp
-    SmartCropInference.cpp
+    normalize/crop/SmartCropInference.cpp
+    normalize/crop/SmartCropDevice.cpp
+    normalize/crop/SmartCropDevice.h
+    normalize/crop/SmartCropModels.cpp
     SmartCropSession.cpp
     LibraryPng.cpp
     BatchProcessor.cpp
