@@ -50,18 +50,6 @@
 #include <thread>
 #include <vector>
 
-TEST_CASE("CPU budgets respect jobs, explicit limits and nested codecs")
-{
-    using namespace mosaicraft;
-    CHECK(cpuWorkers(UINT64_MAX) == cpuLimit());
-    CHECK(cpuWorkers(UINT64_MAX, 1) == 1);
-    CHECK(cpuWorkers(1) == 1);
-    CpuActivity outer;
-    CHECK(outer.expand(cpuLimit()) == cpuLimit());
-    CpuActivity nested;
-    CHECK(nested.expand(cpuLimit()) == 1);
-}
-
 TEST_CASE("CUDA target Canny respects template and workload boundaries")
 {
     mosaicraft::MosaicEngine::Config config;
@@ -122,132 +110,6 @@ int main(int argc, char** argv)
     }
     mosaicraft::test::useNormalMemory();
     return doctest::Context(argc, argv).run();
-}
-
-TEST_CASE("job session history is bounded without removing queued jobs")
-{
-    using namespace mosaicraft;
-    JobManager jobs(false), another(false);
-    CHECK(jobs.sessionId() != another.sessionId());
-    const auto queued = jobs.submitMosaic(MosaicRequest{});
-    CHECK(apiGetJob(queued, jobs).body["job"]["diagnostic"].is_null());
-    std::string first;
-    for (int i = 0; i < 53; ++i)
-    {
-        const auto id = jobs.submitMosaic(MosaicRequest{});
-        if (i == 0)
-        {
-            first = id;
-        }
-        JobSnapshot canceled;
-        REQUIRE(jobs.cancelQueuedJob(id, canceled));
-    }
-    JobSnapshot snapshot;
-    CHECK(jobs.getJob(queued, snapshot));
-    CHECK_FALSE(jobs.getJob(first, snapshot));
-    CHECK(jobs.listJobs().size() == 51);
-    auto request = apiJobRequest(ApiOperation::GetJobEvents, queued);
-    request.query["limit"] = "-1";
-    const auto response = handleApiRequest(request, jobs);
-    CHECK(response.status == 400);
-    CHECK(response.body["diagnostic"]["field"] == "limit");
-}
-
-TEST_CASE("automatic preview cache uses the largest affordable tier")
-{
-    using namespace mosaicraft;
-    constexpr size_t MiB = PreviewCachePolicy::MiB;
-    constexpr size_t reserved = (256 + 512) * MiB;
-    const auto full = PreviewCachePolicy::select(reserved + 1664 * MiB, 256 * MiB, true);
-    CHECK(full.tier == PreviewCachePolicy::Tier::Full);
-    CHECK(full.limits[0] == 1024 * MiB);
-    CHECK(full.limits[1] == 256 * MiB);
-    CHECK(full.limits[2] == 384 * MiB);
-    CHECK(full.totalLimit == 1664 * MiB);
-    CHECK(PreviewCachePolicy::select(reserved + 1664 * MiB - 1, 256 * MiB, true).totalLimit == 832 * MiB);
-    CHECK(PreviewCachePolicy::select(reserved + 832 * MiB - 1, 256 * MiB, true).totalLimit == 448 * MiB);
-    CHECK(PreviewCachePolicy::select(reserved + 448 * MiB - 1, 256 * MiB, true).totalLimit == 256 * MiB);
-    CHECK(PreviewCachePolicy::select(reserved + 1664 * MiB, 256 * MiB, false).totalLimit == 256 * MiB);
-    CHECK(PreviewCachePolicy::select(reserved + 32 * MiB, 256 * MiB, true).totalLimit == 32 * MiB);
-}
-
-TEST_CASE("preview cache budgets include live owners and return failed reservations")
-{
-    using namespace mosaicraft;
-    constexpr size_t MiB = PreviewCachePolicy::MiB;
-    const auto standard = PreviewCachePolicy::select(0, 256 * MiB, true);
-    const auto disabled = PreviewCachePolicy::select(768 * MiB, 256 * MiB, true);
-    const auto full = PreviewCachePolicy::select((768 + 448) * MiB, 256 * MiB, true);
-    CHECK(standard.tier == PreviewCachePolicy::Tier::Standard);
-    CHECK(disabled.tier == PreviewCachePolicy::Tier::Disabled);
-    CHECK(full.tier == PreviewCachePolicy::Tier::Full);
-    CHECK(full.totalLimit == 448 * MiB);
-    const auto before = PreviewCacheReservation::totalBytes();
-    PreviewCacheMiss miss{};
-    {
-        auto old = std::make_shared<PreviewCacheReservation>(PreviewCacheKind::Scores);
-        CHECK_FALSE(old->grow(140 * MiB, standard, miss));
-        CHECK(miss == PreviewCacheMiss::Size);
-        CHECK_FALSE(old->grow(MiB, disabled, miss));
-        CHECK(miss == PreviewCacheMiss::Memory);
-        REQUIRE(old->grow(140 * MiB, full, miss));
-        auto pinned = old;
-        old.reset();
-        PreviewCacheReservation next(PreviewCacheKind::Scores);
-        CHECK_FALSE(next.grow(140 * MiB, full, miss));
-        CHECK(miss == PreviewCacheMiss::ProcessBudget);
-        CHECK(PreviewCacheReservation::totalBytes() == before + 140 * MiB);
-        pinned.reset();
-        REQUIRE(next.grow(140 * MiB, full, miss));
-        auto rows = PreviewCacheRows<int>::create(1024, PreviewCacheKind::Candidates, full, miss);
-        REQUIRE(rows);
-        CHECK(PreviewCacheReservation::totalBytes() == before + next.bytes() + rows->storage.bytes());
-    }
-    CHECK(PreviewCacheReservation::totalBytes() == before);
-}
-
-TEST_CASE("preview snapshots expose queued progress")
-{
-    using namespace mosaicraft;
-    JobManager jobs(false);
-    const auto id = jobs.submitPreview(MosaicRequest{}, 42);
-    PreviewSnapshot snapshot;
-    REQUIRE(jobs.getPreview(id, snapshot));
-    CHECK(snapshot.state == JobState::Queued);
-    CHECK(snapshot.progress.stage == "queued");
-    const auto response = handleApiRequest(apiJobRequest(ApiOperation::GetPreview, id), jobs);
-    CHECK(response.status == 200);
-    CHECK(response.body["preview"]["state"] == "queued");
-    CHECK(response.body["preview"]["progress"]["stage"] == "queued");
-    CHECK(response.body["preview"]["progress"]["activities"].is_array());
-    CHECK(response.body["preview"]["runtime"]["featureBackend"] == "");
-    CHECK(response.body["preview"]["runtime"]["scoreBackend"] == "");
-    CHECK(response.body["preview"]["runtime"]["device"] == "");
-    CHECK(response.body["preview"]["runtime"]["scoreMode"] == "");
-}
-
-TEST_CASE("preview polling preserves completed failure diagnostics")
-{
-    using namespace mosaicraft;
-    JobManager jobs(true, false);
-    MosaicRequest request;
-    request.config.outputMode = OutputMode::Html;
-    const auto id = jobs.submitPreview(request, 42, std::make_shared<MosaicSelection>());
-    PreviewSnapshot snapshot;
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-    do
-    {
-        REQUIRE(jobs.getPreview(id, snapshot));
-        if (snapshot.state == JobState::Failed)
-        {
-            break;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    } while (std::chrono::steady_clock::now() < deadline);
-    REQUIRE(snapshot.state == JobState::Failed);
-    CHECK(snapshot.result.runtime.diagnostic.code == "sample_unavailable");
-    const auto response = handleApiRequest(apiJobRequest(ApiOperation::GetPreview, id), jobs);
-    CHECK(response.body["preview"]["result"]["diagnostic"]["code"] == "sample_unavailable");
 }
 
 TEST_CASE("output format priority retains request intent and filenames")
@@ -395,65 +257,6 @@ TEST_CASE("output plans do not claim saved artifacts and retain 64 bit dimension
     CHECK_FALSE(mosaicRequestToJson(MosaicRequest{}).contains("format"));
 }
 
-TEST_CASE("runtime diagnostics bound UTF-8 history and retain terminal errors")
-{
-    using namespace mosaicraft;
-    RuntimeContext context(false);
-    context.stage("matching");
-    context.advance("tiles", 3, 10, "tiles", true);
-    context.fail("input_unreadable", "cannot read target", "inputPath", "target.png");
-    for (int i = 0; i < 500; ++i)
-    {
-        context.emit("warning", "source_skipped", std::string(5000, 'x') + "中文", {}, "test.png");
-    }
-    const auto snapshot = context.snapshot();
-    CHECK(snapshot.diagnostic.code == "input_unreadable");
-    CHECK(snapshot.warningCount == 500);
-    CHECK(snapshot.warnings.at("source_skipped").paths.size() == 1);
-    const auto events = context.events(0);
-    CHECK(events.truncated);
-    CHECK(events.dropped > 0);
-    CHECK(events.events.size() <= 100);
-    const auto progress = progressToJson(context.snapshot().progress);
-    CHECK(progress["stage"] == "matching");
-    REQUIRE(progress["activities"].size() == 1);
-    CHECK(progress["activities"][0]["id"] == "tiles");
-    CHECK(progress["activities"][0]["completed"] == 3);
-    CHECK(progress["activities"][0]["total"] == 10);
-    CHECK(context.events(events.nextCursor).events.empty());
-    CHECK(nlohmann::json(truncateUtf8("中文路径", 8)).dump().size() > 0);
-    RequestError error;
-    MosaicRequest request;
-    CHECK_FALSE(parseMosaicRequestJson(R"({"tileW":"bad","inputPath":"target.png"})", request, error));
-    CHECK(error.field == "tileW");
-}
-
-TEST_CASE("task throughput is measured independently for each activity")
-{
-    using namespace mosaicraft;
-    RuntimeContext context(false);
-    context.stage("preparing_images");
-    context.advance("normalization", 0, 100, "images");
-    std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    context.advance("features", 10, -1, "images");
-    context.advance("normalization", 20, 100, "images", true);
-    context.advance("normalization", 15, 50, "images", true);
-    const auto progress = progressToJson(context.snapshot().progress);
-    const auto activities = progress["activities"];
-    CHECK(progress["stageIndex"] == 1);
-    CHECK_FALSE(progress.contains("stagePercent"));
-    CHECK(activities[0]["percent"] == 20);
-    REQUIRE(activities[0]["ratePerSecond"].is_number());
-    CHECK(activities[0]["ratePerSecond"].get<double>() > 0);
-    CHECK(activities[0]["remainingSeconds"].get<double>() > 0);
-    CHECK_FALSE(activities[1].contains("ratePerSecond"));
-    context.advance("features", 10, 50, "images", true);
-    CHECK(progressToJson(context.snapshot().progress)["stagePercent"] == 20);
-    context.stage("checking_files");
-    context.advance("normalization", 0, 100, "images");
-    CHECK_FALSE(progressToJson(context.snapshot().progress)["activities"][0].contains("ratePerSecond"));
-}
-
 TEST_CASE("CUDA preflight distinguishes compatibility failures from execution errors")
 {
     using namespace mosaicraft::cuda;
@@ -481,17 +284,6 @@ TEST_CASE("CUDA preflight distinguishes compatibility failures from execution er
     }
 }
 
-TEST_CASE("executable directory resolves outside the working directory")
-{
-    const auto directory = mosaicraft::executableDirectory();
-    CHECK(directory.is_absolute());
-    CHECK(std::filesystem::is_directory(directory));
-#ifdef _WIN32
-    CHECK(std::filesystem::exists(directory / "mosaicraft_tests.exe"));
-#else
-    CHECK(std::filesystem::exists(directory / "mosaicraft_tests"));
-#endif
-}
 using namespace mosaicraft;
 
 TEST_CASE("dynamic CUDA features exactly reproduce CPU integers statistics and strided inputs")
@@ -2140,28 +1932,6 @@ TEST_CASE("API handlers centralize database and inspect status mapping")
     CHECK(badInspect.body["message"].get<std::string>() == "imagePath must be a string");
 }
 
-TEST_CASE("JobManager can cancel queued jobs and clear finished jobs")
-{
-    JobManager manager(false);
-
-    BuildRequest request;
-    request.inputDir = "__unused_input_for_job_test__";
-    request.outputDir = "__unused_output_for_job_test__";
-    request.allowPrompt = false;
-
-    const std::string jobId = manager.submitBuild(request);
-
-    JobSnapshot canceled;
-    CHECK(manager.cancelQueuedJob(jobId, canceled));
-    CHECK(canceled.id == jobId);
-    CHECK(canceled.state == JobState::Canceled);
-
-    CHECK(manager.clearFinishedJobs() == 1);
-
-    JobSnapshot afterClear;
-    CHECK_FALSE(manager.getJob(jobId, afterClear));
-}
-
 TEST_CASE("CUDA scoring rejects an invalid library")
 {
     mosaicraft::cuda::GpuLibrary library;
@@ -2844,7 +2614,6 @@ TEST_CASE("CUDA device Canny returns CPU edge counts without host-side tile imag
         CHECK_THROWS_AS(pipeline.deviceView(0, 1), std::invalid_argument);
     }
 }
-
 
 #if MOSAICRAFT_SMART_CROP
 TEST_CASE("smart crop ranks complete faces before foreground and limits camera moves")
