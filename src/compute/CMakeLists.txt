@@ -11,7 +11,7 @@ if(MOSAICRAFT_VULKAN_AUTO)
 endif()
 
 set(_core_dir "${CMAKE_SOURCE_DIR}/src/core")
-set(_embed_shader "${CMAKE_SOURCE_DIR}/cmake/EmbedBinary.cmake")
+set(_embed_shader "${CMAKE_SOURCE_DIR}/cmake/generate/EmbedBinary.cmake")
 
 target_sources(mosaicraft_core PRIVATE ComputeBackend.cpp ComputeBackend.h ComputeFeatures.h)
 
