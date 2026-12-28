@@ -11,7 +11,9 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QGraphicsScene>
+#include <QJsonArray>
 #include <QJsonDocument>
+#include <QLocale>
 #include <QPainter>
 #include <QPlainTextEdit>
 #include <QProgressBar>
@@ -302,7 +304,9 @@ int DesktopSmokeWindow::exportProject()
     }
 
     const auto diagnosticsPath = root.filePath(QStringLiteral("mosaicraft-diagnostics.json"));
+    const auto historyRows = QJsonDocument::fromJson(QByteArray::fromStdString(storedHistory.dump())).array();
     bool historyTableShown = false;
+    bool historyPeaksMatch = false;
     bool diagnosticsRequested = false;
     QTimer historyExportTimer;
     connect(&historyExportTimer, &QTimer::timeout, this, [&]
@@ -327,6 +331,22 @@ int DesktopSmokeWindow::exportProject()
             return;
         }
         historyTableShown = table->rowCount() > 0;
+        historyPeaksMatch = table->rowCount() == historyRows.size();
+        for (int row = 0; historyPeaksMatch && row < table->rowCount(); ++row)
+        {
+            const auto runtime = historyRows.at(row).toObject().value("runtime").toObject();
+            const auto summary = runtime.value("resources").toObject().value("summary").toObject();
+            int column = 5;
+            for (const auto *metric : {"rssBytes", "cpuPct", "gpuPct"})
+            {
+                const auto peak = summary.value(metric).toObject().value("peak");
+                const auto expected = !peak.isDouble() ? QStringLiteral("—")
+                    : column == 5 ? QLocale().formattedDataSize(qint64(peak.toDouble()))
+                                  : QLocale().toString(peak.toDouble(), 'f', 1) + '%';
+                const auto *cell = table->item(row, column++);
+                historyPeaksMatch = historyPeaksMatch && cell && cell->text() == expected;
+            }
+        }
         if (!diagnosticsRequested)
         {
             for (auto *button : dialog->findChildren<QPushButton *>())
@@ -354,7 +374,8 @@ int DesktopSmokeWindow::exportProject()
         diagnosticsValid = document.isObject() && document.object()["schemaVersion"].toInt() == 1 &&
             document.object()["tasks"].isArray() && !document.object()["tasks"].toArray().isEmpty();
     }
-    if (!require(historyTableShown && diagnosticsRequested && diagnosticsValid,
+    if (!require(historyPeaksMatch, "task history reports stored peaks and marks unavailable metrics") ||
+        !require(historyTableShown && diagnosticsRequested && diagnosticsValid,
                  "task history displays the export and writes diagnostic JSON"))
     {
         return 1;

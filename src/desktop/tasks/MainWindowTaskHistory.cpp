@@ -30,7 +30,8 @@ namespace
 {
 QString peakText(const QJsonObject &runtime, const char *metric, bool bytes)
 {
-    const auto value = runtime["resources"].toObject()["summary"].toObject()[metric].toObject()["peak"];
+    const auto summary = runtime.value("resources").toObject().value("summary").toObject();
+    const QJsonValue value = summary.value(metric).toObject().value("peak");
     if (!value.isDouble())
     {
         return QStringLiteral("—");
