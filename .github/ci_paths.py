@@ -20,14 +20,14 @@ shared = all_jobs or changed(
     "src/webui/frontend/viewer/viewer-core.js", "src/webui/frontend/viewer/portable-viewer.js",
     "cmake/cuda/*", "cmake/ports/*", "cmake/triplets/*", "cmake/Prepare*.cmake", "cmake/Packaging.cmake",
     "src/CMakeLists.txt", "scripts/benchmarks/native/CMakeLists.txt", "src/windows/*", "cmake/dependencies/*", "cmake/DeployRuntime.cmake.in",
-    "cmake/generate/*", "cmake/ReleaseChecks.cmake",
+    "cmake/generate/*", "cmake/release/ReleaseChecks.cmake",
     "cmake/smart-crop-models.json", "cmake/smart-crop-vulkan.json", "cmake/vcpkg-tool.json",
 )
 desktop_files = [p for p in paths if p.startswith("src/desktop/") and not p.startswith("src/desktop/installer/")]
 desktop = shared or bool(desktop_files) or changed("tests/desktop/*")
 installer = all_jobs or changed(
     "src/desktop/installer/*", "tests/installer/*", "src/desktop/resources/mosaicraft-icon.*",
-    "cmake/qt-ifw.json", "vcpkg.json", "cmake/PrepareRelease.cmake", "cmake/ReleaseChecks.cmake", "cmake/MakeDesktopInstaller.cmake",
+    "cmake/qt-ifw.json", "vcpkg.json", "cmake/PrepareRelease.cmake", "cmake/release/ReleaseChecks.cmake", "cmake/MakeDesktopInstaller.cmake",
     "contracts.json", "LICENSE", "third_party/miniz/*",
 )
 cpu = shared or changed("src/cli/*", "src/webui/*", "tests/webui/*", "tests/integration/*")

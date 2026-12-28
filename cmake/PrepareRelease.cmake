@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-include("${CMAKE_CURRENT_LIST_DIR}/ReleaseChecks.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/release/ReleaseChecks.cmake")
 if(NOT DEFINED SOURCE_DIR)
     set(SOURCE_DIR "${MOSAICRAFT_REPO}")
 endif()

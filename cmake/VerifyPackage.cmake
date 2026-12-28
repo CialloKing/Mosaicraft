@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-include("${CMAKE_CURRENT_LIST_DIR}/ReleaseChecks.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/release/ReleaseChecks.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/release/ReleaseDocumentation.cmake")
 
 # An Actions artifact contains one archive and the matching detached checksum.

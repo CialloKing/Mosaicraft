@@ -1,10 +1,10 @@
 include_guard(GLOBAL)
-get_filename_component(MOSAICRAFT_REPO "${CMAKE_CURRENT_LIST_DIR}" DIRECTORY)
+get_filename_component(MOSAICRAFT_REPO "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 set(MOSAICRAFT_RELEASE_NOTES docs/archive/history/releases.md)
 set(MOSAICRAFT_NATIVE "sm_75;sm_80;sm_86;sm_89;sm_90;sm_100;sm_120")
 string(REPLACE "sm_" "compute_" MOSAICRAFT_PTX "${MOSAICRAFT_NATIVE}")
 if(CMAKE_HOST_WIN32)
-    include("${CMAKE_CURRENT_LIST_DIR}/dependencies/WindowsVcpkg.cmake")
+    include("${CMAKE_CURRENT_LIST_DIR}/../dependencies/WindowsVcpkg.cmake")
 endif()
 
 function(release_capture result)

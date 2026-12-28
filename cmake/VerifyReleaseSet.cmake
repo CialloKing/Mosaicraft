@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-include("${CMAKE_CURRENT_LIST_DIR}/ReleaseChecks.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/release/ReleaseChecks.cmake")
 
 if(NOT TAG MATCHES "^v[0-9]+[.][0-9]+[.][0-9]+$")
     message(FATAL_ERROR "TAG must be a stable version such as v1.15.19")
