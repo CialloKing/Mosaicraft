@@ -49,6 +49,7 @@ add_library(mosaicraft_core SHARED
     AvifImageSource.cpp
     ImageNormalizer.cpp
     normalize/crop/SmartCropInference.cpp
+    normalize/crop/AnimeCudaInput.h
     normalize/crop/SmartCropDevice.cpp
     normalize/crop/SmartCropDevice.h
     normalize/crop/SmartCropModels.cpp
