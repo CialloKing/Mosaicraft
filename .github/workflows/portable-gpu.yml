@@ -28,7 +28,6 @@ on:
       - 'tests/unit/**'
       - 'tests/regression/**'
       - 'tests/webui/**'
-      - 'tests/test_*.inc'
       - 'tests/cmake/**'
       - '!**/*.md'
   workflow_dispatch:

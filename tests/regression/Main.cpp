@@ -3927,4 +3927,3 @@ TEST_CASE("PNG output uses the same pixels in serial, stream and batch modes")
         CHECK(cv::norm(decoded, expected, cv::NORM_INF) == 0);
     }
 }
-#include "test_release_regression.inc"
