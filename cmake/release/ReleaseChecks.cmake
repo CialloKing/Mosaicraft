@@ -1,3 +1,4 @@
+include("${CMAKE_CURRENT_LIST_DIR}/../dependencies/ManifestPaths.cmake")
 include_guard(GLOBAL)
 get_filename_component(MOSAICRAFT_REPO "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 set(MOSAICRAFT_RELEASE_NOTES docs/archive/history/releases.md)

@@ -1,3 +1,4 @@
+include("${CMAKE_CURRENT_LIST_DIR}/../dependencies/ManifestPaths.cmake")
 # Used by model preparation, installation and the independent archive verifier.
 function(smart_crop_verify_file path size sha256)
     if(NOT EXISTS "${path}" OR IS_DIRECTORY "${path}" OR IS_SYMLINK "${path}")

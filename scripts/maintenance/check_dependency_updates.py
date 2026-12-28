@@ -157,10 +157,10 @@ def main():
         "PicoSHA2": "okdshin/PicoSHA2",
         "OpenSeadragon": "openseadragon/openseadragon",
     }
-    vulkan = read_json("cmake/vulkan-tools.json")
+    vulkan = read_json("cmake/manifests/vulkan-tools.json")
     ncnn = read_json("cmake/smart-crop-vulkan.json")["version"]
     sources = [
-        ("vcpkg tool", read_json("cmake/vcpkg-tool.json")["version"], latest_release, "microsoft/vcpkg-tool"),
+        ("vcpkg tool", read_json("cmake/manifests/vcpkg-tool.json")["version"], latest_release, "microsoft/vcpkg-tool"),
         ("opencv_contrib", versions["opencv_contrib"], latest_semver_tag, "opencv/opencv_contrib"),
         ("Vulkan-Headers", vulkan["headers"]["version"], latest_semver_tag, "KhronosGroup/Vulkan-Headers"),
         ("glslang", vulkan["glslang"]["version"], latest_release, "KhronosGroup/glslang"),
