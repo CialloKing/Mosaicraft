@@ -36,7 +36,7 @@ endif()
 
 if(TESTS)
     enable_testing()
-    add_executable(SetupWizardTests ../../../tests/test_setup_wizard.cpp)
+    add_executable(SetupWizardTests ../../../tests/installer/SetupWizard.cpp)
     target_include_directories(SetupWizardTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(SetupWizardTests PRIVATE setup_ui)
     if(MSVC)

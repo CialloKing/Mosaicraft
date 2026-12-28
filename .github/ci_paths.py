@@ -24,9 +24,9 @@ shared = all_jobs or changed(
     "cmake/smart-crop-models.json", "cmake/smart-crop-vulkan.json", "cmake/vcpkg-tool.json",
 )
 desktop_files = [p for p in paths if p.startswith("src/desktop/") and not p.startswith("src/desktop/installer/")]
-desktop = shared or bool(desktop_files) or changed("tests/desktop/*", "tests/test_desktop.cpp")
+desktop = shared or bool(desktop_files) or changed("tests/desktop/*", "tests/support/*")
 installer = all_jobs or changed(
-    "src/desktop/installer/*", "tests/test_setup_wizard.cpp", "src/desktop/resources/mosaicraft-icon.*",
+    "src/desktop/installer/*", "tests/installer/*", "src/desktop/resources/mosaicraft-icon.*",
     "cmake/qt-ifw.json", "vcpkg.json", "cmake/PrepareRelease.cmake", "cmake/ReleaseChecks.cmake", "cmake/MakeDesktopInstaller.cmake",
     "contracts.json", "LICENSE", "third_party/miniz/*",
 )
@@ -36,7 +36,7 @@ shell = all_jobs or changed("tests/webui/test_command_shell.js", "src/webui/fron
 
 groups = ("workspace", "canvas", "library", "preview", "export", "codecs")
 suites = set()
-if (all_jobs or changed("tests/test_desktop.cpp", "tests/desktop/DesktopSmokeWindow.*")
+if (all_jobs or changed("tests/desktop/Main.cpp", "tests/desktop/DesktopSmokeWindow.*", "tests/support/*")
         or any(path.endswith("/CMakeLists.txt") for path in desktop_files)):
     suites.update(groups)
 else:

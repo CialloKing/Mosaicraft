@@ -228,7 +228,7 @@ endif()
 include(CTest)
 if(BUILD_TESTING)
     add_executable(MosaicraftDesktopSmoke EXCLUDE_FROM_ALL
-        "${CMAKE_SOURCE_DIR}/tests/test_desktop.cpp"
+        "${CMAKE_SOURCE_DIR}/tests/desktop/Main.cpp"
         "${CMAKE_SOURCE_DIR}/tests/desktop/DesktopSmokeWindow.cpp"
         "${CMAKE_SOURCE_DIR}/tests/desktop/Workspace.cpp"
         "${CMAKE_SOURCE_DIR}/tests/desktop/Canvas.cpp"
