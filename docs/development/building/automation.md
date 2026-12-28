@@ -2,6 +2,25 @@
 
 本地开发与 GitHub Actions 共用同一套 CMake 脚本、CTest 用例、依赖锁与原生验包器。日常开发按改动范围选择对应检查，无需每次全量构建全部测试目标。
 
+## 开发脚本
+
+| 目录 | 用途 |
+| --- | --- |
+| `scripts/benchmarks/native/` | C++ 和 CUDA 性能采样程序。构建目标仍由根工程提供，默认构建会跳过这些目标 |
+| `scripts/benchmarks/python/` | 命令行、建库、渲染、预览和后端对比，以及缓存轨迹回放 |
+| `scripts/studies/` | 画质、选图与计算精度验证 |
+| `scripts/smart_crop/` | 智能裁剪基准、模型准备及 CUDA 和 Vulkan 探针 |
+| `scripts/maintenance/` | CI 使用的依赖更新和 Star 历史脚本 |
+| `scripts/common/` | 私有图库快照、检查点路径及公开报告处理 |
+
+在仓库根目录可以执行 `python -m scripts.benchmarks.python.benchmark_create --help`。从其他工作目录调用时，将脚本的完整路径传给 Python。运行 `python tests/test_study_paths.py` 可检查跨目录导入和路径处理。
+
+## Web UI 资源
+
+`src/webui/frontend/index.html` 保留页面结构和资源插入顺序。表单与命令生成在 `app/`，服务发现与请求封装在 `api/`，其他功能按 `tasks/`、`library/`、`preview/` 和 `output/` 分组。样式和图标分别在 `styles/`、`assets/`。
+
+新增资源时，在 `src/webui/CMakeLists.txt` 中用 `webui_asset` 登记文件，并在 HTML 模板的加载位置加入对应的占位符。需要注入版本、命令行选项或尺寸预设的脚本使用 `.js.in`。便携工程也使用 `viewer/` 下的脚本，因此根目录的 CMake 在关闭 Web UI 时仍会读取它们。构建后发布的页面仍为单个 `index.html`。
+
 <a id="scoped-checks"></a>
 
 ## 本地复现与按改动范围检查
