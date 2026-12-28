@@ -11,8 +11,8 @@
 
 ## 更新 Vulkan 模型
 
-1. 用 `MODE=Models` 取得锁定的 ONNX。按 `cmake/smart-crop-vulkan.json` 准备 ncnn、pnnx 归档并解包 pnnx。使用锁定的 Windows x64 ncnn SDK 构建 `scripts/smart_crop_vulkan_probe`，将 `ncnn_DIR` 指向其 CMake 配置目录。
-2. 在装有 Python ONNX 的环境中调用 `scripts/prepare_smart_crop_vulkan.py`。按顺序传入 ONNX 目录、工具目录和新的转换目录，再用 `--probe` 指定探针、`--device` 指定本机的 Vulkan 适配器索引。检查真人、动漫和显著性模型在探针中的运行结果。
+1. 用 `MODE=Models` 取得锁定的 ONNX。按 `cmake/smart-crop-vulkan.json` 准备 ncnn、pnnx 归档并解包 pnnx。使用锁定的 Windows x64 ncnn SDK 构建 `scripts/smart_crop/smart_crop_vulkan_probe`，将 `ncnn_DIR` 指向其 CMake 配置目录。
+2. 在装有 Python ONNX 的环境中调用 `scripts/smart_crop/prepare_smart_crop_vulkan.py`。按顺序传入 ONNX 目录、工具目录和新的转换目录，再用 `--probe` 指定探针、`--device` 指定本机的 Vulkan 适配器索引。检查真人、动漫和显著性模型在探针中的运行结果。
 3. 更新 `cmake/smart-crop-vulkan.json` 中的模型哈希和 `cmake/smart-crop-vulkan-prebuilt.json` 中版本化归档的地址及 SHA-256。从空目录运行 `MODE=SmartCropVulkanModels` 复验下载和解包。 [探针与转换示例](../../archive/test_results/gpu/smart-crop-vulkan.md#如何复现)
 
 <a id="model-lock-and-release-gate"></a>

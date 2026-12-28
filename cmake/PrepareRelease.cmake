@@ -396,7 +396,7 @@ elseif(MODE STREQUAL "SmartCropVulkan")
             find_program(python NAMES python python3 REQUIRED)
             string(RANDOM LENGTH 12 ALPHABET 0123456789abcdef nonce)
             set(conversion "${DESTINATION}/conversion-${nonce}")
-            execute_process(COMMAND "${python}" "${repo}/scripts/prepare_smart_crop_vulkan.py"
+            execute_process(COMMAND "${python}" "${repo}/scripts/smart_crop/prepare_smart_crop_vulkan.py"
                 "${SMART_CROP_MODELS_DIR}" "${DESTINATION}" "${conversion}" COMMAND_ERROR_IS_FATAL ANY)
             set(staged "${conversion}/verified")
             file(MAKE_DIRECTORY "${staged}")
