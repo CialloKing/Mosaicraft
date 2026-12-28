@@ -22,6 +22,7 @@ add_test(NAME mosaicraft_tests COMMAND mosaicraft_tests)
 
 add_executable(mosaicraft_regression_tests EXCLUDE_FROM_ALL
     regression/Main.cpp
+    support/RegressionFixtures.cpp
 )
 if(MOSAICRAFT_SMART_CROP_CUTLASS)
     target_sources(mosaicraft_regression_tests PRIVATE regression/compute/SmartCropCudaInput.cpp)
