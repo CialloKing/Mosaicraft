@@ -60,7 +60,7 @@ else:
             suites.add("library")
         elif path.startswith("src/desktop/canvas/ImagePreviewView."):
             suites.update(("canvas", "library", "export", "codecs"))
-        elif "CanvasImageItem" in path or "PreviewImage" in path:
+        elif "CanvasImageItem" in path or path.startswith("src/desktop/canvas/Preview"):
             suites.update(("canvas", "preview"))
         elif path == "src/desktop/pages/edit/DimensionEdit.h":
             suites.add("workspace")
@@ -68,7 +68,7 @@ else:
             suites.update(("canvas", "preview", "export"))
         elif "pages/export/" in path or "TaskHistory" in path:
             suites.update(("export", "codecs"))
-        elif path.startswith("src/desktop/project/"):
+        elif path.startswith(("src/desktop/project/", "src/desktop/window/MainWindowDocument")):
             suites.update(("workspace", "preview", "export"))
         elif "DesktopTasks" in path or "MainWindowJobs" in path:
             suites.update(("library", "export"))
