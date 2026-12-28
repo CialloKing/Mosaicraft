@@ -1,7 +1,7 @@
-#include "CudaPreflight.cuh"
+#include "compute/cuda/CudaPreflight.cuh"
 #include "CompatibleScoring.h"
 #include "FastScore.cuh"
-#include "DeviceBuffer.cuh"
+#include "compute/cuda/DeviceBuffer.cuh"
 #include <algorithm>
 #include <cfloat>
 #include <cstring>

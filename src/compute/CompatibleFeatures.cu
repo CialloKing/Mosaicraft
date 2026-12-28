@@ -1,6 +1,6 @@
-#include "CudaPreflight.cuh"
+#include "compute/cuda/CudaPreflight.cuh"
 #include "CompatibleFeatures.h"
-#include "DeviceBuffer.cuh"
+#include "compute/cuda/DeviceBuffer.cuh"
 #include "TileResize.cuh"
 #include "core/FeatureExtractor.h"
 #include "core/FeatureUtils.h"

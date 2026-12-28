@@ -1,4 +1,4 @@
-#include "compute/DeviceBuffer.cuh"
+#include "compute/cuda/DeviceBuffer.cuh"
 #include "core/Database.h"
 #include "core/FeatureIndex.h"
 #include "core/FeatureUtils.h"

@@ -1,4 +1,4 @@
-#include "compute/DeviceBuffer.cuh"
+#include "compute/cuda/DeviceBuffer.cuh"
 #include "compute/cuda/crop/SmartCropCudaInput.h"
 #include "doctest.h"
 

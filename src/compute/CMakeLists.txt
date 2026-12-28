@@ -142,7 +142,7 @@ if(MOSAICRAFT_CUDA)
         DEPENDS ${cuda_compile_dependencies}
             "${_compute_dir}/FastScore.cuh" "${_core_dir}/GridWeights.inc"
             "${_compute_dir}/CudaBackend.cu" "${_compute_dir}/CudaBackend.h"
-            "${_compute_dir}/DeviceBuffer.cuh" "${_compute_dir}/CudaPreflight.cuh"
+            "${_compute_dir}/cuda/DeviceBuffer.cuh" "${_compute_dir}/cuda/CudaPreflight.cuh"
         COMMENT "Compiling CudaBackend.cu (${CUDA_ARCH})..."
     )
 
@@ -160,7 +160,7 @@ if(MOSAICRAFT_CUDA)
         DEPENDS ${cuda_compile_dependencies}
             "${_compute_dir}/FeatureExtractorCuda.cu" "${_compute_dir}/FeatureExtractorCuda.h"
             "${_compute_dir}/TileCanny.cuh" "${_compute_dir}/TileResize.cuh"
-            "${_compute_dir}/CudaBackend.h" "${_compute_dir}/DeviceBuffer.cuh" "${_compute_dir}/CudaPreflight.cuh"
+            "${_compute_dir}/CudaBackend.h" "${_compute_dir}/cuda/DeviceBuffer.cuh" "${_compute_dir}/cuda/CudaPreflight.cuh"
             "${_compute_dir}/cuda/TemplateFeatureSizes.h"
             "${_core_dir}/FeatureUtils.h" "${_core_dir}/GridWeights.inc" "${_core_dir}/FeatureExtractor.h"
             "${_core_dir}/UnicodeIO.h" "${_core_dir}/WorkerPool.h"
@@ -181,7 +181,7 @@ if(MOSAICRAFT_CUDA)
         DEPENDS ${cuda_compile_dependencies}
             "${_compute_dir}/CompatibleFeatures.cu" "${_compute_dir}/CompatibleFeatures.h"
             "${_compute_dir}/TileResize.cuh" "${_compute_dir}/CudaBackend.h"
-            "${_compute_dir}/DeviceBuffer.cuh" "${_compute_dir}/CudaPreflight.cuh"
+            "${_compute_dir}/cuda/DeviceBuffer.cuh" "${_compute_dir}/cuda/CudaPreflight.cuh"
             "${_core_dir}/FeatureUtils.h" "${_core_dir}/GridWeights.inc"
             "${_core_dir}/FeatureExtractor.h" "${_core_dir}/WorkerPool.h"
         COMMENT "Compiling CPU-compatible dynamic CUDA features..."
@@ -202,7 +202,7 @@ if(MOSAICRAFT_CUDA)
         DEPENDS ${cuda_compile_dependencies}
             "${_compute_dir}/FastScore.cuh" "${_compute_dir}/CompatibleScoring.cu"
             "${_compute_dir}/CompatibleScoring.h" "${_compute_dir}/CudaBackend.h"
-            "${_compute_dir}/DeviceBuffer.cuh" "${_compute_dir}/CudaPreflight.cuh"
+            "${_compute_dir}/cuda/DeviceBuffer.cuh" "${_compute_dir}/cuda/CudaPreflight.cuh"
             "${_core_dir}/MatchingBatch.h" "${_core_dir}/GridWeights.inc"
         COMMENT "Compiling CPU-compatible CUDA scoring..."
     )

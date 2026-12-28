@@ -1,8 +1,8 @@
-#include "CudaPreflight.cuh"
+#include "compute/cuda/CudaPreflight.cuh"
 #include "CudaBackend.h"
 
 #include <cuda_runtime.h>
-#include "DeviceBuffer.cuh"
+#include "compute/cuda/DeviceBuffer.cuh"
 #include "FastScore.cuh"
 
 #include <cfloat>

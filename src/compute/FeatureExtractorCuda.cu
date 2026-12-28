@@ -1,7 +1,7 @@
-#include "CudaPreflight.cuh"
+#include "compute/cuda/CudaPreflight.cuh"
 #include "FeatureExtractorCuda.h"
 
-#include "DeviceBuffer.cuh"
+#include "compute/cuda/DeviceBuffer.cuh"
 #include "compute/cuda/TemplateFeatureSizes.h"
 #include "core/FeatureExtractor.h"
 #include "core/FeatureUtils.h"
