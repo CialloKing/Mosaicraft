@@ -30,7 +30,10 @@ add_library(mosaicraft_core SHARED
     api/ApiOperations.h
     api/ApiPreviewHandlers.cpp
     api/ApiResponses.h
-    ApiJson.cpp
+    api/ApiJson.cpp
+    api/ApiLibraryJson.cpp
+    api/ApiRequestJson.cpp
+    api/ApiRuntimeJson.cpp
     ApiMetadata.cpp
     api/ApiRequestParser.cpp
     api/ApiBuildRequest.cpp
