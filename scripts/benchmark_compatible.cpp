@@ -1,4 +1,4 @@
-#include "compute/CompatibleFeatures.h"
+#include "compute/cuda/features/CompatibleFeatures.h"
 #include "core/FeatureExtractor.h"
 #include "core/FeatureUtils.h"
 #include "json.hpp"

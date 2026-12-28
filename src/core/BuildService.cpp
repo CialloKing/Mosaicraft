@@ -16,10 +16,10 @@
 #include "UnicodeIO.h"
 #include "WorkerPool.h"
 #include "compute/CudaBackend.h"
-#include "compute/CompatibleFeatures.h"
+#include "compute/cuda/features/CompatibleFeatures.h"
 #include "compute/cuda/TemplateFeatureSizes.h"
 #ifdef MOSAICRAFT_CUDA
-#include "compute/FeatureExtractorCuda.h"
+#include "compute/cuda/features/FeatureExtractorCuda.h"
 #endif
 
 #include <opencv2/core.hpp>

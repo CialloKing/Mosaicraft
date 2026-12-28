@@ -1,7 +1,7 @@
 #pragma once
 
-#include "CudaBackend.h"
-#include "ComputeFeatures.h"
+#include "compute/CudaBackend.h"
+#include "compute/ComputeFeatures.h"
 #include "core/Database.h"
 #include "core/WorkerPool.h"
 #include <opencv2/core.hpp>

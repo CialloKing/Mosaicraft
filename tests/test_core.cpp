@@ -3,7 +3,7 @@
 #endif
 #include "core/FeatureIndex.h"
 #include "compute/CudaBackend.h"
-#include "compute/CompatibleFeatures.h"
+#include "compute/cuda/features/CompatibleFeatures.h"
 #include "compute/cuda/TemplateFeatureSizes.h"
 #include "core/FeatureExtractor.h"
 // ============================================================

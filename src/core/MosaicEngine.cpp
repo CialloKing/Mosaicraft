@@ -25,7 +25,7 @@
 #include "RequestValidation.h"
 #include "RuntimeContext.h"
 #include "UnicodeIO.h"
-#include "compute/CompatibleFeatures.h"
+#include "compute/cuda/features/CompatibleFeatures.h"
 #include "compute/CompatibleScoring.h"
 #include "compute/CudaBackend.h"
 #include "compute/cuda/TemplateFeatureSizes.h"

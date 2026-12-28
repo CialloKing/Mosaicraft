@@ -149,7 +149,7 @@ if(MOSAICRAFT_CUDA)
     add_custom_command(
         OUTPUT ${CUDA_OBJ2}
         COMMAND "${CUDAToolkit_NVCC_EXECUTABLE}"
-            -c "${_compute_dir}/FeatureExtractorCuda.cu"
+            -c "${_compute_dir}/cuda/features/FeatureExtractorCuda.cu"
             -o "${CUDA_OBJ2}"
             ${CUDA_CODE_FLAGS} -std=c++17
             -ccbin "${CMAKE_CXX_COMPILER}"
@@ -158,8 +158,8 @@ if(MOSAICRAFT_CUDA)
             ${NVCC_EXTRA_FLAGS}
         VERBATIM
         DEPENDS ${cuda_compile_dependencies}
-            "${_compute_dir}/FeatureExtractorCuda.cu" "${_compute_dir}/FeatureExtractorCuda.h"
-            "${_compute_dir}/TileCanny.cuh" "${_compute_dir}/TileResize.cuh"
+            "${_compute_dir}/cuda/features/FeatureExtractorCuda.cu" "${_compute_dir}/cuda/features/FeatureExtractorCuda.h"
+            "${_compute_dir}/cuda/features/TileCanny.cuh" "${_compute_dir}/cuda/features/TileResize.cuh"
             "${_compute_dir}/CudaBackend.h" "${_compute_dir}/cuda/DeviceBuffer.cuh" "${_compute_dir}/cuda/CudaPreflight.cuh"
             "${_compute_dir}/cuda/TemplateFeatureSizes.h"
             "${_core_dir}/FeatureUtils.h" "${_core_dir}/GridWeights.inc" "${_core_dir}/FeatureExtractor.h"
@@ -170,7 +170,7 @@ if(MOSAICRAFT_CUDA)
     add_custom_command(
         OUTPUT ${CUDA_OBJ3}
         COMMAND "${CUDAToolkit_NVCC_EXECUTABLE}"
-            -c "${_compute_dir}/CompatibleFeatures.cu"
+            -c "${_compute_dir}/cuda/features/CompatibleFeatures.cu"
             -o "${CUDA_OBJ3}"
             ${CUDA_CODE_FLAGS} -std=c++17
             -ccbin "${CMAKE_CXX_COMPILER}"
@@ -179,8 +179,8 @@ if(MOSAICRAFT_CUDA)
             ${NVCC_EXTRA_FLAGS}
         VERBATIM
         DEPENDS ${cuda_compile_dependencies}
-            "${_compute_dir}/CompatibleFeatures.cu" "${_compute_dir}/CompatibleFeatures.h"
-            "${_compute_dir}/TileResize.cuh" "${_compute_dir}/CudaBackend.h"
+            "${_compute_dir}/cuda/features/CompatibleFeatures.cu" "${_compute_dir}/cuda/features/CompatibleFeatures.h"
+            "${_compute_dir}/cuda/features/TileResize.cuh" "${_compute_dir}/CudaBackend.h"
             "${_compute_dir}/cuda/DeviceBuffer.cuh" "${_compute_dir}/cuda/CudaPreflight.cuh"
             "${_core_dir}/FeatureUtils.h" "${_core_dir}/GridWeights.inc"
             "${_core_dir}/FeatureExtractor.h" "${_core_dir}/WorkerPool.h"
