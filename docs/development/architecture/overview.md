@@ -8,7 +8,20 @@ CLI、Web UI 服务端和 Qt 桌面端动态链接同一个 C++17 核心库 `Mos
 
 Qt 在一个后台线程串行调用核心。前台任务优先，并请求正在进行的启动图库检查尽快释放锁。任务通过 `RuntimeContext` 传递取消、进度和诊断，Qt 按任务 ID 将结果交回界面线程。桌面进程持有一个活动 `EditorSession`，复用匹配结果和候选缓存。总览和参考图共享只读像素，原尺寸贴图保存在临时快照中，由画布按需加载并与其他标签页分配缓存预算。关窗时等待计算和清理，无法中断的驱动调用可能延迟退出。
 
-编辑与导出页分别位于 `src/desktop/pages/edit/` 和 `src/desktop/pages/export/`。Qt Designer 可打开 `src/desktop/ui/` 中的窗口表单。在主窗口的 `workspaces` 中切换 `currentIndex` 可查看编辑页（0）和导出页（1）。素材库配置位于设置窗口的 `librarySettingsPage`。
+## 桌面端源码目录
+
+`src/desktop/` 按页面和共享功能组织。主窗口的成员函数分布在多个编译单元中，新增实现时按功能选择目录。
+
+| 目录 | 职责 |
+| --- | --- |
+| `app/`、`window/` | 应用初始化、主题、主窗口与启动流程 |
+| `pages/edit/`、`pages/export/` | 编辑交互、导出设置和输出规划 |
+| `pages/library/` | 图库窗口、素材浏览、拼接、设置与图库专用控件 |
+| `libraries/` | 各页面共用的图库路径、注册表和文档绑定 |
+| `canvas/`、`dialogs/` | 跨页面使用的画布、图像预览与对话框 |
+| `tasks/`、`platform/windows/` | 后台任务、进度与历史，以及 Windows 窗口和系统集成 |
+
+Qt Designer 可打开 `src/desktop/ui/` 中的窗口表单。在主窗口的 `workspaces` 中切换 `currentIndex` 可查看编辑页（0）和导出页（1）。素材库配置位于设置窗口的 `librarySettingsPage`。移动自定义控件时，同步更新表单中的 `<header>` 和 `.github/ci_paths.py` 中的测试选择规则。
 
 ## 建库与图库读取
 
@@ -32,6 +45,8 @@ x64 的 HNSW 距离计算按 AVX-512、AVX2、SSE 自动分派，保持四通道
 ## 计算后端与资源
 
 `src/compute/ComputeBackend.h` 定义设备、能力和会话边界。CUDA 通过适配器保留原工作区和计算实现；PortableCompute 共用 Vulkan/Metal 的预处理、收尾与数据布局，原生缓冲和同步留在各后端内部。
+
+`src/compute/cpu/` 管理 SIMD 距离计算及各指令集的编译选项。`portable/` 保存共享计算逻辑，`vulkan/` 和 `metal/` 各自维护后端及 `shaders/`。CUDA 的特征提取、评分和智能裁剪输入分别位于 `cuda/features/`、`cuda/scoring/` 和 `cuda/crop/`。移动 CUDA 文件时也要检查 `cuda/CMakeLists.txt` 中的 nvcc 命令和显式依赖。Web UI 的尺寸预设取自 `cuda/TemplateFeatureSizes.h`。
 
 任务按批次调度计算，复用任务工作区、图库上传和管线；CPU 线程预算、GPU 暂存和常驻图库分别计量。共享缓冲按同一分配解释，不能重复累加为物理内存。不可取得的指标显示不可用。
 
