@@ -1,7 +1,7 @@
 #include "window/MainWindow.h"
 #include "libraries/LibraryLocation.h"
 #include "LibraryMaterialsWidget.h"
-#include "LibraryStitchWidget.h"
+#include "pages/library/stitch/LibraryStitchWidget.h"
 #include "core/DatabaseService.h"
 #include "ui_LibraryWindow.h"
 
