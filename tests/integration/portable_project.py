@@ -94,10 +94,11 @@ def main():
             assert (root / first / target_name).read_bytes() == (root / again / target_name).read_bytes()
             if suffix != 'webp':
                 assert (root / original).read_bytes() == (root / first / target_name).read_bytes()
+            # Pin the encoder for byte comparisons. Free memory can change the parallel PNG block layout.
             run('create', original, '-l', 'library', '-o', f'direct-{suffix}.png', '--format', 'png',
                 '--backend', 'cpu', '--seed', 42, '--l-range', 255,
-                '--target-size', '104x76', '--target-blend', 1)
-            run('render', first, '-o', f'rendered-{suffix}.png')
+                '--target-size', '104x76', '--target-blend', 1, '--threads', 1)
+            run('render', first, '-o', f'rendered-{suffix}.png', '--threads', 1)
             assert (root / f'direct-{suffix}.png').read_bytes() == (root / f'rendered-{suffix}.png').read_bytes()
         # Distinct content with the same name must survive without renaming; identical bytes copy once.
         fixture = root / 'same-names'
@@ -185,7 +186,7 @@ def main():
         (root / 'library').rename(root / 'unavailable-library')
         (root / 'artwork').rename(root / '移动后的作品')
         project = root / '移动后的作品'
-        run('render', project, '-o', 'relocated.png')
+        run('render', project, '-o', 'relocated.png', '--threads', 1)
         run('project', 'pack', project, '-o', 'artwork.zip')
         with zipfile.ZipFile(root / 'artwork.zip') as archive:
             assert len({Path(name).parts[0] for name in archive.namelist()}) == 1
@@ -197,7 +198,7 @@ def main():
             with zipfile.ZipFile(root / name) as archive:
                 assert archive.namelist() == entries and archive.testzip() is None
         run('project', 'check', root / 'unpacked' / project.name, '--deep')
-        run('render', root / 'unpacked' / project.name, '-o', 'unpacked.png')
+        run('render', root / 'unpacked' / project.name, '-o', 'unpacked.png', '--threads', 1)
         assert (root / 'unpacked.png').read_bytes() == (root / 'relocated.png').read_bytes()
         (project / 'unrelated.txt').write_text('keep')
         run('render', project, '-o', project, '--mode', 'html', '--overwrite', ok=False)
