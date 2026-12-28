@@ -294,7 +294,7 @@ if(gpu)
         list(APPEND smoke_args -DREQUIRE_STREAMED_PREVIEW=ON)
     endif()
     if(cuda)
-        release_inspect_cuda("${native}" "${exe}" "${platform}" "${repo}/cmake/cuda-13.5.json"
+        release_inspect_cuda("${native}" "${exe}" "${platform}" "${manifest_dir}/cuda-13.5.json"
             "${SMART_CROP_CUDA}" images ${backend_targets})
         if(GPU_VALIDATION STREQUAL "Required")
             release_capture(probe "${bin}/mosaicraft_tests${exe}" --require-cuda)

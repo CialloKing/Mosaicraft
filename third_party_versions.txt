@@ -20,7 +20,7 @@ libtiff      4.7.2      JPEG/LZMA/ZIP
 liblzma      5.8.5
 zlib         1.4
 SQLite       3.55.0
-CUDA toolkit 13.5.0     nvcc/cudart/cuobjdump 13.5.37, CCCL 13.3.5.0.6; sm_75/80/86/89/90/100/120 + compute_75/80/86/89/90/100/120 PTX; cloud hashes: cmake/cuda-13.5.json
+CUDA toolkit 13.5.0     nvcc/cudart/cuobjdump 13.5.37, CCCL 13.3.5.0.6; sm_75/80/86/89/90/100/120 + compute_75/80/86/89/90/100/120 PTX; cloud hashes: cmake/manifests/cuda-13.5.json
 
 cpp-httplib   v0.70.0    https://github.com/yhirose/cpp-httplib      third_party/cpp-httplib/httplib.h
 nlohmann-json v3.12.0    https://github.com/nlohmann/json            third_party/nlohmann-json/json.hpp

@@ -269,7 +269,7 @@ file(WRITE "${CMAKE_BINARY_DIR}/compiler.txt" "${CMAKE_CXX_COMPILER_ID}|${CMAKE_
     if(SMART_CROP_CUTLASS)
         string(APPEND configuration "\nsmart-crop-cutlass=$ENV{MOSAICRAFT_OPENCV_CUDA_ARCH}")
     elseif(SMART_CROP_CUDA)
-        file(SHA256 "${repo}/cmake/cudnn-9.28.1.json" cudnn_digest)
+        file(SHA256 "${manifest_dir}/cudnn-9.28.1.json" cudnn_digest)
         string(APPEND configuration "\nsmart-crop-cuda=${cudnn_digest}-$ENV{MOSAICRAFT_OPENCV_CUDA_ARCH}")
     endif()
     # Recompute cache keys for overlay edits, even if the package version stays fixed.

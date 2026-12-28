@@ -187,7 +187,8 @@ endfunction()
 
 # The release builder and independent verifier use the same file allowlist.
 function(smart_crop_cuda_redist repo root dlls notices)
-    set(lock "${repo}/cmake/smart-crop-cuda-redist-windows.json")
+    mosaicraft_manifest_dir(manifest_dir "${repo}")
+    set(lock "${manifest_dir}/smart-crop-cuda-redist-windows.json")
     if(NOT EXISTS "${lock}")
         message(FATAL_ERROR "CUDA smart crop bundling requires the approved Windows NVIDIA runtime lock")
     endif()

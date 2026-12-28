@@ -250,7 +250,7 @@ if(SMART_CROP AND NOT SMART_CROP_FIXTURE_ROOT STREQUAL "")
 endif()
 
 if(cuda)
-    release_inspect_cuda("${BUILD_DIR}" "${suffix}" "${platform}" "${CMAKE_CURRENT_LIST_DIR}/cuda-13.5.json"
+    release_inspect_cuda("${BUILD_DIR}" "${suffix}" "${platform}" "${CMAKE_CURRENT_LIST_DIR}/manifests/cuda-13.5.json"
         "${SMART_CROP_CUTLASS}" cuda_info mosaicraft MosaicraftWebUI)
     if(CUDA_VALIDATION STREQUAL "Required")
         release_capture(probe "${bin}/mosaicraft_tests${suffix}" --require-cuda)
