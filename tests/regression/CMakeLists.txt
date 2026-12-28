@@ -20,5 +20,9 @@ target_sources(mosaicraft_regression_tests PRIVATE
     normalize/Images.cpp
     normalize/LibraryCrop.cpp
     normalize/PngMetadata.cpp
+    output/Cache.cpp
+    output/Overlay.cpp
+    output/Preview.cpp
     project/PortableHtml.cpp
+    runtime/Memory.cpp
 )
