@@ -25,12 +25,16 @@ foreach(row IN LISTS cudaTemplateSizeRows)
 endforeach()
 string(JOIN ", " cudaTemplateSizesJson ${cudaTemplateSizeValues})
 
+webui_asset(baseStyle styles/base.css)
 webui_asset(workspaceCss styles/workspace.css)
 
 webui_asset(workspaceSvg assets/icons.svg)
 
+webui_asset(commandPreviewScript app/command-preview.js)
 webui_asset(commandShellUiScript app/command-shell.js)
 webui_asset(localPathUiScript app/local-path-browser.js)
+webui_asset(mainScript app/main.js)
+webui_asset(navigationScript app/navigation.js)
 
 webui_asset(libraryStitchUiScript library/library-stitch.js)
 webui_asset(libraryVisualsUiScript library/library-visuals.js)
