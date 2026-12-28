@@ -20,7 +20,12 @@ add_library(mosaicraft_core SHARED
     ApiHandlers.cpp
     ApiJson.cpp
     ApiMetadata.cpp
-    ApiRequestParser.cpp
+    api/ApiRequestParser.cpp
+    api/ApiBuildRequest.cpp
+    api/ApiDatabaseRequest.cpp
+    api/ApiMosaicRequest.cpp
+    api/ApiRequestFields.cpp
+    api/ApiRequestFields.h
     ImageSource.cpp
     TargetImage.cpp
     OpenCvImageSource.cpp
