@@ -1,4 +1,4 @@
-#include "compute/CudaBackend.h"
+#include "compute/cuda/CudaBackend.h"
 #include "core/Database.h"
 #include "core/FeatureIndex.h"
 #include "core/FeatureUtils.h"

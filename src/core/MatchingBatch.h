@@ -1,7 +1,7 @@
 #pragma once
 #include "FeatureMatrix.h"
 #include "LibraryFeatureStore.h"
-#include "compute/CudaBackend.h"
+#include "compute/cuda/CudaBackend.h"
 #include <algorithm>
 #include <limits>
 #include <stdexcept>

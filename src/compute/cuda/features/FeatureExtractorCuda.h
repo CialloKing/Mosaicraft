@@ -1,6 +1,6 @@
 #pragma once
 
-#include "compute/CudaBackend.h"
+#include "compute/cuda/CudaBackend.h"
 #include "core/Database.h"
 
 #include <opencv2/core.hpp>

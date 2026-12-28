@@ -1,6 +1,6 @@
 ﻿#pragma once
 
-#include "compute/CudaBackend.h"
+#include "CudaBackend.h"
 #include "core/HostMemory.h"
 #include <chrono>
 #include <cstddef>

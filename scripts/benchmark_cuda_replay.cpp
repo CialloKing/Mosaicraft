@@ -5,7 +5,7 @@
 #include "core/GridDuplicateCache.h"
 #include "core/MosaicEngine.h"
 #include "core/UnicodeIO.h"
-#include "compute/CudaBackend.h"
+#include "compute/cuda/CudaBackend.h"
 #include <opencv2/imgproc.hpp>
 #include <deque>
 #include <cmath>

@@ -2,7 +2,7 @@
 #include "core/MatchingAccess.h"
 #include "core/UnicodeIO.h"
 #include "json.hpp"
-#include "compute/CudaBackend.h"
+#include "compute/cuda/CudaBackend.h"
 #include <chrono>
 #include <fstream>
 #include <numeric>

@@ -2,7 +2,7 @@
 #include "core/SmartCropCudaRecovery.h"
 #endif
 #include "core/FeatureIndex.h"
-#include "compute/CudaBackend.h"
+#include "compute/cuda/CudaBackend.h"
 #include "compute/cuda/features/CompatibleFeatures.h"
 #include "compute/cuda/TemplateFeatureSizes.h"
 #include "core/FeatureExtractor.h"

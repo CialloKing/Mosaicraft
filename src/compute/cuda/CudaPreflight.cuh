@@ -1,5 +1,5 @@
 #pragma once
-#include "compute/CudaBackend.h"
+#include "CudaBackend.h"
 #include <cuda_runtime.h>
 #include <stdexcept>
 

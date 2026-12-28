@@ -1,5 +1,5 @@
 #include "ComputeBackend.h"
-#include "CudaBackend.h"
+#include "compute/cuda/CudaBackend.h"
 #include <stdexcept>
 
 namespace mosaicraft::compute

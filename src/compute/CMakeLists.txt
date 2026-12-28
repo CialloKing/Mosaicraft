@@ -135,7 +135,7 @@ if(MOSAICRAFT_CUDA)
     add_custom_command(
         OUTPUT ${CUDA_OBJ1}
         COMMAND "${CUDAToolkit_NVCC_EXECUTABLE}"
-            -c "${_compute_dir}/CudaBackend.cu"
+            -c "${_compute_dir}/cuda/CudaBackend.cu"
             -o "${CUDA_OBJ1}"
             ${CUDA_CODE_FLAGS} -std=c++17
             -ccbin "${CMAKE_CXX_COMPILER}"
@@ -145,7 +145,7 @@ if(MOSAICRAFT_CUDA)
         VERBATIM
         DEPENDS ${cuda_compile_dependencies}
             "${_compute_dir}/cuda/scoring/FastScore.cuh" "${_core_dir}/GridWeights.inc"
-            "${_compute_dir}/CudaBackend.cu" "${_compute_dir}/CudaBackend.h"
+            "${_compute_dir}/cuda/CudaBackend.cu" "${_compute_dir}/cuda/CudaBackend.h"
             "${_compute_dir}/cuda/DeviceBuffer.cuh" "${_compute_dir}/cuda/CudaPreflight.cuh"
         COMMENT "Compiling CudaBackend.cu (${CUDA_ARCH})..."
     )
@@ -164,7 +164,7 @@ if(MOSAICRAFT_CUDA)
         DEPENDS ${cuda_compile_dependencies}
             "${_compute_dir}/cuda/features/FeatureExtractorCuda.cu" "${_compute_dir}/cuda/features/FeatureExtractorCuda.h"
             "${_compute_dir}/cuda/features/TileCanny.cuh" "${_compute_dir}/cuda/features/TileResize.cuh"
-            "${_compute_dir}/CudaBackend.h" "${_compute_dir}/cuda/DeviceBuffer.cuh" "${_compute_dir}/cuda/CudaPreflight.cuh"
+            "${_compute_dir}/cuda/CudaBackend.h" "${_compute_dir}/cuda/DeviceBuffer.cuh" "${_compute_dir}/cuda/CudaPreflight.cuh"
             "${_compute_dir}/cuda/TemplateFeatureSizes.h"
             "${_core_dir}/FeatureUtils.h" "${_core_dir}/GridWeights.inc" "${_core_dir}/FeatureExtractor.h"
             "${_core_dir}/UnicodeIO.h" "${_core_dir}/WorkerPool.h"
@@ -184,7 +184,7 @@ if(MOSAICRAFT_CUDA)
         VERBATIM
         DEPENDS ${cuda_compile_dependencies}
             "${_compute_dir}/cuda/features/CompatibleFeatures.cu" "${_compute_dir}/cuda/features/CompatibleFeatures.h"
-            "${_compute_dir}/cuda/features/TileResize.cuh" "${_compute_dir}/CudaBackend.h"
+            "${_compute_dir}/cuda/features/TileResize.cuh" "${_compute_dir}/cuda/CudaBackend.h"
             "${_compute_dir}/cuda/DeviceBuffer.cuh" "${_compute_dir}/cuda/CudaPreflight.cuh"
             "${_core_dir}/FeatureUtils.h" "${_core_dir}/GridWeights.inc"
             "${_core_dir}/FeatureExtractor.h" "${_core_dir}/WorkerPool.h"
@@ -205,7 +205,7 @@ if(MOSAICRAFT_CUDA)
         VERBATIM
         DEPENDS ${cuda_compile_dependencies}
             "${_compute_dir}/cuda/scoring/FastScore.cuh" "${_compute_dir}/cuda/scoring/CompatibleScoring.cu"
-            "${_compute_dir}/cuda/scoring/CompatibleScoring.h" "${_compute_dir}/CudaBackend.h"
+            "${_compute_dir}/cuda/scoring/CompatibleScoring.h" "${_compute_dir}/cuda/CudaBackend.h"
             "${_compute_dir}/cuda/DeviceBuffer.cuh" "${_compute_dir}/cuda/CudaPreflight.cuh"
             "${_core_dir}/MatchingBatch.h" "${_core_dir}/GridWeights.inc"
         COMMENT "Compiling CPU-compatible CUDA scoring..."

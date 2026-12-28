@@ -1,7 +1,7 @@
 #pragma once
 
 #include "MosaicEngine.h"
-#include "compute/CudaBackend.h"
+#include "compute/cuda/CudaBackend.h"
 
 #include <chrono>
 #include <cstdlib>

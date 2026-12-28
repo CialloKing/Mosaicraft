@@ -1,5 +1,5 @@
 #include "compute/ComputeBackend.h"
-#include "compute/CudaBackend.h"
+#include "compute/cuda/CudaBackend.h"
 #include "compute/cuda/scoring/CompatibleScoring.h"
 #include "core/MatchingScore.h"
 #include "core/NeighborhoodState.h"
