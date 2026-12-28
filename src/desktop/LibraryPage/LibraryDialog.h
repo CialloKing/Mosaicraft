@@ -1,6 +1,6 @@
 #pragma once
 
-#include "LibraryRegistry.h"
+#include "libraries/LibraryRegistry.h"
 
 class QWidget;
 

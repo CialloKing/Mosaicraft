@@ -44,7 +44,7 @@ qt_add_library(MosaicraftDesktopLogic OBJECT
     window/MainWindow.h
     tasks/MainWindowJobs.cpp
     tasks/MainWindowTaskHistory.cpp
-    MainWindowLibrary.cpp
+    libraries/MainWindowLibrary.cpp
     LibraryPage/LibraryCardWidget.cpp
     LibraryPage/LibraryCardWidget.h
     LibraryPage/LibraryColorWidgets.cpp
@@ -54,7 +54,7 @@ qt_add_library(MosaicraftDesktopLogic OBJECT
     LibraryPage/LibraryIcons.h
     LibraryPage/LibraryMaterialsWidget.cpp
     LibraryPage/LibraryMaterialsWidget.h
-    LibraryPage/LibraryRegistry.cpp
+    libraries/LibraryRegistry.cpp
     LibraryPage/LibrarySettingsWidget.cpp
     LibraryPage/LibrarySettingsWidget.h
     LibraryPage/LibraryStitchWidget.cpp

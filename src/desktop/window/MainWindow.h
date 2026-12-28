@@ -1,6 +1,6 @@
 #pragma once
 
-#include "LibraryPage/LibraryRegistry.h"
+#include "libraries/LibraryRegistry.h"
 #include "LibraryPage/LibraryWindowDialog.h"
 #include "tasks/DesktopTasks.h"
 #include "core/ProjectService.h"
