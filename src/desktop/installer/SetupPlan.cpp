@@ -323,8 +323,11 @@ QStringList withSetupCache(const QStringList &options)
             return options;
         }
     }
-    // SetupHost removes this workspace after the last install or update command exits.
-    return QStringList{"--cache-path", setupFile("cache")} + options;
+    // IFW remembers this path and recreates it on uninstall. Using the host's unique
+    // temporary directory directly lets IFW remove it without leaving an empty parent.
+    const auto cache = qEnvironmentVariableIsSet("MOSAICRAFT_SETUP_MEDIA")
+        ? QCoreApplication::applicationDirPath() : setupFile("cache");
+    return QStringList() << "--cache-path" << cache << options;
 }
 
 QList<QStringList> installationCommands(const InstallPlan &plan, const SetupPackages &available, bool upgrade)

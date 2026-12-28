@@ -168,7 +168,8 @@ void exercise(const QString &captures)
     check(destination.isValid(), "Cannot create a temporary destination.");
     qputenv("MOSAICRAFT_SETUP_MEDIA", QCoreApplication::applicationFilePath().toUtf8());
     // Exercise a clean install even when the developer already has optional components installed.
-    auto wizard = makeSetupWizard({"fr-FR", "zh-Hans-CN"}, {}, {}, cancelApproval);
+    const auto languages = QStringList() << "fr-FR" << "zh-Hans-CN";
+    auto wizard = makeSetupWizard(languages, QStringList(), QList<InstalledCopy>(), cancelApproval);
     wizard->setAttribute(Qt::WA_DontShowOnScreen);
     wizard->show();
     auto stack = wizard->findChild<QStackedWidget *>();
@@ -327,7 +328,8 @@ void exercise(const QString &captures)
     check(requested.value(2) == "update" && requested.value(3) == "1" && exit == 42 &&
           log == "Extracting test component\n", "The machine update lost its diagnostics or exit status.");
     wizard.reset();
-    auto english = makeSetupWizard({"en-GB", "zh-CN"}, {}, {});
+    const auto englishFirst = QStringList() << "en-GB" << "zh-CN";
+    auto english = makeSetupWizard(englishFirst, QStringList(), QList<InstalledCopy>());
     check(english->windowTitle() == "Mosaicraft Desktop Setup", "English display language not selected.");
     auto enNext = english->findChild<QPushButton *>("primary");
     auto enCancel = english->findChild<QPushButton *>("cancel");
@@ -343,8 +345,10 @@ void exercise(const QString &captures)
     check(requiredInstallBytes(media.path(), mediaPackages, selection) == 3 * 16777216 + 4,
           "Required space did not include the selected packages and maintenance tool.");
     const auto fresh = installationCommands(selection, mediaPackages, false);
-    check(withSetupCache({}) == QStringList{"--cache-path", setupFile("cache")} &&
-          withSetupCache({"--cp", "custom"}).size() == 2 && withSetupCache({"--cache-path=custom"}).size() == 1,
+    const auto defaultCache = QStringList() << "--cache-path" << QCoreApplication::applicationDirPath();
+    const auto explicitCache = QStringList() << "--cp" << "custom";
+    check(withSetupCache(QStringList()) == defaultCache && withSetupCache(explicitCache) == explicitCache &&
+          withSetupCache(QStringList("--cache-path=custom")).size() == 1,
           "Setup should isolate the IFW cache unless an explicit cache was supplied.");
     check(fresh.size() == 1 && fresh.first().contains(setup::desktopPackage) &&
           fresh.first().contains(setup::webPackage) && fresh.first().contains(setup::cropPackage),
@@ -397,7 +401,7 @@ void exerciseCompletion(const QString &captures)
 {
     QTemporaryDir destination;
     check(destination.isValid(), "Cannot create a temporary install directory.");
-    auto wizard = makeSetupWizard({"zh-CN"}, {}, {}, startLogWriter);
+    auto wizard = makeSetupWizard(QStringList("zh-CN"), QStringList(), QList<InstalledCopy>(), startLogWriter);
     wizard->setAttribute(Qt::WA_DontShowOnScreen);
     wizard->show();
     auto stack = wizard->findChild<QStackedWidget *>();
