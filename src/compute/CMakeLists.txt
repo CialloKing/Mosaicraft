@@ -74,8 +74,8 @@ if(MOSAICRAFT_VULKAN)
         add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/generated/${shader}.spv"
             COMMAND "${MOSAICRAFT_GLSLANG}" -V --target-env vulkan1.1
                 "-I${_core_dir}" -o "${CMAKE_BINARY_DIR}/generated/${shader}.spv"
-                "${_compute_dir}/shaders/${shader}.comp"
-            DEPENDS "${_compute_dir}/shaders/${shader}.comp" "${_core_dir}/GridWeights.inc" VERBATIM)
+                "${_compute_dir}/vulkan/shaders/${shader}.comp"
+            DEPENDS "${_compute_dir}/vulkan/shaders/${shader}.comp" "${_core_dir}/GridWeights.inc" VERBATIM)
     endforeach()
     set(_spirv_header "${CMAKE_BINARY_DIR}/generated/PortableSpirv.h")
     add_custom_command(OUTPUT "${_spirv_header}"
@@ -87,7 +87,7 @@ if(MOSAICRAFT_VULKAN)
             "${CMAKE_BINARY_DIR}/generated/scoring.spv" VERBATIM)
     add_custom_target(mosaicraft_vulkan_shaders DEPENDS "${_spirv_header}")
     add_dependencies(mosaicraft_core mosaicraft_vulkan_shaders)
-    target_sources(mosaicraft_core PRIVATE "${_compute_dir}/VulkanBackend.cpp" "${_spirv_header}")
+    target_sources(mosaicraft_core PRIVATE "${_compute_dir}/vulkan/VulkanBackend.cpp" "${_spirv_header}")
     target_include_directories(mosaicraft_core PRIVATE "${MOSAICRAFT_VULKAN_INCLUDE}")
     target_compile_definitions(mosaicraft_core PRIVATE MOSAICRAFT_VULKAN)
     target_link_libraries(mosaicraft_core PRIVATE ${CMAKE_DL_LIBS})
@@ -101,9 +101,9 @@ if(MOSAICRAFT_METAL)
     set(metal_header "${CMAKE_BINARY_DIR}/generated/PortableMetal.h")
     add_custom_command(OUTPUT "${air}"
         COMMAND "${MOSAICRAFT_XCRUN}" -sdk macosx metal -std=metal3.0 -fno-fast-math -ffp-contract=off
-            "-I${_core_dir}" -c "${_compute_dir}/shaders/portable.metal"
+            "-I${_core_dir}" -c "${_compute_dir}/metal/shaders/portable.metal"
             -o "${air}"
-        DEPENDS "${_compute_dir}/shaders/portable.metal" "${_core_dir}/GridWeights.inc" VERBATIM)
+        DEPENDS "${_compute_dir}/metal/shaders/portable.metal" "${_core_dir}/GridWeights.inc" VERBATIM)
     add_custom_command(OUTPUT "${metallib}"
         COMMAND "${MOSAICRAFT_XCRUN}" -sdk macosx metallib "${air}" -o "${metallib}"
         DEPENDS "${air}" VERBATIM)
@@ -112,8 +112,8 @@ if(MOSAICRAFT_METAL)
         DEPENDS "${metallib}" "${_embed_shader}" VERBATIM)
     add_custom_target(mosaicraft_metal_shaders DEPENDS "${metal_header}")
     add_dependencies(mosaicraft_core mosaicraft_metal_shaders)
-    target_sources(mosaicraft_core PRIVATE "${_compute_dir}/MetalBackend.mm" "${metal_header}")
-    set_source_files_properties("${_compute_dir}/MetalBackend.mm"
+    target_sources(mosaicraft_core PRIVATE "${_compute_dir}/metal/MetalBackend.mm" "${metal_header}")
+    set_source_files_properties("${_compute_dir}/metal/MetalBackend.mm"
         TARGET_DIRECTORY mosaicraft_core PROPERTIES COMPILE_FLAGS "-fobjc-arc")
     target_compile_definitions(mosaicraft_core PRIVATE MOSAICRAFT_METAL)
     target_link_libraries(mosaicraft_core PRIVATE "-framework Metal" "-framework Foundation")
