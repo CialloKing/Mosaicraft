@@ -1,0 +1,170 @@
+#include "AvifGridWriter.h"
+#include "core/AvifContainer.h"
+#include "core/RuntimeContext.h"
+
+#include <algorithm>
+#include <cmath>
+#include <numeric>
+#include <stdexcept>
+#include <unordered_map>
+#include <utility>
+
+namespace mosaicraft
+{
+namespace avifWriter
+{
+GridTasks groupMaterials(const AvifGridPlan &plan, const AvifMaterialId &materialAt, RuntimeContext *runtime)
+{
+    GridTasks tasks;
+    const unsigned count = plan.count();
+    tasks.nextBlock.assign(count, count);
+    tasks.encode.reserve(count);
+    if (!plan.materialReuseEnabled || !materialAt)
+    {
+        tasks.encode.resize(count);
+        std::iota(tasks.encode.begin(), tasks.encode.end(), 0);
+        return tasks;
+    }
+    const auto tileW = plan.tile.width / plan.materialsPerBlockX;
+    const auto tileH = plan.tile.height / plan.materialsPerBlockY;
+    const unsigned materialColumns = plan.size.width / tileW;
+    const auto start = [&](cv::Rect region)
+    {
+        return size_t(region.y / tileH) * materialColumns + region.x / tileW;
+    };
+    const auto sameMaterials = [&](cv::Rect lhs, cv::Rect rhs)
+    {
+        if (lhs.size() != rhs.size())
+        {
+            return false;
+        }
+        const auto a = start(lhs), b = start(rhs);
+        for (unsigned y = 0; y < lhs.height / tileH; ++y)
+        {
+            for (unsigned x = 0; x < lhs.width / tileW; ++x)
+            {
+                const auto offset = size_t(y) * materialColumns + x;
+                if (materialAt(a + offset) != materialAt(b + offset))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+    // 哈希只用来找候选。用原布局逐项比较，既保留顺序也无需复制素材 ID 矩阵。
+    std::unordered_multimap<uint64_t, unsigned> groups;
+    groups.reserve(count);
+    for (unsigned index = 0; index < count; ++index)
+    {
+        if (runtime && index % 64 == 0)
+        {
+            runtime->checkCanceled();
+        }
+        const auto region = plan.region(index);
+        const auto first = start(region);
+        uint64_t key = (uint64_t(region.width) << 32) | uint32_t(region.height);
+        for (unsigned y = 0; y < region.height / tileH; ++y)
+        {
+            for (unsigned x = 0; x < region.width / tileW; ++x)
+            {
+                key = (key ^ uint64_t(materialAt(first + size_t(y) * materialColumns + x))) * 1099511628211ULL;
+            }
+        }
+        const auto [begin, end] = groups.equal_range(key);
+        const auto match = std::find_if(begin, end, [&](const auto &entry)
+        {
+            return sameMaterials(region, plan.region(entry.second));
+        });
+        if (match == end)
+        {
+            groups.emplace(key, index);
+            tasks.encode.push_back(index);
+        }
+        else
+        {
+            const auto source = match->second;
+            tasks.nextBlock[index] = tasks.nextBlock[source];
+            tasks.nextBlock[source] = index;
+        }
+    }
+    return tasks;
+}
+} // namespace avifWriter
+
+using avifWriter::encodeItem;
+using avifWriter::gridDataStart;
+using avifWriter::groupMaterials;
+
+AvifGridSample measureAvifGrid(const AvifGridPlan &plan, const AvifEncodingOptions &options, int quality,
+                               const AvifRender &render, RuntimeContext *runtime, const AvifMaterialId &materialAt,
+                               unsigned maxPixels)
+{
+    const auto tasks = groupMaterials(plan, materialAt, runtime);
+    const unsigned total = unsigned(tasks.encode.size());
+    auto size = plan.tile;
+    // 超大编码块只取局部纹理。局部相同不能证明整块相同，不能据此扣减码流。
+    if (unsigned(size.area()) > maxPixels)
+    {
+        const int side = int(std::sqrt(maxPixels / 4)) & ~1;
+        size = {std::min(side, size.width), std::min(side, size.height)};
+    }
+    if (size.empty() || !total)
+    {
+        throw std::invalid_argument("invalid AVIF Grid sample size");
+    }
+    const unsigned count = std::min({total, 16U, maxPixels / size.area()});
+    if (runtime)
+    {
+        runtime->advance("sample_regions", 0, count, "regions", true);
+    }
+    std::vector<EncodedAvifTile> payloads;
+    uint64_t bytes = 0, saved = 0;
+    for (unsigned i = 0; i < count; ++i)
+    {
+        if (runtime)
+        {
+            runtime->checkCanceled();
+        }
+        // 在独立编码任务上分层抽样，边缘块按正式输出的方式补齐。
+        const auto index = tasks.encode[(uint64_t(2 * i + 1) * total) / (2 * count)];
+        auto region = plan.region(index);
+        if (size != plan.tile)
+        {
+            region.x += std::max(0, region.width - size.width) / 2;
+            region.y += std::max(0, region.height - size.height) / 2;
+            region.width = std::min(region.width, size.width);
+            region.height = std::min(region.height, size.height);
+        }
+        cv::Mat rgb;
+        render(region, size, rgb);
+        auto tile = size == plan.tile ? encodeItem(rgb, plan, options, quality)
+                                      : extractAvifTile(encodeAvif(rgb, plan, options, quality));
+        bytes += tile.payload.size();
+        if (plan.payloadDedupEnabled && size == plan.tile)
+        {
+            const auto duplicate = std::any_of(payloads.begin(), payloads.end(), [&](const auto &prior)
+            {
+                return std::equal(tile.payload.begin(), tile.payload.end(), prior.payload.begin(), prior.payload.end());
+            });
+            if (duplicate)
+            {
+                saved += tile.payload.size();
+            }
+            else
+            {
+                payloads.push_back(std::move(tile));
+            }
+        }
+        if (runtime)
+        {
+            runtime->advance("sample_regions", i + 1, count, "regions", i + 1 == count);
+        }
+    }
+    const auto pixels = uint64_t(count) * size.area();
+    const auto payload = uint64_t(static_cast<long double>(bytes) * total * plan.tile.area() / pixels);
+    // 仅减去已按字节确认相同的 AV1 数据，不把偶然重复率外推给未抽中的块。
+    const auto metadata = gridDataStart(plan.count() + 1) + avifContainer::gridPayload(plan).size();
+    return {metadata + payload - saved, pixels, count, count == total && size == plan.tile};
+}
+} // namespace mosaicraft

@@ -104,7 +104,10 @@ add_library(mosaicraft_core SHARED
     JxlWriter.cpp
     AvifGridPlanner.cpp
     AvifTileEncoder.cpp
-    AvifWriter.cpp
+    output/avif/AvifWriter.cpp
+    output/avif/AvifGridTasks.cpp
+    output/avif/AvifGridWriter.cpp
+    output/avif/AvifGridWriter.h
     ParallelPngWriter.cpp
     OutputPlan.cpp
     MosaicPlanning.cpp
