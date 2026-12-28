@@ -58,7 +58,11 @@ add_library(mosaicraft_core SHARED
     CudaCropPipeline.cpp
     CudaCropTuning.cpp
     CudaCropCache.cpp
-    BuildService.cpp
+    library/BuildService.cpp
+    library/BuildOrderedBatches.cpp
+    library/BuildPipeline.cpp
+    library/BuildPipeline.h
+    library/BuildTemplateQueue.cpp
     ColorOrder.cpp
     library/storage/Database.cpp
     library/storage/DatabaseImages.cpp
@@ -160,7 +164,13 @@ set_property(SOURCE LibraryPaths.cpp APPEND PROPERTY COMPILE_DEFINITIONS
     MOSAICRAFT_TRIAL_LIBRARY_PATHS=$<BOOL:${MOSAICRAFT_TRIAL_LIBRARY_PATHS}>)
 option(MOSAICRAFT_TRIAL_BUILD_AHEAD "Benchmark bounded build normalization lookahead" OFF)
 option(MOSAICRAFT_TRIAL_BUILD_HASH "Hash new CPU library inputs in producer slots" ON)
-set_property(SOURCE BuildService.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+set(_trial_build_service_sources
+    library/BuildService.cpp
+    library/BuildOrderedBatches.cpp
+    library/BuildPipeline.cpp
+    library/BuildTemplateQueue.cpp
+)
+set_property(SOURCE ${_trial_build_service_sources} APPEND PROPERTY COMPILE_DEFINITIONS
     MOSAICRAFT_TRIAL_BUILD_AHEAD=$<BOOL:${MOSAICRAFT_TRIAL_BUILD_AHEAD}>
     MOSAICRAFT_TRIAL_BUILD_HASH=$<BOOL:${MOSAICRAFT_TRIAL_BUILD_HASH}>)
 option(MOSAICRAFT_TRIAL_HOT_ANN "Reuse validated read-only CPU/CUDA library data across Web UI jobs" ON)
