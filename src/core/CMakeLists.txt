@@ -90,7 +90,7 @@ add_library(mosaicraft_core SHARED
     preview/EditorFrame.h
     preview/EditorMaterials.cpp
     preview/EditorMaterials.h
-    ExecutablePath.cpp
+    runtime/platform/ExecutablePath.cpp
     InspectService.cpp
     app/JobManager.cpp
     app/PreviewJobs.cpp

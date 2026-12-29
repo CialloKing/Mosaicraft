@@ -44,7 +44,7 @@ add_custom_command(
         "${CMAKE_CURRENT_SOURCE_DIR}/CudaBackend.h" "${CMAKE_CURRENT_SOURCE_DIR}/DeviceBuffer.cuh" "${CMAKE_CURRENT_SOURCE_DIR}/CudaPreflight.cuh"
         "${CMAKE_CURRENT_SOURCE_DIR}/TemplateFeatureSizes.h"
         "${_core_dir}/FeatureUtils.h" "${_core_dir}/GridWeights.inc" "${_core_dir}/FeatureExtractor.h"
-        "${_core_dir}/UnicodeIO.h" "${_core_dir}/WorkerPool.h"
+        "${_core_dir}/runtime/platform/UnicodeIO.h" "${_core_dir}/WorkerPool.h"
     COMMENT "Compiling FeatureExtractorCuda.cu..."
 )
 
