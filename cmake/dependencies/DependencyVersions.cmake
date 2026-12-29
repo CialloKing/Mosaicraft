@@ -12,6 +12,15 @@ function(mosaicraft_require_compatible name actual minimum)
     endif()
 endfunction()
 
+function(mosaicraft_require_ncnn manifest)
+    string(JSON minimum GET "${manifest}" version)
+    string(LENGTH "${NCNN_VERSION}" length)
+    if(NOT NCNN_VULKAN OR NCNN_SHARED_LIB OR NOT length EQUAL 8 OR
+       NOT NCNN_VERSION MATCHES "^[0-9]+$" OR NCNN_VERSION LESS minimum)
+        message(FATAL_ERROR "Vulkan smart crop requires static Vulkan ncnn ${minimum} or newer, found '${NCNN_VERSION}'")
+    endif()
+endfunction()
+
 function(mosaicraft_nvcc_version out nvcc)
     execute_process(COMMAND "${nvcc}" --version OUTPUT_VARIABLE output COMMAND_ERROR_IS_FATAL ANY)
     if(NOT output MATCHES "V([0-9]+[.][0-9]+[.][0-9]+)([ ,\r\n]|$)")
