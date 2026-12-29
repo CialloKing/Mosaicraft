@@ -1,6 +1,6 @@
 #pragma once
-#include "FeatureMatrix.h"
-#include "LibraryFeatureStore.h"
+#include "core/features/FeatureMatrix.h"
+#include "core/library/storage/LibraryFeatureStore.h"
 #include "compute/cuda/CudaBackend.h"
 #include <algorithm>
 #include <limits>

@@ -84,7 +84,7 @@ add_custom_command(
         "${CMAKE_CURRENT_SOURCE_DIR}/scoring/FastScore.cuh" "${CMAKE_CURRENT_SOURCE_DIR}/scoring/CompatibleScoring.cu"
         "${CMAKE_CURRENT_SOURCE_DIR}/scoring/CompatibleScoring.h" "${CMAKE_CURRENT_SOURCE_DIR}/CudaBackend.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/DeviceBuffer.cuh" "${CMAKE_CURRENT_SOURCE_DIR}/CudaPreflight.cuh"
-        "${_core_dir}/MatchingBatch.h" "${_core_dir}/features/GridWeights.inc"
+        "${_core_dir}/mosaic/matching/MatchingBatch.h" "${_core_dir}/features/GridWeights.inc"
     COMMENT "Compiling CPU-compatible CUDA scoring..."
 )
 

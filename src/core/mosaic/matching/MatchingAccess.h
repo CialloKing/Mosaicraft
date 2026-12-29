@@ -1,5 +1,5 @@
 #pragma once
-#include "MosaicEngine.h"
+#include "core/MosaicEngine.h"
 
 namespace mosaicraft
 {

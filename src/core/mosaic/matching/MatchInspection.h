@@ -1,8 +1,8 @@
 #pragma once
 
-#include "LibraryFeatureStore.h"
-#include "FeatureUtils.h"
-#include "MosaicEngine.h"
+#include "core/library/storage/LibraryFeatureStore.h"
+#include "core/features/FeatureUtils.h"
+#include "core/MosaicEngine.h"
 
 namespace mosaicraft
 {

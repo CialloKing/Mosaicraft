@@ -1,5 +1,5 @@
 #pragma once
-#include "FeatureUtils.h"
+#include "core/features/FeatureUtils.h"
 #include "MatchingBatch.h"
 
 namespace mosaicraft
