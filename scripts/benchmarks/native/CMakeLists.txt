@@ -17,7 +17,7 @@ if(MOSAICRAFT_CUDA)
             ${CUDA_FLAT_BENCHMARK_HOST_FLAGS}
         VERBATIM
         DEPENDS ${cuda_compile_dependencies} benchmark_flat_ann.cu
-            "${CMAKE_SOURCE_DIR}/src/compute/cuda/DeviceBuffer.cuh" "${CMAKE_SOURCE_DIR}/src/core/FeatureIndex.h"
+            "${CMAKE_SOURCE_DIR}/src/compute/cuda/DeviceBuffer.cuh" "${CMAKE_SOURCE_DIR}/src/core/features/FeatureIndex.h"
     )
     set_source_files_properties(${CUDA_FLAT_BENCHMARK_OBJ} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
     add_executable(mosaicraft_flat_ann_benchmark EXCLUDE_FROM_ALL ${CUDA_FLAT_BENCHMARK_OBJ})

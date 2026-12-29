@@ -80,7 +80,7 @@ add_library(mosaicraft_core SHARED
     library/storage/DatabaseQueries.cpp
     library/storage/DatabaseUsage.cpp
     DatabaseService.cpp
-    FeatureExtractor.cpp
+    features/FeatureExtractor.cpp
     library/storage/LibraryFeatureStore.cpp
     runtime/DesktopPreviewMemory.cpp
     runtime/ProcessResources.cpp

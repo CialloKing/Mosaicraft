@@ -1,12 +1,12 @@
 #pragma once
-#include "ProcessResources.h"
+#include "core/runtime/ProcessResources.h"
 
-#include "Database.h"
-#include "BenchmarkTimer.h"
-#include "RuntimeContext.h"
-#include "Version.h"
-#include "UnicodeIO.h"
-#include "WorkerPool.h"
+#include "core/library/storage/Database.h"
+#include "core/runtime/BenchmarkTimer.h"
+#include "core/runtime/RuntimeContext.h"
+#include "core/runtime/Version.h"
+#include "core/runtime/platform/UnicodeIO.h"
+#include "core/runtime/WorkerPool.h"
 #include "compute/cpu/FastDistance.h"
 #include <array>
 #include <limits>
