@@ -5,9 +5,9 @@ set(metallib "${CMAKE_BINARY_DIR}/generated/portable.metallib")
 set(metal_header "${CMAKE_BINARY_DIR}/generated/PortableMetal.h")
 add_custom_command(OUTPUT "${air}"
     COMMAND "${MOSAICRAFT_XCRUN}" -sdk macosx metal -std=metal3.0 -fno-fast-math -ffp-contract=off
-        "-I${_core_dir}" -c "${CMAKE_CURRENT_SOURCE_DIR}/shaders/portable.metal"
+        "-I${CMAKE_SOURCE_DIR}/src" -c "${CMAKE_CURRENT_SOURCE_DIR}/shaders/portable.metal"
         -o "${air}"
-    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/portable.metal" "${_core_dir}/GridWeights.inc" VERBATIM)
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/portable.metal" "${_core_dir}/features/GridWeights.inc" VERBATIM)
 add_custom_command(OUTPUT "${metallib}"
     COMMAND "${MOSAICRAFT_XCRUN}" -sdk macosx metallib "${air}" -o "${metallib}"
     DEPENDS "${air}" VERBATIM)

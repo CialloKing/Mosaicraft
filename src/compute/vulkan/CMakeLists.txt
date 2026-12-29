@@ -12,9 +12,9 @@ endif()
 foreach(shader IN ITEMS features scoring)
     add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/generated/${shader}.spv"
         COMMAND "${MOSAICRAFT_GLSLANG}" -V --target-env vulkan1.1
-            "-I${_core_dir}" -o "${CMAKE_BINARY_DIR}/generated/${shader}.spv"
+            "-I${CMAKE_SOURCE_DIR}/src" -o "${CMAKE_BINARY_DIR}/generated/${shader}.spv"
             "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${shader}.comp"
-        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${shader}.comp" "${_core_dir}/GridWeights.inc" VERBATIM)
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${shader}.comp" "${_core_dir}/features/GridWeights.inc" VERBATIM)
 endforeach()
 set(_spirv_header "${CMAKE_BINARY_DIR}/generated/PortableSpirv.h")
 add_custom_command(OUTPUT "${_spirv_header}"

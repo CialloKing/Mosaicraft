@@ -52,7 +52,7 @@ kernel void features(device const uint *pixels [[buffer(0)]], device uint *parti
 
 constant float weights[64] =
 {
-#include "GridWeights.inc"
+#include "core/features/GridWeights.inc"
 };
 
 kernel void scoring(device const uint *library [[buffer(0)]], device const uint *tiles [[buffer(1)]],
