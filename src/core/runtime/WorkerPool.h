@@ -1,6 +1,6 @@
 #pragma once
 
-#include "ProcessResources.h"
+#include "core/ProcessResources.h"
 
 #include <algorithm>
 #include <atomic>
