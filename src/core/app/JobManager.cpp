@@ -1,7 +1,7 @@
-#include "core/JobManager.h"
-#include "core/ApiJson.h"
-#include "core/HistoryStore.h"
-#include "core/ConsoleGuard.h"
+#include "JobManager.h"
+#include "core/api/ApiJson.h"
+#include "HistoryStore.h"
+#include "core/runtime/platform/ConsoleGuard.h"
 
 #include <algorithm>
 #include <chrono>

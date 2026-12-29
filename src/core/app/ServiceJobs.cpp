@@ -1,6 +1,6 @@
-#include "core/JobManager.h"
-#include "core/ApiJson.h"
-#include "core/ApiMetadata.h"
+#include "JobManager.h"
+#include "core/api/ApiJson.h"
+#include "core/api/ApiMetadata.h"
 
 #include <algorithm>
 #include <chrono>
