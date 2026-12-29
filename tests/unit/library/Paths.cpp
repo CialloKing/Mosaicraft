@@ -1,6 +1,6 @@
 #include "doctest.h"
-#include "core/LibraryPaths.h"
-#include "core/UnicodeIO.h"
+#include "core/library/storage/LibraryPaths.h"
+#include "core/runtime/platform/UnicodeIO.h"
 
 #include <cctype>
 #include <filesystem>

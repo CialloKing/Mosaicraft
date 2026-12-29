@@ -1,7 +1,7 @@
 #include "doctest.h"
-#include "core/ApiRequestParser.h"
-#include "core/ColorDistribution.h"
-#include "core/ColorOrder.h"
+#include "core/api/ApiRequestParser.h"
+#include "core/features/ColorDistribution.h"
+#include "core/library/ColorOrder.h"
 
 #include <array>
 #include <cstdint>

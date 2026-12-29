@@ -1,6 +1,6 @@
 #include "doctest.h"
-#include "core/NeighborhoodState.h"
-#include "core/SelectionPolicy.h"
+#include "core/mosaic/matching/NeighborhoodState.h"
+#include "core/mosaic/matching/SelectionPolicy.h"
 
 #include <cstddef>
 #include <limits>

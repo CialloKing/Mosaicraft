@@ -1,12 +1,12 @@
 #include "doctest.h"
-#include "core/RuntimeContext.h"
-#include "core/SmartCrop.h"
+#include "core/normalize/crop/SmartCrop.h"
+#include "core/runtime/RuntimeContext.h"
 
 #include <atomic>
 #include <opencv2/core.hpp>
 #include <thread>
 #if MOSAICRAFT_SMART_CROP_CUDA
-#include "core/SmartCropCudaRecovery.h"
+#include "core/normalize/crop/SmartCropCudaRecovery.h"
 #endif
 
 using namespace mosaicraft;

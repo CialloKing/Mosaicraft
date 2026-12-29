@@ -1,8 +1,8 @@
 #include "doctest.h"
-#include "core/ApiJson.h"
-#include "core/ApiRequestParser.h"
-#include "core/OutputPlan.h"
-#include "core/RequestValidation.h"
+#include "core/api/ApiJson.h"
+#include "core/api/ApiRequestParser.h"
+#include "core/app/RequestValidation.h"
+#include "core/output/OutputPlan.h"
 
 #include <algorithm>
 #include <climits>

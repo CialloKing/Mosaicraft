@@ -1,7 +1,7 @@
 #include "doctest.h"
-#include "core/ApiMetadata.h"
-#include "core/ApiRequestParser.h"
-#include "core/RequestValidation.h"
+#include "core/api/ApiMetadata.h"
+#include "core/api/ApiRequestParser.h"
+#include "core/app/RequestValidation.h"
 
 #include <algorithm>
 #include <limits>
