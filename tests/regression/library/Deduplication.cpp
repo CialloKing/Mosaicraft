@@ -1,8 +1,8 @@
 #include "doctest.h"
-#include "core/FeatureExtractor.h"
-#include "core/FeatureIO.h"
-#include "core/ImageNormalizer.h"
-#include "core/UnicodeIO.h"
+#include "core/features/FeatureExtractor.h"
+#include "core/library/storage/FeatureIO.h"
+#include "core/normalize/ImageNormalizer.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include "tests/support/RegressionFixtures.h"
 
 #include <algorithm>

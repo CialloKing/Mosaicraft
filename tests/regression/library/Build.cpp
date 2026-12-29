@@ -1,8 +1,8 @@
 #include "doctest.h"
-#include "core/DatabaseService.h"
-#include "core/LibraryMaintenance.h"
-#include "core/SmartCrop.h"
-#include "core/UnicodeIO.h"
+#include "core/library/DatabaseService.h"
+#include "core/library/LibraryMaintenance.h"
+#include "core/normalize/crop/SmartCrop.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include "tests/support/RegressionFixtures.h"
 
 #include <opencv2/core.hpp>

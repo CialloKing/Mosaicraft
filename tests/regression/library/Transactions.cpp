@@ -1,6 +1,6 @@
 #include "doctest.h"
-#include "core/FeatureIO.h"
-#include "core/LibraryFeatureStore.h"
+#include "core/library/storage/FeatureIO.h"
+#include "core/library/storage/LibraryFeatureStore.h"
 #include "tests/support/RegressionFixtures.h"
 
 #include <cstddef>

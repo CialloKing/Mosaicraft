@@ -1,8 +1,8 @@
 #include "doctest.h"
 #include "compute/ComputeBackend.h"
-#include "core/DatabaseService.h"
-#include "core/InspectService.h"
-#include "core/UnicodeIO.h"
+#include "core/library/DatabaseService.h"
+#include "core/library/InspectService.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include "tests/support/RegressionFixtures.h"
 
 #include <fstream>

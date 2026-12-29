@@ -1,6 +1,6 @@
 #include "doctest.h"
-#include "core/DatabaseService.h"
-#include "core/UnicodeIO.h"
+#include "core/library/DatabaseService.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include "tests/support/RegressionFixtures.h"
 
 #include <future>
