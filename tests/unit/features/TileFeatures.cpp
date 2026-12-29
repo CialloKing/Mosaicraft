@@ -1,6 +1,6 @@
 #include "doctest.h"
-#include "core/FeatureUtils.h"
-#include "core/TileFeatures.h"
+#include "core/features/FeatureUtils.h"
+#include "core/features/TileFeatures.h"
 
 #include <algorithm>
 #include <array>

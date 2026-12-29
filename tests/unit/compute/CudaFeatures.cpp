@@ -1,9 +1,9 @@
 #include "doctest.h"
 #include "compute/cuda/CudaBackend.h"
 #include "compute/cuda/features/CompatibleFeatures.h"
-#include "core/FeatureExtractor.h"
-#include "core/FeatureUtils.h"
-#include "core/WorkerPool.h"
+#include "core/features/FeatureExtractor.h"
+#include "core/features/FeatureUtils.h"
+#include "core/runtime/WorkerPool.h"
 
 #include <algorithm>
 #include <cstddef>

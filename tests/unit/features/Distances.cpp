@@ -1,5 +1,5 @@
 #include "doctest.h"
-#include "core/FeatureUtils.h"
+#include "core/features/FeatureUtils.h"
 
 #include <cstdint>
 #include <vector>

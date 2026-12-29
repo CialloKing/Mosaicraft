@@ -1,7 +1,7 @@
 #include "doctest.h"
 #include "compute/cuda/CudaBackend.h"
 #include "compute/cuda/TemplateFeatureSizes.h"
-#include "core/FeatureUtils.h"
+#include "core/features/FeatureUtils.h"
 
 #include <algorithm>
 #include <array>

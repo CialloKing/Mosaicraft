@@ -1,8 +1,8 @@
 #include "doctest.h"
 #include "compute/cpu/FastDistance.h"
-#include "core/FeatureIndex.h"
-#include "core/UnicodeIO.h"
-#include "core/WorkerPool.h"
+#include "core/features/FeatureIndex.h"
+#include "core/runtime/WorkerPool.h"
+#include "core/runtime/platform/UnicodeIO.h"
 
 #include <algorithm>
 #include <array>

@@ -1,7 +1,7 @@
 #include "doctest.h"
 #include "cmake/ports/opencv5/cutlass_crop_precision.hpp"
 #include "compute/cuda/CudaBackend.h"
-#include "core/MosaicCudaTarget.h"
+#include "core/mosaic/matching/MosaicCudaTarget.h"
 
 #include <stdexcept>
 #include <string>

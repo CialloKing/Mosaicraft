@@ -1,11 +1,11 @@
 #include "doctest.h"
 #include "compute/portable/PortableCompute.h"
-#include "core/ApiJson.h"
-#include "core/ApiRequestParser.h"
-#include "core/CliOptions.h"
-#include "core/FeatureExtractor.h"
-#include "core/FeatureUtils.h"
-#include "core/WorkerPool.h"
+#include "core/api/ApiJson.h"
+#include "core/api/ApiRequestParser.h"
+#include "core/api/CliOptions.h"
+#include "core/features/FeatureExtractor.h"
+#include "core/features/FeatureUtils.h"
+#include "core/runtime/WorkerPool.h"
 
 #include <algorithm>
 #include <cstddef>
