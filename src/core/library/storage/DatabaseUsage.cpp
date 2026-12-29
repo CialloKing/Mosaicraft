@@ -1,6 +1,6 @@
-#include "core/Database.h"
-#include "core/LibraryPaths.h"
-#include "core/UnicodeIO.h"
+#include "Database.h"
+#include "LibraryPaths.h"
+#include "core/runtime/platform/UnicodeIO.h"
 
 #include <sqlite3.h>
 #include <iostream>

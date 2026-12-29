@@ -1,9 +1,9 @@
-#include "core/Database.h"
-#include "core/LibraryAccess.h"
-#include "core/LibraryPaths.h"
-#include "core/UnicodeIO.h"
-#include "core/Version.h"
-#include "core/FeatureSql.h"
+#include "Database.h"
+#include "LibraryAccess.h"
+#include "LibraryPaths.h"
+#include "core/runtime/platform/UnicodeIO.h"
+#include "core/runtime/Version.h"
+#include "FeatureSql.h"
 
 #include <sqlite3.h>
 #include <iostream>

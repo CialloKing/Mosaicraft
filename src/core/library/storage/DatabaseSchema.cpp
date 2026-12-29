@@ -1,5 +1,5 @@
 #include "Database.h"
-#include "core/LibraryPaths.h"
+#include "LibraryPaths.h"
 #include "LibrarySchemaCheck.h"
 #include "core/runtime/platform/UnicodeIO.h"
 #include "core/runtime/Version.h"
