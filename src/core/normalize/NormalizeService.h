@@ -1,5 +1,5 @@
 #pragma once
-#include "BuildService.h"
+#include "core/BuildService.h"
 #include "ImageNormalizer.h"
 #include <cstdint>
 #include <filesystem>

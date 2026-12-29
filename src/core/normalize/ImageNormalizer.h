@@ -1,8 +1,8 @@
 ﻿#pragma once
 
-#include "BenchmarkTimer.h"
-#include "ImageSource.h"
-#include "LibraryEncodingOptions.h"
+#include "core/runtime/BenchmarkTimer.h"
+#include "core/image/ImageSource.h"
+#include "core/library/LibraryEncodingOptions.h"
 #include <functional>
 #include <opencv2/core.hpp>
 #include <optional>

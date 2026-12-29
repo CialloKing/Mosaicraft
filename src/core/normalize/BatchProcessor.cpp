@@ -1,6 +1,6 @@
 ﻿#include "BatchProcessor.h"
-#include "UnicodeIO.h"
-#include "WorkerPool.h"
+#include "core/runtime/platform/UnicodeIO.h"
+#include "core/runtime/WorkerPool.h"
 
 #include <algorithm>
 #include <filesystem>

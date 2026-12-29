@@ -51,7 +51,7 @@ add_library(mosaicraft_core SHARED
     image/JxlImageSource.cpp
     image/AvifGridReader.cpp
     image/AvifImageSource.cpp
-    ImageNormalizer.cpp
+    normalize/ImageNormalizer.cpp
     normalize/crop/SmartCropInference.cpp
     normalize/crop/AnimeCudaInput.h
     normalize/crop/SmartCropDevice.cpp
@@ -59,7 +59,7 @@ add_library(mosaicraft_core SHARED
     normalize/crop/SmartCropModels.cpp
     normalize/crop/SmartCropSession.cpp
     library/LibraryPng.cpp
-    BatchProcessor.cpp
+    normalize/BatchProcessor.cpp
     normalize/NormalizeService.cpp
     normalize/crop/CudaCropSchedule.cpp
     normalize/crop/SmartCropPipeline.cpp
