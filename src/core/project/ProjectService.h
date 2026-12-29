@@ -1,7 +1,7 @@
 #pragma once
-#include "EditorSession.h"
-#include "MosaicOutput.h"
-#include "MosaicService.h"
+#include "core/preview/EditorSession.h"
+#include "core/output/MosaicOutput.h"
+#include "core/mosaic/MosaicService.h"
 #include "json.hpp"
 
 namespace mosaicraft
