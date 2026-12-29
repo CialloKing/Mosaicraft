@@ -1,5 +1,6 @@
 #include "MainWindow.h"
 
+#include "Dialogs.h"
 #include "core/InspectService.h"
 #include "core/LibraryVisuals.h"
 #include "core/MosaicPlanning.h"
@@ -41,6 +42,7 @@ void MainWindow::showToolReport(const QString &title, const QString &report)
     text->setReadOnly(true);
     layout->addWidget(text);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+    styleDialogButtons(buttons);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     layout->addWidget(buttons);
     dialog.exec();
@@ -234,6 +236,7 @@ void MainWindow::managePortableProject()
     auto *info = buttons->addButton(tr("工程信息"), QDialogButtonBox::ActionRole);
     auto *check = buttons->addButton(tr("完整性检查"), QDialogButtonBox::ActionRole);
     auto *pack = buttons->addButton(tr("打包 ZIP64…"), QDialogButtonBox::ActionRole);
+    styleDialogButtons(buttons);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     connect(info, &QPushButton::clicked, &dialog, [&]
     {

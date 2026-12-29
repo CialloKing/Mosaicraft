@@ -6,6 +6,8 @@
 #include <functional>
 
 class QDialog;
+class QDialogButtonBox;
+class QPushButton;
 class QSettings;
 class QWidget;
 
@@ -33,6 +35,7 @@ struct LibraryBuildOptions
 struct DesktopCapabilities;
 using DeviceProbe = std::function<void(QDialog &, std::function<void(const DesktopCapabilities &)>)>;
 
+void styleDialogButtons(QDialogButtonBox *buttons, QPushButton *primary = nullptr);
 bool editSettings(QWidget *parent, QSettings &settings, SettingsPage page, const DeviceProbe &probe);
 int programMemoryPercent(const QSettings &settings);
 LibraryBuildOptions libraryBuildOptions(const QSettings &settings);

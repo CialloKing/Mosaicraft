@@ -14,38 +14,64 @@
 
 <a id="color-tokens"></a>
 
-## 2. 配色与灰阶 Token
+## 2. 配色、主题与强调色 Token
 
-全局默认调色板在 `src/desktop/DesktopApplication.cpp`（`configureDesktopApplication`）中定义，主窗口和首选项样式表须与其保持同步。
+全局配色方案与高亮色统一定义在 `src/desktop/DesktopTheme.cpp`（`DesktopTheme::schemes` 与 `DesktopTheme::accents`），通过 `QSettings` 键 `appearance/scheme` 与 `appearance/accent` 持久化。`MainWindow.qss`、`SettingsDialog.qss` 与 `LibraryWindow.qss` 全部通过 `DesktopTheme::bindStyle` 动态替换以下语义 token。
 
-| 用途 | Hex | 对应区域 / 说明 |
-| --- | --- | --- |
-| 工作面板 / 主栏 | `#535353` | `workspaceBar`、`modeRail`、`parameterContent`、`exportControls`、设置页内容区、普通按钮背景 |
-| 槽位 / 侧栏 / 面板头 | `#424242` | `tabsWell`、未选中标签、`inspectorHeader`、`settingsNavigation`、弹出菜单背景 |
-| 次级底条 / 状态栏 | `#4a4a4a` | `canvasFooter`、`exportPreviewBar`、`exportDetailsPanel` |
-| 底部操作栏 | `#474747` | `exportActionsFooter`、`settingsFooter` |
-| 选中标签 / 导航项 | `#5c5c5c` | 选中文档标签（`projectTabs::tab:selected`）、设置左侧选中项、已勾选复选框底色 |
-| 输入框背景 | `#454545` | `QLineEdit`、`QComboBox`、`QSpinBox`、`QDoubleSpinBox`、`QListWidget`、复选框底色 |
-| 禁用态 / 分组内底 | `#4b4b4b` | 禁用输入框、`QGroupBox`、`avifHandlerCard` |
-| 禁用态边框 | `#5e5e5e` | 禁用输入框边框 |
-| 控件常规边框 | `#666666` / `#737373` | 输入框边框 `#666666`，普通按钮边框 `#737373` |
-| 暗槽分隔线 | `#383838` | `workspaceBar`、`modeRail`、`exportControls`、`canvasFooter`、`exportActionsFooter` 边框 |
-| 面板内结构线 | `#6c6c6c` | `workspaceDivider`、`libraryRailSeparator` |
-| 深色画布背景 | `#282828` | `editorCanvasPanel`、`canvasEmpty`、`QGraphicsView`、`exportPreviewPanel` |
-| 主强调色（按钮/选中） | `#1473e6` | Adobe Spectrum 蓝：主按钮、设置保存按钮、下拉/文本选中高亮 |
-| 强调色（悬停/指示线） | `#2680eb` | 主按钮悬停、工作区/文档标签指示线、焦点边框、进度条、滑块已选段 |
-| 强调色（禁用主按钮） | `#3b5d82` | 禁用主按钮背景（文字 `#a8c0da`） |
-| 主标题 / 强调文字 | `#f0f0f0` / `#f4f4f4` | 品牌名、分区标题、选中项文字 |
-| 正文文字 | `#ececec` | 常规控件与标签文字 |
-| 表单标签文字 | `#d6d6d6` | `parameterLabel` 及设置页内存指标标签 |
-| 次要说明文字 | `#bebebe` / `#c0c0c0` | `muted` 提示文字、路径、摘要 |
-| 禁用文字 | `#9c9c9c` / `#9a9a9a` | 禁用控件与禁用标签文字 |
-| 凹槽分隔线 | `#424242` + 下边框 `#626262` | 编辑器与导出页的 `2px` 分区横线 |
-| 状态色（AVIF 已禁用） | `#8ef0b2` | `WindowsAvifSettings.cpp` 中在 `#4b4b4b` 卡片上高对比度显示 |
+### 2.1 四套灰阶配色方案（`DesktopTheme::schemes`）
+
+默认方案为 **`medium-dark`（中深灰色）**。
+
+| Token | `dark`（深灰色） | `medium-dark`（中深灰色，默认） | `medium-light`（中浅灰色） | `light`（浅灰色） | 典型用途 |
+| --- | --- | --- | --- | --- | --- |
+| `@window` | `#323232` | `#535353` | `#b8b8b8` | `#f0f0f0` | 工作面板、顶部栏、菜单栏、原生对话框标题栏 |
+| `@canvas` | `#191919` | `#282828` | `#6c6c6c` | `#939393` | 深色画布、导出预览背景 |
+| `@panel` | `#2b2b2b` | `#4b4b4b` | `#b0b0b0` | `#e8e8e8` | 分组框、底条、`avifHandlerCard`、禁用控件底色 |
+| `@well` | `#262626` | `#424242` | `#a4a4a4` | `#d9d9d9` | 文档标签槽、设置侧栏、弹出菜单、按钮按下态 |
+| `@field` | `#292929` | `#454545` | `#d1d1d1` | `#fcfcfc` | 输入框、下拉框、列表框、深色模式行内按钮底色 |
+| `@hover` | `#414141` | `#606060` | `#c7c7c7` | `#fafafa` | 常规悬停底色 |
+| `@selected` | `#474747` | `#5c5c5c` | `#d6d6d6` | `#ffffff` | 选中标签、设置导航选中项、浅色模式按钮悬停 |
+| `@border` | `#525252` | `#6e6e6e` | `#858585` | `#b7b7b7` | 控件边框、结构分隔线 |
+| `@divider` | `#212121` | `#383838` | `#949494` | `#cccccc` | 面板暗槽分隔线 |
+| `@text` | `#e1e1e1` | `#ececec` | `#191919` | `#292929` | 正文文字、原生对话框标题栏文字 |
+| `@heading` | `#ffffff` | `#ffffff` | `#0f0f0f` | `#161616` | 分区标题、选中项文字 |
+| `@muted` | `#b8b8b8` | `#c4c4c4` | `#383838` | `#545454` | 次要说明文字、路径、摘要 |
+| `@disabled` | `#858585` | `#9a9a9a` | `#696969` | `#909090` | 禁用文字、胶囊描边 `@pillBorder` |
+
+### 2.2 四种高亮强调色（`DesktopTheme::accents`）
+
+默认强调色为 **`default`（默认值 · Adobe Spectrum 蓝）**。浅色方案（`medium-light`、`light`）下 `@outline` 自动回退为 `@pressed` 以保证对比度。
+
+| 键 / 名称 | `@accent`（主填充） | `@pressed`（悬停/按下） | `@outline`（深色焦点/指示线） |
+| --- | --- | --- | --- |
+| `default`（默认值） | `#1473e6` | `#0d66d0` | `#45a6ff` |
+| `teal`（青绿色） | `#00786e` | `#00645c` | `#45dbc2` |
+| `violet`（紫色） | `#7450c7` | `#5939ab` | `#c3a0ff` |
+| `orange`（橙色） | `#b9510c` | `#9a4208` | `#ffac62` |
+
+### 2.3 语义衍生 Token 与状态色
+
+| 用途 | Token | 深色方案取值 | 浅色方案取值 |
+| --- | --- | --- | --- |
+| 按钮底色 | `@buttonBg` | `@field` | `@window` |
+| 按钮悬停底色 | `@buttonHover` | `@hover` | `@selected` |
+| 按钮按下底色 | `@buttonPressed` | `@well` | `@well` |
+| 胶囊描边 | `@pillBorder` | `@disabled` | `@disabled` |
+| 成功状态 | `@success` | `#86edb2` | `#005638` |
+| 警告状态 | `@warning` | `#ffce70` | `#683800` |
+| 危险 / 错误状态 | `@danger` | `#ff9991` | `#8a1717` |
+
+### 2.4 Windows 原生对话框标题栏同步
+
+- `MainWindow` 与 `LibraryWindowDialog` 使用自绘客户区标题栏（底色为 `@window`）。
+- 其余原生对话框（设置页、关于/确认弹窗、图库设置、AVIF 编码设置、输出规划、便携工程工具、任务历史、日志窗口、拼接预览弹窗等）在 Windows 平台下由 `DesktopTheme::eventFilter`（监听 `QEvent::Show` / `QEvent::WinIdChange`）及 `DesktopTheme::apply()` 调用 `DwmSetWindowAttribute` 同步：
+  - `DWMWA_USE_IMMERSIVE_DARK_MODE`：深色方案置 `TRUE`，浅色方案置 `FALSE`；
+  - `DWMWA_CAPTION_COLOR`：设为当前方案 `@window`；
+  - `DWMWA_TEXT_COLOR`：设为当前方案 `@text`。
+- 实现会跳过非 `windows` 平台（如 CTest `offscreen`）、`Popup`/`ToolTip`/`SplashScreen`/`SubWindow` 以及带 `FramelessWindowHint`/`CustomizeWindowHint` 的自绘窗口。
 
 > 同步说明：
-> - 当前 `src/desktop/ui/LibraryWindow.ui` 仍使用独立的深灰主题（`#242424`–`#2c2c2c`，强调色 `#2680eb`），但保持了相同的小圆角（`2–4px`）与 `<<` / `>>` 图标语言；后续如需统一为 `#535353`，应同步检查 `LibraryCardWidget.cpp`、`LibraryColorWidgets.cpp` 等自定义绘制颜色。
-> - `aspectLockIcon` 与 `panelChevronIcon`（`src/desktop/EditPage/MainWindowEditor.cpp`）和 `tab-close*.svg/.png`（`src/desktop/resources/`）已针对 `#424242` / `#535353` 提亮，修改底色时须同步检查对比度。
+> - `aspectLockIcon` 与 `panelChevronIcon`（`src/desktop/EditPage/MainWindowEditor.cpp`）和 `tab-close*.svg/.png`（`src/desktop/resources/`）已针对深/浅配色做明暗适配（浅色模式使用 `:/icons/light`），修改底色时须同步检查对比度。
 
 <a id="metrics"></a>
 
@@ -55,7 +81,7 @@
 
 | 项目 | 规格 | 说明 |
 | --- | --- | --- |
-| 主字号 | `13px` | 主窗口与设置页全局 `QWidget` 字号 |
+| 主字号 | `13px` | 主窗口、设置页及图库管理窗口全局 `QWidget` 字号（辅助元数据 `12px`，角标/徽章 `11px`） |
 | 辅助 / 说明字号 | `12px` | `muted`、路径、`gridSummary`、图库卡片元数据 |
 | 分区标题字号 | `13px` 加粗（设置页标题 `14px`） | `parameterHeading="true"`、`sectionTitle="true"` |
 | 窗口标题栏控制按钮 | `46×28` | `WindowsTitleBar.cpp`；菜单栏左上角图标 `18×18`（容器宽 `28px`） |
@@ -64,11 +90,14 @@
 | 新建工程 `+` 按钮 | `26×26` | 紧贴 `projectTabs` 右侧 |
 | 左侧工具栏按钮 / 图标 | `34×34` / `22×22` | `modeRail`，按钮间距 `4px`，栏内边距 `4, 6, 4, 6` |
 | 底部状态栏 | 高 `28px` | `canvasFooter` |
-| 输入框 / 下拉 / 微调框 | `min-height: 18px` + `padding: 3px 7px` | 实际视觉高度约 `26px`，圆角 `2px`，下拉/微调箭头 `9×9` |
-| 普通按钮 | `min-height: 18px` + `padding: 3px 12px` | 实际视觉高度约 `26px`，圆角 `2px`（设置页 `min-height: 20px`） |
-| 主操作按钮 | 高 `30px` | `generatePreviewButton`、`outputPlanButton`、`startExportButton` |
-| 方形图标按钮 | `26×26` | `ratioButton`（锁链图标 `15×15`）、`targetScale`（`%`）、`chooseLibraryButton`（`…`） |
-| 复选框指示器 | `14×14` | 圆角 `2px`，间距 `6px` |
+| 输入框 / 下拉 / 微调框 | `min-height: 18px` + `padding: 3px 7px` | 实际视觉高度约 `26px`，圆角 `4px`（`corner-radius-100`），下拉/微调箭头 `9×9` |
+| 普通按钮（行内工具） | `min-height: 18px` + `padding: 3px 12px` | 实际视觉高度约 `26px`，圆角 `4px`，底色 `@buttonBg`（与 `QLineEdit` 对齐） |
+| 主/次胶囊按钮（主窗口） | 高 `30px`（`min/max-height: 26px` + `2px` 边框） | `border-radius: 15px`、`padding: 0 13px`、`min-width: 38px`（外宽 ≥ `68px ≈ 2.25×30`）、粗体自适应文字宽；`generatePreviewButton`、`startExportButton`（实心 `@accent`），`outputPlanButton`、`taskCancel`（`pill="true"` 描边胶囊） |
+| 对话框与图库胶囊按钮 | 高 `28px`（`min/max-height: 24px` + `2px` 边框） | `border-radius: 14px`、`padding: 0 12px`、`min-width: 36px`（外宽 ≥ `64px ≈ 2.25×28`）、粗体自适应文字宽；`QDialogButtonBox QPushButton` 及图库窗口 `[primary]`、`[pill]`、`[danger]` 操作按钮 |
+| 方形图标按钮 | `26×26` | `ratioButton`（锁链图标 `15×15`）、`targetScale`（`%`）、`chooseLibraryButton`（`…`），圆角 `4px` |
+| 复选框指示器 | `16×16`（`12×12` 内框 + `2px` 边框） | 圆角 `3px`，间距 `8px` |
+| 滑块（`QSlider`） | `14×14` 空心描边圆环手柄 | `10×10` 内框 + `2px solid @pillBorder`，`margin: -5px 0`，居中于 `4px` 轨道 |
+| 圆角阶梯 | `2px` / `4px` / `8px` / 全胶囊 | 徽章与进度条 `2px`；输入框、行内按钮、分组框与菜单 `4px`；外层卡片与弹窗 `8px`；主/次/危险操作为全胶囊 |
 | 滚动条 | 宽 `8px` | 透明轨道，圆角滑块 `#6e6e6e`（悬停 `#858585`） |
 | 分区卡片内边距 | `14, 11, 14, 12` | 编辑页右侧面板与导出页左侧参数栏各分区 |
 | 表单间距 | 水平 `10px` / 垂直 `7px` | 设置页表单垂直间距 `8px` |
@@ -87,20 +116,30 @@
 ### 主窗口 · 编辑页
 - 文档标签区右侧紧挨 `newTabButton`（`+`）；收起面板后，`toggleInspectorButton`（`<<`）移至 `tabsRow` 最右侧。
 - 右侧 `inspectorTabs`（`参数 | 候选图`）采用 PS 风格**无蓝线融合标签**：选中标签与面板内容同为 `#535353`，无顶部彩色边条。
-- 参数面板顶部固定 `生成预览图` 主按钮，下方可滚动区依次为：`素材图库`（下拉 + `…` 按钮 + 单行中间省略路径，完整路径放 `toolTip`）→ `基础设置` → `匹配策略` → `权重与去重`，区段之间用 `2px` 凹槽线分隔。
+- 参数面板上方可滚动区依次为：`素材图库`（下拉 + `…` 按钮 + 单行中间省略路径，完整路径放 `toolTip`）→ `基础设置` → `匹配策略` → `权重与去重`，区段之间用 `2px` 凹槽线分隔；底部固定操作栏 `previewActions`（与导出页 `exportActionsFooter` 对称：内边距 `14, 10, 14, 10`，右侧放 `30px` `生成预览图` 主胶囊）。
 - 表单标签统一**右对齐**在一条垂直中轴线上；`候选数` 与 `TopN 随机` 同样采用左标签、右输入框的 `QFormLayout` 行，不在表单中穿插上下堆叠布局。
 - 宽高比锁定按钮使用 `QPainter` 绘制的多 DPI 链条图标，未锁定时叠加斜线，确保状态一眼可辨。
 
 ### 主窗口 · 导出页
-- 左侧 `exportControls` 为外层容器（保证 `ui->exportControls->setEnabled(...)` 整体控制有效），内部包含可滚动的扁平分区（`输出与位置`、`图片编码`、`报告与诊断`，以 `2px` 凹槽线分隔）与底部停靠栏 `exportActionsFooter`。
-- 底部 `exportActionsFooter` 为**单行并排布局**：左侧 `输出规划详情…`（`stretch=0`），右侧 `开始导出` 主按钮（`stretch=1`），两者等高 `30px`。
+- 左侧 `exportControls` 为外层容器（保证 `ui->exportControls->setEnabled(...)` 整体控制有效），内部包含可滚动的扁平分区（`输出与位置`、`图片编码`、仅单张 AVIF 时显示的 `AVIF 编码设置` 折叠区 `avifOptionsCard`（默认收起）、`报告与诊断`，以 `2px` 凹槽线分隔）与底部停靠栏 `exportActionsFooter`。
+- 底部 `exportActionsFooter` 为**单行靠右并排布局**：左侧横向弹簧，右侧依次为 `输出规划详情…` 与 `开始导出` 主按钮（按文字宽度自适应、不拉满、间距 `12px`，主操作在最右），两者等高 `30px`。
 - 右侧上下分栏为无外框的预览图区（含 `34px` 贴边工具栏）与导出摘要区。
 
 ### 设置页（首选项）
 - 尺寸默认 `800×520`（最小 `720×440`），无顶部大标题栏，直接由左侧导航（`152–160px`，`#424242` + 左侧 `2px` `#2680eb` 选中竖条）与右侧内容区组成。
-- 使用底部紧凑按钮栏 `settingsFooter`（`保存` 为 `#1473e6` 默认按钮，`取消` 为常规按钮，最小宽 `76px`）。
+- 使用底部紧凑按钮栏 `settingsFooter`（经 `styleDialogButtons()` 统一为 `12px` 间距、`28px` 高胶囊，`保存` 为 `primary="true"` 默认实心胶囊，`取消` 为描边胶囊并关闭 `autoDefault`）。
 - 组框 `QGroupBox::title` 须设置 `background: #535353`，以便干净遮挡顶边框线。
 - Windows 的 `AVIF 属性处理器` 卡片（`WindowsAvifSettings.cpp`）保持紧凑单段说明，高度与上方 `文件与导出` 组框协调。
+
+### 按钮双层体系（Adobe Spectrum / PS / Pr）
+1. **胶囊按钮（Tier 1）**：用于主 CTA、底部成对操作、`QDialogButtonBox` 与图库管理主/次/危险操作，遵循 Adobe Spectrum 比例规则：
+   - **圆角与边框**：边框固定 `2px`，圆角等于外高一半（`30px` 用 `15px`，`28px` 用 `14px`）。
+   - **留白与最小宽度**：左右留白约为高度的一半；最小外宽为 `2.25 × 高度`。由于 Qt QSS 的 `min-width` 仅计算内容区，须扣除左右 `padding` 与双侧边框（如 `30px` 高：`68 - 2×13 - 2×2 = 38px`；`28px` 高：`64 - 2×12 - 2×2 = 36px`）。
+   - **字重与宽度**：所有胶囊（主、次、危险）统一使用粗体（`font-weight: bold`），并按文字宽度自适应，不拉满整行。
+   - **按钮组排版**：组内按钮间距 `12px`；对话框、底栏等容器内靠右对齐，主操作放在最右侧；空状态居中。
+   - **语义变体**：主操作（`primary="true"` 或 `:default`）实心 `@accent` 底、白字；次要操作（`pill="true"` 或默认 `QDialogButtonBox` 按钮）透明底 + `2px solid @pillBorder` 描边；危险操作（`danger="true"`）透明底 + `2px solid @danger` 描边；禁用态统一透明底 + `@border` 描边 + `@disabled` 文字。
+2. **行内工具按钮（Tier 2）**：`浏览…`、`打开输出位置`、`禁用 AVIF 属性处理器`、预览缩放按钮等使用 `@buttonBg` 底、`1px solid @border` 细边与 `4px` 小圆角，保持与相邻输入框齐平且克制不抢视觉重心。
+3. **动态属性与 `styleDialogButtons()`**：所有含 `QDialogButtonBox` 的对话框统一调用 `styleDialogButtons()`（`src/desktop/Dialogs.h`），设置 `12px` 按钮间距、清空全部按钮的 `autoDefault`/`default`，仅为主操作启用 `primary="true"`、`setDefault(true)` 与 `setAutoDefault(true)`；行内 `浏览…` 按钮须关闭 `autoDefault`。样式表中 `QDialogButtonBox QPushButton` 规则须置于通用 `QPushButton:focus` / `:disabled` 之后。
 
 ### 图库管理窗口
 - 保留 `LibraryCardWidget` 大卡片布局与缩略图展示，不压缩为单行列表。

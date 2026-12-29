@@ -1,5 +1,6 @@
 #include "MainWindow.h"
 
+#include "Dialogs.h"
 #include "LibraryLocation.h"
 #include "ui_MainWindow.h"
 
@@ -228,6 +229,7 @@ bool MainWindow::chooseProjectLibrary(LibraryEntry &entry, bool allowEmpty, cons
             dialog.accept();
         });
     }
+    styleDialogButtons(buttons, ok);
     layout->addWidget(buttons);
     update();
     return dialog.exec() == QDialog::Accepted;

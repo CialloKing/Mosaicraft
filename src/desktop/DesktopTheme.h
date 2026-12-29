@@ -6,6 +6,7 @@
 #include <functional>
 
 class QAbstractButton;
+class QEvent;
 class QSettings;
 class QWidget;
 
@@ -68,8 +69,16 @@ public:
 Q_SIGNALS:
     void changed();
 
+protected:
+#ifdef Q_OS_WIN
+    bool eventFilter(QObject *watched, QEvent *event) override;
+#endif
+
 private:
     bool initialized = false;
+#ifdef Q_OS_WIN
+    bool captionFilterInstalled = false;
+#endif
     int schemeIndex = 1;
     int accentIndex = 0;
 };

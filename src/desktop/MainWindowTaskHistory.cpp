@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 #include "DesktopTheme.h"
 
+#include "Dialogs.h"
 #include "LibraryLocation.h"
 #include "LibraryPage/LibraryDialog.h"
 #include "core/ApiJson.h"
@@ -212,6 +213,7 @@ void MainWindow::showTaskHistory()
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
     auto *restore = buttons->addButton(tr("恢复参数…"), QDialogButtonBox::ActionRole);
     auto *exportJson = buttons->addButton(tr("导出诊断 JSON…"), QDialogButtonBox::ActionRole);
+    styleDialogButtons(buttons);
     layout->addWidget(buttons);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     const QStringList resourceLabels{tr("CPU 占用"), tr("进程内存"), tr("GPU 占用"), tr("设备显存"), tr("进程显存")};

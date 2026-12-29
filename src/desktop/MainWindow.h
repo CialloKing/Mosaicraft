@@ -233,7 +233,8 @@ private:
                                                    bool preview = false) const;
     bool outputQualityExplicit = false;
     mosaicraft::AvifEncodingOptions avifOptions;
-    void showAvifOptions();
+    void syncAvifControls();
+    void readAvifControls();
     void applyEncodingOptions(mosaicraft::MosaicEngine::Config &config) const;
     void applyExecutionOptions(mosaicraft::MosaicEngine::Config &config, bool useDevice) const;
     void exportDocument();
