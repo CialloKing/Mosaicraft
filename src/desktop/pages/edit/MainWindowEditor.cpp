@@ -4,8 +4,8 @@
 #include "DimensionEdit.h"
 #include "libraries/LibraryLocation.h"
 #include "canvas/PreviewImage.h"
-#include "core/MosaicPlanning.h"
-#include "core/NumericParsing.h"
+#include "core/mosaic/MosaicPlanning.h"
+#include "core/runtime/NumericParsing.h"
 #include "ui_MainWindow.h"
 
 #include <QAbstractButton>

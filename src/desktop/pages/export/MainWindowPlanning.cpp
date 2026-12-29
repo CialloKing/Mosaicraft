@@ -1,9 +1,9 @@
 #include "window/MainWindow.h"
 
 #include "dialogs/Dialogs.h"
-#include "core/InspectService.h"
-#include "core/LibraryVisuals.h"
-#include "core/MosaicPlanning.h"
+#include "core/library/InspectService.h"
+#include "core/library/LibraryVisuals.h"
+#include "core/mosaic/MosaicPlanning.h"
 #include "ui_MainWindow.h"
 
 #include <QCheckBox>

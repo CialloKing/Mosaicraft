@@ -1,10 +1,10 @@
 #include "window/MainWindow.h"
 #include "canvas/PreviewImage.h"
 #include "libraries/LibraryLocation.h"
-#include "core/ApiJson.h"
-#include "core/DesktopPreviewMemory.h"
-#include "core/MosaicPlanning.h"
-#include "core/UnicodeIO.h"
+#include "core/api/ApiJson.h"
+#include "core/runtime/DesktopPreviewMemory.h"
+#include "core/mosaic/MosaicPlanning.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include "ui_MainWindow.h"
 
 #include <QFileInfo>

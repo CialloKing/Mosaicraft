@@ -2,9 +2,9 @@
 #include "canvas/PreviewImage.h"
 #include "app/DesktopTheme.h"
 #include "dialogs/Dialogs.h"
-#include "core/ApiJson.h"
-#include "core/DesktopPreviewMemory.h"
-#include "core/UnicodeIO.h"
+#include "core/api/ApiJson.h"
+#include "core/runtime/DesktopPreviewMemory.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include "ui_MainWindow.h"
 
 #include <QCache>
