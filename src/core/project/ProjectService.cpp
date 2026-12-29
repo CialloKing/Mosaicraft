@@ -61,7 +61,7 @@ ServiceResult ProjectService::check(const ProjectRequest &request, RuntimeContex
 }
 
 EditorPreviewResult ProjectService::preview(const ProjectRequest &request, RuntimeContext &runtime, int memoryPercent,
-                                             cv::Size viewportPixels) const
+                                             cv::Size viewportPixels, const EditorPreviewSnapshot *saved) const
 {
     try
     {
@@ -137,6 +137,13 @@ EditorPreviewResult ProjectService::preview(const ProjectRequest &request, Runti
             imageIds.push_back(entry->second);
         }
 
+        // The manifest covers target and material checksums as well as the fixed arrangement.
+        const auto digest = sha256File(project.root / "project.json");
+        if (saved && (saved->identity.assetDigest != digest || saved->grid != cv::Size(columns, rows) ||
+                      saved->imageIds != imageIds || saved->overview.empty()))
+        {
+            throw std::invalid_argument("the saved preview does not match the portable project");
+        }
         runtime.stage("validating_project");
         cv::Mat target;
         std::set<std::string> usedAssets;
@@ -184,7 +191,12 @@ EditorPreviewResult ProjectService::preview(const ProjectRequest &request, Runti
         layout.referencePixels = std::make_shared<TargetImage>(std::move(target));
         layout.imageIds = std::move(imageIds);
         layout.materials = std::move(materials);
+        if (saved)
+        {
+            layout.savedOverview = saved->overview;
+        }
         auto result = buildEditorPreview(std::move(layout), runtime, memoryPercent);
+        result.identity.assetDigest = digest;
         const auto metrics = runtime.snapshot().metrics;
         if (const auto found = metrics.find("editorPreviewOverviewReadyMs"); found != metrics.end())
         {
