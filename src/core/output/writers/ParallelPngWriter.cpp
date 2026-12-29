@@ -1,5 +1,5 @@
 #include "ParallelPngWriter.h"
-#include "WorkerPool.h"
+#include "core/runtime/WorkerPool.h"
 #include <algorithm>
 #include <array>
 #include <cstdio>

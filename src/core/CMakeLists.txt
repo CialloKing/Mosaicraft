@@ -116,7 +116,7 @@ add_library(mosaicraft_core SHARED
     output/avif/AvifGridTasks.cpp
     output/avif/AvifGridWriter.cpp
     output/avif/AvifGridWriter.h
-    ParallelPngWriter.cpp
+    output/writers/ParallelPngWriter.cpp
     OutputPlan.cpp
     MosaicPlanning.cpp
     MosaicSampling.cpp
