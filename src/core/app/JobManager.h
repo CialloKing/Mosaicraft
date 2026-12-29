@@ -1,11 +1,11 @@
 #pragma once
 
-#include "BuildService.h"
-#include "MosaicPlanning.h"
-#include "MosaicSelection.h"
-#include "MosaicService.h"
-#include "PreviewEvaluation.h"
-#include "ProjectService.h"
+#include "core/library/BuildService.h"
+#include "core/mosaic/MosaicPlanning.h"
+#include "core/mosaic/MosaicSelection.h"
+#include "core/mosaic/MosaicService.h"
+#include "core/preview/PreviewEvaluation.h"
+#include "core/project/ProjectService.h"
 
 #include "json.hpp"
 

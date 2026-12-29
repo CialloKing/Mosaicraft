@@ -1,6 +1,6 @@
 #include "HistoryStore.h"
-#include "ApiJson.h"
-#include "UnicodeIO.h"
+#include "core/ApiJson.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include <memory>
 #include <sqlite3.h>
 

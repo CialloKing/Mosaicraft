@@ -1,9 +1,9 @@
 #pragma once
 
-#include "BuildService.h"
-#include "CudaCropTuning.h"
-#include "OutputPlan.h"
-#include "UnicodeIO.h"
+#include "core/library/BuildService.h"
+#include "core/normalize/crop/CudaCropTuning.h"
+#include "core/output/OutputPlan.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include <algorithm>
 #include <cmath>
 #include <cctype>

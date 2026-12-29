@@ -20,7 +20,7 @@ add_library(mosaicraft_core SHARED
     project/ProjectVerification.cpp
     runtime/RuntimeContext.cpp
     runtime/TaskResources.cpp
-    HistoryStore.cpp
+    app/HistoryStore.cpp
     mosaic/analysis/AnalysisReport.cpp
     mosaic/analysis/AnalysisHtml.cpp
     mosaic/analysis/AnalysisSummary.cpp
