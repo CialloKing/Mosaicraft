@@ -189,19 +189,7 @@ endif()
 # 产品源码模块（src/core、src/compute、src/cli、src/webui、src/desktop）
 # ============================================================
 enable_testing()
-# Keep both existing include forms usable until all Core consumers have migrated.
-set(_core_compat "${CMAKE_BINARY_DIR}/core-compat")
-file(GLOB_RECURSE _core_headers RELATIVE "${CMAKE_SOURCE_DIR}/src/core"
-    "${CMAKE_SOURCE_DIR}/src/core/*.h" "${CMAKE_SOURCE_DIR}/src/core/*.inc")
-foreach(_path IN LISTS _core_headers)
-    if(_path MATCHES "/")
-        get_filename_component(_name "${_path}" NAME)
-        file(GENERATE OUTPUT "${_core_compat}/core/${_name}" CONTENT "#include \"core/${_path}\"\n")
-    endif()
-endforeach()
-list(APPEND NVCC_INCLUDE_FLAGS "-I${_core_compat}" "-I${_core_compat}/core")
 add_subdirectory(src)
-target_include_directories(mosaicraft_core PUBLIC "${_core_compat}" "${_core_compat}/core")
 
 # Windows 13.5 uses the hybrid loader from CUDA::cudart. Its driver runtime
 # is not an SDK DLL dependency; Packaging.cmake deploys actual non-driver imports.
