@@ -1,8 +1,8 @@
 #include "RegressionFixtures.h"
 #include "doctest.h"
 
-#include "core/FeatureExtractor.h"
-#include "core/UnicodeIO.h"
+#include "core/features/FeatureExtractor.h"
+#include "core/runtime/platform/UnicodeIO.h"
 
 #include <cstddef>
 #include <cstdio>

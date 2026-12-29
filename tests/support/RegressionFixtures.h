@@ -1,9 +1,9 @@
 #pragma once
 
-#include "core/BuildService.h"
-#include "core/Database.h"
-#include "core/LibraryColorOrder.h"
-#include "core/MosaicService.h"
+#include "core/library/BuildService.h"
+#include "core/library/LibraryColorOrder.h"
+#include "core/library/storage/Database.h"
+#include "core/mosaic/MosaicService.h"
 
 #include <chrono>
 #include <filesystem>

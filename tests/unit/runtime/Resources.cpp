@@ -1,6 +1,6 @@
 #include "doctest.h"
-#include "core/ExecutablePath.h"
-#include "core/ProcessResources.h"
+#include "core/runtime/ProcessResources.h"
+#include "core/runtime/platform/ExecutablePath.h"
 
 #include <cstdint>
 #include <filesystem>

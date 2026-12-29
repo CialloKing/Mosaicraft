@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/DesktopPreviewMemory.h"
+#include "core/runtime/DesktopPreviewMemory.h"
 
 namespace mosaicraft::test
 {

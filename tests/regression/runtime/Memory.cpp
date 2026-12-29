@@ -1,8 +1,8 @@
 #include "doctest.h"
-#include "core/DesktopPreviewMemory.h"
-#include "core/MosaicOutput.h"
-#include "core/OutputCachePressure.h"
-#include "core/OutputPlan.h"
+#include "core/output/MosaicOutput.h"
+#include "core/output/OutputCachePressure.h"
+#include "core/output/OutputPlan.h"
+#include "core/runtime/DesktopPreviewMemory.h"
 
 #include <cstdint>
 #include <string>

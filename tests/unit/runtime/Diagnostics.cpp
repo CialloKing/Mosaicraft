@@ -1,7 +1,7 @@
 #include "doctest.h"
-#include "core/ApiJson.h"
-#include "core/ApiRequestParser.h"
-#include "core/RuntimeContext.h"
+#include "core/api/ApiJson.h"
+#include "core/api/ApiRequestParser.h"
+#include "core/runtime/RuntimeContext.h"
 #include "json.hpp"
 
 #include <chrono>
