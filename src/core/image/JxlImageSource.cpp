@@ -1,7 +1,7 @@
 #include "ImageFile.h"
-#include "HostMemory.h"
+#include "core/runtime/HostMemory.h"
 #include "JxlMemory.h"
-#include "ProcessResources.h"
+#include "core/runtime/ProcessResources.h"
 #include <opencv2/imgproc.hpp>
 #include <jxl/decode.h>
 #include <jxl/thread_parallel_runner.h>

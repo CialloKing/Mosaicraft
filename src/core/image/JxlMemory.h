@@ -1,5 +1,5 @@
 #pragma once
-#include "ProcessResources.h"
+#include "core/runtime/ProcessResources.h"
 #include <jxl/memory_manager.h>
 #include <algorithm>
 #include <atomic>

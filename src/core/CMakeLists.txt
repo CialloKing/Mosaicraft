@@ -46,9 +46,9 @@ add_library(mosaicraft_core SHARED
     api/ApiRequestFields.cpp
     api/ApiRequestFields.h
     image/ImageSource.cpp
-    TargetImage.cpp
-    OpenCvImageSource.cpp
-    JxlImageSource.cpp
+    image/TargetImage.cpp
+    image/OpenCvImageSource.cpp
+    image/JxlImageSource.cpp
     image/AvifGridReader.cpp
     image/AvifImageSource.cpp
     ImageNormalizer.cpp
