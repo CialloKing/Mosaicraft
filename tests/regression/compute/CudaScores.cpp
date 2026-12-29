@@ -1,11 +1,11 @@
 #include "doctest.h"
 #include "compute/cuda/CudaBackend.h"
 #include "compute/cuda/scoring/CompatibleScoring.h"
-#include "core/FeatureExtractor.h"
-#include "core/FeatureUtils.h"
-#include "core/LibraryFeatureStore.h"
-#include "core/MatchingBatch.h"
-#include "core/MatchingScore.h"
+#include "core/features/FeatureExtractor.h"
+#include "core/features/FeatureUtils.h"
+#include "core/library/storage/LibraryFeatureStore.h"
+#include "core/mosaic/matching/MatchingBatch.h"
+#include "core/mosaic/matching/MatchingScore.h"
 #include "tests/support/RegressionFixtures.h"
 
 #include <algorithm>

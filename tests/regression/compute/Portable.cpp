@@ -1,8 +1,8 @@
 #include "doctest.h"
 #include "compute/portable/PortableCompute.h"
-#include "core/FeatureUtils.h"
-#include "core/MatchingAccess.h"
-#include "core/MatchingScore.h"
+#include "core/features/FeatureUtils.h"
+#include "core/mosaic/matching/MatchingAccess.h"
+#include "core/mosaic/matching/MatchingScore.h"
 #include "tests/support/RegressionFixtures.h"
 
 #include <algorithm>

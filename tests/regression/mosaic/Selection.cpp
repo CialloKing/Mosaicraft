@@ -1,10 +1,10 @@
 #include "doctest.h"
-#include "core/ImageSource.h"
-#include "core/MosaicSelection.h"
-#include "core/PreviewCache.h"
-#include "core/PreviewCandidates.h"
-#include "core/PreviewEvaluation.h"
-#include "core/UnicodeIO.h"
+#include "core/image/ImageSource.h"
+#include "core/mosaic/MosaicSelection.h"
+#include "core/preview/PreviewCache.h"
+#include "core/preview/PreviewCandidates.h"
+#include "core/preview/PreviewEvaluation.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include "tests/support/RegressionFixtures.h"
 
 #include <atomic>

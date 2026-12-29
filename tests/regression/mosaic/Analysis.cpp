@@ -1,8 +1,8 @@
 #include "doctest.h"
-#include "core/AnalysisTiles.h"
-#include "core/Database.h"
-#include "core/FeatureUtils.h"
-#include "core/GridDuplicateCache.h"
+#include "core/features/FeatureUtils.h"
+#include "core/library/storage/Database.h"
+#include "core/mosaic/analysis/AnalysisTiles.h"
+#include "core/mosaic/matching/GridDuplicateCache.h"
 
 #include <algorithm>
 #include <array>

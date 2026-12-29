@@ -1,7 +1,7 @@
 #include "doctest.h"
-#include "core/Database.h"
-#include "core/MatchingScore.h"
-#include "core/NeighborhoodState.h"
+#include "core/library/storage/Database.h"
+#include "core/mosaic/matching/MatchingScore.h"
+#include "core/mosaic/matching/NeighborhoodState.h"
 
 #include <climits>
 #include <limits>

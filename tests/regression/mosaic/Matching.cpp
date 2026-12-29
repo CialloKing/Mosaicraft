@@ -1,10 +1,10 @@
 #include "doctest.h"
 #include "compute/cuda/CudaBackend.h"
-#include "core/MatchingAccess.h"
-#include "core/MatchingBatch.h"
-#include "core/SelectionPolicy.h"
-#include "core/UnicodeIO.h"
-#include "core/WorkerPool.h"
+#include "core/mosaic/matching/MatchingAccess.h"
+#include "core/mosaic/matching/MatchingBatch.h"
+#include "core/mosaic/matching/SelectionPolicy.h"
+#include "core/runtime/WorkerPool.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include "tests/support/RegressionFixtures.h"
 
 #include <algorithm>
