@@ -1,7 +1,7 @@
 #pragma once
 
 #include "AvifGridPlanner.h"
-#include "Bmff.h"
+#include "core/image/Bmff.h"
 #include <algorithm>
 
 namespace mosaicraft::avifContainer

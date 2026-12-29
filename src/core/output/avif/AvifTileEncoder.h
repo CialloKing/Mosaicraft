@@ -1,7 +1,7 @@
 #pragma once
 
 #include "AvifGridPlanner.h"
-#include "Bmff.h"
+#include "core/image/Bmff.h"
 #include <avif/avif.h>
 #include <memory>
 #include <cstddef>
