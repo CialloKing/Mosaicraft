@@ -2,6 +2,7 @@
 
 #include <windows.h>
 #include <objbase.h>
+#include <shellapi.h>
 
 namespace avifHandler
 {
@@ -61,7 +62,33 @@ inline State state(HKEY handlers)
 
 inline LSTATUS setDisabled(HKEY handlers, bool disable)
 {
+    // 授权期间注册项可能已变化。提权后重新核对，不能把损坏的备份恢复为系统处理器。
+    if (state(handlers) != (disable ? State::Enabled : State::Disabled))
+    {
+        return ERROR_INVALID_DATA;
+    }
     // 整键改名保留原处理器的值、子键和权限。目标已存在时 Windows 会拒绝覆盖。
     return disable ? RegRenameKey(handlers, active, backup) : RegRenameKey(handlers, backup, active);
+}
+
+// 只提升独立工具。桌面端异步等待，卸载器要等到操作结束才能删除工具。
+inline DWORD launchElevated(const wchar_t *file, HWND owner, bool disable, HANDLE &process)
+{
+    SHELLEXECUTEINFOW request
+    {
+        sizeof(SHELLEXECUTEINFOW)
+    };
+    request.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+    request.hwnd = owner;
+    request.lpVerb = L"runas";
+    request.lpFile = file;
+    request.lpParameters = disable ? L"disable" : L"restore";
+    request.nShow = SW_HIDE;
+    if (!ShellExecuteExW(&request))
+    {
+        return GetLastError();
+    }
+    process = request.hProcess;
+    return process ? ERROR_SUCCESS : ERROR_INVALID_HANDLE;
 }
 }

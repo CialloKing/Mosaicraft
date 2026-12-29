@@ -26,21 +26,30 @@ int main(int argc, char **argv)
     }
     QStringList guiOptions;
     for (int i = 0; i < cli.size();) {
-        if (cli[i] == "--verbose" || cli[i] == "-d") guiOptions << cli.takeAt(i);
-        else if ((cli[i] == "--cache-path" || cli[i] == "--cp") && i + 1 < cli.size()) {
+        if (cli[i] == "--verbose" || cli[i] == "-d" ||
+            cli[i].startsWith("--cache-path=") || cli[i].startsWith("--cp="))
+        {
+            guiOptions << cli.takeAt(i);
+        }
+        else if ((cli[i] == "--cache-path" || cli[i] == "--cp") && i + 1 < cli.size())
+        {
             guiOptions << cli.takeAt(i);
             guiOptions << cli.takeAt(i);
-        } else ++i;
+        }
+        else
+        {
+            ++i;
+        }
     }
     if (cli.isEmpty()) {
-        makeSetupWizard(languages, guiOptions)->exec();
+        makeSetupWizard(languages, guiOptions, installedCopies())->exec();
         return 0;
     }
     QProcess engine;
     configureEngine(engine);
     engine.setProcessChannelMode(QProcess::ForwardedChannels);
     engine.setInputChannelMode(QProcess::ForwardedInputChannel);
-    engine.start(setupFile("engine.exe"), repositoryArguments() + args);
+    engine.start(setupFile("engine.exe"), repositoryArguments() + withSetupCache(args));
     if (!engine.waitForStarted() || !engine.waitForFinished(-1) || engine.exitStatus() != QProcess::NormalExit) return 1;
     return engine.exitCode();
 }

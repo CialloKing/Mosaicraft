@@ -313,6 +313,23 @@ QStringList repositoryArguments()
     return {"--set-temp-repository", QUrl::fromLocalFile(setupFile("repository") + '/').toString(QUrl::FullyEncoded)};
 }
 
+QStringList withSetupCache(const QStringList &options)
+{
+    for (const auto &option : options)
+    {
+        if (option == "--cache-path" || option == "--cp" ||
+            option.startsWith("--cache-path=") || option.startsWith("--cp="))
+        {
+            return options;
+        }
+    }
+    // IFW remembers this path and recreates it on uninstall. Using the host's unique
+    // temporary directory directly lets IFW remove it without leaving an empty parent.
+    const auto cache = qEnvironmentVariableIsSet("MOSAICRAFT_SETUP_MEDIA")
+        ? QCoreApplication::applicationDirPath() : setupFile("cache");
+    return QStringList() << "--cache-path" << cache << options;
+}
+
 QList<QStringList> installationCommands(const InstallPlan &plan, const SetupPackages &available, bool upgrade)
 {
     const auto selected = selectedPackages(plan);

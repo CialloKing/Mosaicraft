@@ -34,7 +34,8 @@ installer = all_jobs or changed(
     "cmake/dependencies/ManifestPaths.cmake", "cmake/release/ReleaseChecks.cmake", "cmake/packaging/MakeDesktopInstaller.cmake",
     "contracts.json", "LICENSE", "third_party/miniz/*",
 )
-cpu = shared or changed("src/cli/*", "src/webui/*", "tests/webui/*", "tests/integration/*")
+cpu = shared or changed("src/cli/*", "src/webui/*", "tests/webui/*", "tests/integration/*",
+                        "cmake/CleanDependencies.cmake", "cmake/DeduplicateDependencies.cmake")
 docs = all_jobs or bool(documents) or changed("tools/release-check/*")
 shell = all_jobs or changed("tests/webui/test_command_shell.js", "src/webui/frontend/app/command-shell.js")
 

@@ -14,19 +14,21 @@
 
 #include <QFileInfo>
 #include <QMessageBox>
+#include <qt_windows.h>
 #endif
 
 int main(int argc, char *argv[])
 {
     mosaicraft::configureOpenCvScheduling();
 #ifdef Q_OS_WIN
-    if (argc == 2)
+    const bool allUsers = argc == 3 && QByteArray(argv[2]) == "--all-users";
+    if (argc == 2 || allUsers)
     {
         const QByteArray option(argv[1]);
         if (option == "--register-project-file" || option == "--unregister-project-file")
         {
             const QCoreApplication app(argc, argv);
-            return updateWindowsProjectAssociation(option == "--register-project-file");
+            return updateWindowsProjectAssociation(option == "--register-project-file", allUsers);
         }
     }
 #endif
@@ -37,12 +39,22 @@ int main(int argc, char *argv[])
     parser.addHelpOption();
     parser.addVersionOption();
     parser.addPositionalArgument("file", "Desktop project (.mscproj), portable project (directory, project.json or index.html), or target image.");
-    const QCommandLineOption settingsFile("settings-file", "Use a separate INI file and store the library list beside it.", "path");
+    const QCommandLineOption settingsFile("settings-file", "Store the library list, task history and crop cache beside a separate INI file.", "path");
     parser.addOption(settingsFile);
     parser.process(app);
     auto iniPath = parser.value(settingsFile);
 #ifdef Q_OS_WIN
-    if (iniPath.isEmpty())
+    if (!iniPath.isEmpty())
+    {
+        // Keep all tasks in this process, including history replays, on the selected profile.
+        const auto directory = QFileInfo(iniPath).absolutePath().toStdWString();
+        if (!SetEnvironmentVariableW(L"MOSAICRAFT_DATA_DIR", directory.c_str()))
+        {
+            qCritical("Could not select the data directory for --settings-file");
+            return 1;
+        }
+    }
+    else
     {
         iniPath = windowsPortableSettingsFile(QDir(QCoreApplication::applicationDirPath()));
         if (!iniPath.isEmpty() && !QFileInfo(iniPath).isFile())

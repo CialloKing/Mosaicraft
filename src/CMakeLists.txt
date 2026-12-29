@@ -43,7 +43,7 @@ if(WIN32)
     # 各入口共用同一工具，管理员进程只加载系统库。
     add_executable(MosaicraftAvifHandler WIN32 windows/WindowsAvifHandlerMain.cpp "${icon_rc}")
     set_property(TARGET MosaicraftAvifHandler PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-    target_link_libraries(MosaicraftAvifHandler PRIVATE advapi32 shell32)
+    target_link_libraries(MosaicraftAvifHandler PRIVATE advapi32 shell32 ole32 uuid)
     # CLI、Web UI 和 Qt 使用同一个 bin 目录，单独构建任一入口也会同步脚本。
     add_custom_target(mosaicraft_avif_script
         COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:MosaicraftAvifHandler>"

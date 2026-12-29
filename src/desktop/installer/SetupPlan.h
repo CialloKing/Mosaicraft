@@ -55,5 +55,6 @@ bool canReplaceVersion(const QString &installed, const QString &offered);
 bool canOverinstall(const InstallPlan &plan, const SetupPackages &available);
 std::unique_ptr<QLockFile> preparePackageUpdate(const InstallPlan &plan, const SetupPackages &available, QString &error);
 QStringList repositoryArguments();
+QStringList withSetupCache(const QStringList &options);
 QList<QStringList> installationCommands(const InstallPlan &plan, const SetupPackages &available, bool upgrade);
 void configureEngine(class QProcess &process);

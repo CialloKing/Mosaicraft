@@ -31,8 +31,8 @@ QByteArray readFile(const QString &name);
 
 class Wizard final : public QDialog {
 public:
-    Wizard(bool chinese, const QStringList &options, MachineInstall::Launch elevate,
-           const QList<InstalledCopy> &copies);
+    Wizard(bool chinese, const QStringList &options, const QList<InstalledCopy> &copies,
+           MachineInstall::Launch elevate);
 protected:
     void reject() override;
 private:

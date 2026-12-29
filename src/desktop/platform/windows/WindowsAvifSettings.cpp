@@ -12,7 +12,6 @@
 #include <QVBoxLayout>
 #include <QWinEventNotifier>
 #include <qt_windows.h>
-#include <shellapi.h>
 
 #include "windows/WindowsAvifHandler.h"
 
@@ -147,29 +146,15 @@ void WindowsAvifSettings::apply()
     DesktopTheme::setTone(status, QString());
     status->setText(disable ? tr("正在禁用…") : tr("正在启用…"));
     const auto file = QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/MosaicraftAvifHandler.exe").toStdWString();
-    SHELLEXECUTEINFOW request
+    HANDLE process = nullptr;
+    const auto error = avifHandler::launchElevated(file.c_str(), reinterpret_cast<HWND>(window()->winId()), disable, process);
+    if (error != ERROR_SUCCESS)
     {
-        sizeof(SHELLEXECUTEINFOW)
-    };
-    request.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
-    request.hwnd = reinterpret_cast<HWND>(window()->winId());
-    request.lpVerb = L"runas";
-    request.lpFile = file.c_str();
-    request.lpParameters = disable ? L"disable" : L"restore";
-    request.nShow = SW_HIDE;
-    if (!ShellExecuteExW(&request))
-    {
-        finish(disable, GetLastError());
-        return;
-    }
-    if (!request.hProcess)
-    {
-        finish(disable, ERROR_INVALID_HANDLE);
+        finish(disable, error);
         return;
     }
 
     // 即使用户提前关闭设置窗口，也要释放进程句柄。
-    const auto process = request.hProcess;
     auto *done = new QWinEventNotifier(process, this);
     connect(done, &QObject::destroyed, [process]
     {

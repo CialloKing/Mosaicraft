@@ -123,10 +123,9 @@ file(COPY "${desktop_resources}/mosaicraft-icon.ico" "${desktop_resources}/mosai
 
 set(ifw_default_dir "@HomeDir@/AppData/Local/Programs/Mosaicraft")
 set(ifw_program "${ifw_app_dir}/MosaicraftDesktop.exe")
-string(REPLACE "@TargetDir@" "" ifw_relative_program "${ifw_program}")
 set(templates "${CMAKE_CURRENT_LIST_DIR}/../../src/desktop/installer")
 configure_file("${templates}/config.xml.in" "${config}/config.xml" @ONLY)
-configure_file("${templates}/controlscript.qs" "${config}/controlscript.qs" COPYONLY)
+configure_file("${templates}/controlscript.qs" "${config}/controlscript.qs" @ONLY)
 configure_file("${templates}/package.xml.in" "${component}/meta/package.xml" @ONLY)
 configure_file("${templates}/installscript.qs.in" "${component}/meta/installscript.qs" @ONLY)
 set(package_ids org.mosaicraft.desktop)

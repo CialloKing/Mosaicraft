@@ -168,7 +168,7 @@ void exercise(const QString &captures)
     check(destination.isValid(), "Cannot create a temporary destination.");
     qputenv("MOSAICRAFT_SETUP_MEDIA", QCoreApplication::applicationFilePath().toUtf8());
     // Exercise a fresh install even on developer machines with an existing installation.
-    auto wizard = makeSetupWizard({"fr-FR", "zh-Hans-CN"}, {}, cancelApproval, {});
+    auto wizard = makeSetupWizard({"fr-FR", "zh-Hans-CN"}, {}, {}, cancelApproval);
     wizard->setAttribute(Qt::WA_DontShowOnScreen);
     wizard->show();
     auto stack = wizard->findChild<QStackedWidget *>();
@@ -329,7 +329,7 @@ void exercise(const QString &captures)
           log == "Extracting test component\n", "The machine update lost its diagnostics or exit status.");
     wizard.reset();
     const InstalledCopy previous{{destination.path(), false, true, false, false, true}, "1.0", {}};
-    auto english = makeSetupWizard({"en-GB", "zh-CN"}, {}, cancelApproval, {previous});
+    auto english = makeSetupWizard({"en-GB", "zh-CN"}, {}, {previous}, cancelApproval);
     english->setAttribute(Qt::WA_DontShowOnScreen);
     english->show();
     check(english->windowTitle() == "Mosaicraft Desktop Setup", "English display language not selected.");
@@ -353,6 +353,11 @@ void exercise(const QString &captures)
     check(requiredInstallBytes(media.path(), mediaPackages, selection) == 3 * 16777216 + 4,
           "Required space did not include the selected packages and maintenance tool.");
     const auto fresh = installationCommands(selection, mediaPackages, false);
+    const auto defaultCache = QStringList() << "--cache-path" << QCoreApplication::applicationDirPath();
+    const auto explicitCache = QStringList() << "--cp" << "custom";
+    check(withSetupCache(QStringList()) == defaultCache && withSetupCache(explicitCache) == explicitCache &&
+          withSetupCache(QStringList("--cache-path=custom")).size() == 1,
+          "Setup should isolate the IFW cache unless an explicit cache was supplied.");
     check(fresh.size() == 1 && fresh.first().contains(setup::desktopPackage) &&
           fresh.first().contains(setup::webPackage) && fresh.first().contains(setup::cropPackage),
           "The installer did not pass all selected components to IFW.");
@@ -404,7 +409,7 @@ void exerciseCompletion(const QString &captures)
 {
     QTemporaryDir destination;
     check(destination.isValid(), "Cannot create a temporary install directory.");
-    auto wizard = makeSetupWizard({"zh-CN"}, {}, startLogWriter, {});
+    auto wizard = makeSetupWizard({"zh-CN"}, {}, {}, startLogWriter);
     wizard->setAttribute(Qt::WA_DontShowOnScreen);
     wizard->show();
     auto stack = wizard->findChild<QStackedWidget *>();
