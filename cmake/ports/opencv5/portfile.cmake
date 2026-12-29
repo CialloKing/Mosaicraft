@@ -36,7 +36,7 @@ if("dnn" IN_LIST FEATURES)
     set(dnn ON)
 endif()
 
-# Use the locked vcpkg WebP libraries on Windows as well as on Unix, never a bundled copy.
+# Use the selected vcpkg WebP libraries on Windows and Unix, never a bundled copy.
 vcpkg_replace_string("${source}/cmake/OpenCVFindWebP.cmake" "NAMES webp)" "NAMES webp libwebp)")
 vcpkg_replace_string("${source}/cmake/OpenCVFindWebP.cmake" "NAMES webpmux)" "NAMES webpmux libwebpmux)")
 vcpkg_replace_string("${source}/cmake/OpenCVFindWebP.cmake" "NAMES webpdemux)" "NAMES webpdemux libwebpdemux)")

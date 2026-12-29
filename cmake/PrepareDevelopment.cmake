@@ -71,7 +71,7 @@ if((DEPLOY_QT OR DESKTOP_WEBUI) AND NOT DESKTOP)
 endif()
 
 function(prepare_component mode)
-    # Use the same locks as CI and keep the exported SDK paths in this process.
+    # Use the same default downloads as CI and keep the SDK paths in this process.
     set(MODE "${mode}")
     set(SOURCE_DIR "${repo}")
     include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/PrepareRelease.cmake")
