@@ -1,10 +1,10 @@
 #include "doctest.h"
-#include "core/MosaicOutput.h"
-#include "core/OutputPlan.h"
-#include "core/ParallelPngWriter.h"
-#include "core/PngStreamWriter.h"
-#include "core/UnicodeIO.h"
-#include "core/WorkerPool.h"
+#include "core/output/MosaicOutput.h"
+#include "core/output/OutputPlan.h"
+#include "core/output/writers/ParallelPngWriter.h"
+#include "core/output/writers/PngStreamWriter.h"
+#include "core/runtime/WorkerPool.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include "tests/support/RegressionFixtures.h"
 
 #include <algorithm>

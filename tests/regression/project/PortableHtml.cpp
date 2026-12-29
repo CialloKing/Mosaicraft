@@ -1,7 +1,7 @@
 #include "doctest.h"
-#include "core/OutputPublication.h"
-#include "core/ProjectService.h"
-#include "core/UnicodeIO.h"
+#include "core/output/OutputPublication.h"
+#include "core/project/ProjectService.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include "json.hpp"
 #include "tests/support/RegressionFixtures.h"
 

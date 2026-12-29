@@ -1,7 +1,7 @@
 #include "doctest.h"
-#include "core/ImageCache.h"
-#include "core/MosaicOutput.h"
-#include "core/UnicodeIO.h"
+#include "core/image/ImageCache.h"
+#include "core/output/MosaicOutput.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include "tests/support/RegressionFixtures.h"
 
 #include <opencv2/core.hpp>

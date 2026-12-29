@@ -1,10 +1,10 @@
 #include "doctest.h"
-#include "core/ApiHandlers.h"
-#include "core/ApiMetadata.h"
-#include "core/JobManager.h"
-#include "core/MosaicOutput.h"
-#include "core/OutputPublication.h"
-#include "core/UnicodeIO.h"
+#include "core/api/ApiHandlers.h"
+#include "core/api/ApiMetadata.h"
+#include "core/app/JobManager.h"
+#include "core/output/MosaicOutput.h"
+#include "core/output/OutputPublication.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include "tests/support/RegressionFixtures.h"
 
 #include <atomic>

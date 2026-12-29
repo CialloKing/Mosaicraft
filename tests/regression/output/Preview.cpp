@@ -1,11 +1,11 @@
 #include "doctest.h"
-#include "core/DeepZoomWriter.h"
-#include "core/LibraryStitch.h"
-#include "core/MosaicOutput.h"
-#include "core/OutputPublication.h"
-#include "core/PreviewAccumulator.h"
-#include "core/UnicodeIO.h"
-#include "core/WorkerPool.h"
+#include "core/library/LibraryStitch.h"
+#include "core/output/MosaicOutput.h"
+#include "core/output/OutputPublication.h"
+#include "core/output/PreviewAccumulator.h"
+#include "core/output/writers/DeepZoomWriter.h"
+#include "core/runtime/WorkerPool.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include "tests/support/RegressionFixtures.h"
 
 #include <algorithm>

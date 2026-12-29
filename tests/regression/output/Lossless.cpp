@@ -1,11 +1,11 @@
 #include "doctest.h"
-#include "core/HostMemory.h"
-#include "core/ImageSource.h"
-#include "core/JxlWriter.h"
-#include "core/MosaicOutput.h"
-#include "core/OutputPlan.h"
-#include "core/TileCompositor.h"
-#include "core/UnicodeIO.h"
+#include "core/image/ImageSource.h"
+#include "core/output/MosaicOutput.h"
+#include "core/output/OutputPlan.h"
+#include "core/output/TileCompositor.h"
+#include "core/output/writers/JxlWriter.h"
+#include "core/runtime/HostMemory.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include "tests/support/RegressionFixtures.h"
 
 #include <cstdint>

@@ -1,7 +1,7 @@
 #include "doctest.h"
-#include "core/AvifContainer.h"
-#include "core/AvifGridPlanner.h"
-#include "core/Bmff.h"
+#include "core/image/Bmff.h"
+#include "core/output/avif/AvifContainer.h"
+#include "core/output/avif/AvifGridPlanner.h"
 
 #include <array>
 #include <cstdint>

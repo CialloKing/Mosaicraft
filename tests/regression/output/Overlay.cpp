@@ -1,10 +1,10 @@
 #include "doctest.h"
 #include "compute/cuda/CudaBackend.h"
-#include "core/MatchingAccess.h"
-#include "core/MatchingBatch.h"
-#include "core/MosaicOutput.h"
-#include "core/TileCompositor.h"
-#include "core/UnicodeIO.h"
+#include "core/mosaic/matching/MatchingAccess.h"
+#include "core/mosaic/matching/MatchingBatch.h"
+#include "core/output/MosaicOutput.h"
+#include "core/output/TileCompositor.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include "tests/support/RegressionFixtures.h"
 
 #include <opencv2/core.hpp>
