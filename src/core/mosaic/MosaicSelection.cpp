@@ -338,6 +338,16 @@ bool PreviewAsset::current() const
     return available == latest.available && (!available || (bytes == latest.bytes && modified == latest.modified));
 }
 
+void MosaicSelection::updateEditKey(const MosaicRequest &request)
+{
+    const auto &cfg = request.config;
+    const auto identity = std::to_string(targetVersion) + ":" + std::to_string(cfg.outW) + ":" +
+        std::to_string(cfg.outH) + ":" + std::to_string(cfg.targetPercentMilli) + ":" +
+        std::to_string(cfg.tileW) + ":" + std::to_string(cfg.tileH) + ":" +
+        std::to_string(libraryVersion) + ":" + dbPath;
+    editKey = std::to_string(previewFileVersion({identity.begin(), identity.end()}));
+}
+
 TargetImage MosaicSelection::restoreTarget(const MosaicRequest &request, const ImageRead &task, bool versionChecked,
                                            const TargetImage &working) const
 {

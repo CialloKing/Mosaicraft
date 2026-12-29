@@ -125,6 +125,7 @@ struct MosaicSelection
     {
         return {columns, rows};
     }
+    void updateEditKey(const MosaicRequest &request);
     TargetImage restoreTarget(const MosaicRequest &request, const ImageRead &task, bool versionChecked,
                               const TargetImage &working = {}) const;
     PreviewEditResult replaceAsset(size_t position, int imageId, std::string_view version);

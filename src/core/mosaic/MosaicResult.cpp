@@ -107,17 +107,19 @@ SelectionAnalysis analyzeEditedTiles(TargetImage &target, const MosaicEngine::Co
 
 void MosaicEngine::Generation::runAnalysis(Database &db, const std::string &analysisOutputPath)
 {
+    // A saved desktop selection has no matching diagnostics. Evaluate the actual output tiles on demand.
+    const bool reuseAnalysis = engine.m_renderSelection && !engine.m_renderSelection->manualEdits &&
+                               !engine.m_renderSelection->analysis.scores.empty();
     if (cfg.analyze)
     {
         runtime.stage("analyzing");
-        if (engine.m_renderSelection && engine.m_renderSelection->manualEdits)
+        if (engine.m_renderSelection && !reuseAnalysis)
         {
             diagnostics = analyzeEditedTiles(target, cfg, {featW, featH}, {tilesX, tilesY}, db,
                                              allRecords, bestLibIdx, runtime);
         }
     }
-    const auto &report = engine.m_renderSelection && !engine.m_renderSelection->manualEdits
-        ? engine.m_renderSelection->analysis : diagnostics;
+    const auto &report = reuseAnalysis ? engine.m_renderSelection->analysis : diagnostics;
     detail::writeAnalysisReport(
         detail::AnalysisReportContext{
             outputConfig, analysisOutputPath, target,        totalTiles,      tilesX,
@@ -157,9 +159,7 @@ bool MosaicEngine::Generation::publishPreview(Database &db)
     engine.m_preview->libraryVersion = libraryVersion;
     engine.m_preview->dbPath = db.path();
     engine.m_preview->catalog = engine.m_previewWorkspace->catalog;
-    const auto editIdentity = preparedKey + ":" + std::to_string(cfg.tileW) + ":" +
-                              std::to_string(cfg.tileH) + ":" + std::to_string(libraryVersion) + ":" + db.path();
-    engine.m_preview->editKey = std::to_string(previewFileVersion({editIdentity.begin(), editIdentity.end()}));
+    engine.m_preview->updateEditKey(validated);
     engine.m_preview->columns = tilesX;
     engine.m_preview->rows = tilesY;
     engine.m_preview->featureWidth = featW;
