@@ -1,6 +1,6 @@
 #pragma once
-#include "MosaicOutput.h"
-#include "MatchingBatch.h"
+#include "core/output/MosaicOutput.h"
+#include "core/mosaic/matching/MatchingBatch.h"
 #include <atomic>
 #include <cstdint>
 

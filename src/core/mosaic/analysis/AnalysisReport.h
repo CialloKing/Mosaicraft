@@ -1,8 +1,8 @@
 #pragma once
-#include "TargetImage.h"
+#include "core/image/TargetImage.h"
 #include "AnalysisTiles.h"
-#include "Database.h"
-#include "MosaicEngine.h"
+#include "core/library/storage/Database.h"
+#include "core/mosaic/MosaicEngine.h"
 #include <opencv2/core.hpp>
 #include <unordered_map>
 

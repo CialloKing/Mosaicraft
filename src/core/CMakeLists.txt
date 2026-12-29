@@ -123,7 +123,7 @@ add_library(mosaicraft_core SHARED
     LibraryVisuals.cpp
     LibraryStitch.cpp
     PreviewEvaluation.cpp
-    MosaicMetrics.cpp
+    mosaic/analysis/MosaicMetrics.cpp
     mosaic/matching/NeighborhoodState.cpp
     features/TileFeatures.cpp
     mosaic/MosaicEngine.cpp
