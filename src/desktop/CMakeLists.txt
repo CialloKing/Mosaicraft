@@ -2,18 +2,19 @@ cmake_minimum_required(VERSION 3.21)
 project(MosaicraftDesktop LANGUAGES CXX)
 
 set(vcpkg_qt_prefix "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}")
-if(DEFINED MOSAICRAFT_QT_RELEASE_VERSION AND NOT MOSAICRAFT_QT_RELEASE_VERSION STREQUAL "")
-    find_package(Qt6 ${MOSAICRAFT_QT_RELEASE_VERSION} EXACT CONFIG REQUIRED
-        COMPONENTS Widgets Network LinguistTools
-        PATHS "${vcpkg_qt_prefix}/share/Qt6" NO_DEFAULT_PATH)
-elseif(MOSAICRAFT_USE_VCPKG_QT)
-    find_package(Qt6 6.5 CONFIG REQUIRED
+set(qt_minimum 6.5)
+if(MOSAICRAFT_QT_RELEASE_VERSION VERSION_GREATER qt_minimum)
+    set(qt_minimum "${MOSAICRAFT_QT_RELEASE_VERSION}")
+endif()
+if(MOSAICRAFT_QT_RELEASE_VERSION OR MOSAICRAFT_USE_VCPKG_QT)
+    find_package(Qt6 ${qt_minimum} CONFIG REQUIRED
         COMPONENTS Widgets Network LinguistTools
         PATHS "${vcpkg_qt_prefix}/share/Qt6" NO_DEFAULT_PATH)
 else()
-    find_package(Qt6 6.5 CONFIG REQUIRED COMPONENTS Widgets Network LinguistTools
+    find_package(Qt6 ${qt_minimum} CONFIG REQUIRED COMPONENTS Widgets Network LinguistTools
         HINTS "${vcpkg_qt_prefix}/share/Qt6")
 endif()
+set(MOSAICRAFT_BUILT_QT_VERSION "${Qt6_VERSION}" CACHE INTERNAL "Qt used to build the desktop application")
 
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
@@ -159,9 +160,6 @@ endif()
 
 option(MOSAICRAFT_DEPLOY_QT "Install the GUI with a relocatable Qt runtime" OFF)
 if(MOSAICRAFT_DEPLOY_QT)
-    if(DEFINED MOSAICRAFT_QT_RELEASE_VERSION AND NOT Qt6_VERSION VERSION_EQUAL MOSAICRAFT_QT_RELEASE_VERSION)
-        message(FATAL_ERROR "Desktop release requires Qt ${MOSAICRAFT_QT_RELEASE_VERSION}, found ${Qt6_VERSION}")
-    endif()
     if(Qt6_VERSION VERSION_LESS 6.10)
         message(FATAL_ERROR "Desktop redistribution needs Qt 6.10+ for plugin selection")
     endif()

@@ -165,6 +165,7 @@ release_file("${qt_prefix}/share/Qt6/Qt6Config.cmake")
 file(READ "${qt_prefix}/share/qtbase/vcpkg.spdx.json" qt_port)
 string(JSON qt_version GET "${qt_port}" packages 0 versionInfo)
 string(REGEX REPLACE "#.*$" "" qt_version "${qt_version}")
+mosaicraft_require_compatible("Desktop Qt" "${qt_version}" "${MOSAICRAFT_MIN_RELEASE_QT}")
 if(NOT DEFINED BUILD_DIR)
     set(BUILD_DIR "build/package-qt-${suffix}")
     if(SMART_CROP_VULKAN)
@@ -259,6 +260,13 @@ execute_process(COMMAND "${CMAKE_COMMAND}" --preset "${preset}" -S "${repo}" -B 
     "-DMOSAICRAFT_SMART_CROP_VULKAN:BOOL=${SMART_CROP_VULKAN}" "-DMOSAICRAFT_SMART_CROP_CUTLASS:BOOL=${SMART_CROP_CUDA}"
     "-DMOSAICRAFT_CUDA:BOOL=${cuda}" "-DMOSAICRAFT_VULKAN:BOOL=${vulkan}"
     -DMOSAICRAFT_VULKAN_AUTO:BOOL=OFF -DMOSAICRAFT_METAL:BOOL=OFF ${sdk_args} COMMAND_ERROR_IS_FATAL ANY)
+if(in_process)
+    # Older source tags do not export the configured Qt version.
+    load_cache("${native}" READ_WITH_PREFIX configured_ MOSAICRAFT_BUILT_QT_VERSION)
+    if(DEFINED configured_MOSAICRAFT_BUILT_QT_VERSION AND NOT configured_MOSAICRAFT_BUILT_QT_VERSION STREQUAL qt_version)
+        message(FATAL_ERROR "Configured Qt ${configured_MOSAICRAFT_BUILT_QT_VERSION} differs from qtbase metadata ${qt_version}")
+    endif()
+endif()
 execute_process(COMMAND "${CMAKE_COMMAND}" --build "${native}" --config Release --target ${targets} COMMAND_ERROR_IS_FATAL ANY)
 if(validation_targets)
     execute_process(COMMAND "${CMAKE_COMMAND}" --build "${native}" --config Release --target ${validation_targets}

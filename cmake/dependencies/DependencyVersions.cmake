@@ -3,6 +3,7 @@
 set(MOSAICRAFT_MIN_OPENCV 5.1.0)
 set(MOSAICRAFT_MIN_CUDA 13.5.37)
 set(MOSAICRAFT_MIN_CUDNN 9.28.1)
+set(MOSAICRAFT_MIN_RELEASE_QT 6.12.1)
 
 function(mosaicraft_require_compatible name actual minimum)
     string(REGEX MATCH "^[0-9]+" major "${minimum}")
