@@ -10,58 +10,23 @@ add_library(mosaicraft_archive SHARED
 target_include_directories(mosaicraft_archive PUBLIC "${CMAKE_SOURCE_DIR}/third_party/miniz")
 target_compile_definitions(mosaicraft_archive PRIVATE MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
 
-add_library(mosaicraft_core SHARED
-    app/HistoryStore.cpp
-    api/ApiHandlers.cpp
-    api/ApiImageHandlers.cpp
-    api/ApiImages.h
-    api/ApiJobHandlers.cpp
-    api/ApiLibraryHandlers.cpp
-    api/ApiOperations.h
-    api/ApiPreviewHandlers.cpp
-    api/ApiResponses.h
-    api/ApiJson.cpp
-    api/ApiLibraryJson.cpp
-    api/ApiRequestJson.cpp
-    api/ApiRuntimeJson.cpp
-    api/ApiMetadata.cpp
-    api/ApiEndpoints.cpp
-    api/ApiRequestParser.cpp
-    api/ApiBuildRequest.cpp
-    api/ApiDatabaseRequest.cpp
-    api/ApiMosaicRequest.cpp
-    api/ApiRequestFields.cpp
-    api/ApiRequestFields.h
-    normalize/ImageNormalizer.cpp
-    normalize/crop/SmartCropInference.cpp
-    normalize/crop/AnimeCudaInput.h
-    normalize/crop/SmartCropDevice.cpp
-    normalize/crop/SmartCropDevice.h
-    normalize/crop/SmartCropModels.cpp
-    normalize/crop/SmartCropSession.cpp
-    normalize/BatchProcessor.cpp
-    normalize/NormalizeService.cpp
-    normalize/crop/CudaCropSchedule.cpp
-    normalize/crop/SmartCropPipeline.cpp
-    normalize/crop/CudaCropPipeline.cpp
-    normalize/crop/CudaCropInference.cpp
-    normalize/crop/CudaCropIo.cpp
-    normalize/crop/CudaCropRun.h
-    normalize/crop/CudaCropTuning.cpp
-    normalize/crop/CudaCropCache.cpp
-    app/JobManager.cpp
-    app/PreviewJobs.cpp
-    app/ServiceJobs.cpp
-)
+add_library(mosaicraft_core SHARED)
 
-add_subdirectory(runtime)
-add_subdirectory(image)
-add_subdirectory(features)
-add_subdirectory(output)
+# 各模块在自己的目录中登记源文件，仍然构建为同一个共享库。
+add_subdirectory(api)
+add_subdirectory(app)
 add_subdirectory(library)
+add_subdirectory(normalize)
 add_subdirectory(mosaic)
 add_subdirectory(preview)
 add_subdirectory(project)
+add_subdirectory(output)
+add_subdirectory(features)
+add_subdirectory(image)
+add_subdirectory(runtime)
+
+get_target_property(_core_sources mosaicraft_core SOURCES)
+source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${_core_sources})
 
 # 导入库由当前构建生成，CLI、Web UI 和 Qt 使用同一套核心接口。
 set_target_properties(mosaicraft_core mosaicraft_archive PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
@@ -145,19 +110,6 @@ set_property(SOURCE ${_trial_job_manager_sources} APPEND PROPERTY COMPILE_DEFINI
 
 target_compile_definitions(mosaicraft_core PRIVATE
     $<$<BOOL:${MOSAICRAFT_CUDA}>:MOSAICRAFT_CUDA>
-)
-
-if(MOSAICRAFT_SMART_CROP)
-    target_sources(mosaicraft_core PRIVATE normalize/crop/SmartCropGeometry.cpp)
-endif()
-if(MOSAICRAFT_SMART_CROP_CUDA)
-    target_sources(mosaicraft_core PRIVATE normalize/crop/SmartCropCudaRecovery.cpp)
-endif()
-if(MOSAICRAFT_SMART_CROP_VULKAN)
-    target_sources(mosaicraft_core PRIVATE normalize/crop/SmartCropVulkan.cpp)
-    target_link_libraries(mosaicraft_core PRIVATE ncnn)
-endif()
-target_compile_definitions(mosaicraft_core PRIVATE
     MOSAICRAFT_SMART_CROP=$<BOOL:${MOSAICRAFT_SMART_CROP}>
     MOSAICRAFT_SMART_CROP_VULKAN=$<BOOL:${MOSAICRAFT_SMART_CROP_VULKAN}>
     MOSAICRAFT_SMART_CROP_CUTLASS=$<BOOL:${MOSAICRAFT_SMART_CROP_CUTLASS}>
