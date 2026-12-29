@@ -81,7 +81,7 @@ add_library(mosaicraft_core SHARED
     library/storage/DatabaseUsage.cpp
     DatabaseService.cpp
     FeatureExtractor.cpp
-    LibraryFeatureStore.cpp
+    library/storage/LibraryFeatureStore.cpp
     runtime/DesktopPreviewMemory.cpp
     runtime/ProcessResources.cpp
     preview/EditorSession.cpp
@@ -95,8 +95,8 @@ add_library(mosaicraft_core SHARED
     app/JobManager.cpp
     app/PreviewJobs.cpp
     app/ServiceJobs.cpp
-    LibraryAccess.cpp
-    LibraryPaths.cpp
+    library/storage/LibraryAccess.cpp
+    library/storage/LibraryPaths.cpp
     LibraryMaintenance.cpp
     library/storage/DatabaseSchema.cpp
     library/LibraryColorOrder.cpp
@@ -203,7 +203,7 @@ set_property(SOURCE ${_trial_mosaic_output_sources} APPEND PROPERTY COMPILE_DEFI
 option(MOSAICRAFT_TRIAL_MATCH_READ "Read matching rows in the validated snapshot for small CPU creates" ON)
 set_property(SOURCE ${_trial_mosaic_engine_sources} APPEND PROPERTY COMPILE_DEFINITIONS MOSAICRAFT_TRIAL_MATCH_READ=$<BOOL:${MOSAICRAFT_TRIAL_MATCH_READ}>)
 option(MOSAICRAFT_TRIAL_LIBRARY_PATHS "Use validated sequential reads for the existing library format" ON)
-set_property(SOURCE LibraryPaths.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+set_property(SOURCE library/storage/LibraryPaths.cpp APPEND PROPERTY COMPILE_DEFINITIONS
     MOSAICRAFT_TRIAL_LIBRARY_PATHS=$<BOOL:${MOSAICRAFT_TRIAL_LIBRARY_PATHS}>)
 option(MOSAICRAFT_TRIAL_BUILD_AHEAD "Benchmark bounded build normalization lookahead" OFF)
 option(MOSAICRAFT_TRIAL_BUILD_HASH "Hash new CPU library inputs in producer slots" ON)
