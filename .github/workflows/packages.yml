@@ -33,7 +33,7 @@ jobs:
           matrix=$(jq -c -L .github --arg platform "$PLATFORM" '
             include "platforms";
             packages_for($platform)
-          ' cmake/release-packages.json)
+          ' cmake/release/release-packages.json)
           qt=$(jq -c --arg tag "$SUPPLEMENT" '
             map(select(.kind == "qt" and ($tag == "" or .runtime == "cuda-vulkan")))
             | if length == 0 then error("desktop_release_tag requires a CUDA + Vulkan platform") else {include: .} end

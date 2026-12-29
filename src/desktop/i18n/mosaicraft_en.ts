@@ -1186,6 +1186,22 @@
         <translation>Project saved</translation>
     </message>
     <message>
+        <source>工程预览快照损坏，已跳过预览。</source>
+        <translation>The saved preview is damaged. The project was opened without it.</translation>
+    </message>
+    <message>
+        <source>仅显示已保存的预览总览。请检查目标图、素材库或工程参数。</source>
+        <translation>Only the saved overview is available. Check the target, library, or project settings.</translation>
+    </message>
+    <message>
+        <source>仅显示已保存的预览总览。%1</source>
+        <translation>Only the saved overview is available. %1</translation>
+    </message>
+    <message>
+        <source>已恢复工程预览。</source>
+        <translation>Restored the saved project preview.</translation>
+    </message>
+    <message>
         <source>打开工程或目标图</source>
         <translation>Open Project or Target Image</translation>
     </message>

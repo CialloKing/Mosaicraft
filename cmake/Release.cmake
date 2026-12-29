@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
-include("${CMAKE_CURRENT_LIST_DIR}/ReleaseChecks.cmake")
-include("${CMAKE_CURRENT_LIST_DIR}/ReleaseDocumentation.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/release/ReleaseChecks.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/release/ReleaseDocumentation.cmake")
 
 if(NOT RUNTIME MATCHES "^(cpu-only|cuda|vulkan|cuda-vulkan|metal)$")
     message(FATAL_ERROR "RUNTIME is required: cpu-only, cuda, vulkan, cuda-vulkan or metal")
@@ -77,7 +77,7 @@ elseif(SMART_CROP_CUDA)
        NOT IS_ABSOLUTE "${SMART_CROP_CUDA_REDIST}")
         message(FATAL_ERROR "Non-CUTLASS CUDA smart crop requires Windows x64, CUDA runtime, Required GPU validation, and an approved redist tree")
     endif()
-    include("${CMAKE_CURRENT_LIST_DIR}/SmartCropRelease.cmake")
+    include("${CMAKE_CURRENT_LIST_DIR}/release/SmartCropRelease.cmake")
     smart_crop_cuda_redist("${MOSAICRAFT_REPO}" "${SMART_CROP_CUDA_REDIST}" approved_dlls approved_notices)
     # Tests load OpenCV DNN before the install tree exists, so expose only the
     # audited smart-crop CUDA runtime while the release checks execute.
@@ -171,8 +171,8 @@ if(vulkan)
     endforeach()
 endif()
 if(SMART_CROP)
-    include("${CMAKE_CURRENT_LIST_DIR}/SmartCropRelease.cmake")
-    file(READ "${repo}/cmake/smart-crop-models.json" smart_crop_lock)
+    include("${CMAKE_CURRENT_LIST_DIR}/release/SmartCropRelease.cmake")
+    file(READ "${repo}/cmake/manifests/smart-crop-models.json" smart_crop_lock)
     if(platform STREQUAL "macos")
         set(smart_crop_gate_key "${platform}-${arch}-cpu-only-smart-crop")
     else()
@@ -213,7 +213,8 @@ mosaicraft_vcpkg_configure_args(dependency_args "${repo}" "${VCPKG_ROOT}" "${VCP
     "${triplet}" "${triplet}" "${BUILD_DIR}")
 set(legacy_desktop_args)
 set(legacy_desktop_cache)
-if(NOT EXISTS "${repo}/src/desktop/DesktopTasks.cpp" AND NOT EXISTS "${repo}/desktop/DesktopTasks.cpp")
+if(NOT EXISTS "${repo}/src/desktop/tasks/DesktopTasks.cpp" AND
+   NOT EXISTS "${repo}/src/desktop/DesktopTasks.cpp" AND NOT EXISTS "${repo}/desktop/DesktopTasks.cpp")
     set(legacy_desktop_cache "MOSAICRAFT_DESKTOP_BACKEND_INSTALL:BOOL=OFF")
     set(legacy_desktop_args "-D${legacy_desktop_cache}")
 endif()
@@ -249,7 +250,7 @@ if(SMART_CROP AND NOT SMART_CROP_FIXTURE_ROOT STREQUAL "")
 endif()
 
 if(cuda)
-    release_inspect_cuda("${BUILD_DIR}" "${suffix}" "${platform}" "${CMAKE_CURRENT_LIST_DIR}/cuda-13.5.json"
+    release_inspect_cuda("${BUILD_DIR}" "${suffix}" "${platform}" "${CMAKE_CURRENT_LIST_DIR}/manifests/cuda-13.5.json"
         "${SMART_CROP_CUTLASS}" cuda_info mosaicraft MosaicraftWebUI)
     if(CUDA_VALIDATION STREQUAL "Required")
         release_capture(probe "${bin}/mosaicraft_tests${suffix}" --require-cuda)
@@ -270,7 +271,7 @@ endif()
 
 # A missing test (including one never registered) must fail before staging anything.
 set(mandatory cuda_architecture_config cuda_toolkit_config cuda_build_info_native
-    mosaicraft_tests mosaicraft_regression_tests documentation_native webui_native_smoke)
+    mosaicraft_tests mosaicraft_regression_tests documentation_native webui_entry webui_native_smoke)
 release_capture(test_listing "${ctest}" --test-dir "${BUILD_DIR}" -C Release --show-only=json-v1)
 string(JSON count LENGTH "${test_listing}" tests)
 if(count LESS 1)

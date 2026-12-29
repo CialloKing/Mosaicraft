@@ -1,6 +1,6 @@
 #include "DesktopSmokeWindow.h"
-#include "Dialogs.h"
-#include "LibraryLocation.h"
+#include "dialogs/Dialogs.h"
+#include "libraries/LibraryLocation.h"
 #include "ui_MainWindow.h"
 
 #include <QApplication>

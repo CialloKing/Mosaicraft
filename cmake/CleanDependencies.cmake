@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-include("${CMAKE_CURRENT_LIST_DIR}/DependencyMaintenance.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/dependencies/DependencyMaintenance.cmake")
 get_filename_component(repo "${CMAKE_CURRENT_LIST_DIR}" DIRECTORY)
 file(REAL_PATH "${repo}" repo)
 set(build "${repo}/build")

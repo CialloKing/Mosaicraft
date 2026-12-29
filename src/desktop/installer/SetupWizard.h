@@ -1,6 +1,7 @@
 #pragma once
 
 #include "SetupElevation.h"
+#include "SetupPlan.h"
 #include <QDialog>
 #include <QStringList>
 #include <memory>

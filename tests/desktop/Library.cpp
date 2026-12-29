@@ -1,9 +1,9 @@
 #include "DesktopSmokeWindow.h"
-#include "core/Database.h"
-#include "Dialogs.h"
-#include "LibraryLocation.h"
-#include "LibraryPage/LibraryColorWidgets.h"
-#include "LibraryPage/LibraryDialog.h"
+#include "core/library/storage/Database.h"
+#include "dialogs/Dialogs.h"
+#include "libraries/LibraryLocation.h"
+#include "pages/library/widgets/LibraryColorWidgets.h"
+#include "pages/library/LibraryDialog.h"
 #include "ui_MainWindow.h"
 #include "ui_LibraryWindow.h"
 
@@ -27,7 +27,7 @@
 #include <QToolButton>
 
 #ifdef Q_OS_WIN
-#include "WindowsPortableSettings.h"
+#include "platform/windows/WindowsPortableSettings.h"
 #endif
 
 int DesktopSmokeWindow::library()

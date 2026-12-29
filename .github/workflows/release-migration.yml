@@ -56,7 +56,7 @@ jobs:
           selected=$(jq -c -L .github --arg platform "$PLATFORM" --argjson packages "$packages" '
             include "platforms";
             .include = $packages | packages_for($platform)
-          ' cmake/release-packages.json)
+          ' cmake/release/release-packages.json)
           echo "packages=$selected" >> "$GITHUB_OUTPUT"
   package:
     name: ${{ matrix.package.id }}
@@ -95,7 +95,7 @@ jobs:
             local mode=$1
             local -a command=(cmake "-DMODE=$mode" -P cmake/PrepareRelease.cmake)
             if [[ "$RUNNER_OS" == Linux && "$AUDIT" == true ]]; then
-              cmake "-DLOG=build/dependency-state/$mode-execve.log" -P cmake/AuditRelease.cmake -- "${command[@]}"
+              cmake "-DLOG=build/dependency-state/$mode-execve.log" -P cmake/verification/AuditRelease.cmake -- "${command[@]}"
             else
               "${command[@]}"
             fi
@@ -117,7 +117,7 @@ jobs:
           command=(cmake "-DRUNTIME=$RUNTIME" "-DCHANNEL=$CHANNEL" -DBUILD_DIR=build/package-migration
             -DOUTPUT_DIR=build/migration-archives -DSMART_CROP=OFF -DSMART_CROP_CUDA=OFF "${options[@]}" -P cmake/Release.cmake)
           if [[ "$RUNNER_OS" == Linux && "$COLD" == true ]]; then
-            cmake -DLOG=build/dependency-state/release-execve.log -P cmake/AuditRelease.cmake -- "${command[@]}"
+            cmake -DLOG=build/dependency-state/release-execve.log -P cmake/verification/AuditRelease.cmake -- "${command[@]}"
           else
             "${command[@]}"
           fi
@@ -181,7 +181,7 @@ jobs:
           if [[ "$RUNNER_OS" == Linux && "$COLD" == true ]]; then
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends strace
-            audit=(cmake -DLOG=build/standalone-verify-execve.log -P cmake/AuditRelease.cmake --)
+            audit=(cmake -DLOG=build/standalone-verify-execve.log -P cmake/verification/AuditRelease.cmake --)
           fi
           "${audit[@]}" cmake "-DARCHIVE_DIR=$base" "-DEXPECTED_COMMIT=$GITHUB_SHA" \
             "-DEXPECTED_RUNTIME=$EXPECT_RUNTIME" "-DEXPECTED_GPU_VALIDATION=$EXPECT_GPU" \

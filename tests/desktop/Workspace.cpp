@@ -1,7 +1,7 @@
 #include "DesktopSmokeWindow.h"
-#include "Dialogs.h"
-#include "core/DesktopPreviewMemory.h"
-#include "LibraryLocation.h"
+#include "dialogs/Dialogs.h"
+#include "core/runtime/DesktopPreviewMemory.h"
+#include "libraries/LibraryLocation.h"
 #include "ui_MainWindow.h"
 
 #include <QApplication>
@@ -24,7 +24,7 @@
 
 #ifdef Q_OS_WIN
 #include "windows/WindowsAvifHandler.h"
-#include "WindowsProjectAssociation.h"
+#include "platform/windows/WindowsProjectAssociation.h"
 #endif
 
 int DesktopSmokeWindow::workspace()
@@ -169,8 +169,18 @@ int DesktopSmokeWindow::workspace()
     }
     const auto contents = projectFile.readAll();
     projectFile.close();
-    const auto body = QJsonDocument::fromJson(contents).object();
+    const auto saved = readDesktopProject(project);
+    const auto body = saved.body;
+    closeDocument(activeDocument);
+    if (!require(contents.startsWith("PK\x03\x04") && body["schemaVersion"].toInt() == 2 &&
+                 !saved.preview && !saved.damagedPreview && openPath(project) && !busy() &&
+                 !documents[activeDocument].preview && ui->seedEdit->text() == "1024",
+                 "a new v2 project without a preview reopens without starting work"))
+    {
+        return 1;
+    }
     auto previousSchema = body;
+    previousSchema["schemaVersion"] = 1;
     previousSchema.remove("libraryId");
     previousSchema.remove("libraryRoot");
     previousSchema.remove("libraryManaged");

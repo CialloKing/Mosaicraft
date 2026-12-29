@@ -43,7 +43,7 @@ jobs:
             packages_for($platform) | map(. + {asset: (
               "Mosaicraft_" + $tag + "_" + .platform + "_" + .suffix
               + (if $run != "" and .hostedCandidate then "_candidate" else "" end)
-              + "." + .extension)}) | {include: .}' cmake/release-packages.json)
+              + "." + .extension)}) | {include: .}' cmake/release/release-packages.json)
           if [[ -z "$ARTIFACT_RUN" ]]; then
             gh release view "$TAG" --json assets > release-assets.json
             if [[ "$PLATFORM" == default ]]; then

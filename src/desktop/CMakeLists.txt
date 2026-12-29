@@ -26,54 +26,28 @@ set(mosaicraft_version "${Mosaicraft_VERSION}")
 
 # Share the desktop implementation while keeping the smoke harness out of the shipped executable.
 qt_add_library(MosaicraftDesktopLogic OBJECT
-    DesktopApplication.cpp
-    DesktopTheme.cpp
-    DesktopTheme.h
-    DesktopTasks.cpp
-    CanvasImageItem.cpp
-    CanvasImageItem.h
-    PreviewImage.cpp
-    PreviewImage.h
-    EditPage/DimensionEdit.h
-    EditPage/MainWindowEditor.cpp
-    ExportPage/ImagePreviewView.cpp
-    ExportPage/ImagePreviewView.h
-    ExportPage/MainWindowExport.cpp
-    ExportPage/MainWindowPlanning.cpp
-    MainWindow.cpp
-    MainWindow.h
-    MainWindowJobs.cpp
-    MainWindowTaskHistory.cpp
-    MainWindowLibrary.cpp
-    LibraryPage/LibraryCardWidget.cpp
-    LibraryPage/LibraryCardWidget.h
-    LibraryPage/LibraryColorWidgets.cpp
-    LibraryPage/LibraryColorWidgets.h
-    LibraryPage/LibraryDialog.cpp
-    LibraryPage/LibraryIcons.cpp
-    LibraryPage/LibraryIcons.h
-    LibraryPage/LibraryMaterialsWidget.cpp
-    LibraryPage/LibraryMaterialsWidget.h
-    LibraryPage/LibraryRegistry.cpp
-    LibraryPage/LibrarySettingsWidget.cpp
-    LibraryPage/LibrarySettingsWidget.h
-    LibraryPage/LibraryStitchWidget.cpp
-    LibraryPage/LibraryStitchWidget.h
-    LibraryPage/LibraryWindowDialog.cpp
-    LibraryPage/LibraryWindowDialog.h
-    LibraryPage/MainWindowLibraryMaterials.cpp
-    LibraryPage/MainWindowLibraryPage.cpp
-    LibraryPage/MainWindowLibraryReport.cpp
-    LibraryPage/MainWindowLibraryStitch.cpp
-    MainWindowStartup.cpp
-    Dialogs.cpp
-    Dialogs.h
-    LibraryLocation.cpp
-    LibraryLocation.h
+    project/DesktopProject.cpp
+    project/DesktopProject.h
     ui/MainWindow.ui
     ui/LibraryWindow.ui
     ui/SettingsDialog.ui
 )
+add_subdirectory(app)
+add_subdirectory(window)
+add_subdirectory(tasks)
+add_subdirectory(dialogs)
+add_subdirectory(canvas)
+add_subdirectory(libraries)
+add_subdirectory(pages/edit)
+add_subdirectory(pages/export)
+add_subdirectory(pages/library)
+if(WIN32)
+    add_subdirectory(platform/windows)
+endif()
+
+get_target_property(_desktop_sources MosaicraftDesktopLogic SOURCES)
+source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${_desktop_sources})
+
 target_link_libraries(MosaicraftDesktopLogic PUBLIC Qt6::Widgets Qt6::Network Mosaicraft::Core)
 target_include_directories(MosaicraftDesktopLogic PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/.." "${CMAKE_SOURCE_DIR}")
 target_compile_definitions(MosaicraftDesktopLogic PUBLIC QT_NO_KEYWORDS PRIVATE
@@ -121,8 +95,6 @@ qt_add_resources(MosaicraftDesktopLogic mosaicraft_icons
         "${mosaicraft_icon_dir}/view-modes/compare.png"
 )
 if(WIN32)
-    target_sources(MosaicraftDesktopLogic PRIVATE WindowsFirstFrame.cpp WindowsTitleBar.cpp
-        WindowsProjectAssociation.cpp WindowsPortableSettings.cpp WindowsAvifSettings.cpp)
     target_sources(MosaicraftDesktop PRIVATE "${icon_rc}")
     target_link_libraries(MosaicraftDesktopLogic PUBLIC user32 shell32 dwmapi gdi32 advapi32 ole32 uuid)
     add_dependencies(MosaicraftDesktop MosaicraftAvifHandler)
@@ -247,7 +219,7 @@ if(MOSAICRAFT_DEPLOY_QT)
                         "-DSETUP_QT_DIR=${Qt6_DIR}" "-DSETUP_GENERATOR=${CMAKE_GENERATOR}"
                         "-DSETUP_PLATFORM=${CMAKE_GENERATOR_PLATFORM}" "-DSETUP_COMPILER=${CMAKE_CXX_COMPILER}"
                         "-DOUTPUT_FILE=${CMAKE_BINARY_DIR}/Mosaicraft_v${mosaicraft_version}_desktop_setup.exe"
-                        -P "${CMAKE_SOURCE_DIR}/cmake/MakeDesktopInstaller.cmake"
+                        -P "${CMAKE_SOURCE_DIR}/cmake/packaging/MakeDesktopInstaller.cmake"
                     DEPENDS ${installer_targets}
                     VERBATIM)
             endif()
@@ -258,7 +230,7 @@ endif()
 include(CTest)
 if(BUILD_TESTING)
     add_executable(MosaicraftDesktopSmoke EXCLUDE_FROM_ALL
-        "${CMAKE_SOURCE_DIR}/tests/test_desktop.cpp"
+        "${CMAKE_SOURCE_DIR}/tests/desktop/Main.cpp"
         "${CMAKE_SOURCE_DIR}/tests/desktop/DesktopSmokeWindow.cpp"
         "${CMAKE_SOURCE_DIR}/tests/desktop/Workspace.cpp"
         "${CMAKE_SOURCE_DIR}/tests/desktop/Canvas.cpp"

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-include("${CMAKE_CURRENT_LIST_DIR}/ReleaseChecks.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/release/ReleaseChecks.cmake")
 file(REAL_PATH "${MOSAICRAFT_REPO}" repo)
 
 if(CMAKE_HOST_WIN32)

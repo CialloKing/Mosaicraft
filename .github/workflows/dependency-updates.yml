@@ -17,4 +17,4 @@ jobs:
         with:
           persist-credentials: false
       - name: Check dependency versions
-        run: python3 scripts/check_dependency_updates.py
+        run: python3 scripts/maintenance/check_dependency_updates.py

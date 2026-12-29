@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-include("${CMAKE_CURRENT_LIST_DIR}/DependencyMaintenance.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/dependencies/DependencyMaintenance.cmake")
 get_filename_component(repo "${CMAKE_CURRENT_LIST_DIR}/.." REALPATH)
 set(root "${repo}/third_party/vcpkg_installed")
 if(NOT IS_DIRECTORY "${root}")
@@ -31,5 +31,5 @@ set(options)
 if(NOT DRY_RUN)
     list(APPEND options --apply)
 endif()
-execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/DeduplicateDependencies.py" ${options}
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/dependencies/DeduplicateDependencies.py" ${options}
     COMMAND_ERROR_IS_FATAL ANY)

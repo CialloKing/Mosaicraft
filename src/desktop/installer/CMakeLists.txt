@@ -10,7 +10,15 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
-add_library(setup_ui STATIC SetupWizard.cpp SetupPlan.cpp SetupElevation.cpp SetupAppearance.cpp)
+add_library(setup_ui STATIC
+    SetupWizard.cpp
+    SetupWizardDialog.h
+    SetupWizardPages.cpp
+    SetupWizardFlow.cpp
+    SetupPlan.cpp
+    SetupElevation.cpp
+    SetupAppearance.cpp
+)
 set_target_properties(setup_ui PROPERTIES AUTOMOC ON)
 target_link_libraries(setup_ui PUBLIC Qt6::Widgets Qt6::Network Qt6::Svg Qt6::Xml shell32 ole32 advapi32)
 target_compile_definitions(setup_ui PUBLIC UNICODE _UNICODE NOMINMAX)
@@ -36,7 +44,7 @@ endif()
 
 if(TESTS)
     enable_testing()
-    add_executable(SetupWizardTests ../../../tests/test_setup_wizard.cpp)
+    add_executable(SetupWizardTests ../../../tests/installer/SetupWizard.cpp)
     target_include_directories(SetupWizardTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(SetupWizardTests PRIVATE setup_ui)
     if(MSVC)

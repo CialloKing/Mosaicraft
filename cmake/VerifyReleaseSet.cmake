@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-include("${CMAKE_CURRENT_LIST_DIR}/ReleaseChecks.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/release/ReleaseChecks.cmake")
 
 if(NOT TAG MATCHES "^v[0-9]+[.][0-9]+[.][0-9]+$")
     message(FATAL_ERROR "TAG must be a stable version such as v1.15.19")
@@ -8,7 +8,7 @@ if((DEFINED ARCHIVE_DIR AND DEFINED ASSETS_FILE) OR (NOT DEFINED ARCHIVE_DIR AND
     message(FATAL_ERROR "Specify exactly one of ARCHIVE_DIR or ASSETS_FILE")
 endif()
 
-file(READ "${CMAKE_CURRENT_LIST_DIR}/release-packages.json" matrix)
+file(READ "${CMAKE_CURRENT_LIST_DIR}/release/release-packages.json" matrix)
 string(JSON package_count LENGTH "${matrix}" include)
 math(EXPR last "${package_count}-1")
 foreach(index RANGE 0 ${last})

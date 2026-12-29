@@ -1,6 +1,6 @@
-#include "DesktopApplication.h"
-#include "MainWindow.h"
-#include "core/ProcessResources.h"
+#include "app/DesktopApplication.h"
+#include "window/MainWindow.h"
+#include "core/runtime/ProcessResources.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
@@ -9,8 +9,8 @@
 #include <QTranslator>
 
 #ifdef Q_OS_WIN
-#include "WindowsPortableSettings.h"
-#include "WindowsProjectAssociation.h"
+#include "platform/windows/WindowsPortableSettings.h"
+#include "platform/windows/WindowsProjectAssociation.h"
 
 #include <QFileInfo>
 #include <QMessageBox>

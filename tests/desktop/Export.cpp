@@ -1,7 +1,7 @@
 #include "DesktopSmokeWindow.h"
-#include "PreviewImage.h"
-#include "core/MosaicSelection.h"
-#include "core/UnicodeIO.h"
+#include "canvas/PreviewImage.h"
+#include "core/mosaic/MosaicSelection.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include "ui_MainWindow.h"
 
 #include <QApplication>
@@ -11,20 +11,21 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QGraphicsScene>
+#include <QJsonArray>
 #include <QJsonDocument>
+#include <QLocale>
 #include <QPainter>
 #include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QSemaphore>
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QWheelEvent>
 
-#include <chrono>
 #include <cstdio>
 #include <memory>
-#include <thread>
 
 namespace
 {
@@ -50,6 +51,7 @@ int DesktopSmokeWindow::exportImageFormats()
 {
     struct ClockCheck
     {
+        QSemaphore observed;
         bool finished = false;
         int updates = 0;
         double elapsed = 0;
@@ -57,11 +59,12 @@ int DesktopSmokeWindow::exportImageFormats()
     const auto clock = std::make_shared<ClockCheck>();
     const bool clockFinished = waitUntil([&]
     {
-        tasks.submit([](auto &, auto &runtime) -> DesktopTaskResult
+        tasks.submit([clock](auto &, auto &runtime) -> DesktopTaskResult
         {
             runtime.stage("encoding_output");
             // 模拟 AVIF 在同一阶段不再发送进度事件。
-            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+            // 让界面实际观察到计时更新，避免忙碌时先结束任务。计时器失效时仍会超时并检查失败。
+            clock->observed.tryAcquire(1, 5000);
             return mosaicraft::ServiceResult::success();
         }, [clock](quint64, DesktopTaskResult)
         {
@@ -73,6 +76,10 @@ int DesktopSmokeWindow::exportImageFormats()
             {
                 ++clock->updates;
                 clock->elapsed = progress.elapsedSeconds;
+                if (clock->updates >= 2 && clock->elapsed >= 0.2)
+                {
+                    clock->observed.release();
+                }
             }
         });
     }, [clock]
@@ -302,7 +309,9 @@ int DesktopSmokeWindow::exportProject()
     }
 
     const auto diagnosticsPath = root.filePath(QStringLiteral("mosaicraft-diagnostics.json"));
+    const auto historyRows = QJsonDocument::fromJson(QByteArray::fromStdString(storedHistory.dump())).array();
     bool historyTableShown = false;
+    bool historyPeaksMatch = false;
     bool diagnosticsRequested = false;
     QTimer historyExportTimer;
     connect(&historyExportTimer, &QTimer::timeout, this, [&]
@@ -327,6 +336,22 @@ int DesktopSmokeWindow::exportProject()
             return;
         }
         historyTableShown = table->rowCount() > 0;
+        historyPeaksMatch = table->rowCount() == historyRows.size();
+        for (int row = 0; historyPeaksMatch && row < table->rowCount(); ++row)
+        {
+            const auto runtime = historyRows.at(row).toObject().value("runtime").toObject();
+            const auto summary = runtime.value("resources").toObject().value("summary").toObject();
+            int column = 5;
+            for (const auto *metric : {"rssBytes", "cpuPct", "gpuPct"})
+            {
+                const auto peak = summary.value(metric).toObject().value("peak");
+                const auto expected = !peak.isDouble() ? QStringLiteral("—")
+                    : column == 5 ? QLocale().formattedDataSize(qint64(peak.toDouble()))
+                                  : QLocale().toString(peak.toDouble(), 'f', 1) + '%';
+                const auto *cell = table->item(row, column++);
+                historyPeaksMatch = historyPeaksMatch && cell && cell->text() == expected;
+            }
+        }
         if (!diagnosticsRequested)
         {
             for (auto *button : dialog->findChildren<QPushButton *>())
@@ -354,7 +379,8 @@ int DesktopSmokeWindow::exportProject()
         diagnosticsValid = document.isObject() && document.object()["schemaVersion"].toInt() == 1 &&
             document.object()["tasks"].isArray() && !document.object()["tasks"].toArray().isEmpty();
     }
-    if (!require(historyTableShown && diagnosticsRequested && diagnosticsValid,
+    if (!require(historyPeaksMatch, "task history reports stored peaks and marks unavailable metrics") ||
+        !require(historyTableShown && diagnosticsRequested && diagnosticsValid,
                  "task history displays the export and writes diagnostic JSON"))
     {
         return 1;
@@ -395,20 +421,62 @@ int DesktopSmokeWindow::exportProject()
     }
     documents[activeDocument].dirty = false;
     closeDocument(activeDocument);
+    const auto savedIds = *documents[activeDocument].previewIds;
+    const auto savedLayout = documents[activeDocument].layout;
+    const auto savedOverview = previewOverview(*documents[activeDocument].preview);
+    const auto savedTile = nativePreviewTile(*documents[activeDocument].preview, {24, 32});
+    closeDocument(activeDocument);
     const auto secondOutput = root.filePath(QStringLiteral("导出 重开.png"));
-    if (!require(openPath(project) && documents[activeDocument].edits.size() == 1, "restore saved tile replacement"))
+    bool immediate = false;
+    if (!require(waitForWork([&]
+    {
+        immediate = openPath(project) && editorOperation == "snapshot" && taskDialog->isHidden() &&
+                    documents[activeDocument].view == ViewMode::Result && documents[activeDocument].preview &&
+                    !documents[activeDocument].preview->raster && ui->exportPreview->hasImage() &&
+                    previewOverview(*documents[activeDocument].preview) == savedOverview;
+    }) && immediate && previewCurrent() && documents[activeDocument].edits.size() == 1 &&
+        documents[activeDocument].layout == savedLayout && ui->seedEdit->text() == "1024" &&
+        *documents[activeDocument].previewIds == savedIds && documents[activeDocument].previewGrid == QSize(8, 5) &&
+        previewOverview(*documents[activeDocument].preview) == savedOverview &&
+        nativePreviewTile(*documents[activeDocument].preview, {24, 32}) == savedTile,
+        "restore the overview, selection and saved replacement from a closed project"))
+    {
+        qWarning().noquote() << logOutput->toPlainText();
+        return 1;
+    }
+    const auto &reopened = documents[activeDocument];
+    ui->compareModeButton->click();
+    QApplication::processEvents();
+    if (!require(!reopened.reference.isNull() && waitForWork([&] { selectTile(right, right->mapFromScene(QPointF(12, 16))); }) &&
+                 currentCandidate == replacementId && ui->candidateList->count() == 2 &&
+                 waitForWork([&] { heatmapLayer->setChecked(true); }) && !reopened.heatmap.isNull() &&
+                 waitForWork([&] { restoreTileAction->trigger(); }) && currentCandidate == oldId && reopened.edits.isEmpty() &&
+                 waitForWork([&] { undoEditAction->trigger(); }) && currentCandidate == replacementId &&
+                 waitForWork([&] { redoEditAction->trigger(); }) && currentCandidate == oldId,
+                 "restored candidate scores, heatmap, original choice, undo and redo"))
+    {
+        qWarning().noquote() << logOutput->toPlainText();
+        return 1;
+    }
+    auto *again = ui->candidateList->item(ui->candidateList->currentRow() == 0 ? 1 : 0);
+    if (!require(again && waitForWork([&] { replaceTile(again); }) && previewCurrent() &&
+                 *reopened.previewIds == savedIds && reopened.edits.size() == 1, "replace a tile after restoring"))
     {
         return 1;
     }
     ui->outputPath->setText(secondOutput);
-    if (!require(waitForWork([&] { exportDocument(); }) && matchesReplacement(secondOutput),
+    bool selectionExport = false;
+    if (!require(waitForWork([&] { exportDocument(); selectionExport = editorOperation == "export"; }) &&
+                 selectionExport && matchesReplacement(secondOutput) && previewCurrent(),
                  "export saved replacement after reopening project"))
     {
         qWarning().noquote() << logOutput->toPlainText();
         return 1;
     }
+    const auto editedSnapshot = reopened.preview->snapshotDirectory();
     ui->targetBlend->setValue(0.35);
-    if (!require(waitForWork([&] { generatePreview(); }) && documents[activeDocument].preview,
+    if (!require(waitForWork([&] { generatePreview(); }) && previewCurrent() &&
+                 reopened.preview->snapshotDirectory() == editedSnapshot && *reopened.previewIds == savedIds,
                  "refresh the direct preview with the portable project blend"))
     {
         qWarning().noquote() << logOutput->toPlainText();
@@ -486,6 +554,20 @@ int DesktopSmokeWindow::exportProject()
     if (!require(openPortable(manifest) &&
                  nativePreviewTile(*documents[activeDocument].preview, {24, 32}) == htmlPreview,
                  "open project.json with the same preview and parameters"))
+    {
+        qWarning().noquote() << logOutput->toPlainText();
+        return 1;
+    }
+    const auto portableFile = root.filePath("portable.mscproj");
+    documents[activeDocument].file = portableFile;
+    if (!require(saveDocument(activeDocument, false), "save portable desktop snapshot")) return 1;
+    closeDocument(activeDocument);
+    bool portableSnapshot = false;
+    if (!require(waitForWork([&] { portableSnapshot = openPath(portableFile) && editorOperation == "snapshot"; }) &&
+                 portableSnapshot && documents[activeDocument].preview && documents[activeDocument].preview->raster &&
+                 documents[activeDocument].manifest == manifest &&
+                 nativePreviewTile(*documents[activeDocument].preview, {24, 32}) == htmlPreview,
+                 "portable desktop snapshot uses the manifest and loads its materials on demand"))
     {
         qWarning().noquote() << logOutput->toPlainText();
         return 1;

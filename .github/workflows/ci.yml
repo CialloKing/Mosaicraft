@@ -60,7 +60,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: node tests/test_command_shell.js
+      - run: node tests/webui/test_command_shell.js
   documentation:
     needs: changes
     if: needs.changes.outputs.docs == 'true' && (!inputs.platform || inputs.platform == 'default')

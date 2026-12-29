@@ -20,7 +20,7 @@ endif()
 if(CMAKE_HOST_WIN32 AND VCPKG_TARGET_TRIPLET MATCHES "^(x64|arm64)-windows-release$" AND NOT DEFINED VCPKG_HOST_TRIPLET)
     set(_vcpkg_host_triplet "$ENV{VCPKG_DEFAULT_HOST_TRIPLET}")
     if(NOT _vcpkg_host_triplet)
-        include(cmake/WindowsVcpkg.cmake)
+        include(cmake/dependencies/WindowsVcpkg.cmake)
         mosaicraft_windows_host_architecture(_windows_host_arch)
         set(_vcpkg_host_triplet "${_windows_host_arch}-windows-release")
     endif()
@@ -39,16 +39,16 @@ if(DEFINED MOSAICRAFT_LINUX_ARCH)
             "Detected ${CMAKE_SYSTEM_NAME}/${CMAKE_SYSTEM_PROCESSOR}; select a matching preset or pass a toolchain file.")
     endif()
 endif()
-configure_file(cmake/Contracts.h.in generated/MosaicraftContracts.h @ONLY)
-set(viewportScript "${CMAKE_CURRENT_SOURCE_DIR}/src/webui/frontend/viewer-core.js")
-set(portableScript "${CMAKE_CURRENT_SOURCE_DIR}/src/webui/frontend/portable-viewer.js")
+configure_file(cmake/generate/Contracts.h.in generated/MosaicraftContracts.h @ONLY)
+set(viewportScript "${CMAKE_CURRENT_SOURCE_DIR}/src/webui/frontend/viewer/viewer-core.js")
+set(portableScript "${CMAKE_CURRENT_SOURCE_DIR}/src/webui/frontend/viewer/portable-viewer.js")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${viewportScript}" "${portableScript}")
 file(READ "${viewportScript}" mosaicViewportScript)
 file(READ "${portableScript}" portableViewerScript)
-configure_file(cmake/PortableViewer.h.in generated/PortableViewer.h @ONLY)
+configure_file(cmake/generate/PortableViewer.h.in generated/PortableViewer.h @ONLY)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cli-options.json")
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/cli-options.json" mosaicCliOptionsJson)
-configure_file(cmake/CliOptionsData.h.in generated/CliOptionsData.h @ONLY)
+configure_file(cmake/generate/CliOptionsData.h.in generated/CliOptionsData.h @ONLY)
 
 # C++17
 set(CMAKE_CXX_STANDARD 17)
@@ -77,7 +77,7 @@ if(MOSAICRAFT_SMART_CROP_VULKAN)
        NOT MOSAICRAFT_SMART_CROP)
         message(FATAL_ERROR "Vulkan smart crop requires a Windows or Linux x64 smart-crop build")
     endif()
-    set(_smart_crop_vulkan_lock "${CMAKE_CURRENT_SOURCE_DIR}/cmake/smart-crop-vulkan.json")
+    set(_smart_crop_vulkan_lock "${CMAKE_CURRENT_SOURCE_DIR}/cmake/manifests/smart-crop-vulkan.json")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_smart_crop_vulkan_lock}")
     file(READ "${_smart_crop_vulkan_lock}" _vulkan_assets)
     string(JSON _ncnn_version GET "${_vulkan_assets}" version)
@@ -90,15 +90,15 @@ if(MOSAICRAFT_SMART_CROP_VULKAN)
             string(JSON ${model}_${ext} GET "${_vulkan_assets}" models ${model} ${ext})
         endforeach()
     endforeach()
-    configure_file(cmake/SmartCropVulkanAssets.h.in generated/SmartCropVulkanAssets.h @ONLY)
+    configure_file(cmake/generate/SmartCropVulkanAssets.h.in generated/SmartCropVulkanAssets.h @ONLY)
 endif()
 set(_opencv_components core imgproc imgcodecs)
 if(MOSAICRAFT_SMART_CROP)
     list(APPEND _opencv_components dnn objdetect)
-    set(_smart_crop_lock "${CMAKE_CURRENT_SOURCE_DIR}/cmake/smart-crop-models.json")
+    set(_smart_crop_lock "${CMAKE_CURRENT_SOURCE_DIR}/cmake/manifests/smart-crop-models.json")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_smart_crop_lock}")
     file(READ "${_smart_crop_lock}" MOSAICRAFT_SMART_CROP_MODELS_JSON)
-    configure_file(cmake/SmartCropModels.h.in generated/SmartCropModels.h @ONLY)
+    configure_file(cmake/generate/SmartCropModels.h.in generated/SmartCropModels.h @ONLY)
 endif()
 # Use one OpenCV ABI for all build variants, including the optional DNN adapter.
 find_package(OpenCV 5.1.0 EXACT REQUIRED CONFIG COMPONENTS ${_opencv_components})
@@ -136,7 +136,7 @@ if(MOSAICRAFT_SMART_CROP_CUDA AND (NOT MOSAICRAFT_SMART_CROP OR NOT MOSAICRAFT_C
 endif()
 
 if (MOSAICRAFT_CUDA)
-    include(cmake/CudaToolkit.cmake)
+    include(cmake/cuda/CudaToolkit.cmake)
 else()
     message(STATUS "CUDA: disabled (MOSAICRAFT_CUDA=OFF)")
 endif()
@@ -144,7 +144,7 @@ endif()
 # 单目标调用保持兼容；默认通用包同时携带七种原生内核及对应 PTX。
 set(CUDA_ARCH "sm_75;sm_80;sm_86;sm_89;sm_90;sm_100;sm_120" CACHE STRING "Semicolon-separated native CUDA targets")
 if(MOSAICRAFT_CUDA)
-    include(cmake/CudaArchitectures.cmake)
+    include(cmake/cuda/CudaArchitectures.cmake)
     foreach(kind IN ITEMS code arch)
         execute_process(COMMAND "${CUDAToolkit_NVCC_EXECUTABLE}" --list-gpu-${kind}
             RESULT_VARIABLE result OUTPUT_VARIABLE supported_${kind} ERROR_VARIABLE error)
@@ -194,26 +194,7 @@ add_subdirectory(src)
 # Windows 13.5 uses the hybrid loader from CUDA::cudart. Its driver runtime
 # is not an SDK DLL dependency; Packaging.cmake deploys actual non-driver imports.
 
-# ============================================================
-# 单元测试 (doctest — 单头文件，跨平台)
-# ============================================================
-add_executable(mosaicraft_tests EXCLUDE_FROM_ALL
-    tests/test_core.cpp
-)
-target_compile_definitions(mosaicraft_tests PRIVATE
-    MOSAICRAFT_SMART_CROP=$<BOOL:${MOSAICRAFT_SMART_CROP}>
-    MOSAICRAFT_SMART_CROP_CUDA=$<BOOL:${MOSAICRAFT_SMART_CROP_CUDA}>
-    MOSAICRAFT_SMART_CROP_VULKAN=$<BOOL:${MOSAICRAFT_SMART_CROP_VULKAN}>)
-target_link_libraries(mosaicraft_tests PRIVATE
-    Mosaicraft::Core
-)
-target_include_directories(mosaicraft_tests PRIVATE
-    ${CMAKE_SOURCE_DIR}
-    ${CMAKE_SOURCE_DIR}/tests
-    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/doctest
-)
-
-include(cmake/Packaging.cmake)
+include(cmake/packaging/Packaging.cmake)
 if(MOSAICRAFT_QT_DEPLOY_SCRIPT)
     install(SCRIPT "${MOSAICRAFT_QT_DEPLOY_SCRIPT}")
     if(WIN32 AND NOT CMAKE_CROSSCOMPILING)
@@ -226,105 +207,8 @@ if(MOSAICRAFT_QT_DEPLOY_SCRIPT)
         ]])
     endif()
 endif()
-option(MOSAICRAFT_PYTHON_TESTS "Register optional Python integration and study tests" OFF)
-add_test(NAME cuda_architecture_config COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_SOURCE_DIR}/tests/test_cuda_architectures.cmake")
-add_test(NAME cuda_toolkit_config COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_SOURCE_DIR}/tests/test_cuda_toolkit.cmake")
-add_test(NAME mosaicraft_tests COMMAND mosaicraft_tests)
-
-add_executable(mosaicraft_regression_tests EXCLUDE_FROM_ALL
-    tests/test_regression.cpp
-)
-if(MOSAICRAFT_SMART_CROP_CUTLASS)
-    target_sources(mosaicraft_regression_tests PRIVATE tests/test_smart_crop_cuda_input.cpp)
-    # The tensor parity test allocates device buffers directly through the CUDA runtime.
-    target_link_libraries(mosaicraft_regression_tests PRIVATE CUDA::cudart)
-endif()
-target_link_libraries(mosaicraft_regression_tests PRIVATE
-    Mosaicraft::Core
-    "${MOSAICRAFT_JXL_LIBRARY}"
-)
-target_include_directories(mosaicraft_regression_tests PRIVATE
-    ${CMAKE_SOURCE_DIR}
-    ${CMAKE_SOURCE_DIR}/tests
-    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/doctest
-    "${MOSAICRAFT_JXL_INCLUDE_DIR}"
-)
-add_test(NAME mosaicraft_regression_tests COMMAND mosaicraft_regression_tests)
 add_subdirectory(tools/release-check)
 set_property(TARGET mosaicraft_release_check PROPERTY EXCLUDE_FROM_ALL ON)
-option(TESTS "Include Mosaicraft test targets in the default build" OFF)
-set(_test_targets_default)
-if(TESTS)
-    set(_test_targets_default ALL)
-endif()
-add_custom_target(mosaicraft_test_targets ${_test_targets_default} DEPENDS mosaicraft
-    mosaicraft_tests mosaicraft_regression_tests mosaicraft_release_check)
-if(TARGET MosaicraftDesktop)
-    add_dependencies(mosaicraft_test_targets MosaicraftDesktop)
-endif()
-if(TARGET MosaicraftDesktopSmoke)
-    add_dependencies(mosaicraft_test_targets MosaicraftDesktopSmoke)
-endif()
-add_test(NAME documentation_native COMMAND mosaicraft_release_check --docs "${CMAKE_SOURCE_DIR}")
-add_test(NAME cuda_build_info_native COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_SOURCE_DIR}/tests/test_cuda_build_info.cmake")
-if(TARGET MosaicraftWebUI)
-    add_dependencies(mosaicraft_test_targets MosaicraftWebUI)
-    add_test(NAME webui_native_smoke COMMAND mosaicraft_release_check
-        "$<TARGET_FILE:MosaicraftWebUI>" "${CMAKE_SOURCE_DIR}/contracts.json" --current)
-    set_tests_properties(webui_native_smoke PROPERTIES TIMEOUT 240)
-endif()
-if(MOSAICRAFT_PYTHON_TESTS)
-    find_package(Python3 COMPONENTS Interpreter REQUIRED)
-    add_test(NAME portable_library COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/portable_library.py"
-        --cli "$<TARGET_FILE:mosaicraft>" --regression "$<TARGET_FILE:mosaicraft_regression_tests>")
-    set_tests_properties(portable_library PROPERTIES TIMEOUT 120)
-    add_test(NAME portable_project COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/portable_project.py"
-        --cli "$<TARGET_FILE:mosaicraft>")
-    set_tests_properties(portable_project PROPERTIES TIMEOUT 180)
-    add_test(NAME study_paths COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_study_paths.py")
-    add_test(NAME dependency_dedup COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_dependency_dedup.py")
-endif()
+add_subdirectory(tests)
 
-# 显式性能采样目标，不增加默认构建或 CTest 的负担。
-add_executable(mosaicraft_ann_benchmark EXCLUDE_FROM_ALL scripts/benchmark_ann.cpp)
-target_link_libraries(mosaicraft_ann_benchmark PRIVATE Mosaicraft::Core)
-
-if(MOSAICRAFT_CUDA)
-    set(CUDA_FLAT_BENCHMARK_OBJ "${cuda_object_dir}/FlatAnnBenchmark${CUDA_OBJ_EXT}")
-    set(CUDA_FLAT_BENCHMARK_HOST_FLAGS)
-    if(MSVC)
-        set(CUDA_FLAT_BENCHMARK_HOST_FLAGS -Xcompiler=/Zc:preprocessor)
-    endif()
-    add_custom_command(
-        OUTPUT ${CUDA_FLAT_BENCHMARK_OBJ}
-        COMMAND "${CUDAToolkit_NVCC_EXECUTABLE}" -c "${CMAKE_SOURCE_DIR}/scripts/benchmark_flat_ann.cu"
-            -o "${CUDA_FLAT_BENCHMARK_OBJ}" ${CUDA_CODE_FLAGS} -std=c++17
-            -ccbin "${CMAKE_CXX_COMPILER}" -I"${CMAKE_SOURCE_DIR}/src" -I"${CMAKE_SOURCE_DIR}" -I"${CMAKE_BINARY_DIR}/generated"
-            -I"${CMAKE_SOURCE_DIR}/third_party/hnswlib" ${NVCC_INCLUDE_FLAGS} ${NVCC_EXTRA_FLAGS}
-            ${CUDA_FLAT_BENCHMARK_HOST_FLAGS}
-        VERBATIM
-        DEPENDS ${cuda_compile_dependencies} scripts/benchmark_flat_ann.cu src/compute/DeviceBuffer.cuh src/core/FeatureIndex.h
-    )
-    set_source_files_properties(${CUDA_FLAT_BENCHMARK_OBJ} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
-    add_executable(mosaicraft_flat_ann_benchmark EXCLUDE_FROM_ALL ${CUDA_FLAT_BENCHMARK_OBJ})
-    set_target_properties(mosaicraft_flat_ann_benchmark PROPERTIES LINKER_LANGUAGE CXX)
-    target_link_libraries(mosaicraft_flat_ann_benchmark PRIVATE Mosaicraft::Core CUDA::cudart)
-endif()
-
-add_executable(mosaicraft_match_benchmark EXCLUDE_FROM_ALL scripts/benchmark_match.cpp)
-target_link_libraries(mosaicraft_match_benchmark PRIVATE Mosaicraft::Core)
-
-add_executable(mosaicraft_quality_benchmark EXCLUDE_FROM_ALL scripts/benchmark_quality.cpp)
-target_link_libraries(mosaicraft_quality_benchmark PRIVATE Mosaicraft::Core)
-
-add_executable(mosaicraft_cuda_replay EXCLUDE_FROM_ALL scripts/benchmark_cuda_replay.cpp)
-target_link_libraries(mosaicraft_cuda_replay PRIVATE Mosaicraft::Core)
-
-add_executable(mosaicraft_compatible_benchmark EXCLUDE_FROM_ALL scripts/benchmark_compatible.cpp)
-target_link_libraries(mosaicraft_compatible_benchmark PRIVATE Mosaicraft::Core)
-
-add_executable(mosaicraft_score_benchmark EXCLUDE_FROM_ALL scripts/benchmark_scoring.cpp)
-target_link_libraries(mosaicraft_score_benchmark PRIVATE Mosaicraft::Core)
-
-add_executable(mosaicraft_arch_benchmark EXCLUDE_FROM_ALL scripts/benchmark_cuda_architectures.cpp)
-target_link_libraries(mosaicraft_arch_benchmark PRIVATE Mosaicraft::Core)
+add_subdirectory(scripts/benchmarks/native)

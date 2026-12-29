@@ -36,14 +36,14 @@
 用固定清单运行后端验收。
 
 ```text
-python scripts/verify-compute.py manifest.json --benchmark <mosaicraft_match_benchmark> --quality <mosaicraft_quality_benchmark> --output build/private-acceptance --performance
+python scripts/studies/verify_compute.py manifest.json --benchmark <mosaicraft_match_benchmark> --quality <mosaicraft_quality_benchmark> --output build/private-acceptance --performance
 ```
 
 清单包括源数据库 `source`、目标 `cases`（id/input/width/height）、设备 `devices`、`seeds` 和 `top_n`。工具创建私有副本，输出选择序列、逐项质量、差异位置、冷/热计时和通过状态；不满足任一门槛时返回失败。使用 `--performance-case photo` 指定性能场景，使用 `--baseline-benchmark <原版基准程序>` 执行 CUDA 的五组交替端到端回归门槛。
 
 ## 构建与候选包
 
-CPU 构建不引入 GPU SDK。Vulkan 使用 1.1 基线，动态加载系统驱动，GLSL 离线编译并嵌入 SPIR-V。`cmake -DMODE=Vulkan -P cmake/PrepareRelease.cmake` 使用 `cmake/vulkan-tools.json` 锁定 Vulkan 头文件和 Windows 的 glslang。Metal 仅在 macOS 使用完整 Xcode 的 metal/metallib 工具离线编译并嵌入，无快速数学和浮点收缩。
+CPU 构建不引入 GPU SDK。Vulkan 使用 1.1 基线，动态加载系统驱动，GLSL 离线编译并嵌入 SPIR-V。`cmake -DMODE=Vulkan -P cmake/PrepareRelease.cmake` 使用 `cmake/manifests/vulkan-tools.json` 锁定 Vulkan 头文件和 Windows 的 glslang。Metal 仅在 macOS 使用完整 Xcode 的 metal/metallib 工具离线编译并嵌入，无快速数学和浮点收缩。
 
 在平台预设上通过 `-DMOSAICRAFT_VULKAN=ON` 或 `-DMOSAICRAFT_METAL=ON` 开启后端。CUDA 与 Vulkan 的组合再加 `-DMOSAICRAFT_CUDA=ON`。 [GPU 构建参数](../building/environment.md#backend-options)
 

@@ -1,12 +1,13 @@
 #include "DesktopSmokeWindow.h"
-#include "PreviewImage.h"
-#include "core/DesktopPreviewMemory.h"
-#include "core/ImageCache.h"
-#include "core/MosaicSelection.h"
+#include "canvas/PreviewImage.h"
+#include "core/runtime/DesktopPreviewMemory.h"
+#include "core/image/ImageCache.h"
+#include "core/mosaic/MosaicSelection.h"
 #include "ui_MainWindow.h"
 
 #include <QApplication>
 #include <QDialog>
+#include <QFile>
 #include <QGraphicsItem>
 #include <QGraphicsScene>
 #include <QLineF>
@@ -402,5 +403,128 @@ int DesktopSmokeWindow::preview()
     {
         return 1;
     }
+    ui->seedEdit->clear();
+    ui->targetBlend->setValue(0.3);
+    ui->tileWidth->setValue(300);
+    ui->analyzeExport->setChecked(true);
+    if (!require(waitForWork([&] { generatePreview(); }) && previewCurrent() &&
+                 saveDocument(activeDocument, false), "save a blended preview with an automatic seed"))
+    {
+        return 1;
+    }
+    const auto seed = ui->seedEdit->text();
+    const auto ids = *documents[activeDocument].previewIds;
+    const auto overview = documents[activeDocument].preview->overview.toImage();
+    const auto db = activeLibrary();
+    closeDocument(activeDocument);
+    auto stored = readDesktopProject(project);
+    if (!require(stored.preview && stored.imageIds && *stored.imageIds == ids &&
+                 stored.preview->seed == seed.toLongLong() && stored.preview->targetBlend == 0.3 &&
+                 stored.overview.convertToFormat(overview.format()) == overview,
+                 "v2 selection, PNG and effective seed round trip"))
+    {
+        return 1;
+    }
+    bool opened = false;
+    if (!require(waitForWork([&] { opened = openPath(project) && editorOperation == "snapshot"; }) &&
+                 opened && previewCurrent() && ui->seedEdit->text() == seed && !documents[activeDocument].dirty &&
+                 documents[activeDocument].preview->size() == QSize(2400, 160) &&
+                 !documents[activeDocument].preview->raster->canSpillMaterials() &&
+                 !std::filesystem::exists(documents[activeDocument].preview->raster->file) &&
+                 *documents[activeDocument].previewIds == ids, "restore without matching or capturing material bytes"))
+    {
+        qWarning().noquote() << logOutput->toPlainText();
+        return 1;
+    }
+    const auto &restored = documents[activeDocument];
+    const auto files = restored.preview->snapshotDirectory();
+    ui->targetModeButton->click();
+    const bool targetShown = canvasScene->sceneRect().size() == QSizeF(960, 720);
+    ui->compareModeButton->click();
+    if (!require(targetShown && !compareScene->items().isEmpty() && !restored.reference.isNull() &&
+                 !nativePreviewTile(*restored.preview, {300, 32}).isNull(), "restored target, compare and native tile"))
+    {
+        return 1;
+    }
+    ui->tileWidth->setValue(32);
+    ui->targetBlend->setValue(0.15);
+    if (!require(waitForWork([&] { generatePreview(); }) && previewCurrent() && restored.preview->snapshotDirectory() == files &&
+                 restored.preview->size() == QSize(256, 160) && *restored.previewIds == ids,
+                 "resize and blend a restored selection without rematching"))
+    {
+        return 1;
+    }
+    const auto analyzed = root.filePath("snapshot-analysis.png");
+    ui->outputPath->setText(analyzed);
+    if (!require(waitForWork([&] { exportDocument(); }) && restored.exportSucceeded && previewCurrent() &&
+                 QImage(analyzed).size() == QSize(256, 160), "export a restored unedited selection with analysis"))
+    {
+        qWarning().noquote() << logOutput->toPlainText();
+        return 1;
+    }
+    const auto stale = root.filePath("stale.mscproj");
+    documents[activeDocument].file = stale;
+    ui->lightnessRange->setValue(123);
+    if (!require(!previewCurrent() && saveDocument(activeDocument, false) && !readDesktopProject(stale).preview,
+                 "matching changes invalidate the saved snapshot"))
+    {
+        return 1;
+    }
+    closeDocument(activeDocument);
+    if (!require(openPath(stale) && !busy() && !documents[activeDocument].preview &&
+                 ui->lightnessRange->value() == 123, "stale parameters reopen without an obsolete preview"))
+    {
+        return 1;
+    }
+    closeDocument(activeDocument);
+    const auto overviewOnly = [&](const QString &path)
+    {
+        bool success = false;
+        if (!waitForWork([&] { success = openPath(path); }) || !success) return false;
+        const auto &doc = documents[activeDocument];
+        const bool fallback = !previewCurrent() && doc.view == ViewMode::Result && doc.preview &&
+            !doc.preview->raster && doc.preview->overview.toImage() == overview &&
+            ui->canvasViews->isEnabled() && ui->resultModeButton->isEnabled() && ui->exportPreview->hasImage();
+        closeDocument(activeDocument);
+        return fallback;
+    };
+    if (!require(QFile::rename(db, db + ".moved") && overviewOnly(project) && QFile::rename(db + ".moved", db),
+                 "a missing bound library leaves a usable overview") ||
+        !require(QFile::rename(target, target + ".moved") && overviewOnly(project) &&
+                 QFile::rename(target + ".moved", target), "a missing target leaves a usable overview"))
+    {
+        return 1;
+    }
+    const auto invalid = root.filePath("invalid.mscproj");
+    QString error;
+    stored.imageIds->front() = INT_MAX;
+    if (!require(writeDesktopProject(invalid, stored, error) && overviewOnly(invalid),
+                 "an unknown image ID cannot become an editable selection")) return 1;
+    stored.preview->grid = {INT_MAX, INT_MAX};
+    if (!require(!writeDesktopProject(invalid, stored, error) && readDesktopProject(invalid).preview,
+                 "invalid grid rejected before replacing the previous project")) return 1;
+
+    QFile source(project);
+    if (!require(source.open(QIODevice::ReadOnly), "read v2 fixture")) return 1;
+    auto bytes = source.readAll();
+    const auto png = bytes.indexOf(QByteArray::fromHex("89504e470d0a1a0a"));
+    if (!require(png > 0, "overview is stored as a PNG")) return 1;
+    bytes[png] = 0;
+    QFile damaged(invalid);
+    const auto writeFixture = [&]
+    {
+        if (!damaged.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
+        const bool ok = damaged.write(bytes) == bytes.size();
+        damaged.close();
+        return ok;
+    };
+    if (!require(writeFixture() && readDesktopProject(invalid).damagedPreview &&
+                 openPath(invalid) && !busy() && !documents[activeDocument].preview && ui->seedEdit->text() == seed,
+                 "a bad snapshot CRC does not prevent opening project.json")) return 1;
+    closeDocument(activeDocument);
+    bytes.replace("preview/overview.png", "../file/overview.png");
+    if (!require(writeFixture() && readDesktopProject(invalid).body.isEmpty(), "reject unsafe ZIP paths")) return 1;
+    bytes.chop(64);
+    if (!require(writeFixture() && readDesktopProject(invalid).body.isEmpty(), "reject truncated ZIP directory")) return 1;
     return 0;
 }
