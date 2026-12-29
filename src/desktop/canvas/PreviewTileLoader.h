@@ -1,7 +1,7 @@
 #pragma once
 
 #include "PreviewImage.h"
-#include "core/DesktopPreviewMemory.h"
+#include "core/runtime/DesktopPreviewMemory.h"
 
 #include <QThreadPool>
 #include <chrono>

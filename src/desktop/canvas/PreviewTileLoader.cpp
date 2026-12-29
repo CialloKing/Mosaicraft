@@ -1,6 +1,6 @@
 #include "PreviewTileLoader.h"
-#include "core/ImageCache.h"
-#include "core/ProcessResources.h"
+#include "core/image/ImageCache.h"
+#include "core/runtime/ProcessResources.h"
 #include "PreviewTileKeys.h"
 
 #include <QCoreApplication>

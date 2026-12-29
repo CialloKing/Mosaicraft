@@ -1,6 +1,6 @@
 #include "PreviewImage.h"
-#include "core/DesktopPreviewMemory.h"
-#include "core/ImageCache.h"
+#include "core/runtime/DesktopPreviewMemory.h"
+#include "core/image/ImageCache.h"
 #include "PreviewTileKeys.h"
 
 #include <QImage>

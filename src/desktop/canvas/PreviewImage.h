@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/EditorSession.h"
+#include "core/preview/EditorSession.h"
 
 #include <QCache>
 #include <chrono>
