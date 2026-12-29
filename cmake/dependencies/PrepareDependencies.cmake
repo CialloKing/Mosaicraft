@@ -139,7 +139,6 @@ if(SMART_CROP_CUDA OR SMART_CROP_CUTLASS)
         string(APPEND sdk_versions "-cudnn=${cudnn_version}")
         set(variant cuda)
     endif()
-    set(ENV{MOSAICRAFT_OPENCV_SDK_VERSIONS} "${sdk_versions}")
     foreach(directory IN ITEMS work installed buildtrees packages)
         string(APPEND ${directory} "-${variant}")
     endforeach()
@@ -350,6 +349,19 @@ else()
         # vcpkg hard-links the install tree to its package staging directory.
         # Release those extra names before checking for links outside the tree.
         list(APPEND manifest_args --clean-packages-after-build)
+    endif()
+    # vcpkg hashes every file in a port. Record in-place SDK upgrades on
+    # OpenCV only, so that the triplet ABI stays stable for Qt and codecs.
+    if((SMART_CROP_CUDA OR SMART_CROP_CUTLASS) AND EXISTS "${repo}/cmake/ports/opencv5/portfile.cmake")
+        set(overlay "${work}/sdk-overlay")
+        file(COPY "${repo}/cmake/ports/opencv5" DESTINATION "${overlay}/ports")
+        if(EXISTS "${repo}/cmake/dependencies/DependencyVersions.cmake")
+            # Keep the relative include used by the port in newer source tags.
+            configure_file("${repo}/cmake/dependencies/DependencyVersions.cmake"
+                "${overlay}/dependencies/DependencyVersions.cmake" COPYONLY)
+        endif()
+        file(WRITE "${overlay}/ports/opencv5/sdk-versions.txt" "${sdk_versions}\n")
+        list(APPEND manifest_args "--overlay-ports=${overlay}/ports")
     endif()
     set(manifest_root "${repo}")
     if(NOT lock_root STREQUAL repo OR NOT registry STREQUAL baseline)
