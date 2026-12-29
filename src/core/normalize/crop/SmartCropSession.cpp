@@ -1,9 +1,9 @@
 #include "SmartCropSession.h"
-#include "NormalizeService.h"
-#include "RuntimeContext.h"
+#include "core/NormalizeService.h"
+#include "core/runtime/RuntimeContext.h"
 #if MOSAICRAFT_SMART_CROP_VULKAN
-#include "ExecutablePath.h"
-#include "WorkerPool.h"
+#include "core/runtime/platform/ExecutablePath.h"
+#include "core/runtime/WorkerPool.h"
 #include <charconv>
 #include <cstdlib>
 #endif

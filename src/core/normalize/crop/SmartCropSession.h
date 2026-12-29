@@ -1,6 +1,6 @@
 #pragma once
 
-#include "ImageNormalizer.h"
+#include "core/ImageNormalizer.h"
 #include "SmartCrop.h"
 #if MOSAICRAFT_SMART_CROP_VULKAN
 #include "SmartCropVulkan.h"

@@ -2,7 +2,7 @@
 
 #include "CudaCropCache.h"
 #include "CudaCropTuning.h"
-#include "NormalizeService.h"
+#include "core/NormalizeService.h"
 #include "SmartCrop.h"
 
 #include <string_view>

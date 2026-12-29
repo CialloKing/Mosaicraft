@@ -57,7 +57,7 @@ add_library(mosaicraft_core SHARED
     normalize/crop/SmartCropDevice.cpp
     normalize/crop/SmartCropDevice.h
     normalize/crop/SmartCropModels.cpp
-    SmartCropSession.cpp
+    normalize/crop/SmartCropSession.cpp
     library/LibraryPng.cpp
     BatchProcessor.cpp
     normalize/NormalizeService.cpp
@@ -67,8 +67,8 @@ add_library(mosaicraft_core SHARED
     normalize/crop/CudaCropInference.cpp
     normalize/crop/CudaCropIo.cpp
     normalize/crop/CudaCropRun.h
-    CudaCropTuning.cpp
-    CudaCropCache.cpp
+    normalize/crop/CudaCropTuning.cpp
+    normalize/crop/CudaCropCache.cpp
     library/BuildService.cpp
     library/BuildOrderedBatches.cpp
     library/BuildPipeline.cpp
