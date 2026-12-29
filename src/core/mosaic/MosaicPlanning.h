@@ -1,7 +1,7 @@
 #pragma once
 
 #include "MosaicService.h"
-#include "OutputPlan.h"
+#include "core/output/OutputPlan.h"
 #include <optional>
 #include <vector>
 

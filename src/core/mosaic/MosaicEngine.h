@@ -1,10 +1,10 @@
 #pragma once
 
-#include "AvifGridPlanner.h"
-#include "MatchingBatch.h"
-#include "OutputPlan.h"
-#include "SelectionPolicy.h"
-#include "ExecutionOptions.h"
+#include "core/output/avif/AvifGridPlanner.h"
+#include "core/mosaic/matching/MatchingBatch.h"
+#include "core/output/OutputPlan.h"
+#include "core/mosaic/matching/SelectionPolicy.h"
+#include "core/runtime/ExecutionOptions.h"
 
 #include <iostream>
 #include <atomic>

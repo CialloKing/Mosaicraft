@@ -1,16 +1,16 @@
 #include "MosaicPlanning.h"
 
-#include "Database.h"
-#include "ImageSource.h"
-#include "DeepZoomLayout.h"
-#include "MatchingBatch.h"
-#include "MosaicOutput.h"
-#include "MosaicSelection.h"
-#include "DesktopPreviewMemory.h"
-#include "NumericParsing.h"
-#include "RequestValidation.h"
-#include "TileCompositor.h"
-#include "UnicodeIO.h"
+#include "core/library/storage/Database.h"
+#include "core/image/ImageSource.h"
+#include "core/output/writers/DeepZoomLayout.h"
+#include "core/mosaic/matching/MatchingBatch.h"
+#include "core/MosaicOutput.h"
+#include "core/MosaicSelection.h"
+#include "core/runtime/DesktopPreviewMemory.h"
+#include "core/runtime/NumericParsing.h"
+#include "core/RequestValidation.h"
+#include "core/TileCompositor.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include <opencv2/imgproc.hpp>
 
 #include <charconv>

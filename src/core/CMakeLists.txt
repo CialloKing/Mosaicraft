@@ -118,8 +118,8 @@ add_library(mosaicraft_core SHARED
     output/avif/AvifGridWriter.h
     output/writers/ParallelPngWriter.cpp
     output/OutputPlan.cpp
-    MosaicPlanning.cpp
-    MosaicSampling.cpp
+    mosaic/MosaicPlanning.cpp
+    mosaic/MosaicSampling.cpp
     LibraryVisuals.cpp
     LibraryStitch.cpp
     PreviewEvaluation.cpp
@@ -143,7 +143,7 @@ add_library(mosaicraft_core SHARED
     MosaicSelection.cpp
     PreviewCandidates.cpp
     PreviewCache.cpp
-    MosaicService.cpp
+    mosaic/MosaicService.cpp
 )
 # 导入库由当前构建生成，CLI、Web UI 和 Qt 使用同一套核心接口。
 set_target_properties(mosaicraft_core mosaicraft_archive PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
