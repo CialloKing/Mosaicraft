@@ -1,6 +1,6 @@
 #include "SmartCropVulkan.h"
-#include "ExecutablePath.h"
-#include "ProcessResources.h"
+#include "core/runtime/platform/ExecutablePath.h"
+#include "core/runtime/ProcessResources.h"
 #include "SmartCrop.h"
 #include "SmartCropVulkanAssets.h"
 #include "third_party/picosha2/picosha2.h"

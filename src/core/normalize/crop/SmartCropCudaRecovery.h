@@ -1,7 +1,7 @@
 #pragma once
 
 #include "SmartCrop.h"
-#include "WorkerPool.h"
+#include "core/runtime/WorkerPool.h"
 #include <chrono>
 #include <future>
 

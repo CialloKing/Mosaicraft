@@ -230,13 +230,13 @@ target_compile_definitions(mosaicraft_core PRIVATE
 )
 
 if(MOSAICRAFT_SMART_CROP)
-    target_sources(mosaicraft_core PRIVATE SmartCropGeometry.cpp)
+    target_sources(mosaicraft_core PRIVATE normalize/crop/SmartCropGeometry.cpp)
 endif()
 if(MOSAICRAFT_SMART_CROP_CUDA)
-    target_sources(mosaicraft_core PRIVATE SmartCropCudaRecovery.cpp)
+    target_sources(mosaicraft_core PRIVATE normalize/crop/SmartCropCudaRecovery.cpp)
 endif()
 if(MOSAICRAFT_SMART_CROP_VULKAN)
-    target_sources(mosaicraft_core PRIVATE SmartCropVulkan.cpp)
+    target_sources(mosaicraft_core PRIVATE normalize/crop/SmartCropVulkan.cpp)
     target_link_libraries(mosaicraft_core PRIVATE ncnn)
 endif()
 target_compile_definitions(mosaicraft_core PRIVATE
