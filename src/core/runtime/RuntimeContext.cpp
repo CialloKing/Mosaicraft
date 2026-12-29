@@ -1,6 +1,6 @@
 #include "RuntimeContext.h"
-#include "core/AvifWriter.h"
-#include "core/Database.h"
+#include "core/output/avif/AvifWriter.h"
+#include "core/library/storage/Database.h"
 #include "core/runtime/platform/UnicodeIO.h"
 #include <algorithm>
 #include <iostream>
