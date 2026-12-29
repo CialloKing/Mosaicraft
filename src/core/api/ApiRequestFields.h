@@ -1,7 +1,7 @@
 #pragma once
 
-#include "core/ApiRequestParser.h"
-#include "core/ApiMetadata.h"
+#include "ApiRequestParser.h"
+#include "ApiMetadata.h"
 #include "json.hpp"
 
 #include <string>
