@@ -1,13 +1,13 @@
 #include "DatabaseService.h"
 
-#include "Database.h"
+#include "core/library/storage/Database.h"
 #include "LibraryInspection.h"
-#include "LibraryVisuals.h"
-#include "MosaicPlanning.h"
-#include "MosaicService.h"
-#include "OutputPublication.h"
-#include "UnicodeIO.h"
-#include "WorkerPool.h"
+#include "core/LibraryVisuals.h"
+#include "core/mosaic/MosaicPlanning.h"
+#include "core/mosaic/MosaicService.h"
+#include "core/output/OutputPublication.h"
+#include "core/runtime/platform/UnicodeIO.h"
+#include "core/runtime/WorkerPool.h"
 
 #include <algorithm>
 #include <array>

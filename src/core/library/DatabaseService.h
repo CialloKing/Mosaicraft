@@ -1,7 +1,7 @@
 #pragma once
-#include "ColorDistribution.h"
+#include "core/features/ColorDistribution.h"
 
-#include "MosaicService.h"
+#include "core/mosaic/MosaicService.h"
 
 #include <cstdint>
 #include <string>

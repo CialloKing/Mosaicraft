@@ -1,10 +1,10 @@
 #include "InspectService.h"
 
-#include "ColorDistribution.h"
-#include "Database.h"
-#include "FeatureUtils.h"
-#include "MosaicService.h"
-#include "ImageSource.h"
+#include "core/features/ColorDistribution.h"
+#include "core/library/storage/Database.h"
+#include "core/features/FeatureUtils.h"
+#include "core/mosaic/MosaicService.h"
+#include "core/image/ImageSource.h"
 
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>

@@ -1,8 +1,8 @@
 ﻿#pragma once
 
 #include "LibraryEncodingOptions.h"
-#include "MosaicService.h"
-#include "SmartCrop.h"
+#include "core/mosaic/MosaicService.h"
+#include "core/normalize/crop/SmartCrop.h"
 
 #include <string>
 

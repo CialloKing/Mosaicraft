@@ -1,6 +1,6 @@
 ﻿#pragma once
 
-#include "MosaicService.h"
+#include "core/mosaic/MosaicService.h"
 
 #include <string>
 

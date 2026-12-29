@@ -79,7 +79,7 @@ add_library(mosaicraft_core SHARED
     library/storage/DatabaseImages.cpp
     library/storage/DatabaseQueries.cpp
     library/storage/DatabaseUsage.cpp
-    DatabaseService.cpp
+    library/DatabaseService.cpp
     features/FeatureExtractor.cpp
     library/storage/LibraryFeatureStore.cpp
     runtime/DesktopPreviewMemory.cpp
@@ -91,13 +91,13 @@ add_library(mosaicraft_core SHARED
     preview/EditorMaterials.cpp
     preview/EditorMaterials.h
     runtime/platform/ExecutablePath.cpp
-    InspectService.cpp
+    library/InspectService.cpp
     app/JobManager.cpp
     app/PreviewJobs.cpp
     app/ServiceJobs.cpp
     library/storage/LibraryAccess.cpp
     library/storage/LibraryPaths.cpp
-    LibraryMaintenance.cpp
+    library/LibraryMaintenance.cpp
     library/storage/DatabaseSchema.cpp
     library/LibraryColorOrder.cpp
     library/LibraryIngest.cpp
