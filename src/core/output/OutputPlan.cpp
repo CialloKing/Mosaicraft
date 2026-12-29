@@ -1,6 +1,6 @@
 #include "OutputPlan.h"
-#include "ExecutionOptions.h"
-#include "UnicodeIO.h"
+#include "core/runtime/ExecutionOptions.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include <algorithm>
 #include <cctype>
 #include <limits>

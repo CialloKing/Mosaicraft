@@ -11,7 +11,7 @@ target_include_directories(mosaicraft_archive PUBLIC "${CMAKE_SOURCE_DIR}/third_
 target_compile_definitions(mosaicraft_archive PRIVATE MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
 
 add_library(mosaicraft_core SHARED
-    OutputPublication.cpp
+    output/OutputPublication.cpp
     project/ProjectService.cpp
     project/ProjectArchive.cpp
     project/ProjectHtml.cpp
@@ -117,7 +117,7 @@ add_library(mosaicraft_core SHARED
     output/avif/AvifGridWriter.cpp
     output/avif/AvifGridWriter.h
     output/writers/ParallelPngWriter.cpp
-    OutputPlan.cpp
+    output/OutputPlan.cpp
     MosaicPlanning.cpp
     MosaicSampling.cpp
     LibraryVisuals.cpp

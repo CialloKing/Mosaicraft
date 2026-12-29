@@ -1,7 +1,7 @@
 #pragma once
 
-#include "HostMemory.h"
-#include "ImageCache.h"
+#include "core/runtime/HostMemory.h"
+#include "core/image/ImageCache.h"
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
