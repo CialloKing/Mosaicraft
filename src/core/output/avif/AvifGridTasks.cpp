@@ -13,9 +13,10 @@ namespace mosaicraft
 {
 namespace avifWriter
 {
-GridTasks groupMaterials(const AvifGridPlan &plan, const AvifMaterialId &materialAt, RuntimeContext *runtime)
+std::shared_ptr<const GridTasks> groupMaterials(const AvifGridPlan &plan, const AvifMaterialId &materialAt, RuntimeContext *runtime)
 {
-    GridTasks tasks;
+    auto result = std::make_shared<GridTasks>();
+    auto &tasks = *result;
     const unsigned count = plan.count();
     tasks.nextBlock.assign(count, count);
     tasks.encode.reserve(count);
@@ -23,7 +24,7 @@ GridTasks groupMaterials(const AvifGridPlan &plan, const AvifMaterialId &materia
     {
         tasks.encode.resize(count);
         std::iota(tasks.encode.begin(), tasks.encode.end(), 0);
-        return tasks;
+        return result;
     }
     const auto tileW = plan.tile.width / plan.materialsPerBlockX;
     const auto tileH = plan.tile.height / plan.materialsPerBlockY;
@@ -31,6 +32,14 @@ GridTasks groupMaterials(const AvifGridPlan &plan, const AvifMaterialId &materia
     const auto start = [&](cv::Rect region)
     {
         return size_t(region.y / tileH) * materialColumns + region.x / tileW;
+    };
+    // 单个合并块也可能包含数百万格，不能只在块与块之间检查取消。
+    const auto checkRow = [&](unsigned row)
+    {
+        if (runtime && row && row % 32 == 0)
+        {
+            runtime->checkCanceled();
+        }
     };
     const auto sameMaterials = [&](cv::Rect lhs, cv::Rect rhs)
     {
@@ -41,6 +50,7 @@ GridTasks groupMaterials(const AvifGridPlan &plan, const AvifMaterialId &materia
         const auto a = start(lhs), b = start(rhs);
         for (unsigned y = 0; y < lhs.height / tileH; ++y)
         {
+            checkRow(y);
             for (unsigned x = 0; x < lhs.width / tileW; ++x)
             {
                 const auto offset = size_t(y) * materialColumns + x;
@@ -66,6 +76,7 @@ GridTasks groupMaterials(const AvifGridPlan &plan, const AvifMaterialId &materia
         uint64_t key = (uint64_t(region.width) << 32) | uint32_t(region.height);
         for (unsigned y = 0; y < region.height / tileH; ++y)
         {
+            checkRow(y);
             for (unsigned x = 0; x < region.width / tileW; ++x)
             {
                 key = (key ^ uint64_t(materialAt(first + size_t(y) * materialColumns + x))) * 1099511628211ULL;
@@ -88,7 +99,7 @@ GridTasks groupMaterials(const AvifGridPlan &plan, const AvifMaterialId &materia
             tasks.nextBlock[source] = index;
         }
     }
-    return tasks;
+    return result;
 }
 } // namespace avifWriter
 
@@ -100,8 +111,8 @@ AvifGridSample measureAvifGrid(const AvifGridPlan &plan, const AvifEncodingOptio
                                const AvifRender &render, RuntimeContext *runtime, const AvifMaterialId &materialAt,
                                unsigned maxPixels)
 {
-    const auto tasks = groupMaterials(plan, materialAt, runtime);
-    const unsigned total = unsigned(tasks.encode.size());
+    const auto tasks = plan.grouped ? plan.grouped : groupMaterials(plan, materialAt, runtime);
+    const unsigned total = unsigned(tasks->encode.size());
     auto size = plan.tile;
     // 超大编码块只取局部纹理。局部相同不能证明整块相同，不能据此扣减码流。
     if (unsigned(size.area()) > maxPixels)
@@ -127,7 +138,7 @@ AvifGridSample measureAvifGrid(const AvifGridPlan &plan, const AvifEncodingOptio
             runtime->checkCanceled();
         }
         // 在独立编码任务上分层抽样，边缘块按正式输出的方式补齐。
-        const auto index = tasks.encode[(uint64_t(2 * i + 1) * total) / (2 * count)];
+        const auto index = tasks->encode[(uint64_t(2 * i + 1) * total) / (2 * count)];
         auto region = plan.region(index);
         if (size != plan.tile)
         {

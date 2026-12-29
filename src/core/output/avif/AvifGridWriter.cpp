@@ -311,10 +311,10 @@ void encodeGrid(std::fstream &file, const AvifGridPlan &plan, const AvifEncoding
         return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
     };
     const auto groupStart = Clock::now();
-    const auto tasks = groupMaterials(plan, materialAt, runtime);
+    const auto tasks = plan.grouped ? plan.grouped : groupMaterials(plan, materialAt, runtime);
     stats.dedupMs += plan.materialReuseEnabled ? elapsed(groupStart) : 0;
     stats.gridCells = plan.count();
-    stats.uniqueEncodeTasks = unsigned(tasks.encode.size());
+    stats.uniqueEncodeTasks = unsigned(tasks->encode.size());
     Muxer muxer(file, plan);
     const auto report = [&](bool force)
     {
@@ -376,11 +376,11 @@ void encodeGrid(std::fstream &file, const AvifGridPlan &plan, const AvifEncoding
                         {
                             std::unique_lock lock(mutex);
                             changed.wait(lock, [&] { return stop || !slot->tile; });
-                            if (stop || next == tasks.encode.size())
+                            if (stop || next == tasks->encode.size())
                             {
                                 return;
                             }
-                            index = tasks.encode[next++];
+                            index = tasks->encode[next++];
                         }
                         cancel();
                         render(plan.region(index), plan.tile, rgb);
@@ -438,7 +438,7 @@ void encodeGrid(std::fstream &file, const AvifGridPlan &plan, const AvifEncoding
             }
             ++written;
             ++stats.actualEncodes;
-            for (auto alias = tasks.nextBlock[index]; alias != plan.count(); alias = tasks.nextBlock[alias])
+            for (auto alias = tasks->nextBlock[index]; alias != plan.count(); alias = tasks->nextBlock[alias])
             {
                 if (stats.materialReuseHits % 64 == 0)
                 {

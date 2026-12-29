@@ -5,9 +5,7 @@
 
 namespace mosaicraft
 {
-class RuntimeContext;
 using AvifRender = std::function<void(cv::Rect, cv::Size, cv::Mat &)>;
-using AvifMaterialId = std::function<int64_t(size_t)>;
 using AvifReuseFailures = std::function<void(cv::Rect, cv::Rect)>;
 
 struct AvifOutputStats

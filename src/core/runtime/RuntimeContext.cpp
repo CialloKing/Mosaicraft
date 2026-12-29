@@ -337,6 +337,7 @@ void RuntimeContext::planAvifOutput(const AvifGridPlan &plan) noexcept
     {
         std::lock_guard lock(m_mutex);
         m_snapshot.avifPlan = plan;
+        m_snapshot.avifPlan->grouped.reset(); // 任务历史只保存统计，不延长编码映射的寿命。
     }
     catch (...)
     {

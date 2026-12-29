@@ -2,6 +2,8 @@
 
 #include <opencv2/core.hpp>
 #include <cstdint>
+#include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -32,10 +34,20 @@ struct AvifEncodingOptions
     unsigned maxBlocks = 0; // 0 使用容器的引用数上限。
 };
 
+class RuntimeContext;
+namespace avifWriter
+{
+struct GridTasks;
+}
+using AvifMaterialId = std::function<int64_t(size_t)>;
+
 struct AvifMaterialLayout
 {
     bool positionIndependent = true;
     std::optional<bool> hasRepeats;
+    AvifMaterialId at;
+    uint64_t distinct = 0;
+    RuntimeContext *runtime = nullptr;
 };
 
 struct AvifGridPlan
@@ -52,6 +64,13 @@ struct AvifGridPlan
     unsigned materialsPerBlockX = 0, materialsPerBlockY = 0;
     const char *policyUsed = "single";
     const char *fallbackReason = "";
+
+    // 匹配后的计划绑定该次布局，直接将验证通过的分组交给编码器。
+    std::shared_ptr<const avifWriter::GridTasks> grouped;
+    uint64_t equivalentMaterials = 0, searchBytes = 0;
+    unsigned candidates = 0, pruned = 0, dominated = 0;
+    double optimizationMs = 0;
+    bool exactSearch = false;
 
     unsigned count() const { return columns * rows; }
     cv::Rect region(unsigned index) const;

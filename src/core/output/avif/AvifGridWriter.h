@@ -15,7 +15,7 @@ struct GridTasks
 };
 
 uint64_t gridDataStart(size_t items);
-GridTasks groupMaterials(const AvifGridPlan &plan, const AvifMaterialId &materialAt, RuntimeContext *runtime);
+std::shared_ptr<const GridTasks> groupMaterials(const AvifGridPlan &plan, const AvifMaterialId &materialAt, RuntimeContext *runtime);
 EncodedAvifTile encodeItem(const cv::Mat &rgb, const AvifGridPlan &plan,
                            const AvifEncodingOptions &options, int quality);
 void encodeGrid(std::fstream &file, const AvifGridPlan &plan, const AvifEncodingOptions &options,
