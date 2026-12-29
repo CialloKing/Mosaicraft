@@ -1,6 +1,6 @@
-#include "core/ApiMetadata.h"
-#include "core/SmartCrop.h"
-#include "core/Version.h"
+#include "ApiMetadata.h"
+#include "core/normalize/crop/SmartCrop.h"
+#include "core/runtime/Version.h"
 
 #include <algorithm>
 #include <set>

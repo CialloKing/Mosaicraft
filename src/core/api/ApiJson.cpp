@@ -1,7 +1,7 @@
-#include "core/ApiJson.h"
+#include "ApiJson.h"
 #include "compute/ComputeBackend.h"
-#include "core/CliOptions.h"
-#include "core/Version.h"
+#include "CliOptions.h"
+#include "core/runtime/Version.h"
 
 #include <algorithm>
 #include <utility>
