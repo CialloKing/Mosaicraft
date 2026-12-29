@@ -1,7 +1,7 @@
 #pragma once
 
-#include "MosaicPlanning.h"
-#include "Database.h"
+#include "core/mosaic/MosaicPlanning.h"
+#include "core/library/storage/Database.h"
 
 namespace mosaicraft
 {

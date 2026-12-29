@@ -1,7 +1,7 @@
 #pragma once
 
-#include "MosaicPlanning.h"
-#include "MosaicSelection.h"
+#include "core/mosaic/MosaicPlanning.h"
+#include "core/mosaic/MosaicSelection.h"
 
 namespace mosaicraft
 {

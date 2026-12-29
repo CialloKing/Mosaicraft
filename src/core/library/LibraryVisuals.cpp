@@ -1,10 +1,10 @@
 #include "LibraryVisuals.h"
 #include "ColorOrder.h"
-#include "Database.h"
-#include "FeatureIndex.h"
-#include "HostMemory.h"
-#include "MatchInspection.h"
-#include "TargetImage.h"
+#include "core/library/storage/Database.h"
+#include "core/features/FeatureIndex.h"
+#include "core/runtime/HostMemory.h"
+#include "core/mosaic/matching/MatchInspection.h"
+#include "core/image/TargetImage.h"
 #include <numeric>
 
 namespace mosaicraft

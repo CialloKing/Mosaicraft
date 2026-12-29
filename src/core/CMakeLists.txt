@@ -120,8 +120,8 @@ add_library(mosaicraft_core SHARED
     output/OutputPlan.cpp
     mosaic/MosaicPlanning.cpp
     mosaic/MosaicSampling.cpp
-    LibraryVisuals.cpp
-    LibraryStitch.cpp
+    library/LibraryVisuals.cpp
+    library/LibraryStitch.cpp
     preview/PreviewEvaluation.cpp
     mosaic/analysis/MosaicMetrics.cpp
     mosaic/matching/NeighborhoodState.cpp
