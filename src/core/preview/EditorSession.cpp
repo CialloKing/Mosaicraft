@@ -37,6 +37,39 @@ std::array<FileStamp, 3> inputStamps(const MosaicRequest &request, const MosaicS
     return {fileStamp(request.inputPath), fileStamp(selection.dbPath), fileStamp(selection.dbPath + "-wal")};
 }
 
+std::string editorLayout(const MosaicSelection &selection, const MosaicEngine::Config &config)
+{
+    auto identity = std::to_string(selection.targetVersion) + ":" +
+        std::to_string(config.outW) + ":" + std::to_string(config.outH) + ":" +
+        std::to_string(config.tileW) + ":" + std::to_string(config.tileH) + ":" + selection.dbPath;
+    // Keep the persisted edit identity compatible with existing projects.
+    if (config.targetPercentMilli > 0)
+    {
+        identity += ":" + std::to_string(config.targetPercentMilli) + "%";
+    }
+    return std::to_string(previewFileVersion({identity.begin(), identity.end()}));
+}
+
+// Fingerprint the automatic selection before applying edits. Each replacement has its own saved version.
+std::string assetDigest(const MosaicSelection &selection)
+{
+    std::vector<int> ids;
+    ids.reserve(selection.assets.size());
+    for (const auto &item : selection.assets)
+    {
+        ids.push_back(item.first);
+    }
+    std::sort(ids.begin(), ids.end());
+    picosha2::hash256_one_by_one hash;
+    for (int id : ids)
+    {
+        const auto version = std::to_string(id) + ":" + selection.assets.at(id).version() + "\n";
+        hash.process(version.begin(), version.end());
+    }
+    hash.finish();
+    return picosha2::get_hash_hex_string(hash);
+}
+
 void requirePosition(size_t position, const MosaicSelection &selection)
 {
     if (position >= selection.indices.size())
@@ -199,16 +232,9 @@ EditorPreviewResult EditorSession::preview(EditorPreviewRequest input, RuntimeCo
         return result;
     }
 
-    const auto &config = nextRequest.config;
-    auto layoutIdentity = std::to_string(nextSelection.targetVersion) + ":" +
-        std::to_string(config.outW) + ":" + std::to_string(config.outH) + ":" +
-        std::to_string(config.tileW) + ":" + std::to_string(config.tileH) + ":" + nextSelection.dbPath;
-    // Keep the persisted edit identity compatible with existing projects.
-    if (config.targetPercentMilli > 0)
-    {
-        layoutIdentity += ":" + std::to_string(config.targetPercentMilli) + "%";
-    }
-    auto layout = std::to_string(previewFileVersion({layoutIdentity.begin(), layoutIdentity.end()}));
+    auto layout = editorLayout(nextSelection, nextRequest.config);
+    result.identity = {nextSelection.targetVersion, nextSelection.libraryVersion, assetDigest(nextSelection),
+                       nextSelection.featureBackend, nextSelection.scoreBackend};
     decltype(state.automatic) automatic;
     try
     {
@@ -221,6 +247,7 @@ EditorPreviewResult EditorSession::preview(EditorPreviewRequest input, RuntimeCo
         {
             requirePosition(edit.position, nextSelection);
             automatic.try_emplace(edit.position, nextSelection.indices[edit.position], nextSelection.imageIds[edit.position]);
+            result.identity.originals.try_emplace(edit.position, nextSelection.imageIds[edit.position]);
             replaceAsset(nextSelection, edit);
         }
     }
@@ -245,6 +272,128 @@ EditorPreviewResult EditorSession::preview(EditorPreviewRequest input, RuntimeCo
     state.document = input.document;
     state.frame = std::move(nextFrame);
     state.workspaceCurrent = true;
+    return result;
+}
+
+EditorPreviewResult EditorSession::restore(EditorPreviewRequest input, EditorPreviewSnapshot snapshot,
+                                           RuntimeContext &runtime)
+{
+    runtime.stage("checking_preview");
+    runtime.checkCanceled();
+    auto next = std::make_unique<State>();
+    auto &request = next->request;
+    request = std::move(input.mosaic);
+    const auto &config = request.config;
+    const auto &saved = snapshot.identity;
+    const auto grid = snapshot.grid;
+    std::string error;
+    if (!config.seed || !validateMosaicRequest(request, error) || grid.empty() ||
+        int64_t(grid.width) * grid.height > INT_MAX ||
+        uint64_t(grid.width) * grid.height != snapshot.imageIds.size() ||
+        snapshot.overview.empty() || saved.originals.size() != input.edits.size())
+    {
+        throw std::invalid_argument("invalid saved preview parameters");
+    }
+
+    auto &selection = next->selection;
+    selection.columns = grid.width;
+    selection.rows = grid.height;
+    selection.matchingKey = MosaicEngine::matchingKey(config);
+    selection.featureBackend = saved.featureBackend;
+    selection.scoreBackend = saved.scoreBackend;
+    selection.targetVersion = saved.targetVersion;
+    selection.targetStamp = fileStamp(request.inputPath);
+    const auto task = imageRead(&runtime, config.threads);
+    auto target = selection.restoreTarget(request, task, false);
+    if (target.empty() || !saved.targetVersion || selection.targetStamp != fileStamp(request.inputPath))
+    {
+        throw std::invalid_argument("the saved preview target changed or is unavailable");
+    }
+    selection.useReferencePixels = true;
+    selection.referencePixels = std::make_shared<TargetImage>(std::move(target));
+
+    const auto path = resolveDbPathForService(request.dbPath);
+    const LibraryAccess access(path, false);
+    if (!access.acquired())
+    {
+        throw std::runtime_error(access.error());
+    }
+    Database db(path, Database::OpenMode::ReadOnly);
+    const bool counts = config.usePenalty > 0;
+    if (!db.isOpen() || !readLibraryDimensions(db, selection.featureWidth, selection.featureHeight))
+    {
+        throw std::runtime_error("the saved preview library is unavailable");
+    }
+    selection.dbPath = db.path();
+    {
+        // Use the same ordering as allRecords() in renderSelection, without reading any feature blobs.
+        const auto records = db.metadataRecords(counts, [&](size_t) { runtime.checkCanceled(); });
+        selection.libraryVersion = previewLibraryVersion(db.assetKey(), records, selection.featureWidth,
+                                                         selection.featureHeight, counts);
+        if (records.empty() || selection.libraryVersion != saved.libraryVersion ||
+            editorLayout(selection, config) != input.layout)
+        {
+            throw std::invalid_argument("the saved preview library or layout changed");
+        }
+        selection.catalog = makePreviewCatalog(records);
+    }
+    selection.updateEditKey(request);
+    selection.imageIds = std::move(snapshot.imageIds);
+    for (const auto &edit : input.edits)
+    {
+        const auto original = saved.originals.find(edit.position);
+        if (edit.position >= selection.imageIds.size() || original == saved.originals.end() ||
+            selection.imageIds[edit.position] != edit.imageId)
+        {
+            throw std::invalid_argument("inconsistent saved preview edits");
+        }
+        selection.imageIds[edit.position] = original->second;
+    }
+    selection.indices.reserve(selection.imageIds.size());
+    for (int id : selection.imageIds)
+    {
+        runtime.checkCanceled();
+        if (id == -1)
+        {
+            selection.indices.push_back(-1);
+            continue;
+        }
+        const auto *entry = selection.catalog->find(id);
+        if (!entry || id <= 0)
+        {
+            throw std::invalid_argument("unknown saved preview image ID");
+        }
+        selection.indices.push_back(entry->index);
+        if (!selection.assets.count(id))
+        {
+            selection.assets.emplace(id, previewAsset(*entry));
+        }
+    }
+    if (assetDigest(selection) != saved.assetDigest)
+    {
+        throw std::invalid_argument("a saved preview material changed or is unavailable");
+    }
+    for (const auto &edit : input.edits)
+    {
+        next->automatic.try_emplace(edit.position, selection.indices[edit.position], selection.imageIds[edit.position]);
+        replaceAsset(selection, edit);
+    }
+
+    next->frame.compose(selection, request, input.snapshot, runtime, defaultEditorMemoryPercent,
+                        input.viewportPixels, nullptr, snapshot.overview);
+    next->document = input.document;
+    next->layout = std::move(input.layout);
+    next->edits = std::move(input.edits);
+    next->sources = inputStamps(request, selection);
+    // A fresh workspace intentionally has no scores. Candidates are evaluated only for a requested cell.
+    runtime.metric("editorPreviewSnapshotRestored", 1);
+    runtime.backends(selection.featureBackend, selection.scoreBackend);
+    EditorPreviewResult result;
+    result.status = ServiceResult::success();
+    result.identity = std::move(snapshot.identity);
+    next->publish(result, selection, next->frame, next->layout, *config.seed, runtime);
+    runtime.checkCanceled();
+    m_state = std::move(next);
     return result;
 }
 
