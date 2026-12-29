@@ -23,6 +23,22 @@ Qt 在一个后台线程串行调用核心。前台任务优先，并请求正�
 
 Qt Designer 可打开 `src/desktop/ui/` 中的窗口表单。在主窗口的 `workspaces` 中切换 `currentIndex` 可查看编辑页（0）和导出页（1）。素材库配置位于设置窗口的 `librarySettingsPage`。移动自定义控件时，同步更新表单中的 `<header>` 和 `.github/ci_paths.py` 中的测试选择规则。
 
+## 核心源码目录
+
+`src/core/` 按职责组织源码。服务入口和实现放在对应的业务模块中，例如建库从 `library/BuildService.cpp` 开始，生成从 `mosaic/MosaicService.cpp` 开始。
+
+| 目录 | 职责 |
+| --- | --- |
+| `api/`、`app/` | API 请求解析与 JSON 转换、请求校验、任务管理与历史 |
+| `library/`、`normalize/` | 建库与图库维护、图像归一化。数据库读写在 `library/storage/`，智能裁剪在 `normalize/crop/` |
+| `features/`、`image/` | 特征提取与索引、图像读取与缓存 |
+| `mosaic/` | 生成与规划。匹配策略在 `matching/`，质量分析在 `analysis/` |
+| `preview/`、`project/` | 编辑会话与候选预览、工程校验与回导 |
+| `output/` | 图像合成、编码与发布。编码器位于 `writers/` 和 `avif/` |
+| `runtime/` | 执行上下文、进度、内存和线程预算，平台适配在 `platform/` |
+
+同目录的头文件可直接按文件名引用。跨目录引用从 `src/` 起写，例如 `#include "core/runtime/RuntimeContext.h"`。新增编译单元在所属一级模块的 `CMakeLists.txt` 中通过 `target_sources` 加入 `mosaicraft_core`。修改 CUDA 或着色器共用文件的位置时，还要同步检查 `src/compute/CMakeLists.txt` 中的编译命令和文件依赖。
+
 ## 按任务查找实现
 
 下表的目录相对于 `src/`。同一个类的成员函数可以分布在多个 `.cpp` 文件中。
