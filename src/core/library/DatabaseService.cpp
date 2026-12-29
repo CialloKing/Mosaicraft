@@ -2,7 +2,7 @@
 
 #include "core/library/storage/Database.h"
 #include "LibraryInspection.h"
-#include "core/LibraryVisuals.h"
+#include "LibraryVisuals.h"
 #include "core/mosaic/MosaicPlanning.h"
 #include "core/mosaic/MosaicService.h"
 #include "core/output/OutputPublication.h"

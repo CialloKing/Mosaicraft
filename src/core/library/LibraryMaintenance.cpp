@@ -1,6 +1,6 @@
 #include "LibraryMaintenance.h"
 
-#include "core/RequestValidation.h"
+#include "core/app/RequestValidation.h"
 #include "json.hpp"
 #include "BuildService.h"
 #include "core/library/storage/Database.h"
@@ -10,7 +10,7 @@
 #include "ManagedLibrary.h"
 #include "core/mosaic/MosaicPlanning.h"
 #include "core/output/OutputPublication.h"
-#include "core/ProjectService.h"
+#include "core/project/ProjectService.h"
 #include "core/runtime/platform/UnicodeIO.h"
 #include "third_party/picosha2/picosha2.h"
 

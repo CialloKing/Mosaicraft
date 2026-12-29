@@ -1,6 +1,6 @@
 #include "LibraryJournal.h"
-#include "core/LibraryAccess.h"
-#include "core/OutputPublication.h"
+#include "core/library/storage/LibraryAccess.h"
+#include "core/output/OutputPublication.h"
 
 #include <algorithm>
 #include <cwctype>

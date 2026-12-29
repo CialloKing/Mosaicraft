@@ -1,10 +1,10 @@
-#include "core/LibraryColorOrder.h"
-#include "core/Database.h"
-#include "core/LibraryAccess.h"
-#include "core/LibraryPaths.h"
-#include "core/OutputPublication.h"
-#include "core/RuntimeContext.h"
-#include "core/UnicodeIO.h"
+#include "LibraryColorOrder.h"
+#include "core/library/storage/Database.h"
+#include "core/library/storage/LibraryAccess.h"
+#include "core/library/storage/LibraryPaths.h"
+#include "core/output/OutputPublication.h"
+#include "core/runtime/RuntimeContext.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include "LibraryJournal.h"
 
 #include <algorithm>
