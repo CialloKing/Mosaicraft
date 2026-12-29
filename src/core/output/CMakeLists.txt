@@ -1,0 +1,39 @@
+target_sources(mosaicraft_core PRIVATE
+    MosaicOutput.cpp
+    MosaicOutput.h
+    MosaicRowWriter.cpp
+    MosaicRowWriter.h
+    OutputBudget.cpp
+    OutputEncoding.h
+    MosaicRegionRenderer.cpp
+    MosaicRegionRenderer.h
+    OutputCachePressure.h
+    OutputPlan.cpp
+    OutputPlan.h
+    OutputPublication.cpp
+    OutputPublication.h
+    PreviewAccumulator.h
+    TileCompositor.h
+
+    avif/AvifContainer.h
+    avif/AvifGridPlanner.cpp
+    avif/AvifGridPlanner.h
+    avif/AvifTileEncoder.cpp
+    avif/AvifTileEncoder.h
+    avif/AvifWriter.cpp
+    avif/AvifWriter.h
+    avif/AvifGridTasks.cpp
+    avif/AvifGridWriter.cpp
+    avif/AvifGridWriter.h
+
+    writers/BigTiffWriter.h
+    writers/DeepZoomLayout.h
+    writers/DeepZoomWriter.h
+    writers/JpgStreamWriter.h
+    writers/JxlWriter.cpp
+    writers/JxlWriter.h
+    writers/ParallelPngWriter.cpp
+    writers/ParallelPngWriter.h
+    writers/PngBatchWriter.h
+    writers/PngStreamWriter.h
+)

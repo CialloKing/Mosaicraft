@@ -11,15 +11,12 @@ target_include_directories(mosaicraft_archive PUBLIC "${CMAKE_SOURCE_DIR}/third_
 target_compile_definitions(mosaicraft_archive PRIVATE MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
 
 add_library(mosaicraft_core SHARED
-    output/OutputPublication.cpp
     project/ProjectService.cpp
     project/ProjectArchive.cpp
     project/ProjectHtml.cpp
     project/ProjectManifest.cpp
     project/ProjectManifest.h
     project/ProjectVerification.cpp
-    runtime/RuntimeContext.cpp
-    runtime/TaskResources.cpp
     app/HistoryStore.cpp
     mosaic/analysis/AnalysisReport.cpp
     mosaic/analysis/AnalysisHtml.cpp
@@ -45,12 +42,6 @@ add_library(mosaicraft_core SHARED
     api/ApiMosaicRequest.cpp
     api/ApiRequestFields.cpp
     api/ApiRequestFields.h
-    image/ImageSource.cpp
-    image/TargetImage.cpp
-    image/OpenCvImageSource.cpp
-    image/JxlImageSource.cpp
-    image/AvifGridReader.cpp
-    image/AvifImageSource.cpp
     normalize/ImageNormalizer.cpp
     normalize/crop/SmartCropInference.cpp
     normalize/crop/AnimeCudaInput.h
@@ -80,17 +71,13 @@ add_library(mosaicraft_core SHARED
     library/storage/DatabaseQueries.cpp
     library/storage/DatabaseUsage.cpp
     library/DatabaseService.cpp
-    features/FeatureExtractor.cpp
     library/storage/LibraryFeatureStore.cpp
-    runtime/DesktopPreviewMemory.cpp
-    runtime/ProcessResources.cpp
     preview/EditorSession.cpp
     preview/EditorCapture.cpp
     preview/EditorFrame.cpp
     preview/EditorFrame.h
     preview/EditorMaterials.cpp
     preview/EditorMaterials.h
-    runtime/platform/ExecutablePath.cpp
     library/InspectService.cpp
     app/JobManager.cpp
     app/PreviewJobs.cpp
@@ -103,21 +90,6 @@ add_library(mosaicraft_core SHARED
     library/LibraryIngest.cpp
     library/LibraryJournal.cpp
     library/LibraryJournal.h
-    output/MosaicOutput.cpp
-    output/MosaicRowWriter.cpp
-    output/MosaicRowWriter.h
-    output/OutputBudget.cpp
-    output/OutputEncoding.h
-    output/MosaicRegionRenderer.cpp
-    output/writers/JxlWriter.cpp
-    output/avif/AvifGridPlanner.cpp
-    output/avif/AvifTileEncoder.cpp
-    output/avif/AvifWriter.cpp
-    output/avif/AvifGridTasks.cpp
-    output/avif/AvifGridWriter.cpp
-    output/avif/AvifGridWriter.h
-    output/writers/ParallelPngWriter.cpp
-    output/OutputPlan.cpp
     mosaic/MosaicPlanning.cpp
     mosaic/MosaicSampling.cpp
     library/LibraryVisuals.cpp
@@ -125,7 +97,6 @@ add_library(mosaicraft_core SHARED
     preview/PreviewEvaluation.cpp
     mosaic/analysis/MosaicMetrics.cpp
     mosaic/matching/NeighborhoodState.cpp
-    features/TileFeatures.cpp
     mosaic/MosaicEngine.cpp
     mosaic/MosaicBackends.cpp
     mosaic/MosaicBatches.cpp
@@ -145,6 +116,12 @@ add_library(mosaicraft_core SHARED
     preview/PreviewCache.cpp
     mosaic/MosaicService.cpp
 )
+
+add_subdirectory(runtime)
+add_subdirectory(image)
+add_subdirectory(features)
+add_subdirectory(output)
+
 # 导入库由当前构建生成，CLI、Web UI 和 Qt 使用同一套核心接口。
 set_target_properties(mosaicraft_core mosaicraft_archive PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
