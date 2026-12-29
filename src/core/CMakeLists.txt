@@ -58,7 +58,7 @@ add_library(mosaicraft_core SHARED
     normalize/crop/SmartCropDevice.h
     normalize/crop/SmartCropModels.cpp
     SmartCropSession.cpp
-    LibraryPng.cpp
+    library/LibraryPng.cpp
     BatchProcessor.cpp
     normalize/NormalizeService.cpp
     normalize/crop/CudaCropSchedule.cpp
@@ -74,7 +74,7 @@ add_library(mosaicraft_core SHARED
     library/BuildPipeline.cpp
     library/BuildPipeline.h
     library/BuildTemplateQueue.cpp
-    ColorOrder.cpp
+    library/ColorOrder.cpp
     library/storage/Database.cpp
     library/storage/DatabaseImages.cpp
     library/storage/DatabaseQueries.cpp

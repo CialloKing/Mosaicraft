@@ -1,7 +1,7 @@
 #pragma once
 
 #include <cstdint>
-#include "Version.h"
+#include "core/runtime/Version.h"
 
 namespace mosaicraft
 {

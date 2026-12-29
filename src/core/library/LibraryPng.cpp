@@ -1,5 +1,5 @@
 #include "LibraryPng.h"
-#include "UnicodeIO.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include <png.h>
 #include <zlib.h>
 #include <array>
