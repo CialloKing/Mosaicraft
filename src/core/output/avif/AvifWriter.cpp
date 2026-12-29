@@ -1,8 +1,8 @@
-#include "core/AvifWriter.h"
-#include "core/AvifContainer.h"
+#include "AvifWriter.h"
+#include "AvifContainer.h"
 #include "AvifGridWriter.h"
-#include "core/RuntimeContext.h"
-#include "core/UnicodeIO.h"
+#include "core/runtime/RuntimeContext.h"
+#include "core/runtime/platform/UnicodeIO.h"
 
 #include <algorithm>
 #include <chrono>

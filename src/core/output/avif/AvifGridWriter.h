@@ -1,7 +1,7 @@
 #pragma once
 
-#include "core/AvifWriter.h"
-#include "core/AvifTileEncoder.h"
+#include "AvifWriter.h"
+#include "AvifTileEncoder.h"
 
 #include <cstdint>
 #include <iosfwd>

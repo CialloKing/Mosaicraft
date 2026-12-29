@@ -1,6 +1,6 @@
 #include "AvifGridWriter.h"
-#include "core/AvifContainer.h"
-#include "core/RuntimeContext.h"
+#include "AvifContainer.h"
+#include "core/runtime/RuntimeContext.h"
 
 #include <algorithm>
 #include <chrono>
