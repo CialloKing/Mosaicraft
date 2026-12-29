@@ -1,7 +1,7 @@
 #pragma once
 
 #include "FeatureIO.h"
-#include "FeaturePayload.h"
+#include "core/features/FeaturePayload.h"
 #include <algorithm>
 #include <sqlite3.h>
 

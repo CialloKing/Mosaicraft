@@ -1,8 +1,8 @@
 #include "Database.h"
-#include "LibraryPaths.h"
+#include "core/LibraryPaths.h"
 #include "LibrarySchemaCheck.h"
-#include "UnicodeIO.h"
-#include "Version.h"
+#include "core/runtime/platform/UnicodeIO.h"
+#include "core/runtime/Version.h"
 #include <sqlite3.h>
 #include <charconv>
 #include <chrono>

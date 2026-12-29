@@ -98,7 +98,7 @@ add_library(mosaicraft_core SHARED
     LibraryAccess.cpp
     LibraryPaths.cpp
     LibraryMaintenance.cpp
-    DatabaseSchema.cpp
+    library/storage/DatabaseSchema.cpp
     library/LibraryColorOrder.cpp
     library/LibraryIngest.cpp
     library/LibraryJournal.cpp
