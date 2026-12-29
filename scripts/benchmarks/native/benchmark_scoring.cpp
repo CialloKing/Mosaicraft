@@ -1,7 +1,7 @@
 #include "compute/cuda/scoring/CompatibleScoring.h"
-#include "core/FeatureIndex.h"
-#include "core/MatchingScore.h"
-#include "core/UnicodeIO.h"
+#include "core/features/FeatureIndex.h"
+#include "core/mosaic/matching/MatchingScore.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include "json.hpp"
 #include <chrono>
 #include <iostream>

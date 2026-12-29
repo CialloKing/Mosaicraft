@@ -1,10 +1,10 @@
 // 只用于离线画质诊断；复用生产特征和评分，不改变生成路径。
-#include "core/ApiRequestParser.h"
-#include "core/FeatureExtractor.h"
-#include "core/FeatureIndex.h"
-#include "core/GridDuplicateCache.h"
-#include "core/MatchingScore.h"
-#include "core/UnicodeIO.h"
+#include "core/api/ApiRequestParser.h"
+#include "core/features/FeatureExtractor.h"
+#include "core/features/FeatureIndex.h"
+#include "core/mosaic/matching/GridDuplicateCache.h"
+#include "core/mosaic/matching/MatchingScore.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include "json.hpp"
 #include <algorithm>
 #include <cmath>

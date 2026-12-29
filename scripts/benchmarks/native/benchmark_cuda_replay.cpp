@@ -1,10 +1,10 @@
-#include "core/Database.h"
-#include "core/FeatureIndex.h"
-#include "core/FeatureMatrix.h"
-#include "core/LibraryFeatureStore.h"
-#include "core/GridDuplicateCache.h"
-#include "core/MosaicEngine.h"
-#include "core/UnicodeIO.h"
+#include "core/library/storage/Database.h"
+#include "core/features/FeatureIndex.h"
+#include "core/features/FeatureMatrix.h"
+#include "core/library/storage/LibraryFeatureStore.h"
+#include "core/mosaic/matching/GridDuplicateCache.h"
+#include "core/mosaic/MosaicEngine.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include "compute/cuda/CudaBackend.h"
 #include <opencv2/imgproc.hpp>
 #include <deque>

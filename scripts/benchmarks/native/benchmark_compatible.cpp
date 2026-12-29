@@ -1,6 +1,6 @@
 #include "compute/cuda/features/CompatibleFeatures.h"
-#include "core/FeatureExtractor.h"
-#include "core/FeatureUtils.h"
+#include "core/features/FeatureExtractor.h"
+#include "core/features/FeatureUtils.h"
 #include "json.hpp"
 #include <chrono>
 #include <iostream>

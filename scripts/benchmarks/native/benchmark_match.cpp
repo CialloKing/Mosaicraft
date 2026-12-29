@@ -1,8 +1,8 @@
-#include "core/ApiRequestParser.h"
-#include "core/MatchingAccess.h"
-#include "core/MosaicService.h"
-#include "core/RuntimeContext.h"
-#include "core/UnicodeIO.h"
+#include "core/api/ApiRequestParser.h"
+#include "core/mosaic/matching/MatchingAccess.h"
+#include "core/mosaic/MosaicService.h"
+#include "core/runtime/RuntimeContext.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include "json.hpp"
 #include <charconv>
 #include <fstream>

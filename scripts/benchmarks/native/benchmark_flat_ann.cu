@@ -1,8 +1,8 @@
 #include "compute/cuda/DeviceBuffer.cuh"
-#include "core/Database.h"
-#include "core/FeatureIndex.h"
-#include "core/FeatureUtils.h"
-#include "core/UnicodeIO.h"
+#include "core/library/storage/Database.h"
+#include "core/features/FeatureIndex.h"
+#include "core/features/FeatureUtils.h"
+#include "core/runtime/platform/UnicodeIO.h"
 
 #include <cub/device/device_segmented_radix_sort.cuh>
 #include <cmath>

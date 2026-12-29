@@ -1,8 +1,8 @@
 #include "compute/cuda/CudaBackend.h"
-#include "core/Database.h"
-#include "core/FeatureIndex.h"
-#include "core/FeatureUtils.h"
-#include "core/UnicodeIO.h"
+#include "core/library/storage/Database.h"
+#include "core/features/FeatureIndex.h"
+#include "core/features/FeatureUtils.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include <chrono>
 #include <iostream>
 

@@ -1,6 +1,6 @@
 // Explicit A/B harness: same private database, fixed RNG seed and captured tile IDs.
-#include "core/MatchingAccess.h"
-#include "core/UnicodeIO.h"
+#include "core/mosaic/matching/MatchingAccess.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include "json.hpp"
 #include "compute/cuda/CudaBackend.h"
 #include <chrono>
