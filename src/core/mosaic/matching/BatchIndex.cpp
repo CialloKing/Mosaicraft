@@ -1,8 +1,8 @@
 #include "BatchWork.h"
-#include "core/FeatureUtils.h"
-#include "core/PreviewEvaluation.h"
-#include "core/RuntimeContext.h"
-#include "core/UnicodeIO.h"
+#include "core/features/FeatureUtils.h"
+#include "core/preview/PreviewEvaluation.h"
+#include "core/runtime/RuntimeContext.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include <algorithm>
 #include <filesystem>
 #include <iostream>

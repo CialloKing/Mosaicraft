@@ -1,6 +1,6 @@
 #include "BatchWork.h"
-#include "core/FeatureUtils.h"
-#include "core/RuntimeContext.h"
+#include "core/features/FeatureUtils.h"
+#include "core/runtime/RuntimeContext.h"
 #include <cmath>
 #include <random>
 

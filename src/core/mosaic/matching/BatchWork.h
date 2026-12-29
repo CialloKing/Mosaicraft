@@ -1,12 +1,12 @@
 #pragma once
 
 #include "../MosaicGeneration.h"
-#include "core/FeatureIndex.h"
-#include "core/FeatureMatrix.h"
-#include "core/LibraryFeatureStore.h"
-#include "core/MatchingBatch.h"
-#include "core/TileFeatures.h"
-#include "core/WorkerPool.h"
+#include "core/features/FeatureIndex.h"
+#include "core/features/FeatureMatrix.h"
+#include "core/library/storage/LibraryFeatureStore.h"
+#include "core/mosaic/matching/MatchingBatch.h"
+#include "core/features/TileFeatures.h"
+#include "core/runtime/WorkerPool.h"
 #include "compute/cuda/features/CompatibleFeatures.h"
 #include "compute/cuda/scoring/CompatibleScoring.h"
 

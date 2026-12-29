@@ -1,8 +1,8 @@
 #include "BatchWork.h"
-#include "core/FeatureExtractor.h"
-#include "core/FeatureUtils.h"
-#include "core/PreviewEvaluation.h"
-#include "core/RuntimeContext.h"
+#include "core/features/FeatureExtractor.h"
+#include "core/features/FeatureUtils.h"
+#include "core/preview/PreviewEvaluation.h"
+#include "core/runtime/RuntimeContext.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>

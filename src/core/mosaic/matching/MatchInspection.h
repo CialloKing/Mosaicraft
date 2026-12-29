@@ -2,7 +2,7 @@
 
 #include "core/library/storage/LibraryFeatureStore.h"
 #include "core/features/FeatureUtils.h"
-#include "core/MosaicEngine.h"
+#include "core/mosaic/MosaicEngine.h"
 
 namespace mosaicraft
 {

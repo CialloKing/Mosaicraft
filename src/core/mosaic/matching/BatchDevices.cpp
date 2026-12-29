@@ -1,9 +1,9 @@
 #include "BatchWork.h"
-#include "core/DesktopPreviewMemory.h"
-#include "core/FeatureUtils.h"
-#include "core/MosaicCudaTarget.h"
-#include "core/PreviewEvaluation.h"
-#include "core/RuntimeContext.h"
+#include "core/runtime/DesktopPreviewMemory.h"
+#include "core/features/FeatureUtils.h"
+#include "core/mosaic/matching/MosaicCudaTarget.h"
+#include "core/preview/PreviewEvaluation.h"
+#include "core/runtime/RuntimeContext.h"
 #include "compute/cuda/TemplateFeatureSizes.h"
 #include <algorithm>
 #include <cstdlib>

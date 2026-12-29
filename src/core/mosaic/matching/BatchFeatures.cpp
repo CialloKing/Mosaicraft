@@ -1,10 +1,10 @@
 #include "BatchWork.h"
-#include "core/FeatureExtractor.h"
-#include "core/FeatureUtils.h"
-#include "core/IdenticalTiles.h"
-#include "core/MosaicCudaTarget.h"
-#include "core/PreviewEvaluation.h"
-#include "core/RuntimeContext.h"
+#include "core/features/FeatureExtractor.h"
+#include "core/features/FeatureUtils.h"
+#include "core/mosaic/matching/IdenticalTiles.h"
+#include "core/mosaic/matching/MosaicCudaTarget.h"
+#include "core/preview/PreviewEvaluation.h"
+#include "core/runtime/RuntimeContext.h"
 #include "compute/cuda/TemplateFeatureSizes.h"
 #include <opencv2/imgproc.hpp>
 #include <algorithm>

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/MosaicEngine.h"
+#include "core/mosaic/MosaicEngine.h"
 #include "compute/cuda/CudaBackend.h"
 
 #include <chrono>
