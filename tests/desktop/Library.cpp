@@ -1,5 +1,5 @@
 #include "DesktopSmokeWindow.h"
-#include "core/Database.h"
+#include "core/library/storage/Database.h"
 #include "dialogs/Dialogs.h"
 #include "libraries/LibraryLocation.h"
 #include "pages/library/widgets/LibraryColorWidgets.h"

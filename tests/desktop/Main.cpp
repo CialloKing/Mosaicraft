@@ -1,7 +1,7 @@
 #include "DesktopSmokeWindow.h"
 #include "app/DesktopApplication.h"
 #include "tests/support/TestMemory.h"
-#include "core/ProcessResources.h"
+#include "core/runtime/ProcessResources.h"
 
 #include <QApplication>
 #include <QCommandLineParser>

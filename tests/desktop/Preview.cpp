@@ -1,8 +1,8 @@
 #include "DesktopSmokeWindow.h"
 #include "canvas/PreviewImage.h"
-#include "core/DesktopPreviewMemory.h"
-#include "core/ImageCache.h"
-#include "core/MosaicSelection.h"
+#include "core/runtime/DesktopPreviewMemory.h"
+#include "core/image/ImageCache.h"
+#include "core/mosaic/MosaicSelection.h"
 #include "ui_MainWindow.h"
 
 #include <QApplication>

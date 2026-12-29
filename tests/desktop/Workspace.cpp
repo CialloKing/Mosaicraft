@@ -1,6 +1,6 @@
 #include "DesktopSmokeWindow.h"
 #include "dialogs/Dialogs.h"
-#include "core/DesktopPreviewMemory.h"
+#include "core/runtime/DesktopPreviewMemory.h"
 #include "libraries/LibraryLocation.h"
 #include "ui_MainWindow.h"
 

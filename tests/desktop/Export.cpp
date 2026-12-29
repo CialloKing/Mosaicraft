@@ -1,7 +1,7 @@
 #include "DesktopSmokeWindow.h"
 #include "canvas/PreviewImage.h"
-#include "core/MosaicSelection.h"
-#include "core/UnicodeIO.h"
+#include "core/mosaic/MosaicSelection.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include "ui_MainWindow.h"
 
 #include <QApplication>
