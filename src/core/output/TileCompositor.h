@@ -1,5 +1,5 @@
 #pragma once
-#include "TargetImage.h"
+#include "core/image/TargetImage.h"
 
 #include <algorithm>
 #include <array>

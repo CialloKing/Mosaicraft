@@ -1,11 +1,11 @@
 #pragma once
-#include "TargetImage.h"
+#include "core/image/TargetImage.h"
 
-#include "AvifWriter.h"
-#include "Database.h"
-#include "MosaicEngine.h"
+#include "core/output/avif/AvifWriter.h"
+#include "core/library/storage/Database.h"
+#include "core/mosaic/MosaicEngine.h"
 #include "OutputPlan.h"
-#include "ParallelPngWriter.h"
+#include "core/output/writers/ParallelPngWriter.h"
 #include <cstdint>
 #include <opencv2/core.hpp>
 #include <vector>
