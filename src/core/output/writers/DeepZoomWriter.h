@@ -1,13 +1,13 @@
 ﻿#pragma once
 
 #include "DeepZoomLayout.h"
-#include "DesktopPreviewMemory.h"
-#include "ImageCache.h"
-#include "OutputCachePressure.h"
-#include "OutputPublication.h"
-#include "UnicodeIO.h"
-#include "RuntimeContext.h"
-#include "WorkerPool.h"
+#include "core/runtime/DesktopPreviewMemory.h"
+#include "core/image/ImageCache.h"
+#include "core/OutputCachePressure.h"
+#include "core/OutputPublication.h"
+#include "core/runtime/platform/UnicodeIO.h"
+#include "core/runtime/RuntimeContext.h"
+#include "core/runtime/WorkerPool.h"
 
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>

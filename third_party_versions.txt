@@ -26,7 +26,7 @@ cpp-httplib   v0.70.0    https://github.com/yhirose/cpp-httplib      third_party
 nlohmann-json v3.12.0    https://github.com/nlohmann/json            third_party/nlohmann-json/json.hpp
 hnswlib       v0.9.0     https://github.com/nmslib/hnswlib           third_party/hnswlib
 doctest       v2.5.3     https://github.com/doctest/doctest          third_party/doctest/doctest.h
-OpenSeadragon v6.1.1     https://github.com/openseadragon/openseadragon  src/core/DeepZoomWriter.h
+OpenSeadragon v6.1.1     https://github.com/openseadragon/openseadragon  src/core/output/writers/DeepZoomWriter.h
 
 # hnswlib 说明：
 #   本地包含 UTF-8 路径、索引读写校验、边界检查和索引重置修复。

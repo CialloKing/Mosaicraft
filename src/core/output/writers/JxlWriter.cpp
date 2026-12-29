@@ -1,8 +1,8 @@
 #include "JxlWriter.h"
-#include "JxlMemory.h"
-#include "HostMemory.h"
-#include "RuntimeContext.h"
-#include "UnicodeIO.h"
+#include "core/image/JxlMemory.h"
+#include "core/runtime/HostMemory.h"
+#include "core/runtime/RuntimeContext.h"
+#include "core/runtime/platform/UnicodeIO.h"
 
 #include <algorithm>
 #include <array>

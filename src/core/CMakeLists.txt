@@ -109,7 +109,7 @@ add_library(mosaicraft_core SHARED
     output/OutputBudget.cpp
     output/OutputEncoding.h
     MosaicRegionRenderer.cpp
-    JxlWriter.cpp
+    output/writers/JxlWriter.cpp
     output/avif/AvifGridPlanner.cpp
     output/avif/AvifTileEncoder.cpp
     output/avif/AvifWriter.cpp
