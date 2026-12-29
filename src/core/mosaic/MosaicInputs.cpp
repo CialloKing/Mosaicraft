@@ -1,10 +1,10 @@
 #include "MosaicGeneration.h"
-#include "core/FeatureIndex.h"
-#include "core/FeatureUtils.h"
-#include "core/LibraryFeatureStore.h"
-#include "core/MosaicPlanning.h"
-#include "core/RuntimeContext.h"
-#include "core/UnicodeIO.h"
+#include "core/features/FeatureIndex.h"
+#include "core/features/FeatureUtils.h"
+#include "core/library/storage/LibraryFeatureStore.h"
+#include "MosaicPlanning.h"
+#include "core/runtime/RuntimeContext.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include "third_party/picosha2/picosha2.h"
 
 #include <algorithm>

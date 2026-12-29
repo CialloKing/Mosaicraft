@@ -1,7 +1,7 @@
 #include "MosaicGeneration.h"
-#include "core/FeatureUtils.h"
-#include "core/PreviewCandidates.h"
-#include "core/RuntimeContext.h"
+#include "core/features/FeatureUtils.h"
+#include "core/preview/PreviewCandidates.h"
+#include "core/runtime/RuntimeContext.h"
 
 #include <algorithm>
 #include <cmath>

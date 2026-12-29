@@ -1,12 +1,12 @@
 #include "MosaicPlanning.h"
 #include "core/output/avif/AvifTileEncoder.h"
 #include "core/output/avif/AvifWriter.h"
-#include "core/MosaicRegionRenderer.h"
+#include "core/output/MosaicRegionRenderer.h"
 #include "core/output/writers/DeepZoomLayout.h"
 #include "core/image/ImageCache.h"
 #include "core/output/writers/JxlWriter.h"
-#include "core/MosaicSelection.h"
-#include "core/TileCompositor.h"
+#include "MosaicSelection.h"
+#include "core/output/TileCompositor.h"
 #include "core/runtime/platform/UnicodeIO.h"
 #include <opencv2/imgcodecs.hpp>
 

@@ -4,12 +4,12 @@
 #include "core/image/ImageSource.h"
 #include "core/output/writers/DeepZoomLayout.h"
 #include "core/mosaic/matching/MatchingBatch.h"
-#include "core/MosaicOutput.h"
-#include "core/MosaicSelection.h"
+#include "core/output/MosaicOutput.h"
+#include "MosaicSelection.h"
 #include "core/runtime/DesktopPreviewMemory.h"
 #include "core/runtime/NumericParsing.h"
-#include "core/RequestValidation.h"
-#include "core/TileCompositor.h"
+#include "core/app/RequestValidation.h"
+#include "core/output/TileCompositor.h"
 #include "core/runtime/platform/UnicodeIO.h"
 #include <opencv2/imgproc.hpp>
 

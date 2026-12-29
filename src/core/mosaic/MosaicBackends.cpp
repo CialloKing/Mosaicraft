@@ -1,9 +1,9 @@
 #include "MosaicGeneration.h"
-#include "core/FeatureIndex.h"
-#include "core/FeatureUtils.h"
-#include "core/LibraryFeatureStore.h"
-#include "core/RuntimeContext.h"
-#include "core/UnicodeIO.h"
+#include "core/features/FeatureIndex.h"
+#include "core/features/FeatureUtils.h"
+#include "core/library/storage/LibraryFeatureStore.h"
+#include "core/runtime/RuntimeContext.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include "compute/cuda/TemplateFeatureSizes.h"
 
 #include <algorithm>

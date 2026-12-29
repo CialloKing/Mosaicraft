@@ -1,10 +1,10 @@
-#include "core/MosaicEngine.h"
+#include "MosaicEngine.h"
 #include "MosaicGeneration.h"
-#include "core/DesktopPreviewMemory.h"
-#include "core/MosaicSelection.h"
-#include "core/RequestValidation.h"
-#include "core/RuntimeContext.h"
-#include "core/UnicodeIO.h"
+#include "core/runtime/DesktopPreviewMemory.h"
+#include "MosaicSelection.h"
+#include "core/app/RequestValidation.h"
+#include "core/runtime/RuntimeContext.h"
+#include "core/runtime/platform/UnicodeIO.h"
 
 #include <algorithm>
 #include <charconv>
