@@ -1,13 +1,13 @@
-#include "core/MosaicOutput.h"
+#include "MosaicOutput.h"
 #include "OutputEncoding.h"
-#include "core/HostMemory.h"
-#include "core/DesktopPreviewMemory.h"
-#include "core/ImageCache.h"
-#include "core/JxlMemory.h"
-#include "core/JxlWriter.h"
-#include "core/OutputCachePressure.h"
-#include "core/PreviewAccumulator.h"
-#include "core/WorkerPool.h"
+#include "core/runtime/HostMemory.h"
+#include "core/runtime/DesktopPreviewMemory.h"
+#include "core/image/ImageCache.h"
+#include "core/image/JxlMemory.h"
+#include "core/output/writers/JxlWriter.h"
+#include "OutputCachePressure.h"
+#include "PreviewAccumulator.h"
+#include "core/runtime/WorkerPool.h"
 
 #include <algorithm>
 #include <limits>

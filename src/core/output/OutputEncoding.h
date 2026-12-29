@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/MosaicOutput.h"
+#include "MosaicOutput.h"
 
 #include <chrono>
 

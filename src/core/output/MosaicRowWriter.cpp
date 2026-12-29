@@ -1,9 +1,9 @@
 #include "MosaicRowWriter.h"
-#include "core/BigTiffWriter.h"
-#include "core/JpgStreamWriter.h"
-#include "core/PngStreamWriter.h"
-#include "core/RuntimeContext.h"
-#include "core/WorkerPool.h"
+#include "core/output/writers/BigTiffWriter.h"
+#include "core/output/writers/JpgStreamWriter.h"
+#include "core/output/writers/PngStreamWriter.h"
+#include "core/runtime/RuntimeContext.h"
+#include "core/runtime/WorkerPool.h"
 
 #include <opencv2/imgproc.hpp>
 #include <algorithm>
