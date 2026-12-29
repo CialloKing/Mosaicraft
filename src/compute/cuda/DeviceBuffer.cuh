@@ -1,7 +1,7 @@
 ﻿#pragma once
 
 #include "CudaBackend.h"
-#include "core/HostMemory.h"
+#include "core/runtime/HostMemory.h"
 #include <chrono>
 #include <cstddef>
 #include <cuda_runtime.h>

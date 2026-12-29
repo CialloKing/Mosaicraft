@@ -2,8 +2,8 @@
 
 #include "compute/cuda/CudaBackend.h"
 #include "compute/ComputeFeatures.h"
-#include "core/Database.h"
-#include "core/WorkerPool.h"
+#include "core/library/storage/Database.h"
+#include "core/runtime/WorkerPool.h"
 #include <opencv2/core.hpp>
 #include <array>
 

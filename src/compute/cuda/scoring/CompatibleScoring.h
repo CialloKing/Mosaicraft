@@ -1,6 +1,6 @@
 #pragma once
 #include "compute/cuda/CudaBackend.h"
-#include "core/MatchingBatch.h"
+#include "core/mosaic/matching/MatchingBatch.h"
 
 namespace mosaicraft
 {

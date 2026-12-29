@@ -3,10 +3,10 @@
 
 #include "compute/cuda/DeviceBuffer.cuh"
 #include "compute/cuda/TemplateFeatureSizes.h"
-#include "core/FeatureExtractor.h"
-#include "core/FeatureUtils.h"
-#include "core/UnicodeIO.h"
-#include "core/WorkerPool.h"
+#include "core/features/FeatureExtractor.h"
+#include "core/features/FeatureUtils.h"
+#include "core/runtime/platform/UnicodeIO.h"
+#include "core/runtime/WorkerPool.h"
 #include <cuda_runtime.h>
 #include <opencv2/imgproc.hpp>
 

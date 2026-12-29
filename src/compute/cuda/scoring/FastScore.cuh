@@ -16,7 +16,7 @@ struct FastTileView
 };
 __device__ __constant__ float fastGridWeights[64] =
 {
-#include "core/GridWeights.inc"
+#include "core/features/GridWeights.inc"
 };
 __global__ void fastScoreKernel(FastTileView tile, GpuLibrary lib, const int *indices, int candidates,
                                 size_t entries, float *result)

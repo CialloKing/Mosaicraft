@@ -2,8 +2,8 @@
 #include "CompatibleFeatures.h"
 #include "compute/cuda/DeviceBuffer.cuh"
 #include "TileResize.cuh"
-#include "core/FeatureExtractor.h"
-#include "core/FeatureUtils.h"
+#include "core/features/FeatureExtractor.h"
+#include "core/features/FeatureUtils.h"
 #include <algorithm>
 #include <cstring>
 

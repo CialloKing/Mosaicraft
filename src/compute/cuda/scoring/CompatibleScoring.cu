@@ -86,7 +86,7 @@ ScoreInput scoreLayout(uint8_t *start, int count, int candidates, bool compactOn
 
 __device__ __constant__ double gridWeights[64] =
 {
-#include "core/GridWeights.inc"
+#include "core/features/GridWeights.inc"
 };
 
 __global__ void compatibleScoreKernel(ScoreInput tile, int count, int candidates, GpuLibrary library,
