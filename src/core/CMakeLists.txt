@@ -18,8 +18,8 @@ add_library(mosaicraft_core SHARED
     project/ProjectManifest.cpp
     project/ProjectManifest.h
     project/ProjectVerification.cpp
-    RuntimeContext.cpp
-    TaskResources.cpp
+    runtime/RuntimeContext.cpp
+    runtime/TaskResources.cpp
     HistoryStore.cpp
     mosaic/analysis/AnalysisReport.cpp
     mosaic/analysis/AnalysisHtml.cpp
@@ -82,8 +82,8 @@ add_library(mosaicraft_core SHARED
     DatabaseService.cpp
     FeatureExtractor.cpp
     LibraryFeatureStore.cpp
-    DesktopPreviewMemory.cpp
-    ProcessResources.cpp
+    runtime/DesktopPreviewMemory.cpp
+    runtime/ProcessResources.cpp
     preview/EditorSession.cpp
     preview/EditorCapture.cpp
     preview/EditorFrame.cpp

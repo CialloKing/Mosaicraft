@@ -1,7 +1,7 @@
 #include "RuntimeContext.h"
-#include "AvifWriter.h"
-#include "Database.h"
-#include "UnicodeIO.h"
+#include "core/AvifWriter.h"
+#include "core/Database.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include <algorithm>
 #include <iostream>
 #include <stdexcept>

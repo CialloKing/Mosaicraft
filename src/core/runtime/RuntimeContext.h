@@ -1,7 +1,7 @@
 #pragma once
-#include "AvifGridPlanner.h"
-#include "ColorDistribution.h"
-#include "OutputPlan.h"
+#include "core/AvifGridPlanner.h"
+#include "core/ColorDistribution.h"
+#include "core/OutputPlan.h"
 #include "TaskResources.h"
 #include <atomic>
 #include <chrono>
