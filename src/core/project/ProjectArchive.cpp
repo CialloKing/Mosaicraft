@@ -1,8 +1,8 @@
-#include "core/ProjectService.h"
+#include "ProjectService.h"
 #include "ProjectManifest.h"
-#include "core/UnicodeIO.h"
-#include "core/OutputPublication.h"
-#include "core/HostMemory.h"
+#include "core/runtime/platform/UnicodeIO.h"
+#include "core/output/OutputPublication.h"
+#include "core/runtime/HostMemory.h"
 #include "third_party/miniz/miniz.h"
 #include "third_party/picosha2/picosha2.h"
 

@@ -1,9 +1,9 @@
-#include "core/ProjectService.h"
+#include "ProjectService.h"
 #include "ProjectManifest.h"
-#include "core/UnicodeIO.h"
-#include "core/MosaicPlanning.h"
-#include "core/RequestValidation.h"
-#include "core/OutputPublication.h"
+#include "core/runtime/platform/UnicodeIO.h"
+#include "core/mosaic/MosaicPlanning.h"
+#include "core/app/RequestValidation.h"
+#include "core/output/OutputPublication.h"
 
 #include <algorithm>
 #include <fstream>

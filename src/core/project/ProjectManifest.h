@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/ProjectService.h"
+#include "ProjectService.h"
 
 #include <cstddef>
 #include <cstdint>

@@ -1,12 +1,12 @@
-#include "core/ProjectService.h"
+#include "ProjectService.h"
 #include "ProjectManifest.h"
-#include "core/UnicodeIO.h"
-#include "core/MosaicPlanning.h"
-#include "core/OutputPublication.h"
-#include "core/OutputPlan.h"
+#include "core/runtime/platform/UnicodeIO.h"
+#include "core/mosaic/MosaicPlanning.h"
+#include "core/output/OutputPublication.h"
+#include "core/output/OutputPlan.h"
 #include "PortableViewer.h"
-#include "core/WorkerPool.h"
-#include "core/RequestValidation.h"
+#include "core/runtime/WorkerPool.h"
+#include "core/app/RequestValidation.h"
 
 #include <algorithm>
 #include <array>

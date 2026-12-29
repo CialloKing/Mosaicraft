@@ -1,10 +1,10 @@
-#include "core/ProjectService.h"
+#include "ProjectService.h"
 #include "ProjectManifest.h"
-#include "core/UnicodeIO.h"
-#include "core/WorkerPool.h"
-#include "core/HostMemory.h"
-#include "core/ImageCache.h"
-#include "core/TileCompositor.h"
+#include "core/runtime/platform/UnicodeIO.h"
+#include "core/runtime/WorkerPool.h"
+#include "core/runtime/HostMemory.h"
+#include "core/image/ImageCache.h"
+#include "core/output/TileCompositor.h"
 #include "third_party/picosha2/picosha2.h"
 
 #include <algorithm>
