@@ -1,9 +1,9 @@
 #include "window/MainWindow.h"
 #include "app/DesktopTheme.h"
-#include "core/DesktopPreviewMemory.h"
+#include "core/runtime/DesktopPreviewMemory.h"
 #include "dialogs/Dialogs.h"
 #include "canvas/PreviewImage.h"
-#include "core/ImageSource.h"
+#include "core/image/ImageSource.h"
 #include "ui_LibraryWindow.h"
 #include "ui_MainWindow.h"
 

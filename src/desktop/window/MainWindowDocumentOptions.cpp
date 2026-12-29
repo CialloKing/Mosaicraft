@@ -1,6 +1,6 @@
 #include "window/MainWindow.h"
-#include "core/ApiJson.h"
-#include "core/ApiRequestParser.h"
+#include "core/api/ApiJson.h"
+#include "core/api/ApiRequestParser.h"
 #include "pages/edit/DimensionEdit.h"
 #include "canvas/PreviewImage.h"
 #include "ui_MainWindow.h"

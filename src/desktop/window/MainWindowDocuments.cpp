@@ -2,7 +2,7 @@
 #include "libraries/LibraryLocation.h"
 #include "dialogs/Dialogs.h"
 #include "canvas/PreviewImage.h"
-#include "core/ImageSource.h"
+#include "core/image/ImageSource.h"
 #include "pages/edit/DimensionEdit.h"
 #include "ui_MainWindow.h"
 

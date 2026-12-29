@@ -3,7 +3,7 @@
 #include "libraries/LibraryRegistry.h"
 #include "pages/library/LibraryWindowDialog.h"
 #include "tasks/DesktopTasks.h"
-#include "core/ProjectService.h"
+#include "core/project/ProjectService.h"
 
 #include <QHash>
 #include <QImage>
