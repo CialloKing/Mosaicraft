@@ -65,7 +65,7 @@ void MainWindow::showOutputPlan()
     runToolTask(false, tr("正在计算输出规划…"), [this, request, sample, zip](auto &session, auto &runtime)
     {
         MosaicPlan plan;
-        auto status = planMosaic(request, plan, sample ? &session.selection() : nullptr);
+        auto status = planMosaic(request, plan, sample ? &session.selection() : nullptr, &runtime);
         if (!status.ok)
         {
             return DesktopToolResult{std::move(status), {}};

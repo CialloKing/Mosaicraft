@@ -46,7 +46,7 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
 
 OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::OutputPlan &plan,
                           uint64_t referenceBytes, uint64_t overlayWorkingBytes, uint64_t reusableTiles,
-                          HostMemorySample sample, uint64_t residentBytes, std::optional<bool> repeatedMaterials)
+                          HostMemorySample sample, uint64_t residentBytes, AvifMaterialLayout materials)
 {
     const uint64_t width = plan.width, height = plan.height;
     const uint64_t rawBytes = width * height * 3;
@@ -112,10 +112,11 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
         const auto headroom = known ? std::max(limit, available / 2) : 512 * MiB;
         const auto effective = config.avif.memoryMiB && config.avif.memoryMiB <= UINT64_MAX / MiB
             ? std::min(headroom, config.avif.memoryMiB * MiB) : headroom;
+        // 叠加层按格位采样，素材相同也不能复用最终像素。
+        materials.positionIndependent = config.overlayStrength == 0;
         const auto avif = planAvif({plan.width, plan.height}, {plan.tileWidth, plan.tileHeight}, config.avif,
                                    config.writeMode, threadLimit, effective - std::min(effective, fixed),
-                                   // 叠加层按格位采样，素材相同也不能复用最终像素。
-                                   {config.overlayStrength == 0, repeatedMaterials});
+                                   materials);
         // 编码器释放后再生成预览。复用其预算，尽量一次拼完一整行素材，避免反复解码和混合。
         const auto stripLimit = std::min<uint64_t>(64 * MiB, avif.bytes / 2);
         const auto previewRows = int(std::clamp<uint64_t>(stripLimit / (width * 3), 1, plan.tileHeight));
@@ -123,7 +124,8 @@ OutputBudget outputBudget(const MosaicEngine::Config &config, const detail::Outp
         const auto slack = effective - std::min(effective, required);
         const auto demand = tileBytes && reusableTiles > UINT64_MAX / tileBytes ? UINT64_MAX : tileBytes * reusableTiles;
         const auto cached = size_t(std::min<uint64_t>({demand, slack / 4, SIZE_MAX}));
-        return {rawBytes, rowBytes, add(required, cached), add(required, cached), cached, previewRows, avif.grid, {},
+        const auto peak = std::max(add(required, cached), add(fixed, avif.searchBytes));
+        return {rawBytes, rowBytes, peak, peak, cached, previewRows, avif.grid, {},
                 effective, 0, 0, true, avif};
     }
     if (config.generatePreview && threadLimit > 1)

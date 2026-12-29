@@ -233,7 +233,8 @@ bool orientOutputTile(MosaicEngine::Config &config, int libraryWidth, int librar
     return false;
 }
 
-ServiceResult planMosaic(MosaicRequest request, MosaicPlan &plan, const MosaicSelection *selection)
+ServiceResult planMosaic(MosaicRequest request, MosaicPlan &plan, const MosaicSelection *selection,
+                         RuntimeContext *runtime)
 {
     plan = {};
     std::string error, field;
@@ -376,20 +377,24 @@ ServiceResult planMosaic(MosaicRequest request, MosaicPlan &plan, const MosaicSe
     OutputBudget budget{};
     try
     {
-        std::optional<bool> repeated;
+        AvifMaterialLayout materials;
         if (selection && plan.output.format == "avif" && config.overlayStrength == 0)
         {
             // 手动替换后 assets 可能还保留旧素材。只看最终格位，空格也和写出时一样参与判重。
             std::unordered_set<int> seen;
-            repeated = std::any_of(selection->imageIds.begin(), selection->imageIds.end(), [&](int id)
+            for (const int id : selection->imageIds)
             {
-                return !seen.insert(id).second;
-            });
+                seen.insert(id);
+            }
+            materials.hasRepeats = seen.size() < selection->imageIds.size();
+            materials.distinct = seen.size();
+            materials.at = [&](size_t i) { return selection->imageIds[i]; };
+            materials.runtime = runtime;
         }
         const auto reusable = std::min<uint64_t>(plan.libraryCount,
             detail::isSingleImageOnlyFormat(plan.output.format) ? count : count / 2);
         budget = outputBudget(config, plan.output, config.overlayStrength > 0 ? workingBytes : 0,
-                              overlay * workers, reusable, outputHostMemory(), 0, repeated);
+                              overlay * workers, reusable, outputHostMemory(), 0, materials);
     }
     catch (const std::invalid_argument &error)
     {

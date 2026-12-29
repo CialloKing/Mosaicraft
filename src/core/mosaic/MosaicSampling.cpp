@@ -31,7 +31,7 @@ ServiceResult sampleMosaicSize(const MosaicRequest &request, const MosaicSelecti
     }
     sample = {};
     MosaicPlan plan;
-    if (auto result = planMosaic(request, plan, &selection); !result.ok)
+    if (auto result = planMosaic(request, plan, &selection, runtime); !result.ok)
     {
         return result;
     }

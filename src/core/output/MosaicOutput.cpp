@@ -83,7 +83,8 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         {
             throw std::invalid_argument("selection count does not match output grid");
         }
-        const auto blank = exactTiles ? std::count(selected.begin(), selected.end(), -1) : 0;
+        const auto emptyCount = exactTiles || avif ? std::count(selected.begin(), selected.end(), -1) : 0;
+        const auto blank = exactTiles ? emptyCount : 0;
         if (!std::isfinite(config.overlayStrength) || config.overlayStrength < 0 || config.overlayStrength > 1)
         {
             throw std::invalid_argument("overlayStrength must be finite and between 0 and 1");
@@ -108,7 +109,6 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         }
         std::unordered_map<int, size_t> useCounts;
         uint64_t reusableTiles = 0, verifiedBytes = 0;
-        bool repeatedMaterials = avif && (exactTiles ? blank > 1 : std::count(selected.begin(), selected.end(), -1) > 1);
         for (size_t i = 0; i < count; ++i)
         {
             if (!exactTiles && selected[i] >= 0)
@@ -116,7 +116,6 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                 const auto id = recordAt(i).id;
                 const auto uses = ++useCounts[id];
                 reusableTiles += uses == (regions ? 1 : 2);
-                repeatedMaterials |= avif && uses == 2;
             }
         }
         for (const auto &tile : verifiedTiles)
@@ -127,8 +126,24 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
         const auto memory = outputHostMemory();
         auto budgetConfig = config;
         budgetConfig.generatePreview = needsPreview;
+        AvifMaterialLayout materials;
+        if (avif)
+        {
+            // 拼接的非空格使用独立顺序索引，普通渲染按入库 ID 共享解码。空格单独计作一种身份。
+            materials.distinct = (exactTiles ? count - blank : useCounts.size()) + (emptyCount != 0);
+            materials.hasRepeats = materials.distinct < count;
+            materials.runtime = runtime;
+            materials.at = [&](size_t i) -> int64_t
+            {
+                if (selected[i] < 0)
+                {
+                    return INT64_MIN;
+                }
+                return exactTiles ? selected[i] : recordAt(i).id;
+            };
+        }
         const auto budget = outputBudget(budgetConfig, plan, stats.overlayReferenceBytes, stats.overlayWorkingBytes,
-                                         reusableTiles, memory, stats.overlayReferenceBytes + verifiedBytes, repeatedMaterials);
+                                         reusableTiles, memory, stats.overlayReferenceBytes + verifiedBytes, materials);
         if (auto error = outputMemoryError(plan, budget); !error.empty())
         {
             if (runtime)
@@ -436,15 +451,7 @@ static bool writeOutput(const MosaicEngine::Config &config, const std::string &r
                         pressure.check();
                         renderer.renderPadded(rectangle, padded, rgb, budget.avif.threads);
                     }, runtime,
-                    [&](size_t i) -> int64_t
-                    {
-                        // 图库拼接直接读文件，以顺序索引区分素材。普通渲染按入库 ID 共享解码。
-                        if (selected[i] < 0)
-                        {
-                            return INT64_MIN;
-                        }
-                        return exactTiles ? selected[i] : recordAt(i).id;
-                    },
+                    materials.at,
                     [&](cv::Rect source, cv::Rect destination)
                     {
                         renderer.reuseFailures(source, destination);
