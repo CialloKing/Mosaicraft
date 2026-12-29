@@ -1,8 +1,8 @@
 #include "doctest.h"
-#include "core/ApiHandlers.h"
-#include "core/ApiMetadata.h"
-#include "core/JobManager.h"
-#include "core/MosaicSelection.h"
+#include "core/api/ApiHandlers.h"
+#include "core/api/ApiMetadata.h"
+#include "core/app/JobManager.h"
+#include "core/mosaic/MosaicSelection.h"
 
 #include <chrono>
 #include <memory>

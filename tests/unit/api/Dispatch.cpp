@@ -1,7 +1,7 @@
 #include "doctest.h"
-#include "core/ApiHandlers.h"
-#include "core/ApiMetadata.h"
-#include "core/JobManager.h"
+#include "core/api/ApiHandlers.h"
+#include "core/api/ApiMetadata.h"
+#include "core/app/JobManager.h"
 #include "json.hpp"
 
 #include <algorithm>

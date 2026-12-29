@@ -1,5 +1,5 @@
 #include "doctest.h"
-#include "core/PreviewCache.h"
+#include "core/preview/PreviewCache.h"
 
 #include <cstddef>
 #include <memory>

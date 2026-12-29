@@ -1,8 +1,8 @@
 #include "doctest.h"
-#include "core/ApiJson.h"
-#include "core/ApiMetadata.h"
-#include "core/ApiRequestParser.h"
-#include "core/SmartCrop.h"
+#include "core/api/ApiJson.h"
+#include "core/api/ApiMetadata.h"
+#include "core/api/ApiRequestParser.h"
+#include "core/normalize/crop/SmartCrop.h"
 #include "json.hpp"
 
 #include <algorithm>
