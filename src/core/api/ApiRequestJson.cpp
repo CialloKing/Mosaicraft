@@ -122,6 +122,10 @@ void writeAvifOptions(nlohmann::json &value, const AvifEncodingOptions &options)
     {
         value["avifGridPolicy"] = std::string(avifGridPolicyName(options.gridPolicy));
     }
+    if (options.maxBlocks)
+    {
+        value["avifGridMaxBlocks"] = options.maxBlocks;
+    }
     if (options.deduplicate != defaults.deduplicate)
     {
         value["avifDedup"] = "off";

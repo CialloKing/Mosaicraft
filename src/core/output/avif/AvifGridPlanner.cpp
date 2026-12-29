@@ -31,7 +31,7 @@ unsigned ceilDivide(unsigned value, unsigned divisor)
 void validate(const AvifEncodingOptions &o)
 {
     if (o.quality < -1 || o.quality > 100 || o.speed < 0 || o.speed > 10 ||
-        (o.depth != 8 && o.depth != 10 && o.depth != 12) || o.workers > 256 || o.threadsPerWorker > 256 ||
+        (o.depth != 8 && o.depth != 10 && o.depth != 12) || o.maxBlocks > UINT16_MAX || o.workers > 256 || o.threadsPerWorker > 256 ||
         o.tileWidth > maxAxis || o.tileHeight > maxAxis || (o.tileWidth && o.tileWidth < 64) ||
         (o.tileHeight && o.tileHeight < 64) || o.memoryMiB > UINT64_MAX / MiB ||
         o.tileRowsLog2 < -1 || o.tileRowsLog2 > 6 || o.tileColsLog2 < -1 || o.tileColsLog2 > 6)
@@ -149,12 +149,13 @@ AvifGridPlan planAvif(cv::Size size, cv::Size sourceTile, const AvifEncodingOpti
     }
     const int chroma = specified ? specified : o.lossless || o.matrix == "identity" || size.width % 2 ? 444 :
         size.height % 2 ? 422 : 420;
+    const auto maxBlocks = o.maxBlocks ? o.maxBlocks : UINT16_MAX;
     const auto gridCandidate = [&](cv::Size tile, bool singleMaterial, bool materialReuse) -> AvifGridPlan
     {
         const auto cols = ceilDivide(size.width, tile.width);
         const auto rows = ceilDivide(size.height, tile.height);
         if (tile.width < 64 || tile.height < 64 || tile.width > maxAxis || tile.height > maxAxis ||
-            !aligned(tile, chroma) || pixels(tile) > maxPixels || cols > 256 || rows > 256 || cols * rows > 65535)
+            !aligned(tile, chroma) || pixels(tile) > maxPixels || cols > 256 || rows > 256 || cols * rows > maxBlocks)
         {
             return {};
         }
@@ -199,7 +200,7 @@ AvifGridPlan planAvif(cv::Size size, cv::Size sourceTile, const AvifEncodingOpti
             const unsigned nx = size.width / sourceTile.width, ny = size.height / sourceTile.height;
             const unsigned stepX = chroma != 444 && sourceTile.width % 2 ? 2 : 1;
             const unsigned stepY = chroma == 420 && sourceTile.height % 2 ? 2 : 1;
-            const auto firstX = std::max(ceilDivide(nx, 256), ceilDivide(64, sourceTile.width));
+            const auto firstX = std::max(ceilDivide(nx, std::min(256U, maxBlocks)), ceilDivide(64, sourceTile.width));
             const auto firstY = std::max(ceilDivide(ny, 256), ceilDivide(64, sourceTile.height));
             AvifGridPlan bestMaterial;
             unsigned bestArea = UINT32_MAX;
@@ -207,7 +208,7 @@ AvifGridPlan planAvif(cv::Size size, cv::Size sourceTile, const AvifEncodingOpti
             {
                 const unsigned cols = ceilDivide(nx, x);
                 // 固定横向组合时，取能满足引用上限的最小纵向组合。更大的块只会增加内存需求。
-                const unsigned y = ceilDivide(std::max(firstY, ceilDivide(ny, 65535 / cols)), stepY) * stepY;
+                const unsigned y = ceilDivide(std::max(firstY, ceilDivide(ny, maxBlocks / cols)), stepY) * stepY;
                 if (y > unsigned(maxAxis / sourceTile.height) || x * y >= bestArea)
                 {
                     continue;

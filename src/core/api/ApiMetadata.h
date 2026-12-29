@@ -16,7 +16,7 @@ namespace mosaicraft
 inline constexpr const char *avifOptionFields[] =
 {
     "avifQuality", "avifSpeed", "avifDepth", "avifLossless", "avifChroma", "avifGrid", "avifGridPolicy",
-    "avifDedup", "avifCodec", "avifRange", "avifMatrix", "avifTileWidth", "avifTileHeight", "avifWorkers",
+    "avifGridMaxBlocks", "avifDedup", "avifCodec", "avifRange", "avifMatrix", "avifTileWidth", "avifTileHeight", "avifWorkers",
     "avifThreadsPerWorker", "avifTileRowsLog2", "avifTileColsLog2", "avifMemoryMiB"
 };
 

@@ -29,6 +29,7 @@ struct AvifEncodingOptions
     uint64_t memoryMiB = 0;
     AvifGridPolicy gridPolicy = AvifGridPolicy::Auto;
     bool deduplicate = true;
+    unsigned maxBlocks = 0; // 0 使用容器的引用数上限。
 };
 
 struct AvifMaterialLayout

@@ -67,6 +67,14 @@ bool readAvifOptions(const nlohmann::json &values, AvifEncodingOptions &options,
             return false;
         }
     }
+    if (getIntField(values, {"avifGridMaxBlocks"}, intValue, error))
+    {
+        if (!requireIntBetween("avifGridMaxBlocks", intValue, 0, 65535, error))
+        {
+            return false;
+        }
+        options.maxBlocks = intValue;
+    }
     if (getStringField(values, {"avifDedup"}, avifValue, error))
     {
         if (avifValue != "on" && avifValue != "off")

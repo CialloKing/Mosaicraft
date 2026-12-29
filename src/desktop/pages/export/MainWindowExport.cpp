@@ -115,7 +115,7 @@ void MainWindow::setupExport()
         updateAvifChevron();
     });
     syncAvifControls();
-    for (auto *spin : {ui->avifQuality, ui->avifSpeed, ui->avifTileWidth, ui->avifTileHeight,
+    for (auto *spin : {ui->avifQuality, ui->avifSpeed, ui->avifGridMaxBlocks, ui->avifTileWidth, ui->avifTileHeight,
                        ui->avifWorkers, ui->avifThreadsPerWorker, ui->avifTileRowsLog2,
                        ui->avifTileColsLog2, ui->avifMemoryMiB})
     {
@@ -427,6 +427,7 @@ void MainWindow::syncAvifControls()
         const QSignalBlocker blocked(ui->avifGridPolicy);
         ui->avifGridPolicy->setCurrentIndex(qMax(0, ui->avifGridPolicy->findData(int(avifOptions.gridPolicy))));
     }
+    setSpin(ui->avifGridMaxBlocks, int(avifOptions.maxBlocks));
     setCheck(ui->avifDeduplicate, avifOptions.deduplicate);
     setText(ui->avifCodec, QString::fromStdString(avifOptions.codec));
     setText(ui->avifRange, QString::fromStdString(avifOptions.range));
@@ -450,6 +451,7 @@ void MainWindow::readAvifControls()
     result.chroma = ui->avifChroma->currentText().toStdString();
     result.grid = ui->avifGrid->currentText().toStdString();
     result.gridPolicy = mosaicraft::AvifGridPolicy(ui->avifGridPolicy->currentData().toInt());
+    result.maxBlocks = ui->avifGridMaxBlocks->value();
     result.deduplicate = ui->avifDeduplicate->isChecked();
     result.codec = ui->avifCodec->currentText().toStdString();
     result.range = ui->avifRange->currentText().toStdString();

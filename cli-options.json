@@ -261,6 +261,15 @@
     "advanced": true
   },
   {
+    "name": "avif-grid-max-blocks",
+    "short": "",
+    "type": "int",
+    "field": "avifGridMaxBlocks",
+    "commands": "create render",
+    "help": "Limit logical Grid cells to 1..65535 (0 uses the format limit)",
+    "advanced": true
+  },
+  {
     "name": "avif-dedup",
     "short": "",
     "type": "string",
