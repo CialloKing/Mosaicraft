@@ -1,5 +1,5 @@
 #include "SmartCropSession.h"
-#include "core/NormalizeService.h"
+#include "core/normalize/NormalizeService.h"
 #include "core/runtime/RuntimeContext.h"
 #if MOSAICRAFT_SMART_CROP_VULKAN
 #include "core/runtime/platform/ExecutablePath.h"

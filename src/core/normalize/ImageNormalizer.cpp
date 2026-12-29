@@ -2,7 +2,7 @@
 #include "core/image/ImageFile.h"
 #include "core/library/LibraryPng.h"
 #include "core/runtime/platform/UnicodeIO.h"
-#include "core/RequestValidation.h"
+#include "core/app/RequestValidation.h"
 #include "core/normalize/crop/SmartCrop.h"
 #include "core/runtime/RuntimeContext.h"
 #if MOSAICRAFT_SMART_CROP_CUTLASS

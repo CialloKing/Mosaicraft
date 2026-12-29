@@ -1,4 +1,4 @@
-#include "core/SmartCrop.h"
+#include "SmartCrop.h"
 #include "SmartCropDevice.h"
 
 #if MOSAICRAFT_SMART_CROP
@@ -15,14 +15,14 @@
 #include <opencv2/objdetect/face.hpp>
 
 #if MOSAICRAFT_SMART_CROP_VULKAN
-#include "core/SmartCropVulkan.h"
+#include "SmartCropVulkan.h"
 #endif
 #if MOSAICRAFT_SMART_CROP_CUDA
 #include <opencv2/core/cuda.hpp>
 #endif
 #if MOSAICRAFT_SMART_CROP_CUTLASS
 #include "cmake/ports/opencv5/cutlass_crop_precision.hpp"
-#include "core/WorkerPool.h"
+#include "core/runtime/WorkerPool.h"
 #if __has_include(<opencv2/dnn/mosaicraft_cuda_timing.hpp>)
 #include <opencv2/dnn/mosaicraft_cuda_timing.hpp>
 #define MOSAICRAFT_HAS_CUDA_DNN_TIMING 1

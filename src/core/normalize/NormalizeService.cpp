@@ -1,13 +1,13 @@
-#include "core/NormalizeService.h"
-#include "core/CudaCropPipeline.h"
-#include "core/HostMemory.h"
-#include "core/LibraryPng.h"
-#include "core/MosaicService.h"
-#include "core/OutputPublication.h"
-#include "core/RequestValidation.h"
-#include "core/SmartCropSession.h"
-#include "core/UnicodeIO.h"
-#include "core/WorkerPool.h"
+#include "NormalizeService.h"
+#include "core/normalize/crop/CudaCropPipeline.h"
+#include "core/runtime/HostMemory.h"
+#include "core/library/LibraryPng.h"
+#include "core/mosaic/MosaicService.h"
+#include "core/output/OutputPublication.h"
+#include "core/app/RequestValidation.h"
+#include "core/normalize/crop/SmartCropSession.h"
+#include "core/runtime/platform/UnicodeIO.h"
+#include "core/runtime/WorkerPool.h"
 
 #include <algorithm>
 #include <atomic>

@@ -1,7 +1,7 @@
-#include "core/SmartCrop.h"
+#include "SmartCrop.h"
 
 #if MOSAICRAFT_SMART_CROP
-#include "core/ExecutablePath.h"
+#include "core/runtime/platform/ExecutablePath.h"
 #include "SmartCropModels.h"
 #include "third_party/picosha2/picosha2.h"
 #include "json.hpp"

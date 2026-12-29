@@ -1,9 +1,9 @@
-#include "core/NormalizeService.h"
-#include "core/HostMemory.h"
-#include "core/LibraryPng.h"
-#include "core/SmartCropSession.h"
-#include "core/UnicodeIO.h"
-#include "core/WorkerPool.h"
+#include "core/normalize/NormalizeService.h"
+#include "core/runtime/HostMemory.h"
+#include "core/library/LibraryPng.h"
+#include "SmartCropSession.h"
+#include "core/runtime/platform/UnicodeIO.h"
+#include "core/runtime/WorkerPool.h"
 
 #include <algorithm>
 #include <array>

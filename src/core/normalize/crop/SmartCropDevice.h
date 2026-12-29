@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/SmartCrop.h"
+#include "SmartCrop.h"
 
 #if MOSAICRAFT_SMART_CROP
 #include <opencv2/dnn.hpp>
