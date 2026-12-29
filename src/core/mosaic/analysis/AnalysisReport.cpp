@@ -1,8 +1,8 @@
-#include "core/AnalysisReport.h"
+#include "AnalysisReport.h"
 #include "AnalysisSummary.h"
-#include "core/RuntimeContext.h"
-#include "core/FeatureUtils.h"
-#include "core/UnicodeIO.h"
+#include "core/runtime/RuntimeContext.h"
+#include "core/features/FeatureUtils.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include "json.hpp"
 
 #include <opencv2/imgcodecs.hpp>

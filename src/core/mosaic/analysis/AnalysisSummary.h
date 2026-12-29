@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/AnalysisReport.h"
+#include "AnalysisReport.h"
 
 #include <string>
 #include <unordered_map>

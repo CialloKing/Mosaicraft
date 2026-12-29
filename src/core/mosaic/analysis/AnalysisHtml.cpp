@@ -1,6 +1,6 @@
 #include "AnalysisSummary.h"
-#include "core/RuntimeContext.h"
-#include "core/UnicodeIO.h"
+#include "core/runtime/RuntimeContext.h"
+#include "core/runtime/platform/UnicodeIO.h"
 
 #include <algorithm>
 #include <fstream>

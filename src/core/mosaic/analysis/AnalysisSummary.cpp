@@ -1,6 +1,6 @@
 #include "AnalysisSummary.h"
-#include "core/RuntimeContext.h"
-#include "core/FeatureUtils.h"
+#include "core/runtime/RuntimeContext.h"
+#include "core/features/FeatureUtils.h"
 
 #include <algorithm>
 #include <cmath>
