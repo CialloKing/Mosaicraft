@@ -1,8 +1,8 @@
 #include "window/MainWindow.h"
 
 #include "dialogs/Dialogs.h"
-#include "core/ApiJson.h"
-#include "core/DesktopPreviewMemory.h"
+#include "core/api/ApiJson.h"
+#include "core/runtime/DesktopPreviewMemory.h"
 #include "ui_LibraryWindow.h"
 #include "ui_MainWindow.h"
 
@@ -20,7 +20,7 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPointer>
-#include "core/SmartCrop.h"
+#include "core/normalize/crop/SmartCrop.h"
 #include <QProgressBar>
 #include <QPushButton>
 #include <QScrollBar>

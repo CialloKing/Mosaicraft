@@ -1,9 +1,9 @@
 #pragma once
 
-#include "core/EditorSession.h"
-#include "core/HistoryStore.h"
-#include "core/JobManager.h"
-#include "core/LibraryMaintenance.h"
+#include "core/preview/EditorSession.h"
+#include "core/app/HistoryStore.h"
+#include "core/app/JobManager.h"
+#include "core/library/LibraryMaintenance.h"
 #include "compute/ComputeBackend.h"
 
 #include <condition_variable>

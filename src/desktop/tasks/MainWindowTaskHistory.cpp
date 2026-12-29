@@ -4,8 +4,8 @@
 #include "dialogs/Dialogs.h"
 #include "libraries/LibraryLocation.h"
 #include "pages/library/LibraryDialog.h"
-#include "core/ApiJson.h"
-#include "core/ApiRequestParser.h"
+#include "core/api/ApiJson.h"
+#include "core/api/ApiRequestParser.h"
 #include "ui_MainWindow.h"
 
 #include <QDateTime>

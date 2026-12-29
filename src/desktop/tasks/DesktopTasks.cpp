@@ -1,8 +1,8 @@
 #include "DesktopTasks.h"
-#include "core/ApiJson.h"
-#include "core/OutputPublication.h"
-#include "core/ProjectService.h"
-#include "core/UnicodeIO.h"
+#include "core/api/ApiJson.h"
+#include "core/output/OutputPublication.h"
+#include "core/project/ProjectService.h"
+#include "core/runtime/platform/UnicodeIO.h"
 
 #include <QDir>
 #include <QTemporaryDir>
