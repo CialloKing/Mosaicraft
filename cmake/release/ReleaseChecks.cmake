@@ -1,4 +1,5 @@
 include("${CMAKE_CURRENT_LIST_DIR}/../dependencies/ManifestPaths.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/../dependencies/DependencyVersions.cmake")
 include_guard(GLOBAL)
 get_filename_component(MOSAICRAFT_REPO "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 set(MOSAICRAFT_RELEASE_NOTES docs/archive/history/releases.md)
@@ -275,11 +276,12 @@ function(release_inspect_cuda build suffix platform lockfile smart_crop_cutlass 
     release_field("${info}" CudaImageContainer image_container)
     release_field("${info}" Nvcc nvcc)
     file(READ "${lockfile}" lock)
-    string(JSON locked_toolkit GET "${lock}" components cuda_nvcc version)
-    if(NOT native STREQUAL MOSAICRAFT_NATIVE OR NOT ptx STREQUAL MOSAICRAFT_PTX OR NOT toolkit STREQUAL locked_toolkit OR
+    string(JSON minimum_toolkit GET "${lock}" components cuda_nvcc version)
+    mosaicraft_require_compatible(CUDA "${toolkit}" "${minimum_toolkit}")
+    if(NOT native STREQUAL MOSAICRAFT_NATIVE OR NOT ptx STREQUAL MOSAICRAFT_PTX OR
        NOT ((platform STREQUAL "windows" AND linkage STREQUAL "hybrid") OR
             (platform STREQUAL "linux" AND linkage STREQUAL "shared")))
-        message(FATAL_ERROR "CUDA release requires the locked toolkit/runtime and all seven universal native/PTX targets")
+        message(FATAL_ERROR "CUDA release requires the platform runtime mode and all seven universal native/PTX targets")
     endif()
     get_filename_component(cuda_bin "${nvcc}" DIRECTORY)
     set(inspector "${cuda_bin}/cuobjdump${suffix}")
