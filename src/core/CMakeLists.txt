@@ -122,7 +122,7 @@ add_library(mosaicraft_core SHARED
     mosaic/MosaicSampling.cpp
     LibraryVisuals.cpp
     LibraryStitch.cpp
-    PreviewEvaluation.cpp
+    preview/PreviewEvaluation.cpp
     mosaic/analysis/MosaicMetrics.cpp
     mosaic/matching/NeighborhoodState.cpp
     features/TileFeatures.cpp
@@ -141,8 +141,8 @@ add_library(mosaicraft_core SHARED
     mosaic/MosaicResult.cpp
     mosaic/MosaicSelectionRun.cpp
     MosaicSelection.cpp
-    PreviewCandidates.cpp
-    PreviewCache.cpp
+    preview/PreviewCandidates.cpp
+    preview/PreviewCache.cpp
     mosaic/MosaicService.cpp
 )
 # 导入库由当前构建生成，CLI、Web UI 和 Qt 使用同一套核心接口。
@@ -182,7 +182,7 @@ set_property(SOURCE ${_trial_mosaic_engine_sources} APPEND PROPERTY COMPILE_DEFI
     MOSAICRAFT_TRIAL_CUDA_TARGET=$<BOOL:${MOSAICRAFT_TRIAL_CUDA_TARGET}>
     MOSAICRAFT_TRIAL_SCHEDULE=$<BOOL:${MOSAICRAFT_TRIAL_SCHEDULE}>)
 # 单格补算使用与整图 CPU 路径相同的特征和 ANN 试验开关。
-set_property(SOURCE ${_trial_mosaic_engine_sources} PreviewCandidates.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+set_property(SOURCE ${_trial_mosaic_engine_sources} preview/PreviewCandidates.cpp APPEND PROPERTY COMPILE_DEFINITIONS
     MOSAICRAFT_TRIAL_ANN_ROWS=$<BOOL:${MOSAICRAFT_TRIAL_ANN_ROWS}>
     MOSAICRAFT_TRIAL_CPU_TILES=$<BOOL:${MOSAICRAFT_TRIAL_CPU_TILES}>
     MOSAICRAFT_TRIAL_LBP_SIMD=$<BOOL:${MOSAICRAFT_TRIAL_LBP_SIMD}>)

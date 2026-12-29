@@ -1,7 +1,7 @@
 #pragma once
 
-#include "MatchInspection.h"
-#include "MosaicService.h"
+#include "core/mosaic/matching/MatchInspection.h"
+#include "core/mosaic/MosaicService.h"
 
 namespace mosaicraft
 {

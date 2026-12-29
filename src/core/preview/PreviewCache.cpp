@@ -1,5 +1,5 @@
 #include "PreviewCache.h"
-#include "DesktopPreviewMemory.h"
+#include "core/runtime/DesktopPreviewMemory.h"
 
 #include <algorithm>
 #include <atomic>

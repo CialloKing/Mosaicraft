@@ -1,7 +1,7 @@
 #pragma once
 
-#include "MosaicService.h"
-#include "TargetImage.h"
+#include "core/mosaic/MosaicService.h"
+#include "core/image/TargetImage.h"
 
 #include <atomic>
 #include <chrono>

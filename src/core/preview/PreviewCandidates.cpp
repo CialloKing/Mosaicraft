@@ -1,15 +1,15 @@
 #include "PreviewCandidates.h"
 
 #include "compute/portable/PortableCompute.h"
-#include "FeatureIndex.h"
-#include "LibraryAccess.h"
-#include "MatchInspection.h"
-#include "MatchingScore.h"
-#include "MosaicPlanning.h"
-#include "MosaicSelection.h"
-#include "MosaicService.h"
-#include "TileFeatures.h"
-#include "UnicodeIO.h"
+#include "core/features/FeatureIndex.h"
+#include "core/library/storage/LibraryAccess.h"
+#include "core/mosaic/matching/MatchInspection.h"
+#include "core/mosaic/matching/MatchingScore.h"
+#include "core/mosaic/MosaicPlanning.h"
+#include "core/MosaicSelection.h"
+#include "core/mosaic/MosaicService.h"
+#include "core/features/TileFeatures.h"
+#include "core/runtime/platform/UnicodeIO.h"
 
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>

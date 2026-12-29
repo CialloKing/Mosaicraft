@@ -1,9 +1,9 @@
 #include "PreviewEvaluation.h"
-#include "LibraryAccess.h"
-#include "ImageCache.h"
-#include "MosaicPlanning.h"
-#include "MosaicSelection.h"
-#include "UnicodeIO.h"
+#include "core/library/storage/LibraryAccess.h"
+#include "core/image/ImageCache.h"
+#include "core/mosaic/MosaicPlanning.h"
+#include "core/MosaicSelection.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include <opencv2/imgcodecs.hpp>
 #include <numeric>
 #include <unordered_set>
