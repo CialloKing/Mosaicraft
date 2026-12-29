@@ -124,7 +124,7 @@ add_library(mosaicraft_core SHARED
     LibraryStitch.cpp
     PreviewEvaluation.cpp
     MosaicMetrics.cpp
-    NeighborhoodState.cpp
+    mosaic/matching/NeighborhoodState.cpp
     features/TileFeatures.cpp
     mosaic/MosaicEngine.cpp
     mosaic/MosaicBackends.cpp

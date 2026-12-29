@@ -46,7 +46,7 @@ struct NeighborhoodState::RecentGridFilter
     static constexpr std::array<int, 4> components{0, 3 * 27, 3 * 27 + 1, 3 * 63};
     static constexpr double weights[] =
     {
-#include "GridWeights.inc"
+#include "core/features/GridWeights.inc"
     };
     static constexpr int binWidth = 16;
     static_assert(weights[0] > gridThreshold * 6400 / (binWidth * binWidth) &&

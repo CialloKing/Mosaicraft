@@ -1,6 +1,6 @@
 #pragma once
-#include "Database.h"
-#include "FeatureUtils.h"
+#include "core/library/storage/Database.h"
+#include "core/features/FeatureUtils.h"
 #include <array>
 #include <cstdint>
 #include <stdexcept>
