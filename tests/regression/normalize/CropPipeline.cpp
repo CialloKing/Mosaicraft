@@ -1,11 +1,11 @@
 #include "doctest.h"
-#include "core/CudaCropPipeline.h"
-#include "core/CudaCropTuning.h"
-#include "core/ImageNormalizer.h"
-#include "core/NormalizeService.h"
-#include "core/SmartCrop.h"
-#include "core/SmartCropSession.h"
-#include "core/UnicodeIO.h"
+#include "core/normalize/ImageNormalizer.h"
+#include "core/normalize/NormalizeService.h"
+#include "core/normalize/crop/CudaCropPipeline.h"
+#include "core/normalize/crop/CudaCropTuning.h"
+#include "core/normalize/crop/SmartCrop.h"
+#include "core/normalize/crop/SmartCropSession.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include "tests/support/RegressionFixtures.h"
 
 #include <atomic>

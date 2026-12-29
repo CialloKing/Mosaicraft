@@ -1,6 +1,6 @@
 #include "doctest.h"
-#include "core/ImageNormalizer.h"
-#include "core/UnicodeIO.h"
+#include "core/normalize/ImageNormalizer.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include "tests/support/RegressionFixtures.h"
 
 #include <chrono>

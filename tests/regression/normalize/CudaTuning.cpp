@@ -1,5 +1,5 @@
 #include "doctest.h"
-#include "core/CudaCropTuning.h"
+#include "core/normalize/crop/CudaCropTuning.h"
 
 #include <algorithm>
 #include <array>
