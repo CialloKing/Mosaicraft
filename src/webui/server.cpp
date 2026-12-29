@@ -2,12 +2,12 @@
 #include "Server.h"
 // Serves the Web UI and structured API.
 #include "httplib.h"
-#include "core/ApiHandlers.h"
-#include "core/ApiJson.h"
-#include "core/JobManager.h"
-#include "core/ProcessResources.h"
+#include "core/api/ApiHandlers.h"
+#include "core/api/ApiJson.h"
+#include "core/app/JobManager.h"
+#include "core/runtime/ProcessResources.h"
 #include "json.hpp"
-#include "core/ExecutablePath.h"
+#include "core/runtime/platform/ExecutablePath.h"
 #include <algorithm>
 #include <chrono>
 #include <cctype>
@@ -27,7 +27,7 @@
 #include <fstream>
 #include <memory>
 #include <iomanip>
-#include "core/UnicodeIO.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
