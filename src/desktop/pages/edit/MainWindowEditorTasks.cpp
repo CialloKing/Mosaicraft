@@ -138,9 +138,12 @@ void MainWindow::startEditorTask(const QString &operation, DesktopTasks::Work wo
     {
         message = tr("正在计算匹配误差…");
     }
-    setTaskMessage(message);
-    taskCancel->setVisible(operation != "candidates" && operation != "replace");
-    taskCancel->setEnabled(true);
+    if (operation != "snapshot")
+    {
+        setTaskMessage(message);
+        taskCancel->setVisible(operation != "candidates" && operation != "replace");
+        taskCancel->setEnabled(true);
+    }
     updateEditorControls();
     updateOutputControls();
     std::optional<DesktopTaskRecord> record;
@@ -186,23 +189,30 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
     if (diagnostic == "preview_stale")
     {
         document.previewRequest.reset();
+        document.previewInfo.reset();
     }
     if (operation == "export")
     {
-        if (status.ok && ui->reusePenalty->value() > 0)
-        {
-            document.previewRequest.reset();
-        }
         job = {Job::Export, activeDocument, QString::fromStdString(request->outputPath)};
         jobTask = id;
         finishJob(id, std::move(result));
         return;
     }
-    dismissTaskDialog();
+    const bool restoring = operation == "snapshot";
+    if (!restoring) dismissTaskDialog();
 
     auto message = QString::fromStdString(status.message);
     bool ok = status.ok;
-    auto files = operation == "preview" || nextEdits ? std::exchange(pendingPreview, {}) : nullptr;
+    if (restoring && !document.manifest.isEmpty())
+    {
+        ok = preview && finishPortablePreview({Job::None, activeDocument}, *preview, message);
+        pendingPreview.reset();
+        appendLog(ok ? tr("已恢复工程预览。") : tr("仅显示已保存的预览总览。%1").arg(message));
+        updateEditorControls();
+        updateOutputControls();
+        return;
+    }
+    auto files = operation == "preview" || restoring || nextEdits ? std::exchange(pendingPreview, {}) : nullptr;
     const auto rememberEdits = [](QList<QJsonArray> &history, const QJsonArray &edits)
     {
         if (history.size() == 50)
@@ -268,7 +278,7 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
                 document.selectedTile = -1;
             }
             ui->candidateList->clear();
-            if (!nextEdits)
+            if (!nextEdits && !restoring)
             {
                 document.view = ViewMode::Result;
             }
@@ -281,8 +291,20 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
             }
             // Record the effective seed so later edits and exports use this selection.
             request->config.seed = preview->seed;
+            if (!nextEdits && !preview->reusedSelection)
+            {
+                document.previewInfo = DesktopPreviewInfo{grid, tile, preview->seed, request->config.overlayStrength,
+                    document.layout, QString::fromStdString(MosaicEngine::matchingKey(request->config)),
+                    request->config.threads, std::move(preview->identity)};
+            }
+            else if (document.previewInfo)
+            {
+                document.previewInfo->tile = tile;
+                document.previewInfo->targetBlend = request->config.overlayStrength;
+            }
+            document.previewOptionsCurrent = true;
             document.previewRequest = std::move(request);
-            appendLog(tr("预览图已生成"));
+            appendLog(restoring ? tr("已恢复工程预览。") : tr("预览图已生成"));
         }
         else
         {
@@ -299,6 +321,10 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
         {
             rememberEdits(document.undoEdits, document.edits);
             document.redoEdits.clear();
+            if (document.previewInfo)
+            {
+                document.previewInfo->identity.originals.try_emplace(edit->position, (*document.previewIds)[edit->position]);
+            }
             (*document.previewIds)[edit->position] = replacement->imageId;
             for (qsizetype index = document.edits.size(); index-- > 0;)
             {
@@ -327,7 +353,7 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
             heatmapLayer->setChecked(false);
         }
         updateTab();
-        refreshCanvas(bool(replacement) || nextEdits.has_value());
+        refreshCanvas(restoring || bool(replacement) || nextEdits.has_value());
         refreshExportPreview();
     }
     if (ok && heatmap)
@@ -378,6 +404,11 @@ void MainWindow::finishEditorTask(quint64 id, DesktopTaskResult result,
     updateOutputControls();
     if (!ok)
     {
+        if (restoring)
+        {
+            appendLog(tr("仅显示已保存的预览总览。%1").arg(message));
+            return;
+        }
         if (operation == "heatmap")
         {
             heatmapLayer->setChecked(false);

@@ -3,6 +3,7 @@
 #include "libraries/LibraryRegistry.h"
 #include "pages/library/LibraryWindowDialog.h"
 #include "tasks/DesktopTasks.h"
+#include "project/DesktopProject.h"
 #include "core/project/ProjectService.h"
 
 #include <QHash>
@@ -106,6 +107,8 @@ private:
         std::shared_ptr<PreviewImage> preview, targetPreview, referencePreview;
         QImage reference;
         std::optional<mosaicraft::MosaicRequest> previewRequest;
+        std::optional<DesktopPreviewInfo> previewInfo;
+        bool previewOptionsCurrent = false;
         QJsonArray edits;
         QList<QJsonArray> undoEdits, redoEdits;
         std::shared_ptr<std::vector<int>> previewIds;
@@ -202,6 +205,8 @@ private:
     void distributePreviewMemory(qsizetype budgetKiB);
     void closePreviewSession();
     void generatePreview();
+    void startPreview(const QImage &savedOverview = {});
+    bool matchesSnapshotOptions(const Document &document) const;
     bool finishPortablePreview(const JobState &completed, mosaicraft::EditorPreviewResult &result,
                                QString &message);
     void selectTile(QGraphicsView *view, const QPoint &point);

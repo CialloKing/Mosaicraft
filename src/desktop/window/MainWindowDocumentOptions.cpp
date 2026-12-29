@@ -139,6 +139,7 @@ void MainWindow::formChanged()
         document.options.insert("targetBlend", savedBlend);
     }
     document.dirty = true;
+    document.previewOptionsCurrent = matchesSnapshotOptions(document);
     if (!previewCurrent() && document.selectedTile >= 0)
     {
         document.selectedTile = -1;

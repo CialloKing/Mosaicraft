@@ -369,7 +369,7 @@ void MainWindow::updateEditorControls()
     const auto document = activeDocument < 0 ? nullptr : &documents[activeDocument];
     const bool open = document && QFileInfo(document->target).isFile();
     const bool available = !busy();
-    const bool hasResult = open && (document->preview || !document->resultImage.isEmpty());
+    const bool hasResult = document && (document->preview || !document->resultImage.isEmpty());
     const bool portable = document && !document->manifest.isEmpty();
     const bool canReplace = open && !portable && previewCurrent();
     ui->actionNew->setEnabled(available);
@@ -380,11 +380,11 @@ void MainWindow::updateEditorControls()
     ui->actionExport->setEnabled(open && available);
     ui->newTabButton->setEnabled(available);
     ui->projectTabs->setEnabled(available);
-    ui->canvasViews->setEnabled(open);
-    ui->canvasFooter->setEnabled(open);
+    ui->canvasViews->setEnabled(open || hasResult);
+    ui->canvasFooter->setEnabled(open || hasResult);
     ui->targetModeButton->setEnabled(open);
     ui->resultModeButton->setEnabled(hasResult);
-    ui->compareModeButton->setEnabled(hasResult);
+    ui->compareModeButton->setEnabled(hasResult && document->targetPreview);
     ui->inspectorTabs->setEnabled(open);
     ui->generatePreviewButton->setEnabled(open && available);
     ui->generatePreviewButton->setText(editorOperation == "preview" || job.type == Job::PortablePreview

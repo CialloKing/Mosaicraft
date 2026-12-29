@@ -143,6 +143,7 @@ void MainWindow::applyDocumentLibrary(const LibraryEntry &entry)
     }
     bindLibrary(document, entry);
     document.previewRequest = {};
+    document.previewInfo.reset();
     document.selectedTile = -1;
     ui->candidateList->clear();
     if (document.id == editorOwner)
@@ -372,6 +373,7 @@ void MainWindow::invalidateLibraryPreviews(const QString &root)
         if (document.manifest.isEmpty() && sameLibraryPath(documentLibraryRoot(document), root))
         {
             document.previewRequest = {};
+            document.previewInfo.reset();
             document.selectedTile = -1;
             closeSession = closeSession || document.id == editorOwner;
         }

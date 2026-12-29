@@ -10,11 +10,13 @@
 #include <QFileInfo>
 #include <QGraphicsView>
 #include <QGuiApplication>
+#include <QImage>
 #include <QJsonValue>
 #include <QLocale>
 #include <QMessageBox>
 #include <QPixmap>
 #include <QPoint>
+#include <QSize>
 #include <QString>
 #include <QStringList>
 #include <QStringLiteral>
@@ -50,6 +52,26 @@ bool MainWindow::matchesPreview(const mosaicraft::MosaicRequest &request,
     return request.inputPath == previous.inputPath && request.dbPath == previous.dbPath && a.seed == b.seed &&
            a.nativeTileW == b.nativeTileW && a.nativeTileH == b.nativeTileH && a.overlayStrength == b.overlayStrength &&
            a.threads == b.threads && mosaicraft::MosaicEngine::matchingKey(a) == mosaicraft::MosaicEngine::matchingKey(b);
+}
+
+bool MainWindow::matchesSnapshotOptions(const Document &document) const
+{
+    if (!document.previewInfo) return false;
+    const auto &info = *document.previewInfo;
+    if (QSize(ui->tileWidth->value(), ui->tileHeight->value()) != info.tile ||
+        ui->seedEdit->text().isEmpty() || ui->seedEdit->text().toLongLong() != info.seed)
+    {
+        return false;
+    }
+    if (!document.manifest.isEmpty())
+    {
+        return info.layout == document.manifest && info.matchingKey.isEmpty() &&
+               document.options.value("targetBlend").toDouble(ui->targetBlend->value()) == info.targetBlend;
+    }
+    const auto request = buildMosaicRequest(document, previewName, true);
+    return info.layout == document.layout && info.threads == request.config.threads &&
+           info.targetBlend == request.config.overlayStrength &&
+           info.matchingKey == QString::fromStdString(mosaicraft::MosaicEngine::matchingKey(request.config));
 }
 
 void MainWindow::selectTile(QGraphicsView *view, const QPoint &point)
@@ -237,6 +259,13 @@ void MainWindow::generatePreview()
         QMessageBox::warning(this, windowTitle(), tr("随机种子需在 0 到 4294967295 之间。"));
         return;
     }
+    startPreview();
+}
+
+void MainWindow::startPreview(const QImage &savedOverview)
+{
+    const auto &document = documents[activeDocument];
+    const bool restoring = !savedOverview.isNull();
     if (!previewFiles) previewFiles = std::make_unique<QTemporaryDir>();
     if (previewFiles->isValid())
     {
@@ -245,10 +274,12 @@ void MainWindow::generatePreview()
     if (!pendingPreview || !pendingPreview->isValid())
     {
         pendingPreview.reset();
-        QMessageBox::warning(this, windowTitle(), tr("无法创建预览文件目录。"));
+        if (restoring) appendLog(tr("无法创建预览文件目录。"));
+        else QMessageBox::warning(this, windowTitle(), tr("无法创建预览文件目录。"));
         return;
     }
-    if (!document.manifest.isEmpty())
+    const bool portable = !document.manifest.isEmpty();
+    if (portable && !restoring)
     {
         const auto path = pendingPreview->path();
         runJob(Job::PortablePreview, path);
@@ -256,7 +287,7 @@ void MainWindow::generatePreview()
         return;
     }
     mosaicraft::EditorPreviewRequest input;
-    input.mosaic = buildMosaicRequest(document, previewName, true);
+    if (!portable) input.mosaic = buildMosaicRequest(document, previewName, true);
     input.snapshot = mosaicraft::u8path(pendingPreview->path().toStdString());
     input.layout = document.layout.toStdString();
     input.document = document.id;
@@ -272,6 +303,29 @@ void MainWindow::generatePreview()
     }
     const auto request = input.mosaic;
     const int memoryPercent = programMemoryPercent(settings);
+    if (restoring)
+    {
+        const auto project = portable ? std::optional(buildProjectRequest(document, pendingPreview->path(), true))
+                                      : std::nullopt;
+        startEditorTask("snapshot", [input = std::move(input), project, savedOverview, memoryPercent,
+                                     identity = document.previewInfo->identity, grid = document.previewGrid,
+                                     ids = document.previewIds](auto &session, auto &runtime) mutable
+        {
+            const auto image = savedOverview.convertToFormat(QImage::Format_BGR888);
+            mosaicraft::EditorPreviewSnapshot saved;
+            saved.identity = std::move(identity);
+            saved.grid = {grid.width(), grid.height()};
+            saved.imageIds = *ids;
+            saved.overview = cv::Mat(image.height(), image.width(), CV_8UC3,
+                                     const_cast<uchar *>(image.constBits()), image.bytesPerLine()).clone();
+            if (project)
+            {
+                return mosaicraft::ProjectService().preview(*project, runtime, memoryPercent, input.viewportPixels, &saved);
+            }
+            return session.restore(std::move(input), std::move(saved), runtime);
+        }, request);
+        return;
+    }
     startEditorTask("preview", [input = std::move(input), memoryPercent](auto &session, auto &runtime) mutable
     {
         return session.preview(std::move(input), runtime, memoryPercent);
@@ -295,9 +349,15 @@ bool MainWindow::finishPortablePreview(const JobState &completed, mosaicraft::Ed
     auto &document = documents[completed.documentIndex];
     document.preview = std::move(preview);
     document.previewIds = std::make_shared<std::vector<int>>(std::move(result.imageIds));
+    document.previewGrid = {result.columns, result.rows};
+    document.previewInfo = DesktopPreviewInfo{document.previewGrid, {result.tileWidth, result.tileHeight}, result.seed,
+        document.preview->raster->overlay, QString::fromStdString(result.layout), {}, 0, std::move(result.identity)};
+    document.previewOptionsCurrent = true;
+    document.reference = displayPixels(result.reference);
+    document.referencePreview = result.referenceSource ? PreviewImage::openImageSource(result.referenceSource) : nullptr;
     refreshPreviewMemory();
-    document.view = ViewMode::Result;
-    refreshCanvas();
+    if (completed.type == Job::PortablePreview) document.view = ViewMode::Result;
+    refreshCanvas(completed.type != Job::PortablePreview);
     refreshExportPreview();
     return true;
 }
