@@ -11,17 +11,7 @@ target_include_directories(mosaicraft_archive PUBLIC "${CMAKE_SOURCE_DIR}/third_
 target_compile_definitions(mosaicraft_archive PRIVATE MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
 
 add_library(mosaicraft_core SHARED
-    project/ProjectService.cpp
-    project/ProjectArchive.cpp
-    project/ProjectHtml.cpp
-    project/ProjectManifest.cpp
-    project/ProjectManifest.h
-    project/ProjectVerification.cpp
     app/HistoryStore.cpp
-    mosaic/analysis/AnalysisReport.cpp
-    mosaic/analysis/AnalysisHtml.cpp
-    mosaic/analysis/AnalysisSummary.cpp
-    mosaic/analysis/AnalysisSummary.h
     api/ApiHandlers.cpp
     api/ApiImageHandlers.cpp
     api/ApiImages.h
@@ -49,7 +39,6 @@ add_library(mosaicraft_core SHARED
     normalize/crop/SmartCropDevice.h
     normalize/crop/SmartCropModels.cpp
     normalize/crop/SmartCropSession.cpp
-    library/LibraryPng.cpp
     normalize/BatchProcessor.cpp
     normalize/NormalizeService.cpp
     normalize/crop/CudaCropSchedule.cpp
@@ -60,67 +49,19 @@ add_library(mosaicraft_core SHARED
     normalize/crop/CudaCropRun.h
     normalize/crop/CudaCropTuning.cpp
     normalize/crop/CudaCropCache.cpp
-    library/BuildService.cpp
-    library/BuildOrderedBatches.cpp
-    library/BuildPipeline.cpp
-    library/BuildPipeline.h
-    library/BuildTemplateQueue.cpp
-    library/ColorOrder.cpp
-    library/storage/Database.cpp
-    library/storage/DatabaseImages.cpp
-    library/storage/DatabaseQueries.cpp
-    library/storage/DatabaseUsage.cpp
-    library/DatabaseService.cpp
-    library/storage/LibraryFeatureStore.cpp
-    preview/EditorSession.cpp
-    preview/EditorCapture.cpp
-    preview/EditorFrame.cpp
-    preview/EditorFrame.h
-    preview/EditorMaterials.cpp
-    preview/EditorMaterials.h
-    library/InspectService.cpp
     app/JobManager.cpp
     app/PreviewJobs.cpp
     app/ServiceJobs.cpp
-    library/storage/LibraryAccess.cpp
-    library/storage/LibraryPaths.cpp
-    library/LibraryMaintenance.cpp
-    library/storage/DatabaseSchema.cpp
-    library/LibraryColorOrder.cpp
-    library/LibraryIngest.cpp
-    library/LibraryJournal.cpp
-    library/LibraryJournal.h
-    mosaic/MosaicPlanning.cpp
-    mosaic/MosaicSampling.cpp
-    library/LibraryVisuals.cpp
-    library/LibraryStitch.cpp
-    preview/PreviewEvaluation.cpp
-    mosaic/analysis/MosaicMetrics.cpp
-    mosaic/matching/NeighborhoodState.cpp
-    mosaic/MosaicEngine.cpp
-    mosaic/MosaicBackends.cpp
-    mosaic/MosaicBatches.cpp
-    mosaic/matching/BatchDevices.cpp
-    mosaic/matching/BatchIndex.cpp
-    mosaic/matching/BatchCudaScoring.cpp
-    mosaic/matching/BatchExpansion.cpp
-    mosaic/matching/BatchFeatures.cpp
-    mosaic/matching/BatchScoring.cpp
-    mosaic/MosaicGeneration.h
-    mosaic/matching/BatchWork.h
-    mosaic/MosaicInputs.cpp
-    mosaic/MosaicResult.cpp
-    mosaic/MosaicSelectionRun.cpp
-    mosaic/MosaicSelection.cpp
-    preview/PreviewCandidates.cpp
-    preview/PreviewCache.cpp
-    mosaic/MosaicService.cpp
 )
 
 add_subdirectory(runtime)
 add_subdirectory(image)
 add_subdirectory(features)
 add_subdirectory(output)
+add_subdirectory(library)
+add_subdirectory(mosaic)
+add_subdirectory(preview)
+add_subdirectory(project)
 
 # 导入库由当前构建生成，CLI、Web UI 和 Qt 使用同一套核心接口。
 set_target_properties(mosaicraft_core mosaicraft_archive PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)

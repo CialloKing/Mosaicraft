@@ -1,0 +1,45 @@
+target_sources(mosaicraft_core PRIVATE
+    MosaicEngine.cpp
+    MosaicEngine.h
+    MosaicBackends.cpp
+    MosaicBatches.cpp
+    matching/BatchDevices.cpp
+    matching/BatchIndex.cpp
+    matching/BatchCudaScoring.cpp
+    matching/BatchExpansion.cpp
+    matching/BatchFeatures.cpp
+    matching/BatchScoring.cpp
+    matching/BatchWork.h
+    MosaicGeneration.h
+    MosaicInputs.cpp
+    MosaicResult.cpp
+    MosaicSelectionRun.cpp
+    MosaicPlanning.cpp
+    MosaicPlanning.h
+    MosaicSampling.cpp
+    MosaicSelection.cpp
+    MosaicSelection.h
+    MosaicService.cpp
+    MosaicService.h
+
+    analysis/AnalysisReport.cpp
+    analysis/AnalysisReport.h
+    analysis/AnalysisHtml.cpp
+    analysis/AnalysisSummary.cpp
+    analysis/AnalysisSummary.h
+    analysis/AnalysisTiles.h
+    analysis/MosaicMetrics.cpp
+    analysis/MosaicMetrics.h
+
+    matching/CpuTrial.h
+    matching/GridDuplicateCache.h
+    matching/IdenticalTiles.h
+    matching/MatchInspection.h
+    matching/MatchingAccess.h
+    matching/MatchingBatch.h
+    matching/MatchingScore.h
+    matching/MosaicCudaTarget.h
+    matching/NeighborhoodState.cpp
+    matching/NeighborhoodState.h
+    matching/SelectionPolicy.h
+)
