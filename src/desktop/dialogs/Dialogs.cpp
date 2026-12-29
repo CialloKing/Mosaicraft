@@ -1,8 +1,8 @@
 #include "Dialogs.h"
 #include "app/DesktopTheme.h"
 #include "tasks/DesktopTasks.h"
-#include "core/DesktopPreviewMemory.h"
-#include "core/TaskResources.h"
+#include "core/runtime/DesktopPreviewMemory.h"
+#include "core/runtime/TaskResources.h"
 #include "ui_SettingsDialog.h"
 
 #include <QButtonGroup>

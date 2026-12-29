@@ -1,5 +1,5 @@
 #include "LibraryLocation.h"
-#include "core/ManagedLibrary.h"
+#include "core/library/ManagedLibrary.h"
 
 #include <QDir>
 #include <QFile>

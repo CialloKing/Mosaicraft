@@ -1,6 +1,6 @@
 #include "app/DesktopApplication.h"
 #include "window/MainWindow.h"
-#include "core/ProcessResources.h"
+#include "core/runtime/ProcessResources.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
