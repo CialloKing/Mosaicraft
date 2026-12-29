@@ -13,11 +13,12 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QIODevice>
+#include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QMessageBox>
-#include <QSaveFile>
+#include <QPixmap>
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QSize>
@@ -31,7 +32,6 @@
 namespace
 {
 constexpr auto projectSuffix = ".mscproj";
-constexpr auto projectType = "mosaicraft-desktop-project";
 
 QJsonObject readDocument(const QString &path, qint64 sizeLimit)
 {
@@ -195,17 +195,24 @@ bool MainWindow::saveDocument(int index, bool saveAs)
             return false;
         }
     }
-    QSaveFile file(path);
     const auto database = document.manifest.isEmpty() ? documentLibrary(document) : QString{};
-    const auto body = QJsonDocument(QJsonObject{{"type", projectType}, {"schemaVersion", 1},
-                                                {"target", document.target}, {"portableProject", document.manifest},
-                                                {"library", database.isEmpty() ? document.library : database},
-                                                {"libraryId", document.libraryId}, {"libraryRoot", document.libraryRoot},
-                                                {"libraryManaged", document.libraryManaged}, {"layout", document.layout},
-                                                {"edits", document.edits}, {"options", document.options}}).toJson();
-    if (!file.open(QIODevice::WriteOnly) || file.write(body) != body.size() || !file.commit())
+    DesktopProject project;
+    project.body = {{"target", document.target}, {"portableProject", document.manifest},
+                    {"library", database.isEmpty() ? document.library : database},
+                    {"libraryId", document.libraryId}, {"libraryRoot", document.libraryRoot},
+                    {"libraryManaged", document.libraryManaged}, {"layout", document.layout},
+                    {"edits", document.edits}, {"options", document.options}};
+    if (document.preview && document.previewInfo && document.previewIds &&
+        (index == activeDocument ? matchesSnapshotOptions(document) : document.previewOptionsCurrent))
     {
-        QMessageBox::warning(this, windowTitle(), tr("无法保存工程。%1").arg(file.errorString()));
+        project.preview = document.previewInfo;
+        project.imageIds = document.previewIds;
+        project.overview = document.preview->overview.toImage();
+    }
+    QString error;
+    if (!writeDesktopProject(path, project, error))
+    {
+        QMessageBox::warning(this, windowTitle(), tr("无法保存工程。%1").arg(error));
         return false;
     }
     document.file = QFileInfo(path).absoluteFilePath();
@@ -252,10 +259,12 @@ bool MainWindow::openBoundPath(const QString &path, const LibraryEntry *binding,
     Document document;
     const auto absolute = info.absoluteFilePath();
     bool hasStoredBinding = false;
+    QImage savedOverview;
     if (desktopProject)
     {
-        const auto body = readDocument(absolute, 16LL * 1024 * 1024);
-        if (body["type"].toString() != projectType || body["schemaVersion"].toInt() != 1)
+        auto project = readDesktopProject(absolute);
+        const auto &body = project.body;
+        if (body.isEmpty())
         {
             QMessageBox::warning(this, windowTitle(), tr("工程文件无效或版本不受支持。"));
             return false;
@@ -286,6 +295,20 @@ bool MainWindow::openBoundPath(const QString &path, const LibraryEntry *binding,
         }
         document.edits = body["edits"].toArray();
         document.layout = body["layout"].toString();
+        if (project.damagedPreview)
+        {
+            appendLog(tr("工程预览快照损坏，已跳过预览。"));
+        }
+        if (project.preview)
+        {
+            document.previewInfo = std::move(project.preview);
+            document.previewIds = std::move(project.imageIds);
+            document.previewGrid = document.previewInfo->grid;
+            savedOverview = std::move(project.overview);
+            document.preview = PreviewImage::openOverview(document.previewGrid, document.previewInfo->tile,
+                                                           QPixmap::fromImage(savedOverview));
+            document.view = ViewMode::Result;
+        }
     }
     else if (portable)
     {
@@ -311,13 +334,13 @@ bool MainWindow::openBoundPath(const QString &path, const LibraryEntry *binding,
     {
         const auto manifest = readDocument(document.manifest, 128LL * 1024 * 1024);
         const auto target = containedFile(QFileInfo(document.manifest).absolutePath(), manifest["target"].toString());
-        if (manifest["type"].toString() != "mosaicraft-project" || target.isEmpty())
+        if ((manifest["type"].toString() != "mosaicraft-project" || target.isEmpty()) && !document.preview)
         {
             QMessageBox::warning(this, windowTitle(), tr("未找到有效的便携工程或包内目标图。ZIP 必须先解压。"));
             return false;
         }
         const auto grid = manifest["grid"].toObject();
-        document.target = target;
+        document.target = manifest["type"].toString() == "mosaicraft-project" ? target : QString{};
         document.projectGrid = {grid["columns"].toInt(), grid["rows"].toInt()};
         document.projectTile = sizeFromArray(manifest["outputTile"]);
         const auto restore = [&](const char *field, const QJsonValue &value) {
@@ -334,9 +357,10 @@ bool MainWindow::openBoundPath(const QString &path, const LibraryEntry *binding,
         restore("targetBlend", appearance["targetBlend"]);
         const auto seed = manifest["seed"].toInteger(-1);
         // Older desktop files could record a seed override. Only the manifest is authoritative.
-        document.options["seedEdit"] = seed >= 0 && seed <= 4294967295LL ? QString::number(seed) : QString{};
+        if (!document.target.isEmpty())
+            document.options["seedEdit"] = seed >= 0 && seed <= 4294967295LL ? QString::number(seed) : QString{};
     }
-    if (document.target.isEmpty())
+    if (document.target.isEmpty() && !document.preview)
     {
         QMessageBox::warning(this, windowTitle(), tr("该工程没有目标图。"));
         return false;
@@ -357,7 +381,21 @@ bool MainWindow::openBoundPath(const QString &path, const LibraryEntry *binding,
     }
     addDocument(std::move(document));
     rememberFile(absolute);
-    if (restorePreview && previewPortable)
+    if (!savedOverview.isNull())
+    {
+        auto &opened = documents[activeDocument];
+        opened.previewOptionsCurrent = matchesSnapshotOptions(opened);
+        if (opened.previewOptionsCurrent && opened.targetPreview &&
+            (restorePreview || !documentLibrary(opened).isEmpty()))
+        {
+            startPreview(savedOverview);
+        }
+        else
+        {
+            appendLog(tr("仅显示已保存的预览总览。请检查目标图、素材库或工程参数。"));
+        }
+    }
+    else if (restorePreview && previewPortable)
     {
         generatePreview();
     }

@@ -421,20 +421,62 @@ int DesktopSmokeWindow::exportProject()
     }
     documents[activeDocument].dirty = false;
     closeDocument(activeDocument);
+    const auto savedIds = *documents[activeDocument].previewIds;
+    const auto savedLayout = documents[activeDocument].layout;
+    const auto savedOverview = previewOverview(*documents[activeDocument].preview);
+    const auto savedTile = nativePreviewTile(*documents[activeDocument].preview, {24, 32});
+    closeDocument(activeDocument);
     const auto secondOutput = root.filePath(QStringLiteral("导出 重开.png"));
-    if (!require(openPath(project) && documents[activeDocument].edits.size() == 1, "restore saved tile replacement"))
+    bool immediate = false;
+    if (!require(waitForWork([&]
+    {
+        immediate = openPath(project) && editorOperation == "snapshot" && taskDialog->isHidden() &&
+                    documents[activeDocument].view == ViewMode::Result && documents[activeDocument].preview &&
+                    !documents[activeDocument].preview->raster && ui->exportPreview->hasImage() &&
+                    previewOverview(*documents[activeDocument].preview) == savedOverview;
+    }) && immediate && previewCurrent() && documents[activeDocument].edits.size() == 1 &&
+        documents[activeDocument].layout == savedLayout && ui->seedEdit->text() == "1024" &&
+        *documents[activeDocument].previewIds == savedIds && documents[activeDocument].previewGrid == QSize(8, 5) &&
+        previewOverview(*documents[activeDocument].preview) == savedOverview &&
+        nativePreviewTile(*documents[activeDocument].preview, {24, 32}) == savedTile,
+        "restore the overview, selection and saved replacement from a closed project"))
+    {
+        qWarning().noquote() << logOutput->toPlainText();
+        return 1;
+    }
+    const auto &reopened = documents[activeDocument];
+    ui->compareModeButton->click();
+    QApplication::processEvents();
+    if (!require(!reopened.reference.isNull() && waitForWork([&] { selectTile(right, right->mapFromScene(QPointF(12, 16))); }) &&
+                 currentCandidate == replacementId && ui->candidateList->count() == 2 &&
+                 waitForWork([&] { heatmapLayer->setChecked(true); }) && !reopened.heatmap.isNull() &&
+                 waitForWork([&] { restoreTileAction->trigger(); }) && currentCandidate == oldId && reopened.edits.isEmpty() &&
+                 waitForWork([&] { undoEditAction->trigger(); }) && currentCandidate == replacementId &&
+                 waitForWork([&] { redoEditAction->trigger(); }) && currentCandidate == oldId,
+                 "restored candidate scores, heatmap, original choice, undo and redo"))
+    {
+        qWarning().noquote() << logOutput->toPlainText();
+        return 1;
+    }
+    auto *again = ui->candidateList->item(ui->candidateList->currentRow() == 0 ? 1 : 0);
+    if (!require(again && waitForWork([&] { replaceTile(again); }) && previewCurrent() &&
+                 *reopened.previewIds == savedIds && reopened.edits.size() == 1, "replace a tile after restoring"))
     {
         return 1;
     }
     ui->outputPath->setText(secondOutput);
-    if (!require(waitForWork([&] { exportDocument(); }) && matchesReplacement(secondOutput),
+    bool selectionExport = false;
+    if (!require(waitForWork([&] { exportDocument(); selectionExport = editorOperation == "export"; }) &&
+                 selectionExport && matchesReplacement(secondOutput) && previewCurrent(),
                  "export saved replacement after reopening project"))
     {
         qWarning().noquote() << logOutput->toPlainText();
         return 1;
     }
+    const auto editedSnapshot = reopened.preview->snapshotDirectory();
     ui->targetBlend->setValue(0.35);
-    if (!require(waitForWork([&] { generatePreview(); }) && documents[activeDocument].preview,
+    if (!require(waitForWork([&] { generatePreview(); }) && previewCurrent() &&
+                 reopened.preview->snapshotDirectory() == editedSnapshot && *reopened.previewIds == savedIds,
                  "refresh the direct preview with the portable project blend"))
     {
         qWarning().noquote() << logOutput->toPlainText();
@@ -512,6 +554,20 @@ int DesktopSmokeWindow::exportProject()
     if (!require(openPortable(manifest) &&
                  nativePreviewTile(*documents[activeDocument].preview, {24, 32}) == htmlPreview,
                  "open project.json with the same preview and parameters"))
+    {
+        qWarning().noquote() << logOutput->toPlainText();
+        return 1;
+    }
+    const auto portableFile = root.filePath("portable.mscproj");
+    documents[activeDocument].file = portableFile;
+    if (!require(saveDocument(activeDocument, false), "save portable desktop snapshot")) return 1;
+    closeDocument(activeDocument);
+    bool portableSnapshot = false;
+    if (!require(waitForWork([&] { portableSnapshot = openPath(portableFile) && editorOperation == "snapshot"; }) &&
+                 portableSnapshot && documents[activeDocument].preview && documents[activeDocument].preview->raster &&
+                 documents[activeDocument].manifest == manifest &&
+                 nativePreviewTile(*documents[activeDocument].preview, {24, 32}) == htmlPreview,
+                 "portable desktop snapshot uses the manifest and loads its materials on demand"))
     {
         qWarning().noquote() << logOutput->toPlainText();
         return 1;
