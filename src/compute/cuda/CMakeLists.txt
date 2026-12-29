@@ -43,7 +43,7 @@ add_custom_command(
         "${CMAKE_CURRENT_SOURCE_DIR}/features/TileCanny.cuh" "${CMAKE_CURRENT_SOURCE_DIR}/features/TileResize.cuh"
         "${CMAKE_CURRENT_SOURCE_DIR}/CudaBackend.h" "${CMAKE_CURRENT_SOURCE_DIR}/DeviceBuffer.cuh" "${CMAKE_CURRENT_SOURCE_DIR}/CudaPreflight.cuh"
         "${CMAKE_CURRENT_SOURCE_DIR}/TemplateFeatureSizes.h"
-        "${_core_dir}/FeatureUtils.h" "${_core_dir}/features/GridWeights.inc" "${_core_dir}/FeatureExtractor.h"
+        "${_core_dir}/features/FeatureUtils.h" "${_core_dir}/features/GridWeights.inc" "${_core_dir}/FeatureExtractor.h"
         "${_core_dir}/runtime/platform/UnicodeIO.h" "${_core_dir}/runtime/WorkerPool.h"
     COMMENT "Compiling FeatureExtractorCuda.cu..."
 )
@@ -63,7 +63,7 @@ add_custom_command(
         "${CMAKE_CURRENT_SOURCE_DIR}/features/CompatibleFeatures.cu" "${CMAKE_CURRENT_SOURCE_DIR}/features/CompatibleFeatures.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/features/TileResize.cuh" "${CMAKE_CURRENT_SOURCE_DIR}/CudaBackend.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/DeviceBuffer.cuh" "${CMAKE_CURRENT_SOURCE_DIR}/CudaPreflight.cuh"
-        "${_core_dir}/FeatureUtils.h" "${_core_dir}/features/GridWeights.inc"
+        "${_core_dir}/features/FeatureUtils.h" "${_core_dir}/features/GridWeights.inc"
         "${_core_dir}/FeatureExtractor.h" "${_core_dir}/runtime/WorkerPool.h"
     COMMENT "Compiling CPU-compatible dynamic CUDA features..."
 )
