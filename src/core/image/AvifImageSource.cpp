@@ -1,6 +1,6 @@
 #include "AvifInput.h"
-#include "HostMemory.h"
-#include "ProcessResources.h"
+#include "core/runtime/HostMemory.h"
+#include "core/runtime/ProcessResources.h"
 #include <opencv2/imgproc.hpp>
 #include <algorithm>
 #include <atomic>

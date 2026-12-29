@@ -1,6 +1,6 @@
 #include "ImageFile.h"
-#include "DesktopPreviewMemory.h"
-#include "RuntimeContext.h"
+#include "core/runtime/DesktopPreviewMemory.h"
+#include "core/runtime/RuntimeContext.h"
 #include <opencv2/imgproc.hpp>
 #include <cmath>
 

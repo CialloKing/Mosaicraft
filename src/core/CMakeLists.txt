@@ -45,12 +45,12 @@ add_library(mosaicraft_core SHARED
     api/ApiMosaicRequest.cpp
     api/ApiRequestFields.cpp
     api/ApiRequestFields.h
-    ImageSource.cpp
+    image/ImageSource.cpp
     TargetImage.cpp
     OpenCvImageSource.cpp
     JxlImageSource.cpp
-    AvifGridReader.cpp
-    AvifImageSource.cpp
+    image/AvifGridReader.cpp
+    image/AvifImageSource.cpp
     ImageNormalizer.cpp
     normalize/crop/SmartCropInference.cpp
     normalize/crop/AnimeCudaInput.h

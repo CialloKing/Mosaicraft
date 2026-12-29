@@ -1,5 +1,5 @@
 #include "AvifInput.h"
-#include "HostMemory.h"
+#include "core/runtime/HostMemory.h"
 #include <algorithm>
 #include <set>
 #include <tuple>

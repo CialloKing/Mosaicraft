@@ -1,6 +1,6 @@
 #pragma once
 #include "ImageSource.h"
-#include "UnicodeIO.h"
+#include "core/runtime/platform/UnicodeIO.h"
 #include <algorithm>
 #include <climits>
 #include <cstdio>
