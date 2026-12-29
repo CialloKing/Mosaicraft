@@ -94,7 +94,7 @@ GitHub Actions 的 macOS ARM64 运行器容量不足，排队会拖延整次 CI 
 | --- | --- | --- |
 | `CI`（`ci.yml`） | PR、推送 `main`、手动 | `.github/ci_paths.py` 按路径选择作业。纯文档改动只检查文档。各平台独立构建 CPU CLI/Web UI，Windows 另有 Qt、桌面冒烟及安装向导测试。手动选择 `default` 还会运行文档和命令转义检查 |
 | `Portable GPU candidates`（`portable-gpu.yml`） | 改动原生源码、构建输入或相关测试的 PR、手动 | Windows/Linux 构建 Vulkan 候选包，手动选 macOS 构建 Metal 候选包。各自执行 CTest、冒烟、归档与解包验收 |
-| `Native packages`（`packages.yml`） | 推送 `v*` 标签、手动 | 并行生成 `release-native-*`、`release-qt-*`。只有默认平台组合的完整构建会校验汇总清单并上传 `verified-release-set` |
+| `Native packages`（`packages.yml`） | 推送 `v*` 标签、手动、`main` 的发布依赖变更 | 标签和常规手动构建并行生成 `release-native-*`、`release-qt-*`，默认平台组合还会上传 `verified-release-set`。主分支的依赖变更仅预热缓存 |
 | `Audit CMake release packages`（`release-migration.yml`） | 手动 | `phase` 可选 `cpu`、`portable` 或 `cuda`（macOS 仅支持前两项）。`cold` 跳过缓存，`published-tag` 对照已发布附件 |
 | `Verify published release`（`verify-release.yml`） | 手动 | 按 `tag` 复核已发布文件，传 `artifact_run` 则下载指定构建产物重新验包。单平台复核只检查所选平台 |
 
@@ -106,5 +106,6 @@ GitHub Actions 的 macOS ARM64 运行器容量不足，排队会拖延整次 CI 
   ```sh
   sudo apt-get install -y --no-install-recommends xvfb xauth
   ```
-- **依赖锁与缓存（`.github/actions/native-dependencies/action.yml`）**：依次执行 `PrepareRelease.cmake` 的 `Lock`（CI 默认检出 vcpkg 基线）→ `Prepare`（按平台、架构、编译器、SDK、CMake、vcpkg 提交与依赖配置生成指纹，核心源码与版本号变更不失效）→ 恢复缓存 → `Install` 并保存缓存。PR 只读缓存，`main` 与 `v*` 标签可写入；`cache-namespace` 用于隔离冷/热缓存对照。
+- **依赖缓存**由 `.github/actions/native-dependencies/action.yml` 管理。先按工具链和完整配置精确匹配，再优先查找相同后端和 Qt 选项的缓存，最后尝试同一工具链的其他缓存。vcpkg 按包核对 ABI。CUDA 和 cuDNN 在原路径升级时，版本变化只计入 OpenCV 的构建输入。PR 只读缓存，`main` 与 `v*` 标签可写入。
+- **发布前预热**使用与标签相同的系统、工具链和依赖选项。修改 vcpkg 清单、端口、triplet 或相关准备脚本并推送到 `main` 后，`Warm` 任务自动生成可供后续标签读取的缓存。普通源码、文档和版本号修改不会触发预热。也可在发布前执行 `gh workflow run packages.yml --ref main -f cache_only=true`，追加 `-f platform=linux-x64` 可单独预热 Linux。预热不生成发布文件。
 - **依赖树隔离与路径传递**：普通 CPU 与 CUDA 共用基础依赖树，CPU/Vulkan 智能裁剪与 CUTLASS 智能裁剪使用独立安装树与缓存；`cmake/ports/opencv5` 默认构建 OpenCV 5.1.0，自定义 triplet 仅构建 Release 动态库。分步调用 `PrepareRelease.cmake` 时，Actions 通过 `GITHUB_ENV`/`GITHUB_PATH` 传递 SDK 路径；本地开发直接用 `PrepareDevelopment.cmake` 一次注入即可。

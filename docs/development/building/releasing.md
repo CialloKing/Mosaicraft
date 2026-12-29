@@ -10,6 +10,8 @@ GitHub Actions 的 macOS ARM64 运行器容量不足，排队时间较长。暂�
 
 ## 第 1 步：更新版本并推送标签
 
+如果近期调整了发布依赖，可先查看主分支的 [依赖预热任务](automation.md#ci-workflows)。标签可读取主分支缓存，无法直接复用其他标签的缓存。预热可与日常开发并行进行。
+
 1. 更新 `contracts.json` 中的 `softwareVersion`，并在 [版本记录](../../archive/history/releases.md) 中新增 `## vX.Y.Z` 标题与变更摘要（涉及接口或格式变更时同步契约、用户指南与 API 参考）。
 2. 确认主分支 CI、[文档检查](../../STRUCTURE.md#check-and-packaging) 及变更涉及的回归均已通过。
 3. 提交后确保工作区干净，创建附注标签并推送（自动触发 `Native packages` 工作流）：

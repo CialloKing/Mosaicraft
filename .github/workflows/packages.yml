@@ -2,6 +2,18 @@ name: Native packages
 on:
   push:
     tags: ['v*']
+    # Tag caches are isolated. Warm shared caches on main only for changes
+    # that affect release dependencies. Path filters do not apply to tags.
+    branches: [main]
+    paths:
+      - 'vcpkg*.json'
+      - 'cmake/ports/**'
+      - 'cmake/triplets/**'
+      - 'cmake/manifests/cuda-*.json'
+      - 'cmake/manifests/vcpkg-tool.json'
+      - 'cmake/dependencies/DependencyVersions.cmake'
+      - 'cmake/dependencies/PrepareDependencies.cmake'
+      - '.github/actions/native-dependencies/action.yml'
   workflow_dispatch:
     inputs:
       platform:
@@ -13,12 +25,17 @@ on:
         description: Rebuild the CUDA + Vulkan Qt packages from an existing release tag
         required: false
         type: string
+      cache_only:
+        description: Prepare release dependencies on main without building archives
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   matrix:
     runs-on: ubuntu-22.04
     outputs:
+      cache_only: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || inputs.cache_only || false }}
       native: ${{ steps.packages.outputs.native }}
       qt: ${{ steps.packages.outputs.qt }}
     steps:
@@ -30,6 +47,10 @@ jobs:
           SUPPLEMENT: ${{ inputs.desktop_release_tag }}
           PLATFORM: ${{ inputs.platform || 'default' }}
         run: |
+          if [[ '${{ inputs.cache_only }}' == true && ( "$GITHUB_REF" != refs/heads/main || -n "$SUPPLEMENT" ) ]]; then
+            echo 'Warm caches from main without a supplemental tag.' >&2
+            exit 1
+          fi
           matrix=$(jq -c -L .github --arg platform "$PLATFORM" '
             include "platforms";
             packages_for($platform)
@@ -43,7 +64,7 @@ jobs:
   native-package:
     if: ${{ !inputs.desktop_release_tag }}
     needs: matrix
-    name: Package ${{ matrix.platform }} smart crop
+    name: ${{ needs.matrix.outputs.cache_only == 'true' && 'Warm' || 'Package' }} ${{ matrix.platform }} smart crop
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.matrix.outputs.native) }}
@@ -67,16 +88,18 @@ jobs:
         if: matrix.runtime == 'cuda-vulkan'
         run: |
           cmake -DMODE=CUDA -P cmake/PrepareRelease.cmake
+          if [[ '${{ needs.matrix.outputs.cache_only }}' == true ]]; then exit 0; fi
           cmake -DMODE=Vulkan -P cmake/PrepareRelease.cmake
           cmake -DMODE=SmartCropVulkan -P cmake/PrepareRelease.cmake
       - name: Prepare locked Vulkan smart crop models
-        if: matrix.runtime == 'cuda-vulkan'
+        if: matrix.runtime == 'cuda-vulkan' && needs.matrix.outputs.cache_only != 'true'
         run: cmake -DMODE=SmartCropVulkanModels -P cmake/PrepareRelease.cmake
       - uses: ./.github/actions/native-dependencies
         with:
           smart-crop: 'ON'
           smart-crop-cutlass: ${{ env.GPU_BUILD }}
       - name: Build and verify the smart crop package
+        if: needs.matrix.outputs.cache_only != 'true'
         run: |
           cmake -DMODE=Models -P cmake/PrepareRelease.cmake
           options=()
@@ -92,12 +115,13 @@ jobs:
             "-DSMART_CROP_CUDA=$GPU_BUILD" "-DSMART_CROP_VULKAN=$GPU_BUILD" "-DSMART_CROP_CUTLASS=$GPU_BUILD" \
             "${options[@]}" -P cmake/Release.cmake
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.matrix.outputs.cache_only != 'true'
         with:
           name: release-native-${{ matrix.platform }}
           path: build/archives/*
           if-no-files-found: error
       - name: Upload build diagnostics
-        if: always()
+        if: always() && needs.matrix.outputs.cache_only != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: diagnostics-native-${{ matrix.platform }}
@@ -106,7 +130,7 @@ jobs:
             build/package-smart-crop/Testing/Temporary/
           if-no-files-found: ignore
   qt-package:
-    name: Package ${{ matrix.platform }} Qt Desktop (${{ matrix.runtime }})
+    name: ${{ needs.matrix.outputs.cache_only == 'true' && 'Warm' || 'Package' }} ${{ matrix.platform }} Qt Desktop (${{ matrix.runtime }})
     needs: matrix
     strategy:
       fail-fast: false
@@ -183,13 +207,13 @@ jobs:
             brew list --versions "$tool" >/dev/null || brew install "$tool"
           done
       - name: Prepare locked Qt Installer Framework
-        if: runner.os == 'Windows' && !inputs.desktop_release_tag
+        if: runner.os == 'Windows' && !inputs.desktop_release_tag && needs.matrix.outputs.cache_only != 'true'
         run: cmake -DMODE=QtIfw -P cmake/PrepareRelease.cmake
       - name: Prepare locked smart crop models
-        if: env.QT_CPU_CROP == 'ON' || env.QT_CUDA_CROP == 'ON' || env.QT_VULKAN_CROP == 'ON'
+        if: needs.matrix.outputs.cache_only != 'true' && (env.QT_CPU_CROP == 'ON' || env.QT_CUDA_CROP == 'ON' || env.QT_VULKAN_CROP == 'ON')
         run: cmake "-DSOURCE_DIR=$PACKAGE_SOURCE" -DMODE=Models -P cmake/PrepareRelease.cmake
       - name: Prepare locked ncnn SDK and Vulkan crop models
-        if: env.QT_VULKAN_CROP == 'ON'
+        if: env.QT_VULKAN_CROP == 'ON' && needs.matrix.outputs.cache_only != 'true'
         run: |
           cmake "-DSOURCE_DIR=$PACKAGE_SOURCE" -DMODE=SmartCropVulkan -P cmake/PrepareRelease.cmake
           cmake "-DSOURCE_DIR=$PACKAGE_SOURCE" -DMODE=SmartCropVulkanModels -P cmake/PrepareRelease.cmake
@@ -197,6 +221,7 @@ jobs:
         if: matrix.runtime == 'cuda-vulkan'
         run: |
           cmake "-DSOURCE_DIR=$PACKAGE_SOURCE" -DMODE=CUDA -P cmake/PrepareRelease.cmake
+          if [[ '${{ needs.matrix.outputs.cache_only }}' == true ]]; then exit 0; fi
           cmake "-DSOURCE_DIR=$PACKAGE_SOURCE" -DMODE=Vulkan -P cmake/PrepareRelease.cmake
       - uses: ./.github/actions/native-dependencies
         with:
@@ -205,11 +230,12 @@ jobs:
           smart-crop: ${{ (env.QT_CPU_CROP == 'ON' || env.QT_CUDA_CROP == 'ON' || env.QT_VULKAN_CROP == 'ON') && 'ON' || 'OFF' }}
           smart-crop-cutlass: ${{ env.QT_CUDA_CROP }}
       - name: Check Qt XCB host libraries
-        if: runner.os == 'Linux' && matrix.runtime == 'cuda-vulkan'
+        if: runner.os == 'Linux' && matrix.runtime == 'cuda-vulkan' && needs.matrix.outputs.cache_only != 'true'
         run: |
           dependencies=$(ldd "$MOSAICRAFT_VCPKG_INSTALLED_DIR/$VCPKG_DEFAULT_TRIPLET/Qt6/plugins/platforms/libqxcb.so")
           if grep -F 'not found' <<< "$dependencies"; then exit 1; fi
       - name: Build and verify Qt Desktop archive
+        if: needs.matrix.outputs.cache_only != 'true'
         shell: bash
         env:
           RELEASE_TAG: ${{ inputs.desktop_release_tag }}
@@ -227,6 +253,7 @@ jobs:
             "-DSMART_CROP_VULKAN=$QT_VULKAN_CROP" "-DSMART_CROP_CPU=$QT_CPU_CROP" \
             "${options[@]}" -P cmake/ReleaseDesktop.cmake
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.matrix.outputs.cache_only != 'true'
         with:
           name: release-qt-${{ matrix.platform }}
           path: build/archives-qt/Mosaicraft_v*
@@ -234,8 +261,8 @@ jobs:
           if-no-files-found: error
   release-set:
     # Single-platform runs supply separate artifacts, never a partial release manifest.
-    if: ${{ !inputs.desktop_release_tag && (!inputs.platform || inputs.platform == 'default') }}
-    needs: [native-package, qt-package]
+    if: ${{ needs.matrix.outputs.cache_only != 'true' && !inputs.desktop_release_tag && (!inputs.platform || inputs.platform == 'default') }}
+    needs: [matrix, native-package, qt-package]
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
