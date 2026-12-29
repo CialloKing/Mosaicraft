@@ -1,11 +1,11 @@
 #pragma once
 
 #include "ApiMetadata.h"
-#include "BuildService.h"
-#include "DatabaseService.h"
-#include "InspectService.h"
-#include "MosaicService.h"
-#include "ProjectService.h"
+#include "core/library/BuildService.h"
+#include "core/library/DatabaseService.h"
+#include "core/library/InspectService.h"
+#include "core/mosaic/MosaicService.h"
+#include "core/project/ProjectService.h"
 #include "json.hpp"
 
 #include <string>

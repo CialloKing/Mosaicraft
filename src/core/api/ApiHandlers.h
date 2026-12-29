@@ -2,7 +2,7 @@
 
 #include "ApiMetadata.h"
 #include "ApiRequestParser.h"
-#include "JobManager.h"
+#include "core/app/JobManager.h"
 #include "json.hpp"
 
 #include <memory>

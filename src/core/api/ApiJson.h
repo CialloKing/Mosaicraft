@@ -1,9 +1,9 @@
 #pragma once
 
 #include "ApiMetadata.h"
-#include "DatabaseService.h"
-#include "InspectService.h"
-#include "JobManager.h"
+#include "core/library/DatabaseService.h"
+#include "core/library/InspectService.h"
+#include "core/app/JobManager.h"
 #include "json.hpp"
 
 #include <string>
