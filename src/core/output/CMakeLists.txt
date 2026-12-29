@@ -16,6 +16,8 @@ target_sources(mosaicraft_core PRIVATE
     TileCompositor.h
 
     avif/AvifContainer.h
+    avif/AvifGridOptimizer.cpp
+    avif/AvifGridOptimizer.h
     avif/AvifGridPlanner.cpp
     avif/AvifGridPlanner.h
     avif/AvifTileEncoder.cpp

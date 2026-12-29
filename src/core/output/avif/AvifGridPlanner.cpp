@@ -1,4 +1,5 @@
 #include "AvifGridPlanner.h"
+#include "AvifGridOptimizer.h"
 
 #include <avif/avif.h>
 #include <algorithm>
@@ -200,32 +201,64 @@ AvifGridPlan planAvif(cv::Size size, cv::Size sourceTile, const AvifEncodingOpti
             const unsigned nx = size.width / sourceTile.width, ny = size.height / sourceTile.height;
             const unsigned stepX = chroma != 444 && sourceTile.width % 2 ? 2 : 1;
             const unsigned stepY = chroma == 420 && sourceTile.height % 2 ? 2 : 1;
-            const auto firstX = std::max(ceilDivide(nx, std::min(256U, maxBlocks)), ceilDivide(64, sourceTile.width));
-            const auto firstY = std::max(ceilDivide(ny, 256), ceilDivide(64, sourceTile.height));
-            AvifGridPlan bestMaterial;
-            unsigned bestArea = UINT32_MAX;
-            for (unsigned x = ceilDivide(firstX, stepX) * stepX; x <= unsigned(maxAxis / sourceTile.width); x += stepX)
+            const auto firstX = ceilDivide(std::max(ceilDivide(nx, std::min(256U, maxBlocks)),
+                                                     ceilDivide(64, sourceTile.width)), stepX) * stepX;
+            const auto firstY = ceilDivide(std::max(ceilDivide(ny, 256), ceilDivide(64, sourceTile.height)), stepY) * stepY;
+            // 窄图可能只有一列，但仍需补齐到 64 像素。超过此下限的额外整列只增加编码面积。
+            const auto lastX = std::min(std::max(nx, firstX), unsigned(maxAxis / sourceTile.width));
+            const auto lastY = std::min(std::max(ny, firstY), unsigned(maxAxis / sourceTile.height));
+            const bool reuse = o.deduplicate && materials.hasRepeats.value_or(true);
+            const auto materialCandidate = [&](unsigned x, unsigned y)
             {
-                const unsigned cols = ceilDivide(nx, x);
-                // 固定横向组合时，取能满足引用上限的最小纵向组合。更大的块只会增加内存需求。
-                const unsigned y = ceilDivide(std::max(firstY, ceilDivide(ny, maxBlocks / cols)), stepY) * stepY;
-                if (y > unsigned(maxAxis / sourceTile.height) || x * y >= bestArea)
+                auto plan = gridCandidate({int(x * sourceTile.width), int(y * sourceTile.height)}, x * y == 1, reuse);
+                if (plan.grid)
                 {
-                    continue;
+                    plan.materialAligned = true;
+                    plan.singleMaterialGrid = x * y == 1;
+                    plan.materialReuseEnabled = reuse;
+                    plan.materialsPerBlockX = x;
+                    plan.materialsPerBlockY = y;
+                    plan.policyUsed = "material";
                 }
-                const bool reuse = o.deduplicate && materials.hasRepeats.value_or(true);
-                const auto tile = cv::Size(x * sourceTile.width, y * sourceTile.height);
-                auto candidate = gridCandidate(tile, x * y == 1, reuse);
-                if (candidate.grid)
+                return plan;
+            };
+            if (firstX == 1 && firstY == 1)
+            {
+                auto plan = materialCandidate(1, 1);
+                if (plan.grid)
                 {
-                    candidate.materialAligned = true;
-                    candidate.singleMaterialGrid = x * y == 1;
-                    candidate.materialReuseEnabled = reuse;
-                    candidate.materialsPerBlockX = x;
-                    candidate.materialsPerBlockY = y;
-                    candidate.policyUsed = "material";
-                    bestMaterial = candidate;
-                    bestArea = x * y;
+                    plan.equivalentMaterials = reuse ? materials.distinct : plan.count();
+                    return plan;
+                }
+            }
+            AvifGridPlan bestMaterial;
+            if (materials.at && (reuse || o.gridPolicy == AvifGridPolicy::Material))
+            {
+                if (!reuse)
+                {
+                    materials.at = {}; // 禁用复用时按几何补边成本选块。
+                }
+                const AvifMergeRange range{nx, ny, firstX, firstY, stepX, stepY, lastX, lastY,
+                                           unsigned(maxPixels / pixels(sourceTile)), maxBlocks};
+                bestMaterial = optimizeAvifGrid(range, materialCandidate, materials, available);
+            }
+            else
+            {
+                // 未匹配时没有素材布局，只估算最小可行几何；正式导出时再按实际格位计算。
+                unsigned bestArea = UINT32_MAX;
+                for (unsigned x = firstX; x <= lastX; x += stepX)
+                {
+                    const auto rows = maxBlocks / ceilDivide(nx, x);
+                    const unsigned y = ceilDivide(std::max(firstY, ceilDivide(ny, rows)), stepY) * stepY;
+                    if (y <= lastY && x * y < bestArea)
+                    {
+                        auto plan = materialCandidate(x, y);
+                        if (plan.grid)
+                        {
+                            bestMaterial = plan;
+                            bestArea = x * y;
+                        }
+                    }
                 }
             }
             if (bestMaterial.grid)
