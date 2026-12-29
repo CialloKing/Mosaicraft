@@ -1,8 +1,8 @@
 #pragma once
 
-#include "AnalysisTiles.h"
-#include "TargetImage.h"
-#include "PreviewCache.h"
+#include "core/mosaic/analysis/AnalysisTiles.h"
+#include "core/image/TargetImage.h"
+#include "core/preview/PreviewCache.h"
 #include <opencv2/core/mat.hpp>
 
 #include <array>

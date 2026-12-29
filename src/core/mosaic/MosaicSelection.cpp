@@ -1,8 +1,8 @@
 #include "MosaicSelection.h"
-#include "Database.h"
+#include "core/library/storage/Database.h"
 #include "MosaicPlanning.h"
-#include "PreviewCandidates.h"
-#include "UnicodeIO.h"
+#include "core/preview/PreviewCandidates.h"
+#include "core/runtime/platform/UnicodeIO.h"
 
 #include <algorithm>
 #include <list>

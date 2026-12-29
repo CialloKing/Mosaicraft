@@ -140,7 +140,7 @@ add_library(mosaicraft_core SHARED
     mosaic/MosaicInputs.cpp
     mosaic/MosaicResult.cpp
     mosaic/MosaicSelectionRun.cpp
-    MosaicSelection.cpp
+    mosaic/MosaicSelection.cpp
     preview/PreviewCandidates.cpp
     preview/PreviewCache.cpp
     mosaic/MosaicService.cpp
