@@ -1,9 +1,9 @@
 #include "BuildPipeline.h"
-#include "core/FeatureUtils.h"
-#include "core/MosaicPlanning.h"
-#include "core/RequestValidation.h"
-#include "core/UnicodeIO.h"
-#include "core/WorkerPool.h"
+#include "core/features/FeatureUtils.h"
+#include "core/mosaic/MosaicPlanning.h"
+#include "core/app/RequestValidation.h"
+#include "core/runtime/platform/UnicodeIO.h"
+#include "core/runtime/WorkerPool.h"
 #include "compute/cuda/TemplateFeatureSizes.h"
 
 #include <algorithm>
