@@ -1,8 +1,8 @@
-#include "core/ApiHandlers.h"
-#include "core/ApiJson.h"
+#include "ApiHandlers.h"
+#include "ApiJson.h"
 #include "ApiOperations.h"
 #include "ApiResponses.h"
-#include "core/HistoryStore.h"
+#include "core/app/HistoryStore.h"
 
 #include <algorithm>
 #include <filesystem>

@@ -1,9 +1,9 @@
-#include "core/ApiHandlers.h"
-#include "core/ApiJson.h"
+#include "ApiHandlers.h"
+#include "ApiJson.h"
 #include "ApiOperations.h"
 #include "ApiResponses.h"
-#include "core/Base64.h"
-#include "core/PreviewEvaluation.h"
+#include "Base64.h"
+#include "core/preview/PreviewEvaluation.h"
 
 #include <algorithm>
 #include <cmath>

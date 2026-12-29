@@ -1,12 +1,12 @@
-#include "core/ApiHandlers.h"
-#include "core/ApiJson.h"
+#include "ApiHandlers.h"
+#include "ApiJson.h"
 #include "ApiOperations.h"
 #include "ApiResponses.h"
-#include "core/BatchProcessor.h"
-#include "core/MosaicPlanning.h"
-#include "core/LibraryVisuals.h"
-#include "core/ImageFile.h"
-#include "core/UnicodeIO.h"
+#include "core/normalize/BatchProcessor.h"
+#include "core/mosaic/MosaicPlanning.h"
+#include "core/library/LibraryVisuals.h"
+#include "core/image/ImageFile.h"
+#include "core/runtime/platform/UnicodeIO.h"
 
 #include <algorithm>
 #include <array>

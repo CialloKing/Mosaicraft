@@ -1,12 +1,12 @@
-#include "core/ApiHandlers.h"
-#include "core/ApiJson.h"
+#include "ApiHandlers.h"
+#include "ApiJson.h"
 #include "ApiOperations.h"
 #include "ApiResponses.h"
 #include "ApiImages.h"
-#include "core/ImageFile.h"
-#include "core/HostMemory.h"
-#include "core/UnicodeIO.h"
-#include "core/LibraryVisuals.h"
+#include "core/image/ImageFile.h"
+#include "core/runtime/HostMemory.h"
+#include "core/runtime/platform/UnicodeIO.h"
+#include "core/library/LibraryVisuals.h"
 
 #include <algorithm>
 #include <array>

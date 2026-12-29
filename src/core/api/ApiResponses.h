@@ -1,8 +1,8 @@
 #pragma once
 
-#include "core/ApiHandlers.h"
-#include "core/ApiJson.h"
-#include "core/MosaicPlanning.h"
+#include "ApiHandlers.h"
+#include "ApiJson.h"
+#include "core/mosaic/MosaicPlanning.h"
 
 namespace mosaicraft::api_detail
 {
