@@ -1,11 +1,11 @@
 #include "EditorFrame.h"
-#include "core/Database.h"
-#include "core/DesktopPreviewMemory.h"
-#include "core/ImageFile.h"
-#include "core/MosaicPlanning.h"
-#include "core/TileCompositor.h"
-#include "core/UnicodeIO.h"
-#include "core/WorkerPool.h"
+#include "core/library/storage/Database.h"
+#include "core/runtime/DesktopPreviewMemory.h"
+#include "core/image/ImageFile.h"
+#include "core/mosaic/MosaicPlanning.h"
+#include "core/output/TileCompositor.h"
+#include "core/runtime/platform/UnicodeIO.h"
+#include "core/runtime/WorkerPool.h"
 
 #include <opencv2/imgproc.hpp>
 #include <algorithm>

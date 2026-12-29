@@ -2,7 +2,7 @@
 #include "core/library/storage/LibraryAccess.h"
 #include "core/image/ImageCache.h"
 #include "core/mosaic/MosaicPlanning.h"
-#include "core/MosaicSelection.h"
+#include "core/mosaic/MosaicSelection.h"
 #include "core/runtime/platform/UnicodeIO.h"
 #include <opencv2/imgcodecs.hpp>
 #include <numeric>

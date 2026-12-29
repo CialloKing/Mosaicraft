@@ -1,11 +1,11 @@
 #include "EditorMaterials.h"
-#include "core/Database.h"
-#include "core/ImageFile.h"
-#include "core/DesktopPreviewMemory.h"
-#include "core/LibraryAccess.h"
-#include "core/TileCompositor.h"
-#include "core/UnicodeIO.h"
-#include "core/WorkerPool.h"
+#include "core/library/storage/Database.h"
+#include "core/image/ImageFile.h"
+#include "core/runtime/DesktopPreviewMemory.h"
+#include "core/library/storage/LibraryAccess.h"
+#include "core/output/TileCompositor.h"
+#include "core/runtime/platform/UnicodeIO.h"
+#include "core/runtime/WorkerPool.h"
 #include "third_party/picosha2/picosha2.h"
 
 #include <opencv2/imgcodecs.hpp>

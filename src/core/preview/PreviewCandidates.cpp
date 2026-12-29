@@ -6,7 +6,7 @@
 #include "core/mosaic/matching/MatchInspection.h"
 #include "core/mosaic/matching/MatchingScore.h"
 #include "core/mosaic/MosaicPlanning.h"
-#include "core/MosaicSelection.h"
+#include "core/mosaic/MosaicSelection.h"
 #include "core/mosaic/MosaicService.h"
 #include "core/features/TileFeatures.h"
 #include "core/runtime/platform/UnicodeIO.h"

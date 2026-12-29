@@ -1,9 +1,9 @@
 #pragma once
 
-#include "core/EditorSession.h"
-#include "core/ImageCache.h"
-#include "core/MosaicSelection.h"
-#include "core/UnicodeIO.h"
+#include "EditorSession.h"
+#include "core/image/ImageCache.h"
+#include "core/mosaic/MosaicSelection.h"
+#include "core/runtime/platform/UnicodeIO.h"
 
 #include <atomic>
 #include <chrono>
