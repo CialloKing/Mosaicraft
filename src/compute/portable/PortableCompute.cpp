@@ -1,7 +1,7 @@
 #include "PortableCompute.h"
 #include "compute/cpu/FastDistance.h"
-#include "core/FeatureExtractor.h"
-#include "core/FeatureUtils.h"
+#include "core/features/FeatureExtractor.h"
+#include "core/features/FeatureUtils.h"
 #include <algorithm>
 #include <cstring>
 #include <cstdlib>
@@ -116,7 +116,7 @@ std::array<float, 5> fp32Distances(const MatchingBuffers &tiles, size_t tile, co
                                    const LibraryFeatureStore::Reader::Row &payload, const float *tilePlanar, const float *recordPlanar)
 {
     static constexpr float weights[64] = {
-#include "core/GridWeights.inc"
+#include "core/features/GridWeights.inc"
     };
     const float dl = float(tiles.l[tile]) - float(record.avgL);
     const float da = float(tiles.a[tile]) - float(record.avgA);

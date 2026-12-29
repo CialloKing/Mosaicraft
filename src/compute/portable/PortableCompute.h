@@ -1,8 +1,8 @@
 #pragma once
 #include "compute/ComputeBackend.h"
 #include "compute/ComputeFeatures.h"
-#include "core/MatchingBatch.h"
-#include "core/WorkerPool.h"
+#include "core/mosaic/matching/MatchingBatch.h"
+#include "core/runtime/WorkerPool.h"
 #include <opencv2/core.hpp>
 
 namespace mosaicraft::compute
