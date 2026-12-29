@@ -29,6 +29,7 @@ class PreviewImage : public QObject, public std::enable_shared_from_this<Preview
 
 public:
     PreviewImage();
+    static std::shared_ptr<PreviewImage> openOverview(QSize grid, QSize tileSize, QPixmap overview);
     static std::shared_ptr<PreviewImage> openImageSource(std::shared_ptr<mosaicraft::ImageSource> source);
     static std::shared_ptr<PreviewImage> openMosaic(std::shared_ptr<QTemporaryDir> directory, QSize grid,
                                                   QSize tileSize, QPixmap overview,

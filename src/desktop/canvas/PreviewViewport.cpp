@@ -30,6 +30,7 @@ quint32 PreviewImage::tileKey(int column, int row) const
         return (quint32(sourceLevel + 1) << (2 * coordinateBits)) | (quint32(row) << coordinateBits) | quint32(column);
     }
     const auto index = size_t(row) * grid.width() + column;
+    if (index >= tileKeys.size()) return 0;
     const auto asset = tileKeys[index];
     return asset && raster->reference ? quint32(index) + 1 : asset;
 }

@@ -106,6 +106,23 @@ std::shared_ptr<PreviewImage> PreviewImage::openImageSource(std::shared_ptr<mosa
     return image;
 }
 
+std::shared_ptr<PreviewImage> PreviewImage::openOverview(QSize grid, QSize tileSize, QPixmap overview)
+{
+    const qint64 width = qint64(grid.width()) * tileSize.width();
+    const qint64 height = qint64(grid.height()) * tileSize.height();
+    if (grid.isEmpty() || tileSize.isEmpty() || overview.isNull() ||
+        width > std::numeric_limits<int>::max() || height > std::numeric_limits<int>::max())
+    {
+        return {};
+    }
+    auto image = std::make_shared<PreviewImage>();
+    image->dimensions = {int(width), int(height)};
+    image->grid = grid;
+    image->tileSize = tileSize;
+    image->overview = std::move(overview);
+    return image;
+}
+
 std::shared_ptr<PreviewImage> PreviewImage::openMosaic(std::shared_ptr<QTemporaryDir> directory, QSize grid,
                                                        QSize tileSize, QPixmap overview,
                                                        std::shared_ptr<const mosaicraft::EditorTileRaster> raster,
@@ -113,23 +130,16 @@ std::shared_ptr<PreviewImage> PreviewImage::openMosaic(std::shared_ptr<QTemporar
                                                        std::vector<mosaicraft::EditorTileSpan> spans,
                                                        std::shared_ptr<mosaicraft::ImageCache> detail)
 {
-    const qint64 width = qint64(grid.width()) * tileSize.width();
-    const qint64 height = qint64(grid.height()) * tileSize.height();
+    auto image = openOverview(grid, tileSize, std::move(overview));
     const qint64 cells = qint64(grid.width()) * grid.height();
-    if (!directory || !raster || spans.empty() || grid.isEmpty() || tileSize.isEmpty() || overview.isNull() ||
-        width > std::numeric_limits<int>::max() || height > std::numeric_limits<int>::max() ||
+    if (!image || !directory || !raster || spans.empty() ||
         cells > std::numeric_limits<int>::max() || size_t(cells) != keys.size())
     {
         return {};
     }
 
-    auto image = std::make_shared<PreviewImage>();
-    image->dimensions = {int(width), int(height)};
-    image->grid = grid;
     image->tileCount = raster->reference ? cells : spans.size() - 1;
-    image->tileSize = tileSize;
     image->detailTileKiB = qsizetype((quint64(tileSize.width()) * tileSize.height() * 3 + 1023) / 1024);
-    image->overview = std::move(overview);
     image->tileKeys = std::move(keys);
     image->spans = std::move(spans);
     image->raster = std::move(raster);
@@ -183,6 +193,10 @@ qsizetype PreviewImage::cachedKiB() const
 
 qsizetype PreviewImage::setCacheLimitKiB(qsizetype limit)
 {
+    if (!raster)
+    {
+        return 0;
+    }
     // 素材重复引用不会增加解码工作集，边缘格按完整格估算上界。
     const quint64 tileKiB = (quint64(tileSize.width()) * tileSize.height() + 255) / 256;
     const auto baseCount = raster && raster->reference && baseTiles ? spans.size() - 1 : 0;

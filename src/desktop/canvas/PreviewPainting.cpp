@@ -61,6 +61,11 @@ void PreviewImage::paint(QPainter *painter, QRectF visible, qreal density, const
     {
         return;
     }
+    if (!source && !raster)
+    {
+        painter->drawPixmap(bounds, overview, QRectF(overview.rect()));
+        return;
+    }
     if (source)
     {
         // 按当前物理像素密度选择二次幂层级。只为视口及方向预取区创建 512 像素块。
@@ -136,7 +141,7 @@ void PreviewImage::paint(QPainter *painter, QRectF visible, qreal density, const
             {
                 continue;
             }
-            else if (key && !failed.contains(key))
+            else if (key)
             {
                 const qreal sx = qreal(overview.width()) / dimensions.width();
                 const qreal sy = qreal(overview.height()) / dimensions.height();
