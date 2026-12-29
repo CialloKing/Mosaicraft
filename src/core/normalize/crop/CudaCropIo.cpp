@@ -1,6 +1,6 @@
 #include "CudaCropRun.h"
-#include "core/BenchmarkTimer.h"
-#include "core/LibraryPng.h"
+#include "core/runtime/BenchmarkTimer.h"
+#include "core/library/LibraryPng.h"
 
 #include <algorithm>
 #include <cctype>

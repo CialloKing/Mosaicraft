@@ -1,8 +1,8 @@
 #pragma once
 
-#include "core/CudaCropPipeline.h"
-#include "core/HostMemory.h"
-#include "core/WorkerPool.h"
+#include "CudaCropPipeline.h"
+#include "core/runtime/HostMemory.h"
+#include "core/runtime/WorkerPool.h"
 
 #include <algorithm>
 #include <array>

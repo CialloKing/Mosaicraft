@@ -4,7 +4,7 @@
 
 #if MOSAICRAFT_SMART_CROP && MOSAICRAFT_SMART_CROP_CUTLASS && defined(CV_DNN_MOSAICRAFT_CUDA_INPUT)
 
-#include "core/CudaCropTuning.h"
+#include "CudaCropTuning.h"
 #include "compute/cuda/DeviceBuffer.cuh"
 #include "compute/cuda/crop/SmartCropCudaInput.h"
 
