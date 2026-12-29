@@ -1,6 +1,6 @@
 #include "LibraryColorWidgets.h"
 #include "app/DesktopTheme.h"
-#include "core/ColorDistribution.h"
+#include "core/features/ColorDistribution.h"
 
 #include <QHelpEvent>
 #include <QLocale>

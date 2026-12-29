@@ -1,5 +1,5 @@
 #include "LibraryStitchWidget.h"
-#include "core/UnicodeIO.h"
+#include "core/runtime/platform/UnicodeIO.h"
 
 #include <QCheckBox>
 #include <QComboBox>

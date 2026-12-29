@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/LibraryStitch.h"
+#include "core/library/LibraryStitch.h"
 
 #include <QGraphicsItem>
 #include <QImage>

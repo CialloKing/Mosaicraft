@@ -1,7 +1,7 @@
 #pragma once
 
 #include "tasks/DesktopTasks.h"
-#include "core/LibraryStitch.h"
+#include "core/library/LibraryStitch.h"
 
 #include <QTimer>
 #include <QWidget>

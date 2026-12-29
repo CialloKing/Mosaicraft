@@ -1,7 +1,7 @@
 #include "window/MainWindow.h"
 #include "app/DesktopTheme.h"
 #include "pages/library/widgets/LibraryColorWidgets.h"
-#include "core/ColorDistribution.h"
+#include "core/features/ColorDistribution.h"
 #include "ui_LibraryWindow.h"
 
 #include <QAbstractButton>

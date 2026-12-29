@@ -1,6 +1,6 @@
 #include "window/MainWindow.h"
 #include "libraries/LibraryLocation.h"
-#include "core/ManagedLibrary.h"
+#include "core/library/ManagedLibrary.h"
 #include "LibraryPageData.h"
 
 #include <QDir>
