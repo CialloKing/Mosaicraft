@@ -5,7 +5,7 @@
 根据本机情况选择一条搭建路线：
 
 - **路线 A：[自行安装编译器和 CUDA](#route-a-manual-install)** — 适合已安装或希望自行管理 IDE 与 CUDA 的开发者。
-- **路线 B：[从零开始自动搭建](#route-b-auto-setup)** — 适合干净机器。只安装最小系统工具链，由 `cmake/PrepareDevelopment.cmake` 自动下载并校验仓库锁定的 vcpkg、Qt、CUDA、Vulkan、ncnn 与智能裁剪模型。
+- **路线 B：[从零开始自动搭建](#route-b-auto-setup)** — 适合干净机器。只安装最小系统工具链，由 `cmake/PrepareDevelopment.cmake` 按仓库清单准备并校验默认的 vcpkg、Qt、CUDA、Vulkan、ncnn 与智能裁剪模型。
 
 **附录**：[后端参数组合与选项速查](#backend-options) 、[进阶配置](#advanced-config)
 
@@ -69,11 +69,11 @@ cd Mosaicraft
   - **桌面端开发**：**Qt 6.5+**，需包含 `Widgets`、`Network` 与翻译工具（`LinguistTools`）。
   - **Qt 运行库部署 / Windows 离线安装器 / 安装向导**：**Qt 6.10+**，另需 `Qt Image Formats`（WebP、TIFF）与 `Qt SVG`（向导使用）。
   - 在第 4 步传入 `-DQT_PREFIX=<Qt 安装目录>`（或直接传 `-DQt6_DIR=<含 Qt6Config.cmake 的目录>`），脚本会自动关闭 `MOSAICRAFT_USE_VCPKG_QT` 并复用非 Qt 的 vcpkg 依赖树。
-- **路线 B / 省略 `-DQT_PREFIX` 与 `-DQt6_DIR`**：传入 `-DDESKTOP=ON` 时，默认由 vcpkg 的 `desktop` 特性从源码构建锁定的 Qt 6.12.1（含 Widgets、Network、SVG、WebP、TIFF、翻译工具和语言包），适合干净机器与 CI 打包。首次构建耗时较长，相同编译器、triplet 和依赖配置可复用本机 vcpkg 二进制缓存。仅构建 CLI 和 Web UI 时省略 `-DDESKTOP=ON`。
+- **路线 B / 省略 `-DQT_PREFIX` 与 `-DQt6_DIR`**：传入 `-DDESKTOP=ON` 时，默认由 vcpkg 的 `desktop` 特性从源码构建 Qt 6（默认基线为 6.12.1）（含 Widgets、Network、SVG、WebP、TIFF、翻译工具和语言包），适合干净机器与 CI 打包。首次构建耗时较长，相同编译器、triplet 和依赖配置可复用本机 vcpkg 二进制缓存。仅构建 CLI 和 Web UI 时省略 `-DDESKTOP=ON`。
 
 ### 第 3 步：按需安装 CUDA（仅构建 NVIDIA GPU）
 
-安装 [CUDA Toolkit 13.5.0](https://developer.nvidia.com/cuda-13-5-0-download-archive)。项目校验 `nvcc` **13.5.37** 且要求位于所指定的 SDK 目录内；发布打包同时需要自带的 `cuobjdump`（架构与驱动说明见 [CUDA 配置与验收](cuda.md)）。
+可安装 [CUDA Toolkit 13.5.0](https://developer.nvidia.com/cuda-13-5-0-download-archive) 或兼容的新版 CUDA 13。项目要求 `nvcc` **至少为 13.5.37**，编译器、头文件与运行库必须来自同一 SDK。发布打包还需要该 SDK 的 `cuobjdump`（架构与驱动说明见 [CUDA 配置与验收](cuda.md)）。
 
 ### 第 4 步：生成构建目录
 
@@ -82,7 +82,7 @@ cd Mosaicraft
 ```powershell
 # Windows（PowerShell）：桌面端（使用自装 Qt 6.x）+ CUDA + Vulkan + 双后端 GPU 智能裁剪
 # 如需构建本地离线安装器，将 -DDESKTOP=ON 换为 -DINSTALLER=ON（详见下方「Windows 离线安装器配置」）
-# 省略 -DQT_PREFIX 则改为由 vcpkg 从源码构建 Qt 6.12.1
+# 省略 -DQT_PREFIX 则改为由 vcpkg 从源码构建 Qt 6
 cmake -DDESKTOP=ON -DQT_PREFIX="C:/Qt/6.12.0/msvc2022_64" `
   -DCUDA=ON -DVULKAN=ON `
   -DSMART_CROP_CUDA=ON -DSMART_CROP_VULKAN=ON `
@@ -103,7 +103,14 @@ cmake -DDESKTOP=ON -DQT_PREFIX="$(brew --prefix qt)" \
   -DBUILD_DIR=build/dev-desktop -P cmake/PrepareDevelopment.cmake
 ```
 
-> **Windows vcpkg 与 ARM64**：脚本按 `-DVCPKG_ROOT` → `VCPKG_ROOT` 环境变量 → Visual Studio 2026 集成的 `VC/vcpkg` → 自动在 `build/tools/vcpkg` 准备锁定版本的顺序解析 vcpkg；同一构建目录切换 vcpkg 来源时自动刷新缓存。构建 ARM64 时追加 `-DTARGET_ARCH=arm64` 。
+> **Windows vcpkg 与 ARM64**：脚本按 `-DVCPKG_ROOT` → `VCPKG_ROOT` 环境变量 → Visual Studio 2026 集成的 `VC/vcpkg` → 自动在 `build/tools/vcpkg` 准备默认基线的顺序解析 vcpkg。若环境变量中的 Git 仓库缺少基线，脚本会尝试使用 VS 集成版。显式指定的路径始终优先。构建 ARM64 时追加 `-DTARGET_ARCH=arm64`。
+
+### 使用兼容的新版依赖
+
+- `cmake/PrepareDevelopment.cmake` 和 `cmake/PrepareRelease.cmake` 支持 `-DVCPKG_ROOT=<本地仓库>`。Git 仓库的 HEAD 必须等于或包含 `vcpkg.json` 的最低基线。浅克隆需补齐到基线的提交历史。安装时使用实际 HEAD 生成临时清单和缓存键，仓库中的清单保持不变。VS 集成版仍用项目基线解析依赖。
+- 独立 vcpkg 工具最低为 `2026-11-30`，还需满足所选仓库的工具版本。若 Windows 新仓库要求更新的工具，可提前安装，或给准备命令加 `-DVCPKG_TOOL_SHA256=<该版本的 SHA-256>`。自动下载仍验证哈希。
+- 自备的 OpenCV 支持 5.1.0 起的 5.x。默认源码包继续按 `cmake/ports/` 中的补丁和校验值构建。可用 `-DVCPKG_INSTALLED_DIR=<已有安装树>` 复用兼容的新版库。切换 SDK 后使用独立构建目录，并确保 OpenCV 的 CUDA 主次版本与所选 SDK 一致。
+- 自备 Vulkan 工具时同时指定 `-DMOSAICRAFT_VULKAN_INCLUDE=<头文件目录>` 和 `-DMOSAICRAFT_GLSLANG=<编译器>`。自备 ncnn 时传入 `-Dncnn_DIR=<配置目录>` 和 `-DMOSAICRAFT_NCNN_LICENSE=<许可证文件>`，要求启用 Vulkan 的静态 SDK，版本至少为 `20261020`。模型与发布许可证仍按清单校验。
 
 GitHub Actions 的 **Dependency updates** 每周一北京时间 09:17 比对 vcpkg 依赖、仓库内第三方库和 Vulkan 工具版本。Qt 和 CUDA 相关依赖不参加周检。结果在运行摘要中，也可手动运行该工作流。
 
@@ -113,7 +120,7 @@ GitHub Actions 的 **Dependency updates** 每周一北京时间 09:17 比对 vcp
 
 ## 路线 B：从零开始自动搭建
 
-仅需安装操作系统最小编译工具链，其余锁定 SDK（Qt IFW 4.11.1、CUDA 13.5.0、Vulkan、ncnn、模型）与 vcpkg 依赖（Qt 6.12.1、OpenCV 5.1.0 等）均由 `PrepareDevelopment.cmake` 自动下载校验。
+仅需安装操作系统最小编译工具链，其余默认 SDK（Qt IFW 4.11.1、CUDA 13.5.0、Vulkan、ncnn、模型）与 vcpkg 依赖（Qt 6.12.1、OpenCV 5.1.0 等）均由 `PrepareDevelopment.cmake` 自动下载校验。
 
 ### Windows
 
@@ -142,7 +149,7 @@ GitHub Actions 的 **Dependency updates** 每周一北京时间 09:17 比对 vcp
 
 ### Linux
 
-Ubuntu 22.04 可用于原生 CLI / Web UI，锁定 Qt 桌面包的 CI 基线为 Ubuntu 24.04。先按路线 A 第 1 步的 `apt-get` 命令装齐基础工具与按需依赖，再在仓库根目录配置：
+Ubuntu 22.04 可用于原生 CLI / Web UI，Qt 桌面包的 CI 基线为 Ubuntu 24.04。先按路线 A 第 1 步的 `apt-get` 命令装齐基础工具与按需依赖，再在仓库根目录配置：
 
 ```sh
 # 仅 CPU 版 CLI + Web UI
@@ -222,11 +229,11 @@ cmake -DINSTALLER=ON -DQT_PREFIX="C:/Qt/6.12.0/msvc2022_64" `
 | Metal 计算 | 需完整 Xcode + Metal Toolchain | 直接配置时传 `-DMOSAICRAFT_METAL=ON` |
 | CPU 智能裁剪 | `-DSMART_CROP=ON` | 准备 ONNX 模型与 `smart-crop` 依赖树 |
 | CUDA 智能裁剪 | `-DSMART_CROP_CUDA=ON` | 自动启用 `SMART_CROP`、`CUDA` 与免 cuDNN 的 `SMART_CROP_CUTLASS`（使用 `smart-crop-cutlass` 依赖树） |
-| Vulkan 智能裁剪 | `-DSMART_CROP_VULKAN=ON` | 自动启用 `SMART_CROP`，准备锁定 ncnn SDK 与 Vulkan `.param`/`.bin` 模型；可独立开启或与 `SMART_CROP_CUDA` 并存 |
+| Vulkan 智能裁剪 | `-DSMART_CROP_VULKAN=ON` | 自动启用 `SMART_CROP`，准备 ncnn SDK 与 Vulkan `.param`/`.bin` 模型；可独立开启或与 `SMART_CROP_CUDA` 并存 |
 | 复用已有 vcpkg 依赖树 | `-DVCPKG_INSTALLED_DIR=<目录>` | 跳过 `vcpkg install`，直接复用匹配的 triplet |
 | 关闭自动去重 | `-DDEDUPLICATE_DEPENDENCIES=OFF` | 保留本次安装的包暂存目录，跳过硬链接去重。已有硬链接不变 |
 
-- **缓存与目录**：锁定 SDK 解包在 `build/tools/`，vcpkg 安装树位于 `third_party/vcpkg_installed/`。各后端的桌面依赖使用独立的 `desktop/` 子目录，避免 CLI 构建切换特性时移除 Qt。未指定 `-DBUILD_DIR` 时默认输出至 `build/development/<平台预设>-<启用特性>`。切换编译器、架构或后端组合时请使用独立构建目录。
+- **缓存与目录**：默认 SDK 解包在 `build/tools/`，vcpkg 安装树位于 `third_party/vcpkg_installed/`。各后端的桌面依赖使用独立的 `desktop/` 子目录，避免 CLI 构建切换特性时移除 Qt。未指定 `-DBUILD_DIR` 时默认输出至 `build/development/<平台预设>-<启用特性>`。切换编译器、架构或后端组合时请使用独立构建目录。
 - 本地安装或升级包后，vcpkg 会清理本次包暂存文件，项目再用硬链接**共享内容相同的依赖文件**。去重需要 Python 3.8+ 和支持硬链接的文件系统。缺少 Python 或其他依赖准备任务仍在运行时会跳过这一步。已有安装可[手动预览和去重](packaging.md#deduplicate-dependencies)。
 - **并发与日志**由构建工具管理。需要限制资源时，安装依赖可设置 `VCPKG_MAX_CONCURRENCY`，构建项目可指定 `cmake --build … --parallel N`。常规依赖构建日志位于 `build/vcpkg-buildtrees/`。
 - 本地 Windows 桌面构建使用 vcpkg 编译 Qt 时，优先读取 `build/dependency-cache/`，再使用 vcpkg 默认的读写缓存。显式设置的 `VCPKG_BINARY_SOURCES` 仍然优先。
@@ -239,7 +246,7 @@ cmake -DINSTALLER=ON -DQT_PREFIX="C:/Qt/6.12.0/msvc2022_64" `
 
 ## 进阶配置（按需查阅）
 
-- **直接使用 CMake 预设**：运行 `cmake --list-presets` 查看可用预设，可复制 `CMakeUserPresets.example.json` 为 `CMakeUserPresets.json` 定制路径。自备依赖时需提供 **OpenCV 5.1.0**（`core`、`imgproc`、`imgcodecs`；智能裁剪另需 `dnn`、`objdetect`）以及 SQLite、TIFF、PNG、JPEG、Zlib 开发库，并用 `OpenCV_DIR` 指向 `OpenCVConfig.cmake` 目录；使用 Windows 预设需显式提供 `CMAKE_TOOLCHAIN_FILE` 或沿用预设的 vcpkg 布局。
+- **直接使用 CMake 预设**：运行 `cmake --list-presets` 查看可用预设，可复制 `CMakeUserPresets.example.json` 为 `CMakeUserPresets.json` 定制路径。自备依赖时需提供 **OpenCV 5.x，至少 5.1.0**（`core`、`imgproc`、`imgcodecs`；智能裁剪另需 `dnn`、`objdetect`）以及 SQLite、TIFF、PNG、JPEG、Zlib 开发库，并用 `OpenCV_DIR` 指向 `OpenCVConfig.cmake` 目录；使用 Windows 预设需显式提供 `CMAKE_TOOLCHAIN_FILE` 或沿用预设的 vcpkg 布局。
 - **Release 链接时优化（LTO）实验**：直接配置时可加 `-DMOSAICRAFT_LTO=ON`（默认关闭，例如 `cmake --preset linux-x64 -B build/linux-x64-lto -DMOSAICRAFT_LTO=ON`）。通过 IPO 检查后仅对 `mosaicraft_core` 与 `mosaicraft_archive` 启用 LTO，AVX2/AVX-512 对象保持独立编译以维持运行时指令集分派边界；MSVC 因 DLL 导出扫描不兼容 `/GL` 会自动告警并回退常规 Release 优化。
 
 ---

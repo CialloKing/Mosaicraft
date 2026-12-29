@@ -9,7 +9,7 @@
 - **原生机器码**：`sm_75`（RTX 20 / GTX 16）、`sm_80`（A100 / A30）、`sm_86`（RTX 30）、`sm_89`（RTX 40）、`sm_90`（H100 / H200）、`sm_100`（B200 / GB200）、`sm_120`（RTX 50）。
 - **PTX**：`compute_75/80/86/89/90/100/120`（原生机器码优先，PTX 供更新架构驱动 JIT）。
 
-源码锁定 **CUDA 13.5.0 / nvcc 13.5.37**，运行时需支持该工具链与对应 PTX 版本的 NVIDIA 驱动。本地调试特定显卡时，可在独立构建目录配置完成后通过 `CUDA_ARCH` 缩小编译目标（支持分号分隔多目标，配置时去重、排序并校验合法性）：
+默认下载 **CUDA 13.5.0 / nvcc 13.5.37**。可通过 `-DCUDAToolkit_ROOT` 使用 nvcc 13.5.37 或更高版本的 CUDA 13 SDK。驱动需支持实际工具链和对应 PTX 版本。本地调试特定显卡时，可在独立构建目录配置完成后通过 `CUDA_ARCH` 缩小编译目标（支持分号分隔多目标，配置时去重、排序并校验合法性）：
 
 ```sh
 cmake -S . -B <构建目录> -DCUDA_ARCH=sm_86
@@ -34,5 +34,5 @@ Release 构建下，`nvcc` 向主机编译器传递 MSVC `/O2` 或 Linux `-O3`�
 | 字段 | 来源与语义 |
 | --- | --- |
 | `CudaArchitectures`、`CudaPtx` | 由构建配置与 `cuobjdump` 核对产出；新正式包必须通过七架构与七 PTX 检查，拒绝旧目录残留的单架构缓存 |
-| `CudaToolkit`、`CudaRuntimeMode` | 记录编译工具链（13.5）与运行库加载方式（Windows `hybrid` / Linux `shared`） |
+| `CudaToolkit`、`CudaRuntimeMode` | 记录实际编译工具链版本与运行库加载方式（Windows `hybrid` / Linux `shared`） |
 | `GpuValidationDevice`、`GpuValidationComputeCapability`、`GpuValidationDriver`、`GpuValidationRuntime` | 来自 `Required` 实机预检；未经实机验收（含 Linux 云端正式附件）统一为 `not-run`。注意 `GpuValidationDriver` 是 `cudaDriverGetVersion` 返回的驱动 API 整数，而非 `nvidia-smi` 驱动包版本；`GpuValidationRuntime` 仅在设备枚举成功后读取 |

@@ -11,7 +11,7 @@
 | `cmake/generate/` | 生成契约、命令行选项、便携查看器和裁剪资源头文件，嵌入二进制资源 |
 | `cmake/cuda/` | CUDA SDK 路径、版本和目标架构校验 |
 | `cmake/dependencies/` | vcpkg 环境探测、依赖准备和清单目录解析 |
-| `cmake/manifests/` | 固定工具链、模型、SDK 和可再分发组件的版本与校验值 |
+| `cmake/manifests/` | 记录默认下载的工具链、模型、SDK 和可再分发组件版本与校验值 |
 | `cmake/ports/`、`cmake/triplets/` | vcpkg 端口覆盖和平台配置 |
 | `cmake/packaging/` | 安装布局、运行库部署和桌面安装器生成 |
 | `cmake/release/` | 共用的发布检查、随包文档、智能裁剪发布条件和发布矩阵 |
@@ -106,5 +106,5 @@ GitHub Actions 的 macOS ARM64 运行器容量不足，排队会拖延整次 CI 
   ```sh
   sudo apt-get install -y --no-install-recommends xvfb xauth
   ```
-- **依赖锁与缓存（`.github/actions/native-dependencies/action.yml`）**：依次执行 `PrepareRelease.cmake` 的 `Lock`（检出锁定 vcpkg 提交）→ `Prepare`（按平台、架构、编译器、SDK、CMake、vcpkg 提交与依赖配置生成指纹，核心源码与版本号变更不失效）→ 恢复缓存 → `Install` 并保存缓存。PR 只读缓存，`main` 与 `v*` 标签可写入；`cache-namespace` 用于隔离冷/热缓存对照。
-- **依赖树隔离与路径传递**：普通 CPU 与 CUDA 共用基础依赖树，CPU/Vulkan 智能裁剪与 CUTLASS 智能裁剪使用独立安装树与缓存；`cmake/ports/opencv5` 锁定 OpenCV 5.1.0，自定义 triplet 仅构建 Release 动态库。分步调用 `PrepareRelease.cmake` 时，Actions 通过 `GITHUB_ENV`/`GITHUB_PATH` 传递 SDK 路径；本地开发直接用 `PrepareDevelopment.cmake` 一次注入即可。
+- **依赖锁与缓存（`.github/actions/native-dependencies/action.yml`）**：依次执行 `PrepareRelease.cmake` 的 `Lock`（CI 默认检出 vcpkg 基线）→ `Prepare`（按平台、架构、编译器、SDK、CMake、vcpkg 提交与依赖配置生成指纹，核心源码与版本号变更不失效）→ 恢复缓存 → `Install` 并保存缓存。PR 只读缓存，`main` 与 `v*` 标签可写入；`cache-namespace` 用于隔离冷/热缓存对照。
+- **依赖树隔离与路径传递**：普通 CPU 与 CUDA 共用基础依赖树，CPU/Vulkan 智能裁剪与 CUTLASS 智能裁剪使用独立安装树与缓存；`cmake/ports/opencv5` 默认构建 OpenCV 5.1.0，自定义 triplet 仅构建 Release 动态库。分步调用 `PrepareRelease.cmake` 时，Actions 通过 `GITHUB_ENV`/`GITHUB_PATH` 传递 SDK 路径；本地开发直接用 `PrepareDevelopment.cmake` 一次注入即可。

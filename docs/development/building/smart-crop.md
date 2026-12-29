@@ -9,9 +9,11 @@
 - **运行时模型位置**：Windows / Linux 的 CLI 与桌面端从可执行文件旁的 `models/` 读取 ONNX，从 `models/vulkan/` 读取 `saliency`、`real`、`anime` 的 `.param` 和 `.bin`；macOS ARM64 CLI 从可执行文件旁的 `models/` 读取 ONNX，Qt 桌面应用包从 `MosaicraftDesktop.app/Contents/Resources/models/` 读取 ONNX（随 `.app` 一起签名）。
 - **直接配置源码时的 CMake 变量**：启用推理传 `MOSAICRAFT_SMART_CROP=ON`（`MOSAICRAFT_SMART_CROP_MODELS_DIR` 指定校验后的 ONNX 目录）；CUDA CUTLASS 传 `MOSAICRAFT_SMART_CROP_CUDA=ON` 与 `MOSAICRAFT_SMART_CROP_CUTLASS=ON`（使用 `smart-crop-cutlass` 依赖树）；Vulkan 另传 `MOSAICRAFT_SMART_CROP_VULKAN=ON`、`ncnn_DIR`、`MOSAICRAFT_NCNN_LICENSE` 与 `MOSAICRAFT_SMART_CROP_VULKAN_MODELS_DIR`。
 
+CUDA 智能裁剪默认使用 CUTLASS。选择 cuDNN 后端时，在开发准备命令中加 `-DSMART_CROP_CUDA=ON -DSMART_CROP_CUTLASS=OFF -DMOSAICRAFT_CUDNN_SDK=<SDK 目录>`。支持 cuDNN 9.28.1 起的 9.x，需匹配 CUDA 13。重新分发运行库仍需通过项目的文件清单和哈希校验。
+
 ## 更新 Vulkan 模型
 
-1. 用 `MODE=Models` 取得锁定的 ONNX。按 `cmake/manifests/smart-crop-vulkan.json` 准备 ncnn、pnnx 归档并解包 pnnx。使用锁定的 Windows x64 ncnn SDK 构建 `scripts/smart_crop/smart_crop_vulkan_probe`，将 `ncnn_DIR` 指向其 CMake 配置目录。
+1. 用 `MODE=Models` 取得锁定的 ONNX。按 `cmake/manifests/smart-crop-vulkan.json` 准备 ncnn、pnnx 归档并解包 pnnx。使用 Windows x64 静态 Vulkan ncnn SDK（至少为 `20261020`） 构建 `scripts/smart_crop/smart_crop_vulkan_probe`，将 `ncnn_DIR` 指向其 CMake 配置目录。
 2. 在装有 Python ONNX 的环境中调用 `scripts/smart_crop/prepare_smart_crop_vulkan.py`。按顺序传入 ONNX 目录、工具目录和新的转换目录，再用 `--probe` 指定探针、`--device` 指定本机的 Vulkan 适配器索引。检查真人、动漫和显著性模型在探针中的运行结果。
 3. 更新 `cmake/manifests/smart-crop-vulkan.json` 中的模型哈希和 `cmake/manifests/smart-crop-vulkan-prebuilt.json` 中版本化归档的地址及 SHA-256。从空目录运行 `MODE=SmartCropVulkanModels` 复验下载和解包。 [探针与转换示例](../../archive/test_results/gpu/smart-crop-vulkan.md#如何复现)
 

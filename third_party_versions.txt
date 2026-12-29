@@ -1,8 +1,8 @@
 # Mosaicraft 第三方依赖版本追踪
-# 以 vcpkg 锁定、SDK 清单及各源码引用为准。每周检查见 GitHub Actions 的 Dependency updates。
+# 记录 vcpkg 基线、默认 SDK 和源码版本。兼容范围见 docs/development/building/environment.md。每周检查见 GitHub Actions 的 Dependency updates。
 # ============================================================
 
-# 原生依赖由 vcpkg.json 固定，三个自定义 triplet 仅构建 Release 动态库。
+# 原生依赖的最低基线见 vcpkg.json，三个自定义 triplet 仅构建 Release 动态库。
 vcpkg        cede35342e24c05917232d8090db7485a882008c  https://github.com/microsoft/vcpkg
 Qt           6.12.1    qtbase, qtimageformats, qtsvg, qttools, qttranslations (desktop)
 vcpkg-tool   2026-11-30  https://github.com/microsoft/vcpkg-tool
