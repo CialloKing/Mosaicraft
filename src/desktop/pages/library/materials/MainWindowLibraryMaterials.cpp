@@ -2,7 +2,7 @@
 #include "libraries/LibraryLocation.h"
 #include "LibraryMaterialsWidget.h"
 #include "pages/library/stitch/LibraryStitchWidget.h"
-#include "core/DatabaseService.h"
+#include "core/library/DatabaseService.h"
 #include "ui_LibraryWindow.h"
 
 #include <QDir>

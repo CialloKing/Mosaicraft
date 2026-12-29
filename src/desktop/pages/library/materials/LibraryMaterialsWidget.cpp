@@ -1,7 +1,7 @@
 #include "LibraryMaterialsWidget.h"
 #include "MaterialModels.h"
-#include "core/DatabaseService.h"
-#include "core/LibraryVisuals.h"
+#include "core/library/DatabaseService.h"
+#include "core/library/LibraryVisuals.h"
 
 #include <QAbstractItemView>
 #include <QAction>
