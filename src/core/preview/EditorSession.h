@@ -6,6 +6,7 @@
 #include <atomic>
 #include <chrono>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -32,6 +33,22 @@ struct EditorPreviewRequest
     cv::Size viewportPixels;
 };
 
+// Captured at selection time. The original choices let edits be removed without rematching.
+struct EditorPreviewIdentity
+{
+    uint64_t targetVersion = 0, libraryVersion = 0;
+    std::string assetDigest, featureBackend, scoreBackend;
+    std::map<size_t, int> originals;
+};
+
+struct EditorPreviewSnapshot
+{
+    EditorPreviewIdentity identity;
+    cv::Size grid;
+    std::vector<int> imageIds;
+    cv::Mat overview;
+};
+
 struct EditorPreviewMaterial
 {
     int id = 0;
@@ -54,6 +71,7 @@ struct EditorPreviewLayout
     std::shared_ptr<TargetImage> referencePixels;
     std::vector<int> imageIds;
     std::vector<EditorPreviewMaterial> materials;
+    cv::Mat savedOverview;
 };
 
 // BGR pixels share storage with the published frame. Replacements create a new overview.
@@ -105,6 +123,7 @@ struct EditorPreviewResult
     bool reusedSelection = false;
     int columns = 0, rows = 0, tileWidth = 0, tileHeight = 0;
     std::string layout;
+    EditorPreviewIdentity identity;
 };
 
 EditorPreviewResult buildEditorPreview(EditorPreviewLayout layout, RuntimeContext &runtime,
@@ -151,6 +170,7 @@ public:
     ~EditorSession();
     EditorPreviewResult preview(EditorPreviewRequest request, RuntimeContext &runtime,
                                 int memoryPercent = defaultEditorMemoryPercent);
+    EditorPreviewResult restore(EditorPreviewRequest request, EditorPreviewSnapshot snapshot, RuntimeContext &runtime);
     EditorCandidatesResult candidates(size_t position, RuntimeContext &runtime);
     EditorHeatmapResult heatmap(RuntimeContext &runtime);
     EditorPreviewResult applyEdits(EditorPreviewRequest input, RuntimeContext &runtime,

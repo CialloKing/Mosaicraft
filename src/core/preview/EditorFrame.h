@@ -19,7 +19,8 @@ struct EditorFrame
     uint64_t snapshotBytes = 0;
     cv::Rect overviewRegion(int column, int row) const;
     void paintPixels(size_t position, const cv::Mat &pixels);
-    void createOverview(cv::Size fullSize);
+    void createOverview(cv::Size fullSize, const cv::Mat &saved);
+    void bindMaterials(const MosaicSelection &selection, RuntimeContext &runtime);
     void paintOverview(size_t position, uint32_t key, const EditorTileSpan &span, ImageCache &cache,
                        ImageCache *seed = nullptr);
     uint32_t storeTile(const MosaicSelection &selection, size_t position, PreviewMaterialWriter &output);
@@ -27,7 +28,8 @@ struct EditorFrame
     void capture(const MosaicSelection &selection, PreviewMaterialWriter &output, RuntimeContext &runtime,
                  int requestedThreads, int memoryPercent, cv::Size viewport);
     void compose(const MosaicSelection &selection, const MosaicRequest &request, const std::filesystem::path &files,
-                 RuntimeContext &runtime, int memoryPercent, cv::Size viewport, const EditorFrame *previous = nullptr);
+                 RuntimeContext &runtime, int memoryPercent, cv::Size viewport, const EditorFrame *previous = nullptr,
+                 const cv::Mat &saved = {});
     void composeOverview(int requestedThreads, RuntimeContext &runtime, int memoryPercent, uint64_t originalBytes,
                          cv::Size viewport);
 };

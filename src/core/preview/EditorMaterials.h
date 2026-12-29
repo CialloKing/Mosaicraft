@@ -22,6 +22,7 @@ struct EditorMaterial
 {
     std::mutex mutex;
     std::shared_ptr<const ResidentMaterial> resident;
+    std::unique_ptr<const PreviewAsset> source;
     uint64_t offset = 0;
 };
 

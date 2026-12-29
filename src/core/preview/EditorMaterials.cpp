@@ -324,6 +324,11 @@ cv::Mat readSnapshot(EditorMaterialFile *materials, const std::filesystem::path 
     auto offset = span.offset;
     if (span.compressed)
     {
+        if (const auto &source = span.compressed->source)
+        {
+            const auto bytes = captureMaterial(*source);
+            return bytes.empty() ? cv::Mat{} : decodeSnapshot(bytes, size);
+        }
         std::shared_ptr<const ResidentMaterial> resident;
         {
             const std::lock_guard lock(span.compressed->mutex);

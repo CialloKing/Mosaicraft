@@ -84,15 +84,47 @@ void EditorFrame::paintPixels(size_t position, const cv::Mat &pixels)
     }
 }
 
-void EditorFrame::createOverview(cv::Size fullSize)
+void EditorFrame::createOverview(cv::Size fullSize, const cv::Mat &saved)
 {
     const double scale = std::min(1.0, double(previewEdge) / std::max(fullSize.width, fullSize.height));
     const cv::Size size(std::max(1, cvRound(fullSize.width * scale)),
                         std::max(1, cvRound(fullSize.height * scale)));
-    image = cv::Mat::zeros(size, CV_8UC3);
+    if (!saved.empty() && (saved.type() != CV_8UC3 || saved.size() != size))
+    {
+        throw std::invalid_argument("invalid saved preview overview");
+    }
+    image = saved.empty() ? cv::Mat::zeros(size, CV_8UC3) : saved;
     if (raster->reference)
     {
         reference = raster->reference->scaledWindow(size, {{}, size});
+    }
+}
+
+void EditorFrame::bindMaterials(const MosaicSelection &selection, RuntimeContext &runtime)
+{
+    // Publish immutable file references only. The canvas reads and verifies compressed pixels on demand.
+    cells.reserve(selection.imageIds.size());
+    for (int id : selection.imageIds)
+    {
+        runtime.checkCanceled();
+        if (id <= 0)
+        {
+            cells.push_back(0);
+            continue;
+        }
+        auto [entry, inserted] = sharedTiles.try_emplace(id, static_cast<uint32_t>(tiles.size()));
+        if (inserted)
+        {
+            const auto &asset = selection.assets.at(id);
+            if (!asset.available || !asset.bytes)
+            {
+                throw std::runtime_error("missing preview material: " + asset.path);
+            }
+            auto material = std::make_shared<EditorMaterial>();
+            material->source = std::make_unique<const PreviewAsset>(asset);
+            tiles.push_back({0, asset.bytes, std::move(material)});
+        }
+        cells.push_back(entry->second);
     }
 }
 
@@ -176,7 +208,8 @@ uint32_t EditorFrame::appendTile(const MaterialBytes &bytes, PreviewMaterialWrit
 }
 
 void EditorFrame::compose(const MosaicSelection &selection, const MosaicRequest &request, const std::filesystem::path &files,
-             RuntimeContext &runtime, int memoryPercent, cv::Size viewport, const EditorFrame *previous)
+             RuntimeContext &runtime, int memoryPercent, cv::Size viewport, const EditorFrame *previous,
+             const cv::Mat &saved)
 {
     auto renderConfig = request.config;
     orientOutputTile(renderConfig, selection.featureWidth, selection.featureHeight);
@@ -199,9 +232,13 @@ void EditorFrame::compose(const MosaicSelection &selection, const MosaicRequest 
     {
         throw std::invalid_argument("editor preview requires reference pixels for overlay");
     }
-    createOverview(fullSize);
+    createOverview(fullSize, saved);
 
-    if (previous)
+    if (!saved.empty())
+    {
+        bindMaterials(selection, runtime);
+    }
+    else if (previous)
     {
         sharedTiles = previous->sharedTiles;
         tiles = previous->tiles;
@@ -387,7 +424,7 @@ EditorPreviewResult buildEditorPreview(EditorPreviewLayout layout, RuntimeContex
         asset.expectedWidth = material.width;
         asset.expectedHeight = material.height;
     }
-    for (const auto id : layout.imageIds)
+    for (const auto id : selection.imageIds)
     {
         if (id < 0 || (id > 0 && !selection.assets.count(id)))
         {
@@ -402,7 +439,8 @@ EditorPreviewResult buildEditorPreview(EditorPreviewLayout layout, RuntimeContex
     MosaicRequest request;
     request.config = layout.config;
     EditorFrame frame;
-    frame.compose(selection, request, layout.snapshot, runtime, memoryPercent, layout.viewportPixels);
+    frame.compose(selection, request, layout.snapshot, runtime, memoryPercent, layout.viewportPixels,
+                  nullptr, layout.savedOverview);
     runtime.checkCanceled();
 
     EditorPreviewResult result;
