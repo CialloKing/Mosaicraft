@@ -268,6 +268,10 @@ AvifGridPlan search(const AvifMergeRange &r, const AvifGridCandidate &candidate,
             bestCost = uint64_t(unique) * area;
         }
     }
+    if (ids.runtime && total)
+    {
+        ids.runtime->advance("avif_candidates", total, total, "candidates", true);
+    }
     if (best.grid)
     {
         best.equivalentMaterials = bestCost;

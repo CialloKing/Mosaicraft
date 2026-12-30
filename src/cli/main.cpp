@@ -596,6 +596,10 @@ int runMain(const std::vector<std::string> &argv)
         }
         for (const auto &activity : progress.activities)
         {
+            if (activity.id == "avif_candidates" && activity.total > 0)
+            {
+                std::cerr << "  AVIF Grid: " << activity.completed << '/' << activity.total << " candidates\n";
+            }
             if (activity.id == "avif_tiles" && activity.completed != lastWritten)
             {
                 lastWritten = activity.completed;

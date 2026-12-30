@@ -16,6 +16,7 @@ const STAGE_LABELS = {
   preparing_coverage: '准备颜色覆盖分析', analyzing_coverage: '比较目标与图库覆盖',
   comparing_previews: '比较预览', rendering_comparison: '生成对比缩略图',
   encoding_comparison: '编码对比缩略图', sampling_size: '采样估算体积',
+  optimizing_avif_grid: '优化 AVIF Grid 分块',
   composing_output: '拼贴输出图', encoding_output: '编码输出图', finishing_encoding: '结束图像编码',
   finalizing: '收尾', canceled: '已取消'
 };
@@ -28,6 +29,7 @@ const ACTIVITY_LABELS = {
   normalization: '归一化（含跳过）', features: '特征处理（含跳过）', database_write: '写入数据库',
   image_version: '校验目标图', image_decode: '解码图片', image_rows: '读取像素行', image_scale: '缩放目标图',
   jxl_pixels: 'JPEG XL 已解码像素', avif_items: 'AVIF 已读取块',
+  avif_candidates: 'AVIF 合并方案',
   avif_tiles: 'AVIF 已完成块', avif_encodes: 'AV1 已编码', avif_reused: '素材编码已复用',
   source_files: '已发现素材', matching: '匹配', output_rows: '输出行', tiles: '图块', jxl_blocks: 'JPEG XL 已读取',
   index_entries: '索引条目', compared_tiles: '已比较格子', sample_regions: '样本区域',

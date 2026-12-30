@@ -53,6 +53,7 @@ struct ProgressSnapshot
     uint32_t stageIndex = 0;
     double elapsedSeconds = 0;
 
+    bool canCancelAvif() const;
     std::optional<double> stagePercent() const;
 };
 

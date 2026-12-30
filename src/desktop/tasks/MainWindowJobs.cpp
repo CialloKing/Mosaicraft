@@ -113,6 +113,7 @@ QString MainWindow::progressStageLabel(const QString &stage) const
         {"loading_crop_models", tr("正在加载裁剪模型…")}, {"normalizing", tr("正在归一化素材…")},
         {"preparing_images", tr("正在归一化素材并提取特征…")}, {"building_index", tr("正在准备搜索索引…")},
         {"matching", tr("正在匹配素材…")}, {"writing_output", tr("正在写入成品…")},
+        {"optimizing_avif_grid", tr("正在优化 AVIF Grid 分块…")},
         {"composing_output", tr("正在拼贴成品…")}, {"encoding_output", tr("正在编码成品…")},
         {"writing_preview", tr("正在生成预览图…")}, {"composing_preview", tr("正在合成预览总览…")},
         {"building_pyramid", tr("正在构建缩放图层…")}, {"analyzing", tr("正在汇总结果…")},
@@ -159,6 +160,7 @@ void MainWindow::showTaskProgress(quint64 id, const mosaicraft::ProgressSnapshot
         {"image_decode", tr("解码图片")}, {"image_rows", tr("读取像素行")}, {"image_scale", tr("缩放目标图")},
         {"jxl_pixels", tr("JPEG XL 已解码像素")}, {"avif_items", tr("AVIF 已读取块")},
         {"jxl_blocks", tr("JPEG XL 已读取")}, {"avif_tiles", tr("AVIF 已完成块")},
+        {"avif_candidates", tr("AVIF 合并方案")},
         {"avif_encodes", tr("AV1 已编码")}, {"avif_reused", tr("素材编码已复用")}
     };
     const QHash<QString, QString> units
@@ -650,6 +652,12 @@ void MainWindow::finishJob(quint64 id, DesktopTaskResult result)
             appendLog(tr("AVIF %1 · 编码 %L2 / %L3 块 · 素材复用 %L4 块 · 码流去重 %L5 块 · 节省 %L6 字节")
                 .arg(policy).arg(value("avifActualEncodes")).arg(plan->count()).arg(value("avifMaterialReuseHits"))
                 .arg(value("avifPayloadDedupHits")).arg(value("avifDedupSavedBytes")));
+            if (plan->equivalentMaterials)
+            {
+                appendLog(tr("每块 %L1 × %L2 张素材 · 等效编码 %L3 张 · 分块优化 %4 ms")
+                    .arg(plan->materialsPerBlockX).arg(plan->materialsPerBlockY)
+                    .arg(qulonglong(plan->equivalentMaterials)).arg(plan->optimizationMs, 0, 'f', 2));
+            }
         }
     }
     else if (body.runtime.diagnostic.code == "task_canceled")

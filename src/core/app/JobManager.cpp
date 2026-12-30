@@ -179,8 +179,7 @@ bool JobManager::cancelJob(const std::string &id, JobSnapshot &out)
             // 只取消正在写出分块 AVIF 的任务。发布阶段由事务接管。
             out.result.runtime = record.runtime->snapshot();
             const auto &progress = out.result.runtime.progress;
-            if (progress.stage == "encoding_output" && std::any_of(progress.activities.begin(),
-                progress.activities.end(), [](const auto &item) { return item.id == "avif_tiles"; }))
+            if (progress.canCancelAvif())
             {
                 record.canceled = true;
                 return true;

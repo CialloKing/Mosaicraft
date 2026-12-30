@@ -81,7 +81,8 @@ nlohmann::json avifPlanToJson(const AvifGridPlan &plan)
             {"singleMaterialGrid", plan.singleMaterialGrid}, {"materialReuseEnabled", plan.materialReuseEnabled},
             {"payloadDedupEnabled", plan.payloadDedupEnabled}, {"materialsPerBlockX", plan.materialsPerBlockX},
             {"materialsPerBlockY", plan.materialsPerBlockY}, {"avifGridPolicyUsed", plan.policyUsed},
-            {"avifGridFallbackReason", plan.fallbackReason}};
+            {"avifGridFallbackReason", plan.fallbackReason}, {"equivalentMaterials", plan.equivalentMaterials},
+            {"optimizationMs", plan.optimizationMs}, {"candidates", plan.candidates}};
 }
 
 nlohmann::json runtimeSnapshotToJson(const RuntimeSnapshot &value)
@@ -225,9 +226,7 @@ nlohmann::json jobSnapshotToJson(const JobSnapshot &job, bool detail)
                  {"startedAt", toUnixSeconds(job.startedAt)},
                  {"finishedAt", toUnixSeconds(job.finishedAt)},
                  {"canCancel", job.state == JobState::Queued || (job.state == JobState::Running &&
-                     job.result.runtime.progress.stage == "encoding_output" &&
-                     std::any_of(job.result.runtime.progress.activities.begin(), job.result.runtime.progress.activities.end(),
-                         [](const auto &item) { return item.id == "avif_tiles"; }))}});
+                     job.result.runtime.progress.canCancelAvif())}});
     if (job.state == JobState::Queued || job.state == JobState::Running)
     {
         const auto started = job.state == JobState::Running ? job.startedAt : job.createdAt;

@@ -89,6 +89,12 @@ std::optional<double> ProgressSnapshot::stagePercent() const
     return 100.0 * completed / total;
 }
 
+bool ProgressSnapshot::canCancelAvif() const
+{
+    return stage == "optimizing_avif_grid" || (stage == "encoding_output" &&
+        std::any_of(activities.begin(), activities.end(), [](const auto &item) { return item.id == "avif_tiles"; }));
+}
+
 bool RuntimeContext::cancellationRequested() const noexcept
 {
     return m_cancel && m_cancel->load(std::memory_order_relaxed);
@@ -336,6 +342,25 @@ void RuntimeContext::planAvifOutput(const AvifGridPlan &plan) noexcept
     try
     {
         std::lock_guard lock(m_mutex);
+        if (plan.materialAligned)
+        {
+            auto &metrics = m_snapshot.metrics;
+            metrics["avifGridOptimizationMs"] = plan.optimizationMs;
+            metrics["avifGridSearchBytes"] = double(plan.searchBytes);
+            metrics["avifGridCandidates"] = plan.candidates;
+            metrics["avifGridPruned"] = plan.pruned;
+            metrics["avifGridDominated"] = plan.dominated;
+            metrics["avifGridExactSearch"] = plan.exactSearch;
+            metrics["avifEquivalentMaterials"] = double(plan.equivalentMaterials);
+            const auto area = uint64_t(plan.materialsPerBlockX) * plan.materialsPerBlockY;
+            const auto slots = uint64_t(plan.size.width / (plan.tile.width / plan.materialsPerBlockX)) *
+                (plan.size.height / (plan.tile.height / plan.materialsPerBlockY));
+            metrics["avifPaddingMaterials"] = double(plan.count() * area - slots);
+            if (plan.equivalentMaterials && slots)
+            {
+                metrics["avifAreaSavedRatio"] = 1.0 - double(plan.equivalentMaterials) / double(slots);
+            }
+        }
         m_snapshot.avifPlan = plan;
         m_snapshot.avifPlan->grouped.reset(); // 任务历史只保存统计，不延长编码映射的寿命。
     }

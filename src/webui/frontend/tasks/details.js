@@ -135,6 +135,11 @@ function renderTaskDiagnostic(job) {
       const metrics = runtime.metrics;
       if (runtime.avif.grid && metrics?.avifGridCells) {
         const number = key => Number(metrics[key] || 0).toLocaleString('zh-CN');
+        if (runtime.avif.materialAligned && metrics.avifEquivalentMaterials) {
+          html += '<p>每块 ' + Number(runtime.avif.materialsPerBlockX) + ' × ' + Number(runtime.avif.materialsPerBlockY) +
+            ' 张素材 · 等效编码 ' + number('avifEquivalentMaterials') + ' 张 · 理论编码面积节省 ' +
+            (100 * metrics.avifAreaSavedRatio).toFixed(2) + '%</p>';
+        }
         html += '<p>已编码 ' + number('avifActualEncodes') + ' / ' + number('avifUniqueEncodeTasks') +
           ' 次 · 素材复用 ' + number('avifMaterialReuseHits') + ' 块 · 码流去重 ' + number('avifPayloadDedupHits') +
           ' 块 · 节省 ' + number('avifDedupSavedBytes') + ' 字节</p>';
