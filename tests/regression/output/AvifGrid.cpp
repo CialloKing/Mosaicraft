@@ -57,6 +57,9 @@ TEST_CASE("AVIF material Grid respects geometry, position effects and memory")
     CHECK(grid.materialAligned);
     CHECK(grid.materialsPerBlockX * grid.materialsPerBlockY == 2);
     CHECK(grid.count() == 32768);
+    options.deduplicate = false;
+    CHECK(plan(256, 256, {64, 64}).equivalentMaterials == 65536);
+    options.deduplicate = true;
     grid = plan(257, 513, {64, 64});
     CHECK(grid.materialsPerBlockX == 2);
     CHECK(grid.materialsPerBlockY == 3);

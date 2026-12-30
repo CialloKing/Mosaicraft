@@ -220,6 +220,10 @@ AvifGridPlan planAvif(cv::Size size, cv::Size sourceTile, const AvifEncodingOpti
                     plan.materialsPerBlockX = x;
                     plan.materialsPerBlockY = y;
                     plan.policyUsed = "material";
+                    if (!reuse)
+                    {
+                        plan.equivalentMaterials = uint64_t(plan.count()) * x * y;
+                    }
                 }
                 return plan;
             };
