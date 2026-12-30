@@ -1,4 +1,5 @@
 #include "AvifGridWriter.h"
+#include "AvifMaterialBlocks.h"
 #include "AvifContainer.h"
 #include "core/runtime/RuntimeContext.h"
 
@@ -29,9 +30,11 @@ std::shared_ptr<const GridTasks> groupMaterials(const AvifGridPlan &plan, const 
     const auto tileW = plan.tile.width / plan.materialsPerBlockX;
     const auto tileH = plan.tile.height / plan.materialsPerBlockY;
     const unsigned materialColumns = plan.size.width / tileW;
-    const auto start = [&](cv::Rect region)
+    const unsigned materialRows = plan.size.height / tileH;
+    const auto start = [&](unsigned index)
     {
-        return size_t(region.y / tileH) * materialColumns + region.x / tileW;
+        return size_t(index / plan.columns) * plan.materialsPerBlockY * materialColumns +
+               (index % plan.columns) * plan.materialsPerBlockX;
     };
     // 单个合并块也可能包含数百万格，不能只在块与块之间检查取消。
     const auto checkRow = [&](unsigned row)
@@ -41,17 +44,12 @@ std::shared_ptr<const GridTasks> groupMaterials(const AvifGridPlan &plan, const 
             runtime->checkCanceled();
         }
     };
-    const auto sameMaterials = [&](cv::Rect lhs, cv::Rect rhs)
+    const auto sameMaterials = [&](size_t a, size_t b, unsigned width, unsigned height)
     {
-        if (lhs.size() != rhs.size())
-        {
-            return false;
-        }
-        const auto a = start(lhs), b = start(rhs);
-        for (unsigned y = 0; y < lhs.height / tileH; ++y)
+        for (unsigned y = 0; y < height; ++y)
         {
             checkRow(y);
-            for (unsigned x = 0; x < lhs.width / tileW; ++x)
+            for (unsigned x = 0; x < width; ++x)
             {
                 const auto offset = size_t(y) * materialColumns + x;
                 if (materialAt(a + offset) != materialAt(b + offset))
@@ -65,19 +63,22 @@ std::shared_ptr<const GridTasks> groupMaterials(const AvifGridPlan &plan, const 
     // 哈希只用来找候选。用原布局逐项比较，既保留顺序也无需复制素材 ID 矩阵。
     std::unordered_multimap<uint64_t, unsigned> groups;
     groups.reserve(count);
-    for (unsigned index = 0; index < count; ++index)
+    visitAvifMaterialBlocks(materialColumns, materialRows, plan.materialsPerBlockX, plan.materialsPerBlockY, [&]()
     {
+        groups.clear();
+    }, [&](unsigned column, unsigned row, unsigned width, unsigned height, bool target)
+    {
+        const auto index = row * plan.columns + column;
         if (runtime && index % 64 == 0)
         {
             runtime->checkCanceled();
         }
-        const auto region = plan.region(index);
-        const auto first = start(region);
-        uint64_t key = (uint64_t(region.width) << 32) | uint32_t(region.height);
-        for (unsigned y = 0; y < region.height / tileH; ++y)
+        const auto first = start(index);
+        uint64_t key = (uint64_t(width) << 32) | height;
+        for (unsigned y = 0; y < height; ++y)
         {
             checkRow(y);
-            for (unsigned x = 0; x < region.width / tileW; ++x)
+            for (unsigned x = 0; x < width; ++x)
             {
                 key = (key ^ uint64_t(materialAt(first + size_t(y) * materialColumns + x))) * 1099511628211ULL;
             }
@@ -85,20 +86,24 @@ std::shared_ptr<const GridTasks> groupMaterials(const AvifGridPlan &plan, const 
         const auto [begin, end] = groups.equal_range(key);
         const auto match = std::find_if(begin, end, [&](const auto &entry)
         {
-            return sameMaterials(region, plan.region(entry.second));
+            return sameMaterials(first, start(entry.second), width, height);
         });
         if (match == end)
         {
             groups.emplace(key, index);
-            tasks.encode.push_back(index);
+            if (target)
+            {
+                tasks.encode.push_back(index);
+            }
         }
-        else
+        else if (target)
         {
             const auto source = match->second;
             tasks.nextBlock[index] = tasks.nextBlock[source];
             tasks.nextBlock[source] = index;
         }
-    }
+        return true;
+    });
     return result;
 }
 } // namespace avifWriter

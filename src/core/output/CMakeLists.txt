@@ -24,6 +24,7 @@ target_sources(mosaicraft_core PRIVATE
     avif/AvifTileEncoder.h
     avif/AvifWriter.cpp
     avif/AvifWriter.h
+    avif/AvifMaterialBlocks.h
     avif/AvifGridTasks.cpp
     avif/AvifGridWriter.cpp
     avif/AvifGridWriter.h

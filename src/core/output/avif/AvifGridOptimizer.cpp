@@ -1,5 +1,6 @@
 #include "AvifGridOptimizer.h"
 #include "AvifGridWriter.h"
+#include "AvifMaterialBlocks.h"
 #include "core/runtime/RuntimeContext.h"
 
 #include <algorithm>
@@ -87,7 +88,7 @@ struct Prefix
         const size_t top = y * stride + x, bottom = top + h * stride;
         const auto a = table[bottom + w] - table[bottom] * px[w];
         const auto b = table[top + w] - table[top] * px[w];
-        // 与 renderPadded / groupMaterials 一致，延伸边缘像素只取决于有效尺寸和有序 ID。
+        // 只查询目标块真正显示的矩形，右侧和下方的补齐像素不参与匹配。
         return a - b * py[h] + Hash{(uint64_t(w) << 32) | h, (uint64_t(h) << 32) | w};
     }
 };
@@ -196,7 +197,7 @@ AvifGridPlan search(const AvifMergeRange &r, const AvifGridCandidate &candidate,
     }
     AvifGridPlan best;
     uint64_t bestCost = UINT64_MAX, visited = 0;
-    unsigned bestUnique = 0, candidates = 0, pruned = 0, dominated = 0;
+    unsigned bestUnique = 0, candidates = 0, pruned = 0, dominated = 0, generation = 0;
     while (!pending.empty())
     {
         auto shape = pending.top();
@@ -239,22 +240,22 @@ AvifGridPlan search(const AvifMergeRange &r, const AvifGridCandidate &candidate,
         {
             const uint64_t limit = bestCost / area;
             unique = 0;
-            for (unsigned y = 0; y < r.height && unique <= limit; y += b)
+            visitAvifMaterialBlocks(r.width, r.height, a, b, [&]()
             {
-                if (ids.runtime && y / b % 32 == 0)
+                ++generation;
+            }, [&](unsigned x, unsigned y, unsigned width, unsigned height, bool target)
+            {
+                if (ids.runtime && !x && y % 32 == 0)
                 {
                     ids.runtime->checkCanceled();
                 }
-                for (unsigned x = 0; x < r.width; x += a)
+                if (blocks->insert(prefix->rect(x * a, y * b, width, height), generation) && target)
                 {
-                    const auto key = prefix->rect(x, y, std::min(a, r.width - x), std::min(b, r.height - y));
-                    if (blocks->insert(key, candidates) && ++unique > limit)
-                    {
-                        break;
-                    }
+                    ++unique;
                 }
-            }
-            // 相同起点和有效尺寸下，大块可拆成小块。部分统计值也是其所有整数倍的安全下界。
+                return unique <= limit;
+            });
+            // 每个大块代表可拆出至多对应倍数的小块，左上可见区域的覆盖关系在拆分后仍成立。
             if (!bounds.empty())
             {
                 for (unsigned j = b; j <= r.lastY; j += b)

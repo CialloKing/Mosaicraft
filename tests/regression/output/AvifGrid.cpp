@@ -6,10 +6,12 @@
 #include "core/output/MosaicRegionRenderer.h"
 #include "core/output/avif/AvifContainer.h"
 #include "core/output/avif/AvifGridPlanner.h"
+#include "core/output/avif/AvifGridWriter.h"
 #include "core/output/avif/AvifWriter.h"
 #include "core/runtime/platform/UnicodeIO.h"
 #include "tests/support/RegressionFixtures.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -124,22 +126,38 @@ TEST_CASE("AVIF Grid minimizes encoded area against exhaustive rectangular group
                 {
                     continue;
                 }
-                std::set<std::vector<int64_t>> unique;
+                // 独立穷举每个可见矩形的全部来源，同尺寸只保留最早出现的一份。
+                std::vector<cv::Rect> blocks;
                 for (unsigned y = 0; y < h; y += b)
                 {
                     for (unsigned x = 0; x < w; x += a)
                     {
-                        const auto dx = std::min(a, w - x), dy = std::min(b, h - y);
-                        std::vector<int64_t> key{dx, dy};
-                        for (unsigned row = y; row < y + dy; ++row)
-                        {
-                            auto begin = ids.begin() + row * w + x;
-                            key.insert(key.end(), begin, begin + dx);
-                        }
-                        unique.insert(std::move(key));
+                        blocks.emplace_back(x, y, std::min(a, w - x), std::min(b, h - y));
                     }
                 }
-                minimum = std::min(minimum, uint64_t(unique.size()) * a * b);
+                uint64_t unique = 0;
+                for (const auto &dst : blocks)
+                {
+                    const auto covered = std::any_of(blocks.begin(), blocks.end(), [&](const cv::Rect &src)
+                    {
+                        if (src.width < dst.width || src.height < dst.height ||
+                            (src.size() == dst.size() && src.y * w + src.x >= dst.y * w + dst.x))
+                        {
+                            return false;
+                        }
+                        for (int y = 0; y < dst.height; ++y)
+                        {
+                            const auto row = ids.begin() + (dst.y + y) * w + dst.x;
+                            if (!std::equal(row, row + dst.width, ids.begin() + (src.y + y) * w + src.x))
+                            {
+                                return false;
+                            }
+                        }
+                        return true;
+                    });
+                    unique += !covered;
+                }
+                minimum = std::min(minimum, unique * a * b);
             }
         }
         const auto at = [&](size_t i)
@@ -152,6 +170,26 @@ TEST_CASE("AVIF Grid minimizes encoded area against exhaustive rectangular group
         CHECK(grid.count() <= options.maxBlocks);
         CHECK_FALSE(grid.exactSearch);
     }
+}
+
+TEST_CASE("AVIF edges can reference later full blocks and the corner can reference an edge")
+{
+    // 右上匹配下一行的完整块，右下只匹配右边块。底边第二块有不同的可见 ID。
+    const std::array ids
+    {
+        1,  2,  3,  4,  5,
+        6,  7,  8,  9, 10,
+        5,  3,  1,  2, 11,
+       10,  4,  6,  7, 12,
+        3,  4,  3, 14, 11
+    };
+    const auto plan = planAvif({160, 160}, {32, 32}, {}, "stream", 8, 512ULL << 20, {true, true});
+    const auto tasks = avifWriter::groupMaterials(plan, [&](size_t i) { return ids.at(i); }, nullptr);
+    REQUIRE(tasks->encode == std::vector<unsigned>({0, 1, 3, 5, 7}));
+    CHECK(tasks->nextBlock[3] == 2);
+    CHECK(tasks->nextBlock[1] == 6);
+    CHECK(tasks->nextBlock[5] == 8);
+    CHECK(tasks->nextBlock[0] == 4);
 }
 
 TEST_CASE("AVIF Grid verifies hash winners independently and revisits pruned candidates")
@@ -219,7 +257,8 @@ TEST_CASE("AVIF shares material and exact payload extents without changing pixel
     TempWorkspace workspace;
     const auto compactPath = workspace.outputDir() / "compact.avif";
     const auto separatePath = workspace.outputDir() / "separate.avif";
-    const std::array material{1, 2, 1, 2, 2, 1, 3, 2, 1, 1, 1};
+    // 末格 ID 单独编码，保留对真实补边及相同码流去重的覆盖。
+    const std::array material{1, 2, 1, 2, 2, 1, 3, 2, 1, 1, 4};
     cv::Mat rgb(64, int(material.size() * 32), CV_8UC3);
     for (int i = 0; i < int(material.size()); ++i)
     {
