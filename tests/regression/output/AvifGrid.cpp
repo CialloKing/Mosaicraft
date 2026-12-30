@@ -192,6 +192,40 @@ TEST_CASE("AVIF edges can reference later full blocks and the corner can referen
     CHECK(tasks->nextBlock[0] == 4);
 }
 
+TEST_CASE("AVIF search and writing share one full tile across all three cropped shapes")
+{
+    TempWorkspace workspace;
+    const auto path = utf8(workspace.outputDir() / "edges.avif");
+    const auto material = [](size_t i)
+    {
+        return int64_t(i % 5 % 2 + 2 * (i / 5 % 2));
+    };
+    cv::Mat tile(64, 64, CV_8UC3);
+    cv::RNG(42).fill(tile, cv::RNG::UNIFORM, 0, 256);
+    const auto render = [&](cv::Rect region, cv::Size, cv::Mat &rgb)
+    {
+        cv::copyMakeBorder(tile(cv::Rect({}, region.size())), rgb, 0, 64 - region.height, 0, 64 - region.width,
+                           cv::BORDER_REPLICATE | cv::BORDER_ISOLATED);
+    };
+    for (bool lossless : {true, false})
+    {
+        AvifEncodingOptions options;
+        options.lossless = lossless;
+        options.speed = 9;
+        const auto plan = planAvif({160, 160}, {32, 32}, options, "stream", 4, 512ULL << 20,
+                                   {true, true, material, 4});
+        REQUIRE(plan.equivalentMaterials == 4);
+        CHECK_FALSE(plan.exactSearch);
+        const auto stats = writeAvif(path, plan, options, 70, render, nullptr, material);
+        CHECK(stats.actualEncodes == 1);
+        CHECK(stats.materialReuseHits == 8);
+        const auto image = openImageSource(path)->readRegion({0, 0, 160, 160});
+        cv::Mat repeated;
+        cv::repeat(image(cv::Rect(0, 0, 64, 64)), 3, 3, repeated);
+        CHECK(cv::norm(image, repeated(cv::Rect(0, 0, 160, 160)), cv::NORM_INF) == 0);
+    }
+}
+
 TEST_CASE("AVIF Grid verifies hash winners independently and revisits pruned candidates")
 {
     AvifEncodingOptions options;
