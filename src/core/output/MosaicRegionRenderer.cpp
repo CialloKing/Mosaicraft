@@ -72,15 +72,15 @@ void MosaicRegionRenderer::reuseFailures(cv::Rect source, cv::Rect destination)
     {
         return;
     }
-    // 对齐且有效区域相同，代表块的缺失素材在引用块中处于同一相对格位。
+    // 引用块可能只显示代表块的左上区域，裁掉的格位不参与缺失统计。
     const auto start = [&](cv::Point point)
     {
         return size_t(point.y / tile_.height) * columns_ + point.x / tile_.width;
     };
     const auto from = start(source.tl()), to = start(destination.tl());
-    for (int y = 0; y < source.height / tile_.height; ++y)
+    for (int y = 0; y < destination.height / tile_.height; ++y)
     {
-        for (int x = 0; x < source.width / tile_.width; ++x)
+        for (int x = 0; x < destination.width / tile_.width; ++x)
         {
             const auto offset = size_t(y) * columns_ + x;
             if (missing_[from + offset] && !missing_[to + offset])

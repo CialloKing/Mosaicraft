@@ -3,6 +3,7 @@
 #include "core/mosaic/MosaicPlanning.h"
 #include "core/mosaic/MosaicSelection.h"
 #include "core/output/MosaicOutput.h"
+#include "core/output/MosaicRegionRenderer.h"
 #include "core/output/avif/AvifContainer.h"
 #include "core/output/avif/AvifGridPlanner.h"
 #include "core/output/avif/AvifWriter.h"
@@ -23,6 +24,18 @@
 
 using namespace mosaicraft;
 using namespace mosaicraft::test;
+
+TEST_CASE("AVIF cropped references count missing materials only inside the visible region")
+{
+    MosaicRegionRenderer renderer({1, 1}, 3, 9, [](size_t)
+    {
+        return std::shared_ptr<const cv::Mat>();
+    });
+    cv::Mat rgb;
+    renderer.render({0, 0, 2, 2}, rgb, 1);
+    renderer.reuseFailures({0, 0, 2, 2}, {2, 2, 1, 1});
+    CHECK(renderer.failures() == 5);
+}
 
 TEST_CASE("AVIF material Grid respects geometry, position effects and memory")
 {
