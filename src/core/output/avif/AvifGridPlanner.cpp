@@ -104,7 +104,7 @@ AvifGridPlan planAvif(cv::Size size, cv::Size sourceTile, const AvifEncodingOpti
     cpu = std::max(1U, cpu);
     const unsigned minimumThreads = std::clamp(o.threadsPerWorker, 1U, cpu);
     const unsigned requested = o.workers ? std::min(o.workers, cpu) : cpu;
-    const auto estimate = [&](cv::Size tile, unsigned tileThreads)
+    const auto estimate = [&](cv::Size tile, unsigned tileThreads) -> uint64_t
     {
         // 编码器同时保留转换平面、参考平面及压缩缓冲。
         return pixels(tile) * (o.depth == 8 ? 48 : 72) + (32 + 8ULL * tileThreads) * MiB;
