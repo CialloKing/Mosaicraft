@@ -16,6 +16,8 @@
 #include <filesystem>
 #include <opencv2/core.hpp>
 #include <opencv2/imgproc.hpp>
+#include <random>
+#include <set>
 #include <stdexcept>
 #include <string_view>
 
@@ -82,6 +84,80 @@ TEST_CASE("AVIF material Grid respects geometry, position effects and memory")
     options = {};
     CHECK_FALSE(planAvif({256, 256}, {64, 64}, options, "auto", 8, budget, {true, false}).grid);
     CHECK(planAvif({256, 256}, {64, 64}, options, "auto", 8, budget, {true, true}).singleMaterialGrid);
+}
+
+TEST_CASE("AVIF Grid minimizes encoded area against exhaustive rectangular grouping")
+{
+    std::mt19937 random(42);
+    AvifEncodingOptions options;
+    options.maxBlocks = 6;
+    for (int trial = 0; trial < 64; ++trial)
+    {
+        const unsigned w = 4 + random() % 8, h = 3 + random() % 7;
+        std::vector<int64_t> ids(w * h);
+        for (auto &id : ids)
+        {
+            id = random() % 4 ? int64_t(random() % (2 + trial % 5)) : INT64_MIN;
+        }
+        uint64_t minimum = UINT64_MAX;
+        for (unsigned a = 1; a <= w; ++a)
+        {
+            for (unsigned b = 1; b <= h; ++b)
+            {
+                if (((w + a - 1) / a) * ((h + b - 1) / b) > options.maxBlocks)
+                {
+                    continue;
+                }
+                std::set<std::vector<int64_t>> unique;
+                for (unsigned y = 0; y < h; y += b)
+                {
+                    for (unsigned x = 0; x < w; x += a)
+                    {
+                        const auto dx = std::min(a, w - x), dy = std::min(b, h - y);
+                        std::vector<int64_t> key{dx, dy};
+                        for (unsigned row = y; row < y + dy; ++row)
+                        {
+                            auto begin = ids.begin() + row * w + x;
+                            key.insert(key.end(), begin, begin + dx);
+                        }
+                        unique.insert(std::move(key));
+                    }
+                }
+                minimum = std::min(minimum, uint64_t(unique.size()) * a * b);
+            }
+        }
+        const AvifMaterialLayout layout{true, true, [&](size_t i) { return ids.at(i); },
+                                        std::set<int64_t>(ids.begin(), ids.end()).size()};
+        const auto grid = planAvif({int(w * 64), int(h * 64)}, {64, 64}, options, "stream", 8, 512ULL << 20, layout);
+        CHECK(grid.equivalentMaterials == minimum);
+        CHECK(grid.count() <= options.maxBlocks);
+        CHECK_FALSE(grid.exactSearch);
+    }
+}
+
+TEST_CASE("AVIF Grid verifies hash winners independently and revisits pruned candidates")
+{
+    AvifEncodingOptions options;
+    options.maxBlocks = 6;
+    // 仅构造前缀时把所有 ID 映射为同一个值，模拟大量碰撞；精确分组始终读真实布局。
+    unsigned reads = 0;
+    AvifMaterialLayout layout{true, true, [&](size_t i) { return ++reads <= 12 ? 0 : int(i % 6); }, 6};
+    const auto grid = planAvif({384, 128}, {64, 64}, options, "stream", 8, 512ULL << 20, layout);
+    REQUIRE(grid.exactSearch);
+    CHECK(grid.equivalentMaterials == 6);
+    CHECK(grid.materialsPerBlockY == 1);
+    CHECK(grid.grouped != nullptr);
+
+    std::atomic_bool canceled{false};
+    RuntimeContext runtime(false, {}, [&](const ProgressSnapshot &progress)
+    {
+        if (progress.canCancelAvif())
+        {
+            canceled.store(true);
+        }
+    }, &canceled);
+    layout.runtime = &runtime;
+    CHECK_THROWS_WITH(planAvif({384, 128}, {64, 64}, options, "stream", 8, 512ULL << 20, layout), "task canceled");
 }
 
 TEST_CASE("AVIF sampling plans from the selection and counts shared payloads only once")
