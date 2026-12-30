@@ -115,17 +115,33 @@ struct BlockSet
     {
     }
 
-    bool insert(Hash key, unsigned generation)
+    unsigned generation = 0;
+    void clear()
+    {
+        // 每轮使用两个代号。移除已覆盖的边缘后，仍要保留探测链。
+        generation += 2;
+    }
+
+    bool update(Hash key, bool insert)
     {
         const auto mask = unsigned(stamps.size() - 1);
         unsigned slot = unsigned(mix(key.lo + 0x9e3779b97f4a7c15ULL * key.hi)) & mask;
-        while (stamps[slot] == generation)
+        while (stamps[slot] >= generation)
         {
             if (keys[slot] == key)
             {
-                return false;
+                if (insert || stamps[slot] != generation)
+                {
+                    return false;
+                }
+                ++stamps[slot];
+                return true;
             }
             slot = (slot + 1) & mask;
+        }
+        if (!insert)
+        {
+            return false;
         }
         stamps[slot] = generation;
         keys[slot] = key;
@@ -197,7 +213,7 @@ AvifGridPlan search(const AvifMergeRange &r, const AvifGridCandidate &candidate,
     }
     AvifGridPlan best;
     uint64_t bestCost = UINT64_MAX, visited = 0;
-    unsigned bestUnique = 0, candidates = 0, pruned = 0, dominated = 0, generation = 0;
+    unsigned bestUnique = 0, candidates = 0, pruned = 0, dominated = 0;
     while (!pending.empty())
     {
         auto shape = pending.top();
@@ -240,20 +256,29 @@ AvifGridPlan search(const AvifMergeRange &r, const AvifGridCandidate &candidate,
         {
             const uint64_t limit = bestCost / area;
             unique = 0;
+            unsigned pendingEdges = 0;
             visitAvifMaterialBlocks(r.width, r.height, a, b, [&]()
             {
-                ++generation;
+                blocks->clear();
+                pendingEdges = 0;
             }, [&](unsigned x, unsigned y, unsigned width, unsigned height, bool target)
             {
                 if (ids.runtime && !x && y % 32 == 0)
                 {
                     ids.runtime->checkCanceled();
                 }
-                if (blocks->insert(prefix->rect(x * a, y * b, width, height), generation) && target)
+                if (blocks->update(prefix->rect(x * a, y * b, width, height), target))
                 {
+                    if (!target)
+                    {
+                        --unique;
+                        return --pendingEdges != 0;
+                    }
                     ++unique;
+                    ++pendingEdges;
                 }
-                return unique <= limit;
+                // 边缘计数在检查完较大块前可能下降，只有完整块能在登记时剪枝。
+                return width != a || height != b || unique <= limit;
             });
             // 每个大块代表可拆出至多对应倍数的小块，左上可见区域的覆盖关系在拆分后仍成立。
             if (!bounds.empty())

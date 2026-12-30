@@ -9,6 +9,22 @@ struct AvifMaterialBlocks
 {
     unsigned left, top, right, bottom, width, height;
 
+    template<class Visit>
+    bool each(Visit visit) const
+    {
+        for (unsigned y = top; y < bottom; ++y)
+        {
+            for (unsigned x = left; x < right; ++x)
+            {
+                if (!visit(x, y))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     bool covers(const AvifMaterialBlocks &target) const
     {
         return width >= target.width && height >= target.height;
@@ -34,23 +50,27 @@ void visitAvifMaterialBlocks(unsigned w, unsigned h, unsigned a, unsigned b, Beg
             continue;
         }
         begin();
-        // 先登记所有较大块的左上可见区域，再统计仍需编码的同尺寸块。
-        // 搜索要访问所有来源，避免完整块哈希碰撞时丢失某个前缀。
+        // 先登记同尺寸需求，右边和底边各最多 256 个，角落只有一个。
+        if (!target.each([&](unsigned x, unsigned y)
+        {
+            return visit(x, y, target.width, target.height, true);
+        }))
+        {
+            return;
+        }
+        // 覆盖全部需求即可停。搜索不能只看完整块哈希的代表，碰撞可能掩盖可用来源。
         for (const auto &source : batches)
         {
-            if (!source.covers(target))
+            if (&source == &target)
             {
-                continue;
+                break;
             }
-            for (unsigned y = source.top; y < source.bottom; ++y)
+            if (source.covers(target) && !source.each([&](unsigned x, unsigned y)
             {
-                for (unsigned x = source.left; x < source.right; ++x)
-                {
-                    if (!visit(x, y, target.width, target.height, &source == &target))
-                    {
-                        return;
-                    }
-                }
+                return visit(x, y, target.width, target.height, false);
+            }))
+            {
+                break;
             }
         }
     }

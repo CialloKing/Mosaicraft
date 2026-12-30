@@ -63,6 +63,9 @@ std::shared_ptr<const GridTasks> groupMaterials(const AvifGridPlan &plan, const 
     // 哈希只用来找候选。用原布局逐项比较，既保留顺序也无需复制素材 ID 矩阵。
     std::unordered_multimap<uint64_t, unsigned> groups;
     groups.reserve(count);
+    // 只有已逐格核对的代表块才需要为后续边缘提供匹配。整除时不分配标记。
+    const bool cropped = plan.size.width % plan.tile.width || plan.size.height % plan.tile.height;
+    std::vector<uint8_t> alias(cropped ? count : 0);
     visitAvifMaterialBlocks(materialColumns, materialRows, plan.materialsPerBlockX, plan.materialsPerBlockY, [&]()
     {
         groups.clear();
@@ -72,6 +75,10 @@ std::shared_ptr<const GridTasks> groupMaterials(const AvifGridPlan &plan, const 
         if (runtime && index % 64 == 0)
         {
             runtime->checkCanceled();
+        }
+        if (!target && alias[index])
+        {
+            return true;
         }
         const auto first = start(index);
         uint64_t key = (uint64_t(width) << 32) | height;
@@ -90,20 +97,40 @@ std::shared_ptr<const GridTasks> groupMaterials(const AvifGridPlan &plan, const 
         });
         if (match == end)
         {
-            groups.emplace(key, index);
             if (target)
             {
+                groups.emplace(key, index);
                 tasks.encode.push_back(index);
             }
+            return true;
         }
-        else if (target)
+        const auto source = target ? match->second : index;
+        const auto destination = target ? index : match->second;
+        if (cropped)
         {
-            const auto source = match->second;
-            tasks.nextBlock[index] = tasks.nextBlock[source];
-            tasks.nextBlock[source] = index;
+            alias[destination] = 1;
         }
-        return true;
+        // 较大块命中时，该边缘可能已代表多个同尺寸块。整条链一次转交，后续不再查它。
+        auto tail = destination;
+        while (tasks.nextBlock[tail] != count)
+        {
+            tail = tasks.nextBlock[tail];
+        }
+        tasks.nextBlock[tail] = tasks.nextBlock[source];
+        tasks.nextBlock[source] = destination;
+        if (!target)
+        {
+            groups.erase(match);
+        }
+        return !groups.empty();
     });
+    if (cropped)
+    {
+        tasks.encode.erase(std::remove_if(tasks.encode.begin(), tasks.encode.end(), [&](unsigned index)
+        {
+            return alias[index] != 0;
+        }), tasks.encode.end());
+    }
     return result;
 }
 } // namespace avifWriter
