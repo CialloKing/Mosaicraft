@@ -200,6 +200,8 @@ Base-image overlay is enabled by `overlayStrength`; `0.2` blends 80% tile pixels
 
 素材分块搜索以 `optimizing_avif_grid` 阶段和 `avif_candidates` 活动报告进度。`runtime.avif` 的 `materialsPerBlockX`、`materialsPerBlockY` 表示合并尺寸，`equivalentMaterials` 是独立编码块数乘以每块素材数，包含补边。`runtime.metrics` 中 `avifGridOptimizationMs` 记录优化耗时，`avifAreaSavedRatio` 是相对未补边总面积的理论节省比例，可能为负值。快速路径不做候选搜索。
 
+素材分块启用去重时，候选搜索和正式编码都按边缘实际显示的素材矩形匹配。右边、底边和右下角可引用覆盖该矩形的已有图块，输出尺寸和逻辑块数仍按原网格计算。`avifMaterialReuseHits` 包含这类引用。`avifDedupSavedBytes` 累加共享的码流长度，单独补边编码的长度可能不同，不能据此推算关闭去重后的精确文件大小。
+
 JXL 与 AVIF 支持主拼图单图输出和工程单图重渲。JXL 直接合成矩形写出原尺寸成品。AVIF 在自动模式下按尺寸和预算选择单图或 Grid，`writeMode: "stream"` 强制 Grid。使用 `avifLossless: true` 启用 RGB 逐像素无损。`avifQuality` 缺省时继承 `quality`。AVIF 专用字段只接受实际格式为 AVIF 的单图请求；无论显式选择还是由后缀推导，其他格式都会拒绝这些字段。附件 MIME 分别为 `image/jxl` 与 `image/avif`，预览附件仍是 JPEG。
 
 JXL 的 `jxlEffort` 范围为 1～10，默认 3。`writeMode: "auto"` 根据可用内存选择，`"stream"` 允许编码器回填成品文件，`"batch"` 缓冲压缩数据。编码阶段的 `jxl_blocks` 活动记录已读取的 8×8 块。运行中的任务通过 `jobElapsedSeconds` 返回当前耗时。
