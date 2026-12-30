@@ -66,7 +66,7 @@ std::shared_ptr<const GridTasks> groupMaterials(const AvifGridPlan &plan, const 
     // 只有已逐格核对的代表块才需要为后续边缘提供匹配。整除时不分配标记。
     const bool cropped = plan.size.width % plan.tile.width || plan.size.height % plan.tile.height;
     std::vector<uint8_t> alias(cropped ? count : 0);
-    visitAvifMaterialBlocks(materialColumns, materialRows, plan.materialsPerBlockX, plan.materialsPerBlockY, [&]()
+    visitAvifMaterialBlocks(materialColumns, materialRows, plan.materialsPerBlockX, plan.materialsPerBlockY, materialAt, [&]()
     {
         groups.clear();
     }, [&](unsigned column, unsigned row, unsigned width, unsigned height, bool target)

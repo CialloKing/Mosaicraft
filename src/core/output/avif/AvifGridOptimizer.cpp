@@ -48,9 +48,12 @@ struct Prefix
 {
     size_t stride;
     std::vector<Hash> table, px, py;
+    // 缓存左上角预筛用的短指纹，候选搜索无需再次回查图库记录。
+    std::vector<uint16_t> anchors;
 
     Prefix(const AvifMergeRange &r, const AvifMaterialLayout &ids)
-        : stride(r.width + 1), table(stride * (r.height + 1)), px(r.lastX + 1), py(r.lastY + 1)
+        : stride(r.width + 1), table(stride * (r.height + 1)), px(r.lastX + 1), py(r.lastY + 1),
+          anchors(size_t(r.width) * r.height)
     {
         // 两路无符号运算按模 2^64 溢出。先在行内累积，再沿列方向累积。
         constexpr Hash p{0x9e3779b97f4a7c15ULL, 0xd6e8feb86659fd93ULL};
@@ -76,8 +79,10 @@ struct Prefix
                 {
                     ids.runtime->checkCanceled();
                 }
-                const auto v = uint64_t(ids.at(index++));
-                row = row * p + Hash{mix(v + p.hi), mix(v + q.lo)};
+                const auto v = uint64_t(ids.at(index));
+                const Hash value{mix(v + p.hi), mix(v + q.lo)};
+                anchors[index++] = uint16_t(value.lo);
+                row = row * p + value;
                 out[x] = row + above[x] * q;
             }
         }
@@ -257,7 +262,11 @@ AvifGridPlan search(const AvifMergeRange &r, const AvifGridCandidate &candidate,
             const uint64_t limit = bestCost / area;
             unique = 0;
             unsigned pendingEdges = 0;
-            visitAvifMaterialBlocks(r.width, r.height, a, b, [&]()
+            const auto anchor = [&](size_t i)
+            {
+                return prefix->anchors[i];
+            };
+            visitAvifMaterialBlocks(r.width, r.height, a, b, anchor, [&]()
             {
                 blocks->clear();
                 pendingEdges = 0;
@@ -340,7 +349,8 @@ AvifGridPlan optimizeAvifGrid(const AvifMergeRange &r, const AvifGridCandidate &
         ids.runtime->checkCanceled();
     }
     const auto hashes = uint64_t(r.width + 1) * (r.height + 1) + r.lastX + r.lastY + 2;
-    const auto bytes = hashes * sizeof(Hash) + BlockSet::capacity(r) * (sizeof(Hash) + sizeof(unsigned));
+    const auto bytes = hashes * sizeof(Hash) + uint64_t(r.width) * r.height * sizeof(uint16_t) +
+        BlockSet::capacity(r) * (sizeof(Hash) + sizeof(unsigned));
     // 搜索和正式编码分阶段使用同一预算，给候选堆、下界表和分组预留空间。
     uint64_t scratch = 0;
     AvifGridPlan best;
