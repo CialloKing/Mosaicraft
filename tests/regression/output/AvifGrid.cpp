@@ -126,8 +126,11 @@ TEST_CASE("AVIF Grid minimizes encoded area against exhaustive rectangular group
                 minimum = std::min(minimum, uint64_t(unique.size()) * a * b);
             }
         }
-        const AvifMaterialLayout layout{true, true, [&](size_t i) { return ids.at(i); },
-                                        std::set<int64_t>(ids.begin(), ids.end()).size()};
+        const auto at = [&](size_t i)
+        {
+            return ids.at(i);
+        };
+        const AvifMaterialLayout layout{true, true, at, std::set<int64_t>(ids.begin(), ids.end()).size()};
         const auto grid = planAvif({int(w * 64), int(h * 64)}, {64, 64}, options, "stream", 8, 512ULL << 20, layout);
         CHECK(grid.equivalentMaterials == minimum);
         CHECK(grid.count() <= options.maxBlocks);
@@ -141,7 +144,11 @@ TEST_CASE("AVIF Grid verifies hash winners independently and revisits pruned can
     options.maxBlocks = 6;
     // 仅构造前缀时把所有 ID 映射为同一个值，模拟大量碰撞；精确分组始终读真实布局。
     unsigned reads = 0;
-    AvifMaterialLayout layout{true, true, [&](size_t i) { return ++reads <= 12 ? 0 : int(i % 6); }, 6};
+    const auto at = [&](size_t i)
+    {
+        return ++reads <= 12 ? 0 : int(i % 6);
+    };
+    AvifMaterialLayout layout{true, true, at, 6};
     const auto grid = planAvif({384, 128}, {64, 64}, options, "stream", 8, 512ULL << 20, layout);
     REQUIRE(grid.exactSearch);
     CHECK(grid.equivalentMaterials == 6);

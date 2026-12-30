@@ -239,8 +239,11 @@ AvifGridPlan planAvif(cv::Size size, cv::Size sourceTile, const AvifEncodingOpti
                 {
                     materials.at = {}; // 禁用复用时按几何补边成本选块。
                 }
-                const AvifMergeRange range{nx, ny, firstX, firstY, stepX, stepY, lastX, lastY,
-                                           unsigned(maxPixels / pixels(sourceTile)), maxBlocks};
+                // 即使忽略目录开销，单个编码槽也必须装得下。精确预算仍由 gridCandidate 复核。
+                const auto baseBytes = estimate({}, minimumThreads);
+                const auto pixelLimit = (available - std::min(available, baseBytes)) / (o.depth == 8 ? 48 : 72);
+                const auto maxArea = unsigned(std::min(maxPixels, pixelLimit) / pixels(sourceTile));
+                const AvifMergeRange range{nx, ny, firstX, firstY, stepX, stepY, lastX, lastY, maxArea, maxBlocks};
                 bestMaterial = optimizeAvifGrid(range, materialCandidate, materials, available);
             }
             else

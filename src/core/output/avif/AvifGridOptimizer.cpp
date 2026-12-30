@@ -94,21 +94,37 @@ struct Prefix
 
 struct BlockSet
 {
-    // 规则 Grid 最多有 65280 个位置，负载始终低于一半。每轮只更新代号。
-    static constexpr unsigned capacity = 1U << 17;
-    std::vector<unsigned> stamps = std::vector<unsigned>(capacity);
-    std::vector<Hash> keys = std::vector<Hash>(capacity);
+    // 最大候选不超过 65280 格，小图按实际几何上界分配，每轮只更新代号。
+    static unsigned capacity(const AvifMergeRange &r)
+    {
+        const auto columns = 1 + (r.width - 1) / r.firstX;
+        const auto rows = 1 + (r.height - 1) / r.firstY;
+        unsigned size = 2;
+        while (size < 2 * std::min(r.maxBlocks, columns * rows))
+        {
+            size *= 2;
+        }
+        return size;
+    }
+
+    std::vector<unsigned> stamps;
+    std::vector<Hash> keys;
+
+    explicit BlockSet(const AvifMergeRange &r) : stamps(capacity(r)), keys(stamps.size())
+    {
+    }
 
     bool insert(Hash key, unsigned generation)
     {
-        unsigned slot = unsigned(mix(key.lo + 0x9e3779b97f4a7c15ULL * key.hi)) & (capacity - 1);
+        const auto mask = unsigned(stamps.size() - 1);
+        unsigned slot = unsigned(mix(key.lo + 0x9e3779b97f4a7c15ULL * key.hi)) & mask;
         while (stamps[slot] == generation)
         {
             if (keys[slot] == key)
             {
                 return false;
             }
-            slot = (slot + 1) & (capacity - 1);
+            slot = (slot + 1) & mask;
         }
         stamps[slot] = generation;
         keys[slot] = key;
@@ -168,7 +184,7 @@ AvifGridPlan search(const AvifMergeRange &r, const AvifGridCandidate &candidate,
     std::optional<BlockSet> blocks;
     if (prefix)
     {
-        blocks.emplace();
+        blocks.emplace(r);
     }
     // 仅在尺寸表较小时缓存支配下界，跳过这项优化不会缩小搜索范围。
     const size_t stride = r.lastX + 1, cells = stride * (r.lastY + 1);
@@ -287,6 +303,10 @@ AvifGridPlan search(const AvifMergeRange &r, const AvifGridCandidate &candidate,
 AvifGridPlan optimizeAvifGrid(const AvifMergeRange &r, const AvifGridCandidate &candidate,
                               const AvifMaterialLayout &ids, uint64_t available)
 {
+    if (r.firstX > r.lastX || r.firstY > r.lastY || r.firstX * r.firstY > r.maxArea)
+    {
+        return {};
+    }
     const auto start = Clock::now();
     if (ids.runtime)
     {
@@ -294,7 +314,7 @@ AvifGridPlan optimizeAvifGrid(const AvifMergeRange &r, const AvifGridCandidate &
         ids.runtime->checkCanceled();
     }
     const auto hashes = uint64_t(r.width + 1) * (r.height + 1) + r.lastX + r.lastY + 2;
-    const auto bytes = hashes * sizeof(Hash) + BlockSet::capacity * (sizeof(Hash) + sizeof(unsigned));
+    const auto bytes = hashes * sizeof(Hash) + BlockSet::capacity(r) * (sizeof(Hash) + sizeof(unsigned));
     // 搜索和正式编码分阶段使用同一预算，给候选堆、下界表和分组预留空间。
     uint64_t scratch = 0;
     AvifGridPlan best;

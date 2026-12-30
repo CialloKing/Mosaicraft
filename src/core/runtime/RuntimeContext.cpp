@@ -92,7 +92,10 @@ std::optional<double> ProgressSnapshot::stagePercent() const
 bool ProgressSnapshot::canCancelAvif() const
 {
     return stage == "optimizing_avif_grid" || (stage == "encoding_output" &&
-        std::any_of(activities.begin(), activities.end(), [](const auto &item) { return item.id == "avif_tiles"; }));
+        std::any_of(activities.begin(), activities.end(), [](const auto &item)
+        {
+            return item.id == "avif_tiles";
+        }));
 }
 
 bool RuntimeContext::cancellationRequested() const noexcept

@@ -388,7 +388,10 @@ ServiceResult planMosaic(MosaicRequest request, MosaicPlan &plan, const MosaicSe
             }
             materials.hasRepeats = seen.size() < selection->imageIds.size();
             materials.distinct = seen.size();
-            materials.at = [&](size_t i) { return selection->imageIds[i]; };
+            materials.at = [&](size_t i)
+            {
+                return selection->imageIds[i];
+            };
             materials.runtime = runtime;
         }
         const auto reusable = std::min<uint64_t>(plan.libraryCount,
