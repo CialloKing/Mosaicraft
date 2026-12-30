@@ -67,7 +67,7 @@ Qt 和脚本共用一份备份。禁用时，工具会在注册表中将原来�
 
 命令行卸载默认保留处理器状态和用户配置。如需恢复，请在管理员终端执行 `.\MosaicraftMaintenance.exe --confirm-command purge RestoreAvifHandler=true`。需要一并清理[用户配置和缓存](desktop.md)时，可独立追加 `RemoveUserConfig=true`。
 
-如果不想更改系统设置，新导出时可以尝试减少图块数量。在 Qt 或 Web UI 中选择「Grid 分块策略 → 普通大块优先」，块宽和块高保持自动。命令行使用 `--avif-grid-policy large`，不要手动指定块尺寸。这个选项不会改变已有文件。
+如果不想更改系统设置，新导出时可以尝试减少图块数量。在 Qt 或 Web UI 中把「Grid 块数上限」设为 4096（命令行使用 `--avif-grid-max-blocks 4096`），也可以选择「Grid 分块策略 → 普通大块优先」，块宽和块高保持自动。命令行使用 `--avif-grid-policy large`，不要手动指定块尺寸。这个选项不会改变已有文件。
 
 <a id="qt-桌面预览的内存"></a>
 
