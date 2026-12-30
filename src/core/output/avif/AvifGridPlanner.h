@@ -11,6 +11,9 @@
 namespace mosaicraft
 {
 
+// 行列各不超过 256，256×256 会溢出 dimg 的 16 位引用计数。
+inline constexpr unsigned maxAvifGridBlocks = 256 * 255;
+
 enum class AvifGridPolicy
 {
     Auto,
@@ -31,7 +34,7 @@ struct AvifEncodingOptions
     uint64_t memoryMiB = 0;
     AvifGridPolicy gridPolicy = AvifGridPolicy::Auto;
     bool deduplicate = true;
-    unsigned maxBlocks = 0; // 0 使用容器的引用数上限。
+    unsigned maxBlocks = 0; // 0 使用最大合法矩形网格。
 };
 
 class RuntimeContext;

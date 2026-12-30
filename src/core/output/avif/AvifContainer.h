@@ -59,7 +59,7 @@ inline bmff::Boxes gridPayload(const AvifGridPlan &plan)
 {
     // 行列各用 8 位减一表示，但 dimg 的引用总数仍只有 16 位。
     if (plan.size.empty() || !plan.rows || plan.rows > 256 || !plan.columns || plan.columns > 256 ||
-        plan.count() > UINT16_MAX)
+        plan.count() > maxAvifGridBlocks)
     {
         throw std::invalid_argument("invalid AVIF Grid dimensions or reference count");
     }

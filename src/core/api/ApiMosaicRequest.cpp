@@ -69,7 +69,7 @@ bool readAvifOptions(const nlohmann::json &values, AvifEncodingOptions &options,
     }
     if (getIntField(values, {"avifGridMaxBlocks"}, intValue, error))
     {
-        if (!requireIntBetween("avifGridMaxBlocks", intValue, 0, 65535, error))
+        if (!requireIntBetween("avifGridMaxBlocks", intValue, 0, maxAvifGridBlocks, error))
         {
             return false;
         }

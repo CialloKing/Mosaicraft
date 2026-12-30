@@ -32,7 +32,8 @@ unsigned ceilDivide(unsigned value, unsigned divisor)
 void validate(const AvifEncodingOptions &o)
 {
     if (o.quality < -1 || o.quality > 100 || o.speed < 0 || o.speed > 10 ||
-        (o.depth != 8 && o.depth != 10 && o.depth != 12) || o.maxBlocks > UINT16_MAX || o.workers > 256 || o.threadsPerWorker > 256 ||
+        (o.depth != 8 && o.depth != 10 && o.depth != 12) || o.maxBlocks > maxAvifGridBlocks ||
+        o.workers > 256 || o.threadsPerWorker > 256 ||
         o.tileWidth > maxAxis || o.tileHeight > maxAxis || (o.tileWidth && o.tileWidth < 64) ||
         (o.tileHeight && o.tileHeight < 64) || o.memoryMiB > UINT64_MAX / MiB ||
         o.tileRowsLog2 < -1 || o.tileRowsLog2 > 6 || o.tileColsLog2 < -1 || o.tileColsLog2 > 6)
@@ -150,7 +151,7 @@ AvifGridPlan planAvif(cv::Size size, cv::Size sourceTile, const AvifEncodingOpti
     }
     const int chroma = specified ? specified : o.lossless || o.matrix == "identity" || size.width % 2 ? 444 :
         size.height % 2 ? 422 : 420;
-    const auto maxBlocks = o.maxBlocks ? o.maxBlocks : UINT16_MAX;
+    const auto maxBlocks = o.maxBlocks ? o.maxBlocks : maxAvifGridBlocks;
     const auto gridCandidate = [&](cv::Size tile, bool singleMaterial, bool materialReuse) -> AvifGridPlan
     {
         const auto cols = ceilDivide(size.width, tile.width);

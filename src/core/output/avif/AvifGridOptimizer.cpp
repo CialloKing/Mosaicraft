@@ -94,7 +94,7 @@ struct Prefix
 
 struct BlockSet
 {
-    // 单个 dimg 最多有 65535 个引用，负载始终低于一半。每轮只更新代号。
+    // 规则 Grid 最多有 65280 个位置，负载始终低于一半。每轮只更新代号。
     static constexpr unsigned capacity = 1U << 17;
     std::vector<unsigned> stamps = std::vector<unsigned>(capacity);
     std::vector<Hash> keys = std::vector<Hash>(capacity);

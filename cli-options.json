@@ -266,7 +266,7 @@
     "type": "int",
     "field": "avifGridMaxBlocks",
     "commands": "create render",
-    "help": "Limit logical Grid cells to 1..65535 (0 uses the format limit)",
+    "help": "Limit logical Grid cells to 1..65280 (0 uses the maximum rectangular grid)",
     "advanced": true
   },
   {

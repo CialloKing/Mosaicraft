@@ -34,6 +34,12 @@ TEST_CASE("AVIF material Grid respects geometry, position effects and memory")
     auto grid = plan(256, 255, {64, 64});
     CHECK(grid.singleMaterialGrid);
     CHECK(grid.count() == 65280);
+    CHECK(plan(255, 256, {64, 64}).singleMaterialGrid);
+    options.maxBlocks = 65279;
+    CHECK_FALSE(plan(256, 255, {64, 64}).singleMaterialGrid);
+    options.maxBlocks = 65281;
+    CHECK_THROWS_AS(plan(2, 2, {64, 64}), std::invalid_argument);
+    options.maxBlocks = 65280;
     CHECK(grid.threads == 1);
     CHECK(grid.workers == 8);
     CHECK(grid.bytes <= budget);
